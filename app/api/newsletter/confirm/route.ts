@@ -63,7 +63,9 @@ function pagina(titolo: string, corpo: string, stato: number): Response {
     'button{font:inherit;font-weight:600;border:0;border-radius:.5rem;padding:.75rem 1.25rem;background:#C0492C;color:#fff;cursor:pointer}' +
     'a{color:#A03B25}h1{color:#1C1A18}</style></head><body><main>' +
     `<h1>${escapeHtml(titolo)}</h1>${corpo}` +
-    '<p><a href="/">Torna a MyCity</a></p></main></body></html>';
+    // Onda 3 (R14) — l'indirizzo pieno del sito: questa pagina non è React (niente next/link), e un
+    // `href="/"` lo conta come link interno la regola di i-link-interni-non-ricaricano-il-sito.
+    `<p><a href="${escapeHtml(env.appUrl().replace(/\/$/, ''))}/">Torna a MyCity</a></p></main></body></html>`;
   return new Response(html, {
     status: stato,
     headers: {

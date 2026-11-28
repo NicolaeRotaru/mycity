@@ -1,6 +1,6 @@
 import { Resend } from 'resend';
 import { env } from '@/lib/env';
-import { linkDisiscrizione } from '@/lib/email/unsubscribe';
+import { linkDisiscrizione, type AmbitoDisiscrizione } from '@/lib/email/unsubscribe';
 import { logger } from '@/lib/logger';
 
 let _resend: Resend | null = null;
@@ -48,6 +48,17 @@ export type SendEmailInput = {
    * scritte apposta: chi ne scrive una sa di scriverla.
    */
   tipo?: TipoEmail;
+  /**
+   * 28/11/2026 (onda 3, R14-014) — DA COSA TOGLIE IL LINK «ANNULLA L'ISCRIZIONE» (solo `marketing`).
+   *
+   * Il link era firmato sempre con l'ambito 'marketing', e la funzione del database `disiscrivi`
+   * (migrazione 118) con 'marketing' spegne solo le preferenze di un ACCOUNT: chi è iscritto alla
+   * newsletter senza account cliccava, restava in lista e finiva su «non trovato». Il ripiego adesso è
+   * 'newsletter', che toglie l'indirizzo dalla lista E spegne le promozioni dell'account se c'è: chi
+   * chiede di smettere smette, da qualunque email commerciale arrivi. 'marketing' resta per chi vuole
+   * spegnere solo le preferenze dell'account (oggi nessuno).
+   */
+  ambitoDisiscrizione?: AmbitoDisiscrizione;
   /**
    * 13/11/2026 (R22-001, R22-011) — LO STESSO MESSAGGIO PORTA SEMPRE LA STESSA CHIAVE.
    *
@@ -150,7 +161,8 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   let linkStop: string | null = null;
   if (destinatario) {
     try {
-      linkStop = linkDisiscrizione(destinatario, 'marketing');
+      // Onda 3, R14-014 — 'newsletter' toglie dalla lista anche chi non ha un account (vedi `ambitoDisiscrizione`).
+      linkStop = linkDisiscrizione(destinatario, input.ambitoDisiscrizione ?? 'newsletter');
     } catch (err) {
       logger.error('[email] link di disiscrizione non firmabile: controllare UNSUBSCRIBE_SECRET', {
         subject: input.subject,
