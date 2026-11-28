@@ -109,78 +109,101 @@ UPDATE public.products p
    AND NOT public.categoria_alimentare_per_il_recesso(p.category_id);
 
 -- =============================================================================
--- 28/11/2026 (R13-021, onda 3) — LA SCHEDA CAMBIATA DOPO LA VENDITA NON TOGLIE IL
--- RECESSO A CHI AVEVA GIA' COMPRATO.
+-- 28/11/2026 (R13-021, onda 3, rifatta dopo il collaudo) — L'ESCLUSIONE DAL
+-- RECESSO SI LEGGE COM'ERA QUANDO IL CLIENTE HA COMPRATO.
 --
--- La rotta dei resi legge l'esclusione del prodotto com'e' ADESSO: il negozio
--- spunta «escluso dal recesso» dopo qualche vendita (o sposta il prodotto in una
--- categoria dei freschi, o lo segna «Frigorifero»), e anche chi aveva comprato
--- prima, quando la scheda gli prometteva i 14 giorni, si vede rifiutare il
--- ripensamento (art. 49 c.1 lett. m Cod. Cons.: l'esclusione va detta prima del
--- contratto). Da qui il prodotto ricorda QUANDO e' cambiato l'ultima volta cio' che
--- decide il recesso: la spunta che si accende, la categoria, la conservazione.
--- La rotta (lib/ordini/recesso.ts, `comeAllAcquisto`) non applica nessuna
--- esclusione di quel prodotto agli ordini nati PRIMA: il reso nasce e decide il
--- negozio. Le spunte gia' accese oggi non sanno da quando lo sono: valgono dagli
--- ordini nati dopo questa migrazione (gli ordini vecchi restano recedibili).
+-- La rotta dei resi leggeva l'esclusione del prodotto com'e' ADESSO: il negozio
+-- spunta «escluso dal recesso» dopo qualche vendita (o sposta il prodotto fra i
+-- freschi, o lo segna «Frigorifero»), e anche chi aveva comprato quando la scheda
+-- prometteva i 14 giorni si vedeva rifiutare il ripensamento (art. 49 c.1 lett. m
+-- Cod. Cons.: l'esclusione va detta prima del contratto).
+--
+-- La prima versione segnava sul prodotto una data a ogni cambio di categoria o di
+-- conservazione e, per gli ordini nati prima, toglieva TUTTE le esclusioni: un pane
+-- del Panificio a cui il forno aggiungeva «Conservazione: Luogo fresco e asciutto»
+-- tornava recedibile per «Cambio idea» (collaudo). E la timbratura una tantum
+-- girava dopo il suo trigger, che la annullava.
+--
+-- Adesso ogni riga d'ordine porta una copia di quello che decide il recesso, presa
+-- dal prodotto quando la riga nasce: la categoria, la conservazione (solo quella
+-- chiave, scritta come capita) e la spunta del negozio. La regola resta una sola,
+-- nel sito (lib/ordini/recesso-per-categoria.ts e lib/ordini/recesso.ts): la rotta
+-- la applica alla copia invece che al prodotto di oggi. Cosi' non si toglie
+-- un'esclusione che c'era all'acquisto e non se ne aggiunge una arrivata dopo.
+--   ① la copia la scrive il database, a ogni riga nuova, da qualunque strada
+--     (cassa in contanti, webhook della carta, riga scritta da un tentativo
+--     ripreso): chi inserisce non la puo' scegliere;
+--   ② una volta scritta non cambia piu';
+--   ③ le righe che esistono gia' la prendono adesso dal prodotto com'e' oggi: per
+--     loro e' la fotografia piu' vicina all'acquisto che si possa avere (cambi
+--     arrivati prima di questa migrazione non si possono piu' sapere).
+-- Il sito regge anche prima di questa migrazione: senza la copia legge il prodotto
+-- com'e', come prima.
 -- Si annulla con:
---   DROP TRIGGER IF EXISTS recesso_cambiato_il_si_segna ON public.products;
---   DROP FUNCTION IF EXISTS public.recesso_cambiato_il_si_segna();
---   ALTER TABLE public.products DROP COLUMN IF EXISTS recesso_cambiato_il;
+--   DROP TRIGGER IF EXISTS order_items_recesso_all_acquisto ON public.order_items;
+--   DROP FUNCTION IF EXISTS public.order_items_recesso_all_acquisto();
+--   DROP FUNCTION IF EXISTS public.recesso_del_prodotto_adesso(uuid);
+--   ALTER TABLE public.order_items DROP COLUMN IF EXISTS recesso_all_acquisto;
 -- =============================================================================
 
-ALTER TABLE public.products
-  ADD COLUMN IF NOT EXISTS recesso_cambiato_il timestamptz;
+ALTER TABLE public.order_items
+  ADD COLUMN IF NOT EXISTS recesso_all_acquisto jsonb;
 
-COMMENT ON COLUMN public.products.recesso_cambiato_il IS
-  'R13-021: quando e'' cambiato l''ultima volta cio'' che decide il recesso (spunta accesa, categoria, conservazione). Le esclusioni valgono solo per gli ordini nati dopo.';
+COMMENT ON COLUMN public.order_items.recesso_all_acquisto IS
+  'R13-021: quello che decideva il recesso quando la riga e'' nata: {category_id, attributes (solo la conservazione), non_recedibile}. La scrive il database; non cambia.';
 
--- La conservazione come la scrive il modulo o il caricamento da file (chiave libera nelle maiuscole).
-CREATE OR REPLACE FUNCTION public.conservazione_del_prodotto(p_attributi jsonb)
-RETURNS text
-LANGUAGE sql IMMUTABLE
-SET search_path = public
+-- La fotografia di oggi del prodotto: categoria, conservazione, spunta. NULL se il prodotto non c'e'.
+CREATE OR REPLACE FUNCTION public.recesso_del_prodotto_adesso(p_prodotto uuid)
+RETURNS jsonb
+LANGUAGE sql STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
-  SELECT string_agg(lower(btrim(value)), '|' ORDER BY value)
-    FROM jsonb_each_text(CASE WHEN jsonb_typeof(p_attributi) = 'object' THEN p_attributi ELSE '{}'::jsonb END)
-   WHERE lower(btrim(key)) = 'conservazione';
+  SELECT jsonb_build_object(
+           'category_id', p.category_id,
+           'attributes', coalesce(
+             (SELECT jsonb_object_agg(e.key, e.value)
+                FROM jsonb_each(CASE WHEN jsonb_typeof(p.attributes) = 'object' THEN p.attributes ELSE '{}'::jsonb END) e
+               WHERE lower(btrim(e.key)) = 'conservazione'),
+             '{}'::jsonb),
+           'non_recedibile', coalesce(p.non_recedibile, false)
+         )
+    FROM public.products p
+   WHERE p.id = p_prodotto;
 $$;
 
-CREATE OR REPLACE FUNCTION public.recesso_cambiato_il_si_segna()
+REVOKE ALL ON FUNCTION public.recesso_del_prodotto_adesso(uuid) FROM PUBLIC, anon, authenticated;
+
+-- ③ Le righe che ci sono gia': PRIMA del trigger, che poi rende la copia immutabile.
+UPDATE public.order_items oi
+   SET recesso_all_acquisto = public.recesso_del_prodotto_adesso(oi.product_id)
+ WHERE oi.recesso_all_acquisto IS NULL
+   AND oi.product_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.order_items_recesso_all_acquisto()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = public
+SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 BEGIN
-  IF TG_OP = 'INSERT' THEN
-    NEW.recesso_cambiato_il := now();
+  IF TG_OP = 'INSERT' OR OLD.recesso_all_acquisto IS NULL THEN
+    -- ① Dal prodotto di adesso, qualunque cosa porti chi scrive. Vale anche per una riga
+    -- vecchia rimasta senza copia (rilanciando la migrazione, la parte ③ la riempie qui).
+    NEW.recesso_all_acquisto := CASE WHEN NEW.product_id IS NULL THEN NULL
+                                     ELSE public.recesso_del_prodotto_adesso(NEW.product_id) END;
     RETURN NEW;
   END IF;
-  IF (coalesce(NEW.non_recedibile, false) AND NOT coalesce(OLD.non_recedibile, false))
-     OR NEW.category_id IS DISTINCT FROM OLD.category_id
-     OR public.conservazione_del_prodotto(NEW.attributes) IS DISTINCT FROM public.conservazione_del_prodotto(OLD.attributes) THEN
-    NEW.recesso_cambiato_il := now();
-  ELSE
-    -- Nessuno lo sposta a mano: resta quello che era.
-    NEW.recesso_cambiato_il := OLD.recesso_cambiato_il;
-  END IF;
+  -- ② Una volta scritta non cambia (nemmeno se la riga cambia prodotto).
+  NEW.recesso_all_acquisto := OLD.recesso_all_acquisto;
   RETURN NEW;
 END
 $$;
 
-REVOKE ALL ON FUNCTION public.recesso_cambiato_il_si_segna() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.order_items_recesso_all_acquisto() FROM PUBLIC, anon, authenticated;
 
--- Il nome viene dopo «il_recesso_si_toglie_solo_agli_alimenti» (i BEFORE girano in ordine
--- alfabetico): la data si segna sulla spunta come l'ha lasciata il guardiano degli alimenti.
--- Solo sulle colonne che contano (non a ogni scorta che scende), piu' la data stessa: chi la
--- riscrive a mano dal browser se la vede rimettere com'era.
-DROP TRIGGER IF EXISTS recesso_cambiato_il_si_segna ON public.products;
-CREATE TRIGGER recesso_cambiato_il_si_segna
-  BEFORE INSERT OR UPDATE OF non_recedibile, category_id, attributes, recesso_cambiato_il ON public.products
+DROP TRIGGER IF EXISTS order_items_recesso_all_acquisto ON public.order_items;
+CREATE TRIGGER order_items_recesso_all_acquisto
+  BEFORE INSERT OR UPDATE OF recesso_all_acquisto, product_id ON public.order_items
   FOR EACH ROW
-  EXECUTE FUNCTION public.recesso_cambiato_il_si_segna();
-
--- Le spunte accese oggi non sanno da quando: valgono dagli ordini nati da adesso.
-UPDATE public.products
-   SET recesso_cambiato_il = now()
- WHERE non_recedibile AND recesso_cambiato_il IS NULL;
+  EXECUTE FUNCTION public.order_items_recesso_all_acquisto();
