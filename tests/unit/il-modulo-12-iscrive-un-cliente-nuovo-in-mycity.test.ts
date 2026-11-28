@@ -60,6 +60,9 @@ vi.mock('@/lib/supabase/server', () => ({
       const q: Record<string, unknown> = {
         select: () => q,
         limit: () => q,
+        // 28/11/2026 (onda 3, R11-005) — I negozi iscritti prima del segno si cercano fra i preventivi nati prima
+        // di una data: qui il filtro non serve, la lettura passa da `then` qui sotto (che cerca per nome).
+        lt: () => q,
         eq: (c: string, v: unknown) => { filtri[c] = v; return q; },
         maybeSingle: async () => ({
           data: tabella === 'profiles' ? db.profili.get(String(filtri.id)) ?? null

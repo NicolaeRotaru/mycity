@@ -119,8 +119,9 @@ export async function attivitaGiaIscritta(admin: SupabaseClient, a: Pick<NuovaAt
     }
   }
   // Collaudo del 27/11: un nome scritto in un altro modo («BAR SPORT» e «Bar Sport») ha la stessa email ma non
-  // si trova dal nome. Si cerca allora dall'email, solo fra gli utenti creati dal sito.
-  const trovato = await utenteDallEmail(admin, email);
+  // si trova dal nome. Si cerca allora dall'email, solo fra gli utenti creati dal sito (e fra i negozi di
+  // prima del segno, R11-005).
+  const trovato = await utenteDellAttivita(admin, email);
   if (!trovato.utente?.delSito) return null;
   const profilo = await admin.from('profiles').select('store_address').eq('id', trovato.utente.id).maybeSingle();
   return { id: trovato.utente.id, indirizzo: (profilo.data as { store_address?: string | null } | null)?.store_address ?? null };
@@ -161,7 +162,9 @@ type UtenteTrovato = { id: string; bloccato: boolean; delSito: boolean };
  * dell'agente): serve quando un'iscrizione si è fermata a metà. Dallo stesso giorno riconosce anche l'utente
  * il cui titolare ha già accettato, dal segno dell'email di sistema.
  */
-async function utenteDallEmail(admin: SupabaseClient, email: string): Promise<{ utente: UtenteTrovato | null; cercato: boolean; errore?: string }> {
+type RicercaUtente = { utente: UtenteTrovato | null; cercato: boolean; errore?: string };
+
+async function utenteDallEmail(admin: SupabaseClient, email: string): Promise<RicercaUtente> {
   for (let page = 1; page <= PAGINE_UTENTI; page += 1) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: PER_PAGINA });
     if (error || !data) return { utente: null, cercato: false, errore: `utenti non letti: ${error?.message ?? 'risposta vuota'}` };
@@ -178,6 +181,57 @@ async function utenteDallEmail(admin: SupabaseClient, email: string): Promise<{ 
   return { utente: null, cercato: false, errore: `ricerca ferma ai primi ${PAGINE_UTENTI * PER_PAGINA} utenti` };
 }
 
+/**
+ * 28/11/2026 (onda 3, R11-005) — I NEGOZI CHE AVEVANO GIÀ ACCETTATO PRIMA DEL SEGNO.
+ *
+ * Il segno `app_metadata.email_di_sistema` nasce con gli utenti creati dopo la correzione del 27/11 sera
+ * (mycity#356, unita alle 22:20); la 999f lo dà solo a chi ha ancora l'email finta. A chi aveva GIÀ accettato
+ * prima, l'email finta non c'è più da nessuna parte in Supabase Auth (GoTrue riscrive anche l'identità):
+ * per un nuovo invio dal modulo 12 o dal pulsante quel negozio non esisteva, e ne nasceva un secondo.
+ *
+ * Qui lo si ritrova dai dati pubblici, senza scrivere niente su Supabase Auth: il preventivo col link (solo
+ * il sito ne crea) e il profilo col nome e la città con cui era stato iscritto. L'email finta è ricavata
+ * proprio da quei due (`emailDiSistema`), e all'accettazione il sito non li cambia (lib/agenzia/
+ * preventivo-col-codice.ts scrive solo l'indirizzo). Resta fuori solo un negozio che dopo ha cambiato nome o
+ * città dalla sua pagina.
+ *
+ * Si guardano solo i preventivi nati prima di `ISCRITTI_PRIMA_DEL_SEGNO`: quelli dopo hanno il segno e si
+ * ritrovano già dagli utenti. L'elenco è chiuso e non cresce più. Vale anche per Ora del Gusto (migrazione
+ * 708), la cui email finta non ha la forma di `emailDiSistema`.
+ */
+export const ISCRITTI_PRIMA_DEL_SEGNO = '2026-11-28T12:00:00.000Z';
+
+type RigaPrimaDelSegno = { seller_id: string; profiles: ProfiloPrimaDelSegno | ProfiloPrimaDelSegno[] | null };
+type ProfiloPrimaDelSegno = { store_name?: string | null; city?: string | null };
+
+async function negozioIscrittoPrimaDelSegno(admin: SupabaseClient, email: string): Promise<{ id: string | null } | { errore: string }> {
+  const { data, error } = await admin
+    .from('preventivi_con_codice')
+    .select('seller_id, profiles!inner(store_name, city)')
+    .lt('creato_il', ISCRITTI_PRIMA_DEL_SEGNO)
+    .limit(1000);
+  if (error) return { errore: `negozi iscritti prima del segno non letti: ${error.message}` };
+  for (const r of (data ?? []) as RigaPrimaDelSegno[]) {
+    const p = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles;
+    const nome = String(p?.store_name ?? '').trim();
+    if (nome && emailDiSistema({ nome, citta: p?.city ?? undefined }) === email) return { id: r.seller_id };
+  }
+  return { id: null };
+}
+
+/**
+ * L'utente dell'attività: dall'email o dal segno (`utenteDallEmail`) e, se lì non c'è, fra i negozi iscritti
+ * prima del segno (R11-005). Un «non c'è» resta sicuro solo se tutte e due le ricerche sono arrivate in fondo.
+ */
+async function utenteDellAttivita(admin: SupabaseClient, email: string): Promise<RicercaUtente> {
+  const trovato = await utenteDallEmail(admin, email);
+  if (!trovato.cercato || trovato.utente) return trovato;
+  const prima = await negozioIscrittoPrimaDelSegno(admin, email);
+  if ('errore' in prima) return { utente: null, cercato: false, errore: prima.errore };
+  // Ha un preventivo col link: l'ha creato il sito.
+  return prima.id ? { utente: { id: prima.id, bloccato: false, delSito: true }, cercato: true } : trovato;
+}
+
 export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): Promise<EsitoIscrizione> {
   const email = emailDiSistema(a);
   const guasto = (dettaglio: string): EsitoIscrizione => ({ ok: false, motivo: 'guasto', dettaglio });
@@ -188,7 +242,8 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): 
   let id: string | null = null;
   let nuova = false;
   let recuperata = false;
-  let trovato = await utenteDallEmail(admin, email);
+  // 28/11/2026 (R11-005) — Anche fra i negozi che avevano già accettato prima del segno.
+  let trovato = await utenteDellAttivita(admin, email);
   if (!trovato.cercato) return guasto(trovato.errore ?? 'utenti non letti');
   if (!trovato.utente) {
     const creato = await admin.auth.admin.createUser({
