@@ -22,7 +22,7 @@ import { dopoLaRisposta } from '@/lib/api/dopo-la-risposta';
 import { motivoFasciaRifiutata } from '@/lib/quando-arriva';
 import { fasciaAlGiornoDellOrdine } from '@/lib/ordini/fascia-leggibile';
 import { orariDeiNegozi, rimborsaLaFasciaPersa } from './fascia-al-pagamento';
-import { cartaGiaTornata, incassoDiversoDalPreventivo, pagatoSuCarrelloScaduto, type CarrelloLetto } from './pagamento-senza-ordine';
+import { cartaGiaTornata, incassoDiversoDalPreventivo, pagatoSuCarrelloChiuso, pagatoSuCarrelloScaduto, type CarrelloLetto } from './pagamento-senza-ordine';
 import { completaGliArticoliDelTentativoMorto, righeDegliArticoli } from './articoli-del-tentativo-morto';
 
 export type PendingGroup = {
@@ -157,8 +157,15 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
     }
   }
 
+  // R13-016/017 — Un carrello già chiuso (fascia persa, quadratura, carta tornata, cassa) non rifà il giro:
+  // con la fascia «Adesso» e il negozio riaperto l'ordine nasceva già rimborsato.
+  const perLaCarta = { pendingCheckoutId, paymentIntent, carta, groups, buyerId };
+  if (pending.status === 'CANCELED' || pending.status === 'MISMATCH') {
+    await pagatoSuCarrelloChiuso(admin, stripe, session, carrello, perLaCarta);
+    return;
+  }
   // 26/11/2026 — LA CARTA GIÀ TORNATA: rimborsata o contestata mentre questo avviso falliva (pagamento-senza-ordine.ts).
-  if (await cartaGiaTornata(admin, stripe, session, { pendingCheckoutId, paymentIntent, carta, groups, buyerId })) return;
+  if (await cartaGiaTornata(admin, stripe, session, perLaCarta)) return;
 
   // 31/10/2026 — LA FASCIA SI GUARDA QUANDO SI PAGA, E SI SCRIVE DAL GIORNO DELL'ORDINE.
   // La rotta la controlla quando apre la pagina di Stripe, che resta pagabile per ore; l'ordine

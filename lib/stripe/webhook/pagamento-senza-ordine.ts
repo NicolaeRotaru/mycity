@@ -132,6 +132,75 @@ export async function pagatoSuCarrelloScaduto(
 }
 
 /**
+ * 28/11/2026 (R13-016, R13-017, onda 3) — UN CARRELLO GIÀ CHIUSO NON RIAPRE.
+ *
+ * Il gestore usciva subito solo per COMPLETED ed EXPIRED. Un carrello chiuso da un passaggio
+ * precedente — rimborsato per la fascia non più possibile, per l'incasso diverso dal preventivo
+ * (MISMATCH, o CANCELED prima della 126), per la carta già tornata, o chiuso dalla cassa che non
+ * ha salvato l'id della pagina — al ritorno dello stesso evento rifaceva tutto il giro: rimborso e
+ * avviso di nuovo, e con la fascia «Adesso» e il negozio riaperto l'ordine NASCEVA, già rimborsato.
+ * Ora un carrello CANCELED o MISMATCH finisce qui (lo chiama ordini.ts dopo aver letto la carta):
+ *   ① ordini già nati (carrello nato a metà): sono il lavoro di un passaggio precedente, niente da fare;
+ *   ② carta già rimborsata per intero: il passaggio che ha chiuso il carrello l'ha già fatto e detto;
+ *   ③ carta rimborsata in parte o contestata: è il caso della carta già tornata, con le sue chiavi;
+ *   ④ carta intatta (la cassa ha chiuso un carrello che poi è stato pagato lo stesso): torna tutto al
+ *     cliente, e gli amministratori e il cliente lo sanno una volta sola.
+ */
+export async function pagatoSuCarrelloChiuso(
+  admin: Admin,
+  stripe: StripeClient,
+  session: Stripe.Checkout.Session,
+  pending: CarrelloLetto,
+  a: { pendingCheckoutId: string; paymentIntent: string | null; carta: Stripe.Charge | null; groups: PendingGroup[]; buyerId: string },
+): Promise<void> {
+  const { pendingCheckoutId, paymentIntent: pagamento, carta } = a;
+  const { data: nati, error: errNati } = await admin.from('orders').select('id').eq('stripe_session_id', session.id);
+  if (errNati) throw new Error(`[stripe] carrello già chiuso: ordini non letti (${errNati.message})`);
+  if (nati && nati.length > 0) {
+    logger.info('[stripe] carrello già chiuso con ordini nati: nessun ordine nuovo', { pendingCheckoutId, stato: pending.status });
+    return;
+  }
+  const importoCents = session.amount_total ?? 0;
+  if (!pagamento || importoCents <= 0) return;
+  const giaTornati = carta?.amount_refunded ?? 0;
+  if (carta && (carta.refunded || (giaTornati > 0 && giaTornati >= carta.amount))) {
+    logger.info('[stripe] carrello già chiuso e carta già rimborsata: niente da fare', { pendingCheckoutId, stato: pending.status });
+    return;
+  }
+  if (carta && (carta.disputed || giaTornati > 0)) {
+    await cartaGiaTornata(admin, stripe, session, a);
+    return;
+  }
+  let esito: EsitoDelRimborso;
+  try {
+    esito = await rimborsaQuelloCheResta(stripe, pagamento, `refund_carrello_chiuso_${pendingCheckoutId}`, {
+      motivo: 'carrello_chiuso', pending_checkout_id: pendingCheckoutId,
+    });
+  } catch (err) {
+    logger.error('[stripe] rimborso su carrello già chiuso non riuscito', { pendingCheckoutId, err });
+    throw err;
+  }
+  if (esito === 'gia-tornato') {
+    // Il caso normale: il passaggio che ha chiuso il carrello l'aveva già rimborsato e detto.
+    logger.info('[stripe] carrello già chiuso e già rimborsato: niente da fare', { pendingCheckoutId, stato: pending.status });
+    return;
+  }
+  await notifyAdmins(
+    'Pagamento arrivato su un carrello già chiuso',
+    `Sul carrello ${pendingCheckoutId}, già chiuso (${pending.status}), è arrivato un pagamento: nessun ordine creato. ${comeEAndato(esito)}`,
+    '/admin/orders',
+    { unaVoltaPer: `carrello-chiuso:${pendingCheckoutId}` },
+  );
+  if (esito === 'rimborsato') {
+    await avvisaIlClienteDelRimborsoAutomatico(admin, session, {
+      chiave: `carrello-chiuso-cliente:${pendingCheckoutId}`, buyerId: pending.buyer_id, traccia: { pendingCheckoutId },
+      frase: `Hai pagato ${formatPriceFromCents(importoCents)}, ma il carrello era già stato chiuso: ti abbiamo rimborsato e nessun ordine è stato creato.`,
+      invito: "Puoi rifare l'ordine dal carrello.", oggetto: 'Pagamento rimborsato: il tuo ordine non è stato creato', motivo: 'il carrello era già stato chiuso.',
+    });
+  }
+}
+
+/**
  * 065 — QUADRATURA: QUELLO CHE E' ENTRATO E QUELLO CHE AVEVAMO PREVENTIVATO.
  *
  * Il checkout calcola il totale atteso e lo salva in `pending_checkouts.total_cents`. Il webhook
