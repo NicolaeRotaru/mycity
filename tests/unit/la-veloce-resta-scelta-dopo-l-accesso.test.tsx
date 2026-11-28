@@ -36,6 +36,7 @@ import { FASCE_DI_DOMANI } from '@/lib/quando-arriva';
 import { VOCE_CONSEGNA } from '@/lib/promesse-pubbliche';
 import { monta, testoVisibile } from './aiuti/monta-componente';
 import { accendi } from './aiuti/schermo';
+import { ATTESA_ZONA_MS } from '@/components/checkout/ShippingAddressForm';
 
 const avvisi = vi.hoisted(() => ({ errori: [] as string[] }));
 vi.mock('sonner', () => ({
@@ -136,6 +137,11 @@ async function cassaDopoLAccesso(fuso: string, istanteUtc: string, gruppi: typeo
   };
   const pagina = (await monta('app/checkout/page.tsx')).default;
   schermo = accendi(pagina, {});
+  await assesta();
+  // Onda 3, R18-018 — l'indirizzo della bozza è scritto a mano: la cassa cerca dove sta (mezzo secondo
+  // dopo, poi la rete, che qui risponde 503 = «non so») e intanto «Ordina» aspetta. Qui si aspetta che
+  // la ricerca finisca, così il pulsante dipende solo dalla veloce, che è quello che la prova misura.
+  await act(async () => { await new Promise((r) => setTimeout(r, ATTESA_ZONA_MS + 50)); });
   await assesta();
   const s = schermo;
   const tessera = (nome: string) => s.radice.querySelector<HTMLButtonElement>(`button[aria-label^="${nome},"]`);

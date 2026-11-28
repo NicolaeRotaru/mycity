@@ -171,8 +171,11 @@ describe('② la pagina passa al conto il suo stato, senza riscriverlo', () => {
     const arg = c.arguments[0];
     expect(arg && ts.isObjectLiteralExpression(arg), 'lo stato si passa come oggetto scritto lì').toBe(true);
     const props = (arg as ts.ObjectLiteralExpression).properties;
+    // Onda 3, R18-006 — l'unica eccezione dichiarata: i gruppi del conto sono quelli della cassa senza le
+    // righe esaurite (che restano in elenco col loro riquadro e fermano «Ordina»): il totale a schermo è
+    // quello che si può ordinare. Senza righe esaurite `groupsDelConto` è `groups`, lo stesso oggetto.
     const riscritti = props
-      .filter((p) => !ts.isShorthandPropertyAssignment(p) && nomeDi(p) !== 'usaCredito')
+      .filter((p) => !ts.isShorthandPropertyAssignment(p) && nomeDi(p) !== 'usaCredito' && p.getText() !== 'groups: groupsDelConto')
       .map((p) => p.getText());
     expect(riscritti, 'un valore dello stato è stato riscritto a mano invece di passare quello della cassa').toEqual([]);
     expect(props.map(nomeDi).sort()).toEqual(

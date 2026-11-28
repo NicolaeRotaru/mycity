@@ -292,7 +292,9 @@ describe('③ il prezzo mostrato è quello che verrà addebitato', () => {
   });
 
   it('il totale e i gruppi nascono dalle righe aggiornate, non da quelle di ieri', () => {
-    expect(CARRELLO).toContain('cartTotal(righe)');
+    // Onda 3, R18-006 — il totale sulle righe aggiornate E ordinabili (quelle esaurite o nascoste no).
+    expect(CARRELLO).toMatch(/const ordinabili = righe\.filter\(/);
+    expect(CARRELLO).toContain('cartTotal(ordinabili)');
     expect(CARRELLO).toContain('for (const it of righe)');
   });
 

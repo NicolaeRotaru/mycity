@@ -22,6 +22,7 @@ import {
 import { scriviCampanella } from '@/lib/ordini/campanella';
 import { recessoAperto } from '@/lib/ordini/termine-del-recesso';
 import { segnaIDeperibili } from '@/lib/ordini/recesso-per-categoria';
+import { FRASE_RESO_APERTO, percheNonSiChiedeUnAltroReso, type ResoGiaChiesto } from '@/lib/ordini/un-altro-reso';
 
 export const runtime = 'nodejs';
 
@@ -172,7 +173,7 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
   const supa = await getServerSupabase();
   const { data: order, error: oErr } = await supa
     .from('orders')
-    .select('id, user_id, seller_id, delivery_status, delivered_at, total_price, created_at')
+    .select('id, user_id, seller_id, delivery_status, delivered_at, total_price, created_at, payment_status')
     .eq('id', body.orderId)
     .single();
 
@@ -259,7 +260,35 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
     .in('status', ['REQUESTED', 'APPROVED', 'SHIPPED_BACK', 'RECEIVED'])
     .limit(1)
     .maybeSingle();
-  if (existing) return ApiErrors.invalidRequest("Esiste già una richiesta di reso aperta per questo ordine");
+  if (existing) return ApiErrors.invalidRequest(FRASE_RESO_APERTO);
+
+  /**
+   * 28/11/2026 (onda 3, R18-004) — DOPO UN RESO RIMBORSATO, LA STESSA REGOLA DELLA PAGINA.
+   * Qui si guardavano solo i resi aperti: su un ordine già rimborsato (per intero, o col reso
+   * dell'intero ordine, o di questo stesso articolo) la richiesta passava (201), il negozio ne
+   * riceveva una inutile e il bonifico del resto tornava fermo. La regola è una sola
+   * (lib/ordini/un-altro-reso.ts) e la leggono anche il modulo e la pagina dell'ordine. Se la
+   * lettura dei resi rimborsati cade si decide come prima (solo gli aperti): una richiesta in più
+   * non sposta soldi, la decide il negozio.
+   */
+  let rimborsati: ResoGiaChiesto[] = [];
+  try {
+    const letti = await supa
+      .from('returns')
+      .select('status, order_item_id')
+      .eq('order_id', body.orderId)
+      .in('status', ['REFUNDED']);
+    if (letti.error) throw new Error(letti.error.message);
+    if (Array.isArray(letti.data)) rimborsati = letti.data as ResoGiaChiesto[];
+  } catch (e) {
+    logger.warn('[returns] resi rimborsati non letti: decido sui soli aperti', { orderId: body.orderId, e });
+  }
+  const nonSiPuo = percheNonSiChiedeUnAltroReso({
+    resi: rimborsati,
+    pagamento: (order as { payment_status?: string | null }).payment_status ?? null,
+    articolo: body.orderItemId ?? null,
+  });
+  if (nonSiPuo) return ApiErrors.conflict(nonSiPuo);
 
   const admin = getAdminSupabase();
   const { data: ret, error: insErr } = await admin
