@@ -140,8 +140,9 @@ describe('il fattorino segna «cliente assente»', () => {
     expect(corpo).toMatchObject({ ok: true, motivo: 'cliente_assente', refundId: null });
     expect(db.ordine.delivery_status).toBe('CANCELED');
     expect(refundOrderMock).not.toHaveBeenCalled();
-    // La merce torna al negozio come in ogni annullo.
-    expect(db.rpc.some((c) => c.name === 'restore_stock_for_order' && c.args.p_order_id === ID)).toBe(true);
+    // Onda 3, R18-005 — la merce è ancora col fattorino: l'annullo non la rimette in vendita, lo fa il
+    // negozio quando gli arriva (prova: onda3-r18-005-cliente-assente-merce-in-vendita-al-rientro).
+    expect(db.rpc.some((c) => c.name === 'restore_stock_for_order')).toBe(false);
     expect(db.notifiche.length).toBe(1);
   });
 
@@ -197,7 +198,7 @@ describe('il fattorino segna «cliente assente»', () => {
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     expect(db.scritture.length).toBe(1);
     expect(db.rpc.filter((c) => c.name === 'wallet_credit').length).toBe(1);
-    expect(db.rpc.filter((c) => c.name === 'restore_stock_for_order').length).toBe(1);
+    expect(db.rpc.filter((c) => c.name === 'restore_stock_for_order').length).toBe(0);
   });
 
   it('un ordine che non esiste è 404', async () => {

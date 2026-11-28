@@ -431,6 +431,37 @@ export default function SellerOrderDetailPage(props: { params: Promise<{ id: str
     onError: (err: unknown) => toast.error(friendlyError(err)),
   });
 
+  /**
+   * 28/11/2026 (onda 3, R18-005) — LA MERCE TORNATA IN NEGOZIO LA RIMETTE IN VENDITA IL NEGOZIO.
+   * Col «cliente assente» (e con l'annullo di un ordine già ritirato) la merce è ancora col fattorino:
+   * l'annullo non la rimette in vendita, altrimenti un altro cliente la compra mentre è nel suo zaino.
+   * Quando arriva in negozio, la rimette il negoziante da qui, una volta sola
+   * (app/api/seller/orders/[id]/merce-rientrata). Se la domanda non riesce il pulsante non compare.
+   */
+  const ordineAnnullato = order?.delivery_status === 'CANCELED';
+  const { data: merceDaRimettere } = useQuery({
+    queryKey: [...queryKeys.seller.order(id), 'merce-rientrata'],
+    enabled: ordineAnnullato,
+    queryFn: async (): Promise<boolean> => {
+      const res = await fetch(`/api/seller/orders/${id}/merce-rientrata`, { cache: 'no-store' });
+      if (!res.ok) return false;
+      const r = (await res.json().catch(() => ({}))) as { daRimettere?: boolean };
+      return r.daRimettere === true;
+    },
+  });
+  const rimettiInVendita = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/seller/orders/${id}/merce-rientrata`, { method: 'POST' });
+      const r = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: { message?: string } };
+      if (!res.ok || !r.ok) throw new Error(r.error?.message ?? 'Non sono riuscito a rimettere la merce in vendita');
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: [...queryKeys.seller.order(id), 'merce-rientrata'] });
+      toast.success('Merce di nuovo in vendita');
+    },
+    onError: (err: unknown) => toast.error(friendlyError(err)),
+  });
+
   if (isLoading) return <LoadingState />;
   // Se la lettura fallisce, il negoziante leggeva «Ordine non trovato» su un ordine che ha appena
   // incassato, e non aveva nessun modo di riprovare: se non accetta in tempo, l'ordine scade.
@@ -658,6 +689,17 @@ export default function SellerOrderDetailPage(props: { params: Promise<{ id: str
       {order.rider_id && STATI_DEL_FATTORINO.includes(order.delivery_status) && (
         <div className="bg-primary-50 border border-primary-200 rounded-xl p-4 text-sm text-primary-800 flex items-center gap-2">
           <Bike size={16} aria-hidden className="shrink-0" /> <span>Fattorino <strong>{order.rider?.full_name ?? 'assegnato'}</strong> sta gestendo la consegna.</span>
+        </div>
+      )}
+      {ordineAnnullato && merceDaRimettere === true && (
+        <div className="bg-accent-50 border border-accent-200 rounded-xl p-4 text-sm text-accent-800 flex flex-wrap items-center gap-3">
+          <Package size={16} aria-hidden className="shrink-0" />
+          <span className="min-w-0 flex-1">
+            La merce di quest’ordine non è ancora tornata in vendita. Quando il fattorino te la riporta, rimettila in vendita da qui.
+          </span>
+          <Button type="button" size="sm" variant="secondary" loading={rimettiInVendita.isPending} onClick={() => rimettiInVendita.mutate()}>
+            È tornata: rimettila in vendita
+          </Button>
         </div>
       )}
       {/* CONTANTI: avviso incasso al rider. R06-014 — Al futuro finché la consegna non è chiusa; a

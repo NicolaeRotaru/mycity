@@ -20,7 +20,7 @@ export const runtime = 'nodejs';
  * nuovo e niente trattenute. Dopo aver provato a telefonare, il fattorino segna
  * «cliente assente» e l'ordine si annulla come ogni altro annullo, con
  * `annullaERimborsa`: con la carta torna tutto, coi contanti non si paga
- * niente, la merce torna a magazzino del negozio.
+ * niente, la merce torna al negozio (e in vendita quando il negozio la riceve: R18-005).
  *
  * Chi può: solo il fattorino assegnato all'ordine, e solo con l'ordine «in
  * consegna». Il doppio tocco non rende due volte: se l'ordine è già annullato
@@ -75,6 +75,10 @@ async function handler(user: { id: string }, idGrezzo: string, profilo?: Profilo
     reason: 'Ordine annullato: cliente assente alla consegna',
     metadata: { canceled_by: user.id, source: MOTIVO_CLIENTE_ASSENTE },
     motivoCredito: 'order_canceled_cliente_assente',
+    // 28/11/2026 (onda 3, R18-005) — La merce è ancora nello zaino del fattorino: l'annullo non la rimette
+    // in vendita. La rimette il negozio quando gli arriva davvero (app/api/seller/orders/[id]/merce-rientrata):
+    // prima l'ultima torta era di nuovo comprabile un minuto dopo, mentre era ancora col fattorino.
+    merceNonTorna: true,
   });
 
   if (!esito.ok) {
@@ -118,7 +122,9 @@ async function handler(user: { id: string }, idGrezzo: string, profilo?: Profilo
           // torna la merce e la differenza della consegna (COSA_TORNA). La cifra la dice l'email.
           `${primaFrase} Il rimborso sulla carta è partito: l'importo è nell'email «Rimborso emesso».`
         : `${primaFrase} Non devi pagare niente.`;
-  const fraseAlNegozio = `Il cliente dell'ordine #${sigla} non era in casa: la merce torna in negozio.`;
+  const fraseAlNegozio =
+    `Il cliente dell'ordine #${sigla} non era in casa: il fattorino ti riporta la merce. ` +
+    'Quando ti arriva, rimettila in vendita dalla scheda dell’ordine.';
   const { error: nErr } = await admin.from('notifications').insert([
     {
       category: 'order',
