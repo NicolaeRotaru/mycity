@@ -209,6 +209,21 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
         'La merce è già in viaggio o in negozio: la richiesta non si può più ritirare. Scrivi al negozio.',
       );
     }
+    /**
+     * 28/11/2026 (onda 3, R03-012) — IL RESO APPROVATO COL RIMBORSO NON SI RITIRA.
+     *
+     * «Approva» con l'importo (`decide`) scrive APPROVED e la cifra, poi emette il rimborso. Se il cliente
+     * ritirava la richiesta in quei secondi, il ritiro passava da APPROVED: al negozio arrivava «↩ Il
+     * cliente ha ritirato la richiesta di reso» mentre il rimborso partiva lo stesso, e il giro dei
+     * bonifici vedeva l'ordine senza reso aperto. Un reso APPROVED con la cifra del rimborso e senza il suo
+     * riferimento ha il rimborso in volo (o già uscito, con la scrittura sul reso caduta): non si ritira.
+     * Se il rimborso non parte, `decide` rimette il reso in attesa, e da lì si può ritirare.
+     */
+    if (ret.status === 'APPROVED' && Number(ret.refund_amount_cents ?? 0) > 0 && !ret.refund_id) {
+      return ApiErrors.conflict(
+        'Il negozio ha approvato il reso con il rimborso: la richiesta non si può più ritirare. Il rimborso lo trovi nella pagina dell’ordine.',
+      );
+    }
   }
 
   // Un «rimborsato» rimasto a meta' si riprende (vedi `ripresa`, piu' sotto).
