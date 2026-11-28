@@ -1582,6 +1582,7 @@ export interface Database {
           variant_label: string | null;
           product_name: string | null;
           product_image: string | null;
+          recesso_all_acquisto: Json | null;
         };
         Insert: {
           id?: string;
@@ -1593,6 +1594,7 @@ export interface Database {
           variant_label?: string | null;
           product_name?: string | null;
           product_image?: string | null;
+          recesso_all_acquisto?: Json | null;
         };
         Update: {
           id?: string;
@@ -1604,6 +1606,7 @@ export interface Database {
           variant_label?: string | null;
           product_name?: string | null;
           product_image?: string | null;
+          recesso_all_acquisto?: Json | null;
         };
         Relationships: [];
       };
@@ -2313,7 +2316,6 @@ export interface Database {
           dove_servizio: string | null;
           tolto_dallo_staff_at: string | null;
           external_sync_error_at: string | null;
-          recesso_cambiato_il: string | null;
         };
         Insert: {
           id?: string;
@@ -2345,7 +2347,6 @@ export interface Database {
           dove_servizio?: string | null;
           tolto_dallo_staff_at?: string | null;
           external_sync_error_at?: string | null;
-          recesso_cambiato_il?: string | null;
         };
         Update: {
           id?: string;
@@ -2377,7 +2378,6 @@ export interface Database {
           dove_servizio?: string | null;
           tolto_dallo_staff_at?: string | null;
           external_sync_error_at?: string | null;
-          recesso_cambiato_il?: string | null;
         };
         Relationships: [];
       };
