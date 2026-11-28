@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { scriviVisita } from '@/lib/agenzia/visita-sdg';
+import { meseDelCanone } from '@/lib/agenzia/mese-del-canone';
+import { formatDate, formatPriceFromCents } from '@/lib/format';
 
 /**
  * I PREVENTIVI COL LINK — 24/11/2026. Il link da mandare al titolare di un'attività in «modalità
@@ -28,6 +30,17 @@ type Riga = {
 
 const NOMI_FASCE: Record<string, string> = { base: 'Base', business: 'Business', premium: 'Premium' };
 
+/** 28/11/2026 (onda3 R04-006) — Canone e giorno dello sblocco di un abbonamento in contanti in corso. */
+type InContanti = { sellerId: string; fascia: string; canoneCentesimi: number | null; sbloccatoIl: string };
+
+/** Se la lettura non riesce (per esempio senza la migrazione 999) la lista resta com'era, senza canone. */
+async function leggiInContanti(): Promise<InContanti[]> {
+  const r = await fetch('/api/admin/abbonamenti-in-contanti', { cache: 'no-store' });
+  const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: InContanti[] } | null;
+  if (!r.ok || !corpo?.ok) return [];
+  return corpo.data ?? [];
+}
+
 const STATO: Record<Riga['stato'], string> = { aperto: 'Da mandare / in attesa', accettato: 'Accettato', chiuso: 'Chiuso' };
 const quando = (d: string | null) => (d ? new Date(d).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Rome' }) : '—');
 
@@ -40,6 +53,9 @@ async function leggi(): Promise<Riga[]> {
 
 export default function PreventiviColLink() {
   const { data, isLoading, error } = useQuery({ queryKey: ['admin', 'preventivi-col-link'], queryFn: leggi });
+  // 28/11/2026 (onda3 R04-006) — Il canone salvato e da quando la pagina è sbloccata: prima non si vedevano.
+  const { data: inContanti } = useQuery({ queryKey: ['admin', 'abbonamenti-in-contanti'], queryFn: leggiInContanti });
+  const contantiPerNegozio = new Map((inContanti ?? []).map((c) => [c.sellerId, c]));
   const client = useQueryClient();
   const [fermando, setFermando] = useState<string | null>(null);
 
@@ -53,6 +69,7 @@ export default function PreventiviColLink() {
       if (!risposta.ok || !corpo?.ok) throw new Error(corpo?.error?.message ?? 'Non sono riuscito a fermarlo');
       toast.success('Abbonamento fermato: la pagina è tornata in demo');
       await client.invalidateQueries({ queryKey: ['admin', 'preventivi-col-link'] });
+      await client.invalidateQueries({ queryKey: ['admin', 'abbonamenti-in-contanti'] });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Non sono riuscito a fermarlo');
     } finally {
@@ -87,6 +104,16 @@ export default function PreventiviColLink() {
                 </button>
               </div>
             )}
+            {r.sbloccatoInContanti && contantiPerNegozio.get(r.sellerId) && (() => {
+              const c = contantiPerNegozio.get(r.sellerId)!;
+              const mese = meseDelCanone(c.sbloccatoIl);
+              return (
+                <p className="text-xs text-ink-700" data-testid="canone-in-contanti">
+                  {c.canoneCentesimi !== null ? `Canone ${formatPriceFromCents(c.canoneCentesimi)} al mese · ` : ''}
+                  sbloccata dal {formatDate(c.sbloccatoIl)}{mese !== null ? ` · ${mese}° mese` : ''}
+                </p>
+              );
+            })()}
             <p className="text-xs text-ink-600">Scheda del locale da n8n: {r.schedaRicevutaIl ? `ricevuta ${quando(r.schedaRicevutaIl)}` : 'non ancora arrivata (la bozza resta generica)'}</p>
             {r.stato === 'aperto' && (
               <div className="mt-2 flex flex-wrap items-center gap-2">

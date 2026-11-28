@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { RotateCcw, Check, X, Truck, PackageCheck, Undo2 } from 'lucide-react';
@@ -9,6 +9,7 @@ import { formatPrice, formatDate } from '@/lib/format';
 import { friendlyError } from '@/lib/errors';
 import { apiErrorMessage } from '@/lib/errors';
 import { fotoDiCasa } from '@/lib/storage/foto-di-casa';
+import { DURATA_LINK_FOTO_RESO, SECCHIO_DEI_RESI, percorsoFotoPrivata } from '@/lib/storage/foto-del-reso';
 import {
   eUnRecesso,
   MOTIVO_MINIMO_CARATTERI,
@@ -49,6 +50,48 @@ const STATUS_META: Record<string, { label: string; cls: string }> = {
   REFUNDED:     { label: 'Rimborsato',              cls: 'bg-olive-100 text-olive-700' },
   CANCELED:     { label: 'Annullato',               cls: 'bg-cream-200 text-ink-600' },
 };
+
+/**
+ * 28/11/2026 (onda3 R04-002) — UNA FOTO DEL RESO NEL MAGAZZINO CHIUSO SI GUARDA CON UN LINK A
+ * SCADENZA. Il riferimento salvato («…/object/authenticated/returns/…») non si apre senza
+ * permesso: il negozio chiede allo storage un link che dura un'ora (la regola della 500 lascia
+ * leggere il negozio di quell'ordine). Le foto vecchie, nel magazzino pubblico, restano come prima.
+ */
+function FotoDelReso({ url, indice }: { url: string; indice: number }) {
+  const percorso = percorsoFotoPrivata(url);
+  const [firmato, setFirmato] = useState<string | null>(null);
+  const [caduta, setCaduta] = useState(false);
+  useEffect(() => {
+    if (!percorso) return;
+    let viva = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase.storage.from(SECCHIO_DEI_RESI).createSignedUrl(percorso, DURATA_LINK_FOTO_RESO);
+        if (!viva) return;
+        if (error || !data?.signedUrl) setCaduta(true);
+        else setFirmato(data.signedUrl);
+      } catch {
+        if (viva) setCaduta(true);
+      }
+    })();
+    return () => {
+      viva = false;
+    };
+  }, [percorso]);
+  const indirizzo = percorso ? firmato : url;
+  if (!indirizzo) {
+    return (
+      <span className="flex w-20 h-20 items-center justify-center rounded-lg bg-cream-100 border border-cream-200 p-1 text-center text-xs text-ink-600">
+        {caduta ? 'Foto non disponibile' : `Foto ${indice + 1}…`}
+      </span>
+    );
+  }
+  return (
+    <a href={indirizzo} target="_blank" rel="noopener noreferrer" className="relative w-20 h-20 rounded-lg overflow-hidden bg-cream-100 border border-cream-200">
+      <img src={indirizzo} alt={`Foto reso ${indice + 1}`} loading="lazy" className="w-full h-full object-cover" />
+    </a>
+  );
+}
 
 /** Una riga dell'ordine come la legge la pagina del negozio. */
 export type RigaDelReso = RigaDellOrdine & RigaOrdine & { variant_label?: string | null };
@@ -264,9 +307,7 @@ export default function ReturnRequestCard({ ret, orderTotal, righe, scontoCents 
         {Array.isArray(ret.photo_urls) && ret.photo_urls.filter(fotoDiCasa).length > 0 && (
           <div className="flex flex-wrap gap-2">
             {ret.photo_urls.filter(fotoDiCasa).map((url, i) => (
-              <a key={i} href={url} target="_blank" rel="noopener noreferrer" className="relative w-20 h-20 rounded-lg overflow-hidden bg-cream-100 border border-cream-200">
-                <img src={url} alt={`Foto reso ${i + 1}`} loading="lazy" className="w-full h-full object-cover" />
-              </a>
+              <FotoDelReso key={i} url={url} indice={i} />
             ))}
           </div>
         )}

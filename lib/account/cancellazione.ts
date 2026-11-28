@@ -3,6 +3,7 @@ import type { getAdminSupabase } from '@/lib/supabase/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/client';
 import { logger } from '@/lib/logger';
 import { getKycProvider } from '@/lib/kyc/providers';
+import { fermaInContanti } from '@/lib/agenzia/abbonamento-contanti';
 
 type Admin = ReturnType<typeof getAdminSupabase>;
 
@@ -730,6 +731,13 @@ export async function togliLaSchedaDalFornitoreKyc(admin: Admin, userId: string)
  * la cancellazione non riesce, la persona resta con un account intero e la
  * richiesta viene ritentata: non le abbiamo tolto niente a metà.
  *
+ * 28/11/2026 (onda3 R04-003) — Il motivo per cui il ③ falliva era il guardiano
+ * degli ordini: lo stacco `user_id`/`seller_id`/`rider_id`/`cash_collected_by`
+ * = NULL fatto dalla cascata di Auth non porta né token né spia, e veniva
+ * respinto. Adesso i guardiani di ordini e profili lasciano passare quello
+ * stacco, e solo quello (migrations/onda3_R04_1_lo_stacco_alla_cancellazione_
+ * passa_i_guardiani.sql, prova tests/sql/rls/onda3-r04-chi-ha-un-ordine-si-cancella).
+ *
  * Nota: la riga del profilo punta a `auth.users` con ON DELETE CASCADE
  * (migrations/001), quindi cancellato l'utente questa riga di solito non
  * esiste più e l'aggiornamento non tocca nulla. Resta qui come rete: se un
@@ -1253,6 +1261,22 @@ export async function cancellaAccount(
       fileRimossi: file.rimossi + prove.rimossi,
       erroriFile: [...file.errori, ...prove.errori],
     };
+  }
+
+  // ②quater 28/11/2026 (onda3 R04-004) — L'ABBONAMENTO IN CONTANTI SI FERMA, COME QUELLO STRIPE.
+  // Cancellare il cliente Stripe (qui sopra) chiude i suoi abbonamenti; quello in contanti (migrazione
+  // 999) restava «in corso», e Admin → Preventivi col link continuava a dire «pagina sbloccata ·
+  // contanti da ritirare» per chi aveva chiesto di andarsene, finché la cancellazione non finiva (e
+  // per sempre se si fermava). Si ferma, non si cancella: la riga passa a `canceled` (fermaInContanti,
+  // la stessa del pulsante di Admin). Non ferma la cancellazione: dopo il ③ la riga se ne va comunque
+  // con il profilo (ON DELETE CASCADE, migrazione 706), quindi un guasto qui non lascia dati in giro.
+  if ((fermo = fuoriTempo(file.rimossi + prove.rimossi))) return fermo;
+  try {
+    const fermate = await fermaInContanti(admin, userId);
+    if (fermate === null) logger.warn('[cancellazione] abbonamento in contanti non fermato', { userId });
+    else if (fermate > 0) logger.info('[cancellazione] abbonamento in contanti fermato', { userId, fermate });
+  } catch (e) {
+    logger.warn('[cancellazione] abbonamento in contanti non fermato', { userId, err: e instanceof Error ? e.message : 'errore' });
   }
 
   // ③ Il passo che può fallire. Fin qui non abbiamo toccato niente di ciò che
