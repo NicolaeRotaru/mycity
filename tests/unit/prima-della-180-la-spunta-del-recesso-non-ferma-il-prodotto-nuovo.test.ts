@@ -25,14 +25,29 @@ afterEach(() => {
   for (const k of ['__UTENTE__', '__DATI_QUERY__', '__ESITO_QUERY__']) globali[k] = undefined;
 });
 
+// 28/11/2026 (R13-002) — La spunta vale solo sugli alimenti: la torta si mette sotto Alimentari.
+const CATEGORIE = [{ id: 'cat-alimentari', name: 'Alimentari', slug: 'alimentari', parent_id: null }];
+
 async function nuovoProdotto(colonnaPresente: boolean) {
   globali.__UTENTE__ = { id: 'seller-1' };
   globali.__DATI_QUERY__ = (o: { queryKey?: readonly unknown[] }) =>
-    o.queryKey?.[1] === 'colonna-del-recesso' ? colonnaPresente : undefined;
+    o.queryKey?.[1] === 'colonna-del-recesso'
+      ? colonnaPresente
+      : o.queryKey?.[0] === 'categories' && o.queryKey?.[1] === 'form' ? CATEGORIE : undefined;
   const mod = await monta('app/seller/products/new/page.tsx');
   const s = accendi(mod.default, {});
   await attendi();
   await attendi();
+  const categoria = Array.from(s.radice.querySelectorAll<HTMLSelectElement>('select')).find((el) =>
+    Array.from(el.options).some((o) => o.value === 'cat-alimentari'),
+  );
+  if (categoria) {
+    s.agisci(() => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(categoria, 'cat-alimentari');
+      categoria.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await attendi();
+  }
   const spunta =
     Array.from(s.radice.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).find((i) =>
       /escluso dal recesso/i.test(nomeAccessibile(i)),

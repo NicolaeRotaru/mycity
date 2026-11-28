@@ -64,9 +64,10 @@ const testo = (html: string) =>
 const VIETATO = /zero commission|apri gratis|nessun costo mensile|nessuna commissione mensile|commissioni mensili/i;
 
 async function attese() {
-  const { COMMISSIONE_PERCENTO, PREZZO_ABBONAMENTO_MESE } = await import('@/app/seller/earnings/commissione');
+  const { COMMISSIONE_PERCENTO, PREZZO_ABBONAMENTO_MESE, IVA_SULLA_COMMISSIONE } = await import('@/app/seller/earnings/commissione');
   const { ABBONAMENTO_NEGOZI_ACCESO } = await import('@/lib/funzioni-al-lancio');
-  const commissione = `${COMMISSIONE_PERCENTO}% solo su quello che vendi tramite MyCity, IVA inclusa`;
+  // 28/11/2026 (R13-022) — La dicitura sull'IVA si legge dalla costante: «IVA inclusa» è sospesa.
+  const commissione = `${COMMISSIONE_PERCENTO}% solo su quello che vendi tramite MyCity, ${IVA_SULLA_COMMISSIONE}`;
   // R10-005 — Il prezzo si legge dalla costante dell'addebito, non scritto a mano.
   const canone = ABBONAMENTO_NEGOZI_ACCESO ? `Abbonamento ${PREZZO_ABBONAMENTO_MESE}/mese` : 'Nessun canone finché non incassi con MyCity';
   return { commissione, canone, acceso: ABBONAMENTO_NEGOZI_ACCESO };

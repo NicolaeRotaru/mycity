@@ -192,7 +192,8 @@ async function avvisaSeLaPostaESpenta(orderId: string, esito: SendEmailResult): 
   if (esito.ok || !('skipped' in esito) || !/RESEND_(API_KEY|FROM)/.test(esito.reason)) return;
   try {
     await notifyAdmins(
-      '📭 Ordine senza email: la posta del sito è spenta',
+      // R13-025 — Senza faccina, come gli altri avvisi (migrazione 215, R31-024, R06-010).
+      'Ordine senza email: la posta del sito è spenta',
       `L'ordine in contanti #${orderId.slice(0, 8)} è nato, ma la posta non è partita (${esito.reason}): ` +
         'il negozio non ha ricevuto «Nuovo ordine» e il cliente nessuna conferma. Avvisa tu il negozio; ' +
         'la posta si riaccende mettendo la variabile su Vercel (Production).',
@@ -2022,6 +2023,9 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
               deliverySlot: body.pickupInStore ? null : (body.deliverySlot ?? null),
               pickupInStore: body.pickupInStore,
               paymentMethod: 'cod',
+              // 28/11/2026 (R13-009) — Il giorno della fascia si conta da quando è nato l'ordine (come
+              // nell'email al negozio qui sopra), non da quando parte l'email.
+              createdAt: c.creatoIl ? new Date(c.creatoIl) : new Date(),
             });
             // R24 — avviso di servizio: senza il tasto «annulla l'iscrizione».
             // R03-002 — emailCliente è l'indirizzo dell'account (user.email): se Resend la rifiuta, la coda la rimanda.

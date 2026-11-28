@@ -39,6 +39,7 @@
 
 import { COLONNE_DEL_SERVIZIO, DOVE_SI_FA, MESSAGGIO_SERVIZI_NON_ANCORA_ATTIVI, mancanoLeColonneDelServizio } from '@/lib/products/servizio';
 import type { AuditAction } from '@/lib/audit';
+import { categoriaAlimentare, ESCLUSIONE_SOLO_PER_GLI_ALIMENTI, type CategoriaDelRecesso } from '@/lib/ordini/recesso';
 import type { CategoryRow } from '@/lib/products/aiPatch';
 import {
   cosaMancaPerVendere,
@@ -428,6 +429,30 @@ async function controllaCheSiPossaVendere(
 }
 
 /**
+ * 28/11/2026 (R13-002, onda 3) — «ESCLUSO DAL RECESSO» SOLO SU UN ALIMENTO.
+ *
+ * La porta accettava qualunque booleano: una merceria spuntava un maglione, e il sito poi
+ * rifiutava il ripensamento come se la legge lo escludesse. Il fatto `legale.recesso-esclusi`
+ * esclude solo i freschi e quello che si prepara su ordinazione: la spunta si scrive solo se il
+ * prodotto (con la categoria nuova, se cambia) sta sotto Alimentari. Toglierla si può sempre. Il
+ * database ripete la regola (migrazione onda3_R13_1) per chi scrive senza passare di qui.
+ */
+async function controllaLEsclusioneDalRecesso(
+  db: ClientDelCatalogo,
+  prima: Record<string, unknown>,
+  daScrivere: Record<string, unknown>,
+): Promise<void> {
+  if (daScrivere[COLONNA_DEL_RECESSO] !== true) return;
+  const categoria = 'category_id' in daScrivere ? daScrivere.category_id : prima.category_id;
+  // `*`: la colonna dell'obbligo degli allergeni (363) può non esserci ancora.
+  const { data: categorie, error } = await db.from('categories').select('*');
+  if (error) throw error;
+  if (!categoriaAlimentare((categorie ?? []) as unknown as CategoriaDelRecesso[], categoria)) {
+    throw new DaCompletare(ESCLUSIONE_SOLO_PER_GLI_ALIMENTI, ['escluso dal recesso']);
+  }
+}
+
+/**
  * La scorta in banca dati non e' piu' quella che il negoziante aveva davanti:
  * nel frattempo qualcuno ha comprato. La scorta non si scrive, e il messaggio
  * dice cosa fare — riprovare con lo stesso numero darebbe lo stesso errore.
@@ -526,6 +551,7 @@ export async function salvaProdottoTracciato(opts: {
   // nuovo prodotto scrivono `products` dal browser senza passare di qui, e la'
   // il database ferma solo l'alimentare senza allergeni (migrazione 126).
   await controllaCheSiPossaVendere(opts.db, prima, daScrivere);
+  await controllaLEsclusioneDalRecesso(opts.db, prima, daScrivere);
 
   // Il filtro sul negozio resta anche nella scrittura: la regola per riga del
   // database e' l'ultima difesa, non l'unica.

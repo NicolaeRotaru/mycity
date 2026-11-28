@@ -329,9 +329,10 @@ Data: ..................`}
           <li>collaborare nella gestione di dispute, resi e reclami.</li>
         </ul>
         <p>
-          {/* 31/10/2026 (ondata 6) — Diceva «IVA esclusa» mentre le pagine del negozio dicono «IVA
+          {/* 31/10/2026 (ondata 6) — Diceva «IVA esclusa» mentre le pagine del negozio dicevano «IVA
               inclusa» (fatti pricing.commissione e pricing.abbonamento): la percentuale, l'IVA e il
-              canone si leggono dalle stesse costanti delle pagine. */}
+              canone si leggono dalle stesse costanti delle pagine. 28/11/2026 (R13-022): la dicitura
+              sull'IVA resta neutra finché il commercialista non conferma il regime. */}
           La <strong>commissione di servizio</strong> trattenuta da MyCity è{' '}
           {COMMISSIONE_DEL_PERCENTO} del subtotale dei prodotti venduti tramite il Servizio,{' '}
           {IVA_SULLA_COMMISSIONE}; non si applica alle spese di spedizione né alla quota di

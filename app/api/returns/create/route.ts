@@ -11,15 +11,18 @@ import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { fotoDiCasa } from '@/lib/storage/foto-di-casa';
 import {
   MOTIVO_RIPENSAMENTO,
+  comeAllAcquisto,
+  esclusioniDaApplicare,
   notaDegliEsclusi,
   prodottiDelleRighe,
   rifiutoDelRecesso,
+  type CategoriaDelRecesso,
   type ProdottoPerIlRecesso,
   type RigaPerIlRecesso,
 } from '@/lib/ordini/recesso';
 import { scriviCampanella } from '@/lib/ordini/campanella';
 import { recessoAperto } from '@/lib/ordini/termine-del-recesso';
-import { segnaIDeperibili, type CategoriaPerIlRecesso } from '@/lib/ordini/recesso-per-categoria';
+import { segnaIDeperibili } from '@/lib/ordini/recesso-per-categoria';
 
 export const runtime = 'nodejs';
 
@@ -55,7 +58,12 @@ type EsitoDelRipensamento = { rifiuto: string | null; nota: string | null } | { 
  * le righe col client del cliente, i prodotti e le categorie col servizio (un pane tolto dalla
  * vetrina dopo l'ordine resta pane). Se una lettura non riesce non si decide al buio.
  */
-async function esitoDelRipensamento(supa: ClientDelCliente, orderId: string, orderItemId?: string): Promise<EsitoDelRipensamento> {
+async function esitoDelRipensamento(
+  supa: ClientDelCliente,
+  orderId: string,
+  orderItemId: string | undefined,
+  ordineNatoIl: string | null | undefined,
+): Promise<EsitoDelRipensamento> {
   let domandaRighe = supa.from('order_items').select('product_id, product_name').eq('order_id', orderId);
   if (orderItemId) domandaRighe = domandaRighe.eq('id', orderItemId);
   const { data: righe, error: rErr } = await domandaRighe;
@@ -76,18 +84,27 @@ async function esitoDelRipensamento(supa: ClientDelCliente, orderId: string, ord
     logger.error(pErr, { context: 'returns-recesso-prodotti' });
     return { errore: ApiErrors.internal('Non riesco a verificare se i prodotti sono esclusi dal recesso: riprova fra poco.') };
   }
-  const elenco = (prodotti ?? []) as Array<ProdottoPerIlRecesso & { id?: string; category_id?: unknown; attributes?: unknown }>;
-  let categorie: CategoriaPerIlRecesso[] = [];
+  // R13-021 — Il prodotto com'era quando il cliente ha comprato: una scheda cambiata dopo la nascita
+  // dell'ordine (spunta accesa, categoria, conservazione: `recesso_cambiato_il`) non gli toglie il recesso.
+  const elenco = comeAllAcquisto(
+    (prodotti ?? []) as Array<ProdottoPerIlRecesso & { id?: string; category_id?: unknown; attributes?: unknown; recesso_cambiato_il?: unknown }>,
+    ordineNatoIl,
+  );
+  let categorie: CategoriaDelRecesso[] = [];
   if (elenco.some((p) => typeof p.category_id === 'string')) {
-    const { data, error: cErr } = await getAdminSupabase().from('categories').select('id, slug, parent_id');
+    // `*` e non i nomi: `richiede_dichiarazioni_alimentari` (migrazione 363) può non esserci ancora.
+    const { data, error: cErr } = await getAdminSupabase().from('categories').select('*');
     if (cErr) {
       logger.error(cErr, { context: 'returns-recesso-categorie' });
       return { errore: ApiErrors.internal('Non riesco a verificare se i prodotti sono esclusi dal recesso: riprova fra poco.') };
     }
-    categorie = (data ?? []) as CategoriaPerIlRecesso[];
+    categorie = (data ?? []) as CategoriaDelRecesso[];
   }
   // Un prodotto per riga: quella col prodotto tolto dal catalogo conta come recedibile.
-  const perRiga = prodottiDelleRighe(righeOrdine, segnaIDeperibili(elenco, categorie));
+  // R13-002 — La spunta del negozio conta solo su un alimento (`esclusioniDaApplicare`): su un maglione
+  // spuntato il reso nasce, e il rifiuto dice il motivo vero (fresco per il dato, o detto dal negozio).
+  const dalDato = segnaIDeperibili(elenco.map((p) => ({ ...p, non_recedibile: false })), categorie);
+  const perRiga = prodottiDelleRighe(righeOrdine, esclusioniDaApplicare(elenco, dalDato, categorie));
   return {
     rifiuto: rifiutoDelRecesso(MOTIVO_RIPENSAMENTO, perRiga),
     nota: notaDegliEsclusi(MOTIVO_RIPENSAMENTO, perRiga),
@@ -112,11 +129,11 @@ export const GET = withAuthRateLimit({ name: 'returns-create-ripensamento', max:
   });
   if (!parsed.success) return ApiErrors.invalidRequest('Ordine non valido');
   const supa = await getServerSupabase();
-  const { data: order, error: oErr } = await supa.from('orders').select('id, user_id').eq('id', parsed.data.orderId).maybeSingle();
+  const { data: order, error: oErr } = await supa.from('orders').select('id, user_id, created_at').eq('id', parsed.data.orderId).maybeSingle();
   if (oErr) return ApiErrors.internal('Non riesco a leggere l\'ordine: riprova fra poco.');
   if (!order) return ApiErrors.notFound('Ordine non trovato');
   if (order.user_id !== user.id) return ApiErrors.forbidden();
-  const esito = await esitoDelRipensamento(supa, parsed.data.orderId, parsed.data.orderItemId);
+  const esito = await esitoDelRipensamento(supa, parsed.data.orderId, parsed.data.orderItemId, order.created_at);
   if ('errore' in esito) return esito.errore;
   return NextResponse.json({ ok: true, rifiuto: esito.rifiuto });
 });
@@ -213,7 +230,7 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
   // Ordine misto (torta esclusa + miele): il reso nasce, e la nota dice al negozio cosa non rimborsare.
   let notaRecesso: string | null = null;
   if (body.reason === MOTIVO_RIPENSAMENTO) {
-    const esito = await esitoDelRipensamento(supa, body.orderId, body.orderItemId);
+    const esito = await esitoDelRipensamento(supa, body.orderId, body.orderItemId, order.created_at);
     if ('errore' in esito) return esito.errore;
     if (esito.rifiuto) return ApiErrors.invalidRequest(esito.rifiuto);
     notaRecesso = esito.nota;
@@ -225,7 +242,7 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
      * non si rifiuta (può essere un pezzo mancante, e la garanzia vale sempre): decide il negozio,
      * ma con la nota dei prodotti esclusi. Se la lettura cade, il reso nasce lo stesso, senza nota.
      */
-    const esito = await esitoDelRipensamento(supa, body.orderId, body.orderItemId);
+    const esito = await esitoDelRipensamento(supa, body.orderId, body.orderItemId, order.created_at);
     if (!('errore' in esito)) {
       notaRecesso = esito.rifiuto
         ? 'Prodotto escluso dal recesso (art. 59 Cod. Cons.): se il cliente ci ha solo ripensato, il reso non è dovuto. Per un difetto o un errore la garanzia vale sempre.'

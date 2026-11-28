@@ -74,11 +74,13 @@ afterEach(() => {
 describe('i Termini dicono lo stesso prezzo delle pagine dei negozi', () => {
   it('la commissione nei Termini ha la stessa IVA della frase dei negozi, e il canone sospeso', async () => {
     const t = await termini();
-    const { FRASE_PREZZO_NEGOZI } = await import('@/app/seller/earnings/commissione');
-    const clausola = t.match(/commissione di servizio\s+trattenuta[\s\S]{0,200}?IVA (inclusa|esclusa)/i)?.[0] ?? '';
+    const { FRASE_PREZZO_NEGOZI, IVA_SULLA_COMMISSIONE } = await import('@/app/seller/earnings/commissione');
+    // 28/11/2026 (R13-022) — La dicitura sull'IVA è sospesa (fatto pricing.commissione): la clausola
+    // dice la stessa frase delle pagine, qualunque essa sia, non per forza «inclusa» o «esclusa».
+    const clausola = t.match(/commissione di servizio\s+trattenuta[\s\S]{0,260}?IVA [^;.]*/i)?.[0] ?? '';
     expect(clausola, 'la clausola deve esserci').not.toBe('');
-    const ivaPagine = /IVA inclusa/i.test(FRASE_PREZZO_NEGOZI) ? 'inclusa' : 'esclusa';
-    expect(clausola, `pagine: ${FRASE_PREZZO_NEGOZI}`).toMatch(new RegExp(`IVA ${ivaPagine}`, 'i'));
+    expect(FRASE_PREZZO_NEGOZI).toContain(IVA_SULLA_COMMISSIONE);
+    expect(clausola, `pagine: ${FRASE_PREZZO_NEGOZI}`).toContain(IVA_SULLA_COMMISSIONE);
     expect(tra(t, /9\. Obblighi dei Venditori/, /10\. /)).toContain(FRASE_PREZZO_NEGOZI.split('.')[0]);
   });
 });

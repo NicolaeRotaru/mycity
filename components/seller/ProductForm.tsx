@@ -42,6 +42,7 @@ import {
 } from '@/lib/products/aiPatch';
 import { dilloDopoIlPatch } from '@/components/seller/dilloDopoIlPatch';
 import { colonneDelPatchAi } from '@/lib/products/salvataggio-tracciato';
+import { categoriaAlimentare } from '@/lib/ordini/recesso';
 import { useFormAutosave } from '@/lib/hooks/useFormAutosave';
 import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
 import {
@@ -109,7 +110,7 @@ function prezzoDelCampo(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-type Category = { id: string; name: string; slug: string; parent_id: string | null };
+type Category = { id: string; name: string; slug: string; parent_id: string | null; richiede_dichiarazioni_alimentari?: boolean | null };
 
 /**
  * R33-025 — «COMPILA CON UNA FOTO» NON SCRIVE SOPRA LA MANO DEL NEGOZIANTE.
@@ -381,6 +382,8 @@ export default function ProductForm({
 
   // ---- Categoria a due livelli (il DB ha già parent_id) ---------------------
   const currentCategoryId = watch('category_id') || '';
+  // R13-002 — «Escluso dal recesso» si offre solo su un alimento (fatto legale.recesso-esclusi).
+  const recessoAmmesso = categoriaAlimentare(categories, currentCategoryId);
   const topCategories = useMemo(() => categories.filter((c) => !c.parent_id), [categories]);
   const resolveTop = (catId: string): string => {
     let cur = categories.find((c) => c.id === catId);
@@ -966,7 +969,12 @@ export default function ProductForm({
       // In creazione (anche «Duplica», che parte con la spunta del prodotto copiato) il
       // confronto è col default della banca dati (false): una spunta già messa deve partire.
       const recessoDiPartenza = mode === 'create' ? false : recedibileAllApertura;
-      if (recessoSegnabile && !eUnServizio && nonRecedibile !== recessoDiPartenza) payload.non_recedibile = nonRecedibile;
+      // 28/11/2026 (R13-002) — Fuori dagli alimenti la spunta non vale (né si vede): un maglione segnato
+      // da prima, o un alimento spostato in un'altra categoria, si salva recedibile.
+      const nonRecedibileDaSalvare = categoriaAlimentare(categories, values.category_id) ? nonRecedibile : false;
+      if (recessoSegnabile && !eUnServizio && nonRecedibileDaSalvare !== recessoDiPartenza) {
+        payload.non_recedibile = nonRecedibileDaSalvare;
+      }
       /**
        * 28/10/2026 — CHI CORREGGE LA DESCRIZIONE NON RIMETTE IN MAGAZZINO LA
        * MERCE VENDUTA. La scorta partiva sempre, col numero visto all'apertura:
@@ -1311,9 +1319,9 @@ export default function ProductForm({
           </div>
         )}
 
-        {recessoSegnabile && !eUnServizio && (
+        {recessoSegnabile && !eUnServizio && recessoAmmesso && (
           <Checkbox
-            label="Escluso dal recesso: fresco che si deteriora in fretta, o fatto su ordinazione"
+            label="Escluso dal recesso: alimento fresco che si deteriora in fretta, o preparato su ordinazione"
             checked={nonRecedibile}
             onChange={(e) => setNonRecedibile(e.target.checked)}
           />
