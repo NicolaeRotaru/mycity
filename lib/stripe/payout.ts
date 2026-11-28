@@ -767,10 +767,15 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
       .in('rider_payout_status', [...STATI_RIDER_RITENTABILI])
       .select(COLONNE_DEL_TURNO_RIDER);
   };
+  // Onda 3, R14-008 — l'ora del turno preso: chi lo restituisce guarda che sia ancora questo (vedi sotto).
+  let oraDelTurnoRider: string | null = valoriTurnoRider.rider_payout_claimed_at;
   const { data: claimed, error: claimErr } = await conRipiegoSchema(
     'orders.update (turno del compenso fattorino)',
     () => prendiIlTurnoDelFattorino(valoriTurnoRider),
-    () => prendiIlTurnoDelFattorino(senzaCampi(valoriTurnoRider, ['rider_payout_claimed_at'])),
+    () => {
+      oraDelTurnoRider = null;
+      return prendiIlTurnoDelFattorino(senzaCampi(valoriTurnoRider, ['rider_payout_claimed_at']));
+    },
   );
   if (claimErr) {
     // Vedi releaseOrderPayout: un errore DB non va mascherato da no-op silenzioso.
@@ -780,6 +785,34 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
   if (!claimed || claimed.length === 0) {
     return { ok: false, code: 'BAD_STATE', reason: 'Compenso rider già in lavorazione o versato, no-op' };
   }
+
+  /**
+   * 28/11/2026 (onda 3, R14-008) — IL TURNO SI RESTITUISCE SOLO SE È ANCORA QUESTO, E L'ESITO SI LEGGE.
+   *
+   * Il compenso nullo e il bonifico non riuscito rimettevano HELD filtrando solo per id, e l'esito non
+   * lo guardava nessuno. Ma il turno può non essere più di questo giro: il giro dei bonifici rimette in
+   * coda i turni che crede appesi (app/api/cron/release-payouts), un giro dopo lo riprende e sta
+   * versando. Rimettere HELD sopra il suo PROCESSING gli toglieva il turno: un terzo giro lo riprendeva
+   * mentre il secondo stava ancora versando. Adesso si restituisce solo da PROCESSING e con l'ora di
+   * questo turno (senza la 126 l'ora non c'è: resta il solo PROCESSING); se il turno è di un altro non
+   * si tocca, e un errore si scrive.
+   */
+  const restituisciIlTurnoDelFattorino = async (perche: string): Promise<void> => {
+    let restituzione = admin
+      .from('orders')
+      .update({ rider_payout_status: 'HELD' })
+      .eq('id', order.id)
+      .eq('rider_payout_status', 'PROCESSING');
+    if (oraDelTurnoRider) restituzione = restituzione.eq('rider_payout_claimed_at', oraDelTurnoRider);
+    const { data: restituito, error: errRitorno } = await restituzione.select('id');
+    if (errRitorno) {
+      logger.error('[stripe] compenso fattorino: turno non restituito, resta in PROCESSING finché il giro non lo rimette in coda', {
+        orderId: order.id, perche, message: errRitorno.message,
+      });
+    } else if (Array.isArray(restituito) && restituito.length === 0) {
+      logger.warn('[stripe] compenso fattorino: il turno non è più di questo giro, non lo restituisco', { orderId: order.id, perche });
+    }
+  };
 
   // 13/11/2026 (R17-015) — Il compenso si calcola sulla riga presa col turno, non sulla lettura di
   // prima: quello che è cambiato in mezzo (il compenso, il totale in contanti) vale adesso.
@@ -794,7 +827,7 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
   const daVersareCents = inContanti ? compensoDalContante(comeAlTurno).residuoDovutoCents : feeDelTurno;
   if (daVersareCents <= 0) {
     // Niente da versare con i numeri di adesso: il turno si restituisce, nessun bonifico.
-    await admin.from('orders').update({ rider_payout_status: 'HELD' }).eq('id', order.id);
+    await restituisciIlTurnoDelFattorino('compenso nullo sulla riga presa col turno');
     return { ok: false, code: 'BAD_STATE', reason: 'Compenso rider nullo sulla riga presa col turno' };
   }
 
@@ -855,15 +888,8 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
     // il compenso restava in 'PROCESSING', che nessun giro del cron ripesca.
     // Un bonifico fallito una volta non ripartiva mai piu'. La migrazione 124
     // aggiunge lo stato; qui l'errore si vede.
-    const { error: errRitorno } = await admin
-      .from('orders')
-      .update({ rider_payout_status: 'HELD' })
-      .eq('id', order.id);
-    if (errRitorno) {
-      logger.error('[stripe] compenso fattorino bloccato in PROCESSING', {
-        orderId: order.id, message: errRitorno.message,
-      });
-    }
+    // Onda 3, R14-008 — e il turno si restituisce solo se è ancora di questo giro.
+    await restituisciIlTurnoDelFattorino('bonifico al fattorino non riuscito');
     return { ok: false, code: 'TRANSFER_FAILED', reason: 'Transfer rider fallito' };
   }
 }
