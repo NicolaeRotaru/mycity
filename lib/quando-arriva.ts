@@ -223,15 +223,16 @@ export function motivoFasciaRifiutata(
   fascia: string | null | undefined,
   negozi: readonly { nome?: string | null; orari?: unknown }[],
   adesso?: Date,
-  propostaIl?: Date,
 ): string | null {
   const ora = adesso ?? (eFasciaDiOggi(fascia) ? romeNow() : undefined);
   const fuori = ora ? fasciaFuoriTempo(fascia, ora) : null;
   if (fuori) return fuori;
-  // 24/11/2026 (R03-003, R03-006) — `propostaIl` (ora di Roma, come `romeNow`) è il momento in cui la
-  // cassa ha proposto la fascia: «Domani» si conta da lì, non da quando la rotta la giudica.
-  // Prima il parametro c'era in `negozioPuoServire` ma da qui non scendeva a nessuno.
-  const chiuso = negozi.find((n) => !negozioPuoServire(n.orari, fascia, ora, propostaIl));
+  // 28/11/2026 — Un orologio solo. Qui c'era anche `propostaIl`, il momento in cui la cassa aveva
+  // proposto la fascia, per contare «Domani» da lì: nessuna rotta lo passava, perché la fascia
+  // arrivata dopo mezzanotte la riportano prima le rotte stesse (`fasciaDelGiornoDellaRichiesta`,
+  // e il webhook della carta con `fasciaAlGiornoDellOrdine`, lib/ordini/fascia-leggibile.ts).
+  // Due modi di dire la stessa cosa, di cui uno morto, facevano credere che il conto si facesse qui.
+  const chiuso = negozi.find((n) => !negozioPuoServire(n.orari, fascia, ora));
   return chiuso ? motivoNegozioChiuso(chiuso.nome ?? 'Il negozio', fascia, ora, chiuso.orari) : null;
 }
 
