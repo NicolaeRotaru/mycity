@@ -505,6 +505,69 @@ async function stornaIlBonificoDellOrdineRimborsato(
   return 'fallito';
 }
 
+/**
+ * 28/11/2026 (onda 3, R03-005) — LA QUOTA TOLTA MENTRE IL BONIFICO PARTIVA SI RIPRENDE DAL BONIFICO.
+ *
+ * Il giro legge l'importo quando prende il turno (PROCESSING) e versa quello. Un rimborso parziale
+ * arrivato dopo il turno trovava l'ordine non ancora TRANSFERRED: niente da stornare, e la quota del
+ * negozio si scriveva in `seller_payout_reversed_cents` «tolta dal bonifico da fare». Ma il bonifico da
+ * fare era già in viaggio col netto di prima, e il giro scriveva TRANSFERRED: la quota risultava ripresa
+ * e restava al negozio. Il caso: netto 18 €, rimborso di 10 € in quel minuto, partivano 18 € e i 9 € di
+ * quota non rientravano mai (e lo storno di un rimborso dopo partiva da un residuo già scontato).
+ *
+ * La riga è quella restituita dalla scrittura che registra il bonifico: cosa c'era scritto in quel
+ * momento, senza corse (una quota scritta dopo non passa: `addebitaQuotaVenditoreSeNonPagato` vuole un
+ * bonifico non ancora registrato, e se lo trova registrato storna lei). Al negozio spettava il netto meno
+ * le quote tolte; quello che il bonifico ha versato in più si storna subito. Lo storno che non riesce
+ * diventa REVERSAL_FAILED con l'avviso, come gli altri. Non lancia: il bonifico è già uscito.
+ */
+async function riprendiLaQuotaArrivataDuranteIlBonifico(
+  orderId: string,
+  transferId: string,
+  versatoCents: number,
+  riga: unknown,
+): Promise<void> {
+  const r = (Array.isArray(riga) ? riga[0] : riga) as { seller_payout_cents?: unknown; seller_payout_reversed_cents?: unknown } | null | undefined;
+  // Una riga senza il netto non dice quanto spettava: non si storna a occhio.
+  if (!r || typeof r.seller_payout_cents !== 'number') return;
+  const netto = r.seller_payout_cents;
+  const tolto = typeof r.seller_payout_reversed_cents === 'number' ? r.seller_payout_reversed_cents : 0;
+  const spettava = Math.max(0, netto - tolto);
+  const inPiu = Math.round(versatoCents) - spettava;
+  if (inPiu <= 0) return;
+  const admin = getAdminSupabase();
+  try {
+    const reversal = await getStripe().transfers.createReversal(
+      transferId,
+      { amount: inPiu, metadata: { order_id: orderId } },
+      { idempotencyKey: `reversal_${orderId}_quote_del_bonifico_${transferId}` },
+    );
+    const { error } = await admin
+      .from('orders')
+      .update({ stripe_reversal_id: reversal.id, ...(spettava <= 0 ? { payout_status: 'REVERSED' } : {}) })
+      .eq('id', orderId)
+      .eq('payout_status', 'TRANSFERRED');
+    if (error) logger.error('[stripe] quota ripresa dal bonifico ma storno non scritto sull ordine', { orderId, transferId, reversalId: reversal.id, message: error.message });
+    logger.spesa('[stripe] rimborso arrivato mentre partiva il bonifico: la quota del negozio torna con uno storno', { orderId, transferId, centesimi: inPiu });
+  } catch (e) {
+    const motivo = e instanceof Error ? e.message : 'errore sconosciuto';
+    logger.error('[stripe] bonifico partito con una quota gia tolta: storno non riuscito', { orderId, transferId, centesimi: inPiu, motivo });
+    const { error } = await admin
+      .from('orders')
+      .update({ payout_status: 'REVERSAL_FAILED', reversal_error: motivo.slice(0, 500) })
+      .eq('id', orderId)
+      .eq('payout_status', 'TRANSFERRED');
+    if (error) logger.error('[stripe] storno mancato non scritto sull ordine', { orderId, message: error.message });
+    await notifyAdmins(
+      '⚠️ Quota del negozio da recuperare a mano',
+      `Il bonifico ${transferId} al negozio dell'ordine ${orderId} è partito mentre un rimborso gli toglieva ${formatPriceFromCents(inPiu)}: ` +
+        `lo storno di quella quota non è riuscito (${motivo}). Prima di riprenderla a mano guarda su Stripe (Connect → il bonifico → Storni) se c'è già.`,
+      '/admin/orders',
+      { unaVoltaPer: `quota-durante-il-bonifico:${transferId}` },
+    ).catch(() => undefined);
+  }
+}
+
 async function registraIlBonificoAlNegozio(orderId: string, transferId: string, importoCents: number): Promise<PayoutResult> {
   const admin = getAdminSupabase();
   const adesso = new Date().toISOString();
@@ -513,7 +576,7 @@ async function registraIlBonificoAlNegozio(orderId: string, transferId: string, 
     .update({ stripe_transfer_id: transferId, payout_status: 'TRANSFERRED', payout_at: adesso })
     .eq('id', orderId)
     .eq('payout_status', 'PROCESSING')
-    .select('id');
+    .select('id, seller_payout_cents, seller_payout_reversed_cents');
   if (errFine) {
     // Il bonifico e' partito ma l'ordine resta in PROCESSING: senza questo
     // avviso nessuno lo scopre, e il recupero automatico non saprebbe che
@@ -523,7 +586,11 @@ async function registraIlBonificoAlNegozio(orderId: string, transferId: string, 
     });
     return { ok: true, transferId };
   }
-  if (!Array.isArray(scritti) || scritti.length > 0) return { ok: true, transferId };
+  if (!Array.isArray(scritti)) return { ok: true, transferId };
+  if (scritti.length > 0) {
+    await riprendiLaQuotaArrivataDuranteIlBonifico(orderId, transferId, importoCents, scritti);
+    return { ok: true, transferId };
+  }
 
   try {
     const { data: ora, error: errOra } = await admin
@@ -534,12 +601,17 @@ async function registraIlBonificoAlNegozio(orderId: string, transferId: string, 
     if (errOra || !ora) throw new Error(`ordine non riletto: ${errOra?.message ?? 'nessuna riga'}`);
     const statoOra = (ora as { payout_status?: string | null }).payout_status ?? null;
     if (statoOra === 'HELD' || statoOra === 'PENDING_SELLER_ONBOARDING') {
-      const { error } = await admin
+      const { data: registrati, error } = await admin
         .from('orders')
         .update({ stripe_transfer_id: transferId, payout_status: 'TRANSFERRED', payout_at: adesso })
         .eq('id', orderId)
-        .eq('payout_status', statoOra);
+        .eq('payout_status', statoOra)
+        .select('id, seller_payout_cents, seller_payout_reversed_cents');
       if (error) throw new Error(error.message);
+      // Onda 3, R03-005 — anche qui una quota tolta mentre il bonifico partiva si riprende dal bonifico.
+      if (Array.isArray(registrati) && registrati.length > 0) {
+        await riprendiLaQuotaArrivataDuranteIlBonifico(orderId, transferId, importoCents, registrati);
+      }
       return { ok: true, transferId };
     }
     if (statoOra === 'REFUNDED') {
@@ -1202,7 +1274,7 @@ async function addebitaQuotaVenditoreSeNonPagato(
    * dal bonifico da fare, il segno entra nella stessa scrittura: o tutte e due o nessuna.
    */
   segno?: string,
-): Promise<{ cents: number; segnoScritto: boolean }> {
+): Promise<{ cents: number; segnoScritto: boolean; recuperoNonRiuscito?: string }> {
   const fermo = { cents: giaStornato, segnoScritto: false };
   if (giaStornato !== 0 || sellerShare <= 0 || order.payout_status === 'TRANSFERRED') return fermo;
   // 13/11/2026 (R17-024) — Il bonifico è già uscito e uno storno di prima non è riuscito: il giro non lo
@@ -1224,6 +1296,7 @@ async function addebitaQuotaVenditoreSeNonPagato(
   const nettoVenditore = order.seller_payout_cents ?? 0;
   let letto: number | null = order.seller_payout_reversed_cents ?? null;
   let elencoLetto: string | null = order.stripe_refund_id ?? null;
+  let statoLetto: string | null = order.payout_status ?? null;
   for (let tentativo = 0; tentativo < TENTATIVI_SU_UN_ORDINE_CHE_CAMBIA; tentativo++) {
     // R03-004 — Il segno c'è già: un altro tentativo della stessa chiave ha finito, quota compresa.
     if (segno && rimborsiGiaScritti({ stripe_refund_id: elencoLetto }).has(segno)) return { cents: 0, segnoScritto: true };
@@ -1231,7 +1304,13 @@ async function addebitaQuotaVenditoreSeNonPagato(
     const nuovoAddebito = Math.min(giaAddebitato + sellerShare, nettoVenditore);
     const valori: Record<string, unknown> = { seller_payout_reversed_cents: nuovoAddebito };
     if (segno) valori.stripe_refund_id = elencoDaScrivere(rimborsiGiaScritti({ stripe_refund_id: elencoLetto }), [segno]);
+    // Onda 3, R03-005 — «Tolta dal bonifico da fare» vale solo finché il bonifico non è registrato come
+    // partito: la scrittura passa solo se lo stato del bonifico è ancora quello letto. Se è diventato
+    // TRANSFERRED la quota si riprende con lo storno (qui sotto). Il giro che registra il bonifico guarda
+    // la quota nella sua stessa scrittura (`riprendiLaQuotaArrivataDuranteIlBonifico`): una quota scritta
+    // prima di lui la riprende lui, una scritta dopo non passa da qui.
     let scrittura = admin.from('orders').update(valori).eq('id', order.id);
+    scrittura = statoLetto === null ? scrittura.is('payout_status', null) : scrittura.eq('payout_status', statoLetto);
     scrittura = letto === null
       ? scrittura.is('seller_payout_reversed_cents', null)
       : scrittura.eq('seller_payout_reversed_cents', letto);
@@ -1249,7 +1328,7 @@ async function addebitaQuotaVenditoreSeNonPagato(
 
     const { data: ora, error: errLettura } = await admin
       .from('orders')
-      .select('seller_payout_reversed_cents, stripe_refund_id')
+      .select('id, seller_payout_cents, seller_payout_reversed_cents, stripe_refund_id, payout_status, stripe_transfer_id, stripe_reversal_id')
       .eq('id', order.id)
       .single();
     if (errLettura || !ora) {
@@ -1258,8 +1337,24 @@ async function addebitaQuotaVenditoreSeNonPagato(
       });
       return fermo;
     }
-    letto = (ora as { seller_payout_reversed_cents?: number | null }).seller_payout_reversed_cents ?? null;
-    elencoLetto = (ora as { stripe_refund_id?: string | null }).stripe_refund_id ?? null;
+    const adesso = ora as ReversibleOrder & { stripe_refund_id?: string | null };
+    // R03-005 — Il bonifico al negozio è partito mentre il rimborso usciva (era PROCESSING): la quota
+    // non si toglie più da un bonifico da fare, si storna da quello partito.
+    if (adesso.payout_status === 'TRANSFERRED') {
+      try {
+        const { reversedCents } = await reverseOrderTransfer(adesso, sellerShare);
+        logger.warn('[refundOrder] bonifico partito durante il rimborso: quota del negozio stornata', { orderId: order.id, centesimi: reversedCents });
+        return { cents: reversedCents, segnoScritto: false };
+      } catch (err) {
+        const motivo = err instanceof Error ? err.message : 'errore sconosciuto';
+        logger.error('[refundOrder] bonifico partito durante il rimborso: storno della quota non riuscito', { orderId: order.id, centesimi: sellerShare, motivo });
+        return { cents: 0, segnoScritto: false, recuperoNonRiuscito: motivo };
+      }
+    }
+    if (adesso.payout_status === 'REVERSAL_FAILED') return fermo;
+    letto = adesso.seller_payout_reversed_cents ?? null;
+    elencoLetto = adesso.stripe_refund_id ?? null;
+    statoLetto = adesso.payout_status ?? null;
   }
   logger.error('[refundOrder] quota venditore non addebitata: l ordine cambia a ogni tentativo', { orderId: order.id });
   return fermo;
@@ -2556,6 +2651,9 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
       : undefined;
   const quotaTolta = await addebitaQuotaVenditoreSeNonPagato(admin, order, sellerShare, stornatoAlNegozio, segnoDelCredito);
   const reversedCents = quotaTolta.cents;
+  // Onda 3, R03-005 — il bonifico è partito mentre il rimborso usciva e lo storno della quota non è
+  // riuscito: lo stesso promemoria di uno storno caduto qui sopra (REVERSAL_FAILED e avviso, più sotto).
+  if (quotaTolta.recuperoNonRiuscito && !recuperoNonRiuscito) recuperoNonRiuscito = quotaTolta.recuperoNonRiuscito;
   // 13/11/2026 (R17-024) — IL BONIFICO E' USCITO E UNO STORNO DI PRIMA NON E' RIUSCITO: SI DICE, A MANO.
   // Lo storno qui sopra parte solo su TRANSFERRED e la quota non scende dal bonifico (già partito): senza
   // questo avviso i soldi restavano al negozio e nessuno lo sapeva. Col rimborso pieno la cifra è tutto
