@@ -19,11 +19,12 @@ const st = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
+// onda3 R17-009 — Il portiere passa alle rotte il client di chi chiama (supaUtente): qui è lo stesso finto di getServerSupabase.
 vi.mock('@/lib/api/middleware', () => ({
-  withSellerAuthRateLimit: (_o: unknown, h: (c: { user: { id: string; email: string } }) => unknown) => () =>
-    h({ user: { id: 'forno', email: 'forno@esempio.it' } }),
-  withAuthRateLimit: (_o: unknown, h: (c: { user: { id: string; email: string } }) => unknown) => () =>
-    h({ user: { id: 'forno', email: 'forno@esempio.it' } }),
+  withSellerAuthRateLimit: (_o: unknown, h: (c: { user: { id: string; email: string }; supaUtente: unknown }) => unknown) => async () =>
+    h({ user: { id: 'forno', email: 'forno@esempio.it' }, supaUtente: await (await import('@/lib/supabase/server')).getServerSupabase() }),
+  withAuthRateLimit: (_o: unknown, h: (c: { user: { id: string; email: string }; supaUtente: unknown }) => unknown) => async () =>
+    h({ user: { id: 'forno', email: 'forno@esempio.it' }, supaUtente: await (await import('@/lib/supabase/server')).getServerSupabase() }),
 }));
 // Il modulo vero di lib/stripe/client, con la libreria Stripe finta sotto.
 vi.mock('stripe', () => ({

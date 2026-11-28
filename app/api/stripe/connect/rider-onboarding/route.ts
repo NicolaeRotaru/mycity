@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { getServerSupabase } from '@/lib/supabase/server';
 import { createConnectOnboardingLink, isStripeConfigured } from '@/lib/stripe/client';
 import { env } from '@/lib/env';
 import { logger } from '@/lib/logger';
@@ -21,15 +20,15 @@ export const runtime = 'nodejs';
  */
 export const POST = withAuthRateLimit(
   { name: 'stripe-rider-onboarding', max: 10, windowMs: 60 * 60_000 },
-  async ({ user, profile }): Promise<NextResponse> => {
+  async ({ user, profile, supaUtente }): Promise<NextResponse> => {
     if (!isStripeConfigured()) return ApiErrors.unavailable('Stripe non configurato');
     if (!user.email) return ApiErrors.unauthorized();
     if (profile.role !== 'rider' && profile.role !== 'admin') {
       return ApiErrors.forbidden('Solo rider');
     }
 
-    const supa = await getServerSupabase();
-    const { data: prof, error: pErr } = await supa
+    // onda3 R17-009 — Il client di chi ha chiamato, gettone o cookie che sia (lib/api/middleware.ts).
+    const { data: prof, error: pErr } = await supaUtente
       .from('profiles')
       .select('stripe_account_id')
       .eq('id', user.id)

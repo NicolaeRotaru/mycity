@@ -29,20 +29,23 @@ vi.mock('@/lib/env', async (orig) => ({
   ...(await orig<typeof import('@/lib/env')>()),
   env: { ...(await orig<typeof import('@/lib/env')>()).env, appUrl: () => 'http://localhost' },
 }));
+/** Il client del negozio che chiama (letture con le sue regole per riga). */
+const clientDelNegozio = vi.hoisted(() => () => ({
+  from: (tabella: string) => tabella === 'orders'
+    // Un negozio che ha già incassato: la cassa si apre.
+    ? { select: () => ({ eq: () => ({ or: () => ({ limit: async () => ({ data: [{ id: 'o1' }], error: null }) }) }) }) }
+    : { select: () => ({ eq: () => ({ single: async () => ({
+        data: { ...stato.db.tabelle.profiles!.find((r) => r.id === 's1') }, error: null,
+      }) }) }) },
+}));
+// onda3 R17-009 — Il portiere passa alle rotte il client di chi chiama (supaUtente): qui è lo stesso finto di getServerSupabase.
 vi.mock('@/lib/api/middleware', () => ({
   withAuthRateLimit: (_o: unknown, h: (c: Record<string, unknown>) => unknown) => (req: Request) =>
-    h({ user: { id: 's1', email: 'negozio@example.com' }, req }),
+    h({ user: { id: 's1', email: 'negozio@example.com' }, req, supaUtente: clientDelNegozio() }),
 }));
 vi.mock('@/lib/supabase/server', () => ({
   getAdminSupabase: () => stato.db.client,
-  getServerSupabase: async () => ({
-    from: (tabella: string) => tabella === 'orders'
-      // Un negozio che ha già incassato: la cassa si apre.
-      ? { select: () => ({ eq: () => ({ or: () => ({ limit: async () => ({ data: [{ id: 'o1' }], error: null }) }) }) }) }
-      : { select: () => ({ eq: () => ({ single: async () => ({
-          data: { ...stato.db.tabelle.profiles!.find((r) => r.id === 's1') }, error: null,
-        }) }) }) },
-  }),
+  getServerSupabase: async () => clientDelNegozio(),
 }));
 vi.mock('@/lib/stripe/client', () => ({
   isStripeConfigured: () => true,

@@ -11,9 +11,10 @@ vi.mock('@/lib/funzioni-al-lancio', async (orig) => ({
   ...(await orig<typeof import('@/lib/funzioni-al-lancio')>()),
   ABBONAMENTO_NEGOZI_ACCESO: false,
 }));
+// onda3 R17-009 — Il portiere passa alle rotte il client di chi chiama (supaUtente): qui è lo stesso finto di getServerSupabase.
 vi.mock('@/lib/api/middleware', () => ({
-  withAuthRateLimit: (_o: unknown, h: (c: Record<string, unknown>) => unknown) => (req: Request) =>
-    h({ user: { id: 'seller-1' }, req }),
+  withAuthRateLimit: (_o: unknown, h: (c: Record<string, unknown>) => unknown) => async (req: Request) =>
+    h({ user: { id: 'seller-1' }, req, supaUtente: await (await import('@/lib/supabase/server')).getServerSupabase() }),
 }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn() } }));
 vi.mock('@/lib/env', () => ({ env: { appUrl: () => 'http://localhost' } }));

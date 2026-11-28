@@ -39,14 +39,16 @@ const PRODOTTO = '11111111-1111-1111-1111-111111111111';
 const NEGOZIO = 'aaaaaaaa-0000-0000-0000-000000000001';
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), spesa: vi.fn() } }));
+// onda3 R17-009 — Il portiere passa alle rotte il client di chi chiama (supaUtente): qui è lo stesso finto di getServerSupabase.
 vi.mock('@/lib/api/middleware', () => ({
   withAuthRateLimit: (
     _opts: unknown,
-    h: (ctx: { user: { id: string; email: string; email_confirmed_at: string }; profile: unknown; req: unknown }) => unknown,
-  ) => (req: unknown) => h({
+    h: (ctx: { user: { id: string; email: string; email_confirmed_at: string }; profile: unknown; req: unknown; supaUtente: unknown }) => unknown,
+  ) => async (req: unknown) => h({
     user: { id: 'cliente-1', email: 'cliente@test.it', email_confirmed_at: '2026-01-01T00:00:00Z' },
     profile: { role: 'buyer', is_approved: true },
     req,
+    supaUtente: await (await import('@/lib/supabase/server')).getServerSupabase(),
   }),
   assertCanPurchase: vi.fn(() => null),
 }));
