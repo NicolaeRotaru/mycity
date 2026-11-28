@@ -1,8 +1,9 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { orariImpostati, type StoreHours, type HoursInterval } from '@/lib/store-hours';
+import { giorniDiChiusura, orariImpostati, type StoreHours, type HoursInterval } from '@/lib/store-hours';
+import { giornoPiacenza } from '@/lib/tempo-piacenza';
 import { DAYS, erroreDelleFasce, prossimaFascia } from './orari-validi';
 
 export { erroreDegliOrari, erroreDelleFasce, prossimaFascia } from './orari-validi';
@@ -13,11 +14,48 @@ interface Props {
   onChange: (next: StoreHours) => void;
 }
 
+/**
+ * Onda 3 (R12-009, cucitura B) — I GIORNI CHIUSI PER DATA SI SCRIVONO DA QUI.
+ *
+ * Dentro `store_hours` può stare `chiusure: ["AAAA-MM-GG", …]` (lib/store-hours.ts): la cassa, le
+ * rotte che creano l'ordine, il webhook della carta e il freno della veloce non vendono consegne per
+ * quei giorni. Mancava chi li scrivesse: Natale, il patrono, un giorno di ferie. Qui il negoziante
+ * sceglie la data (da oggi in poi, il giorno di Piacenza), la vede nell'elenco e la toglie con la X.
+ * I giorni già passati si tolgono da soli alla prossima modifica: non servono più a nessuno.
+ */
+type OrariConChiusure = StoreHours & { chiusure?: string[] };
+
+/** «2026-12-25» → «25/12/2026». */
+function giornoLeggibile(giorno: string): string {
+  const [a, m, g] = giorno.split('-');
+  return `${g}/${m}/${a}`;
+}
+
 /** Editor visuale degli orari di apertura (più fasce/giorno per la pausa pranzo). */
 export default function StoreHoursEditor({ value, onChange }: Props) {
   // 24/11/2026 — Il valore «senza orari» da cui questo editor ha riempito la settimana (vedi sotto):
   // serve a tornarci quando il negoziante annulla con la X tutte le fasce che ha aggiunto.
   const senzaOrari = useRef<StoreHours | null>(null);
+  const [nuovaChiusura, setNuovaChiusura] = useState('');
+  const oggi = giornoPiacenza();
+  const chiusure = giorniDiChiusura(value);
+  const prossimeChiusure = chiusure.filter((g) => g >= oggi);
+  /** Il valore con queste chiusure (solo da oggi in poi); senza chiusure la chiave non si scrive. */
+  const conChiusure = (base: StoreHours, giorni: string[]): StoreHours => {
+    const { chiusure: _vecchie, ...resto } = base as OrariConChiusure;
+    const future = [...new Set(giorni.filter((g) => g >= oggi))].sort();
+    return (future.length > 0 ? { ...resto, chiusure: future } : resto) as StoreHours;
+  };
+  const aggiungiChiusura = () => {
+    // L'input dà «AAAA-MM-GG»: giorniDiChiusura lo rilegge e scarta un testo che non è una data vera.
+    const giorno = giorniDiChiusura({ chiusure: [nuovaChiusura] })[0];
+    if (!giorno || giorno < oggi) return;
+    onChange(conChiusure(value, [...chiusure, giorno]));
+    setNuovaChiusura('');
+  };
+  const togliChiusura = (giorno: string) => {
+    onChange(conChiusure(value, chiusure.filter((g) => g !== giorno)));
+  };
   // 31/10/2026 — Si scrive sempre la settimana intera: un giorno mai toccato diventa «chiuso» (lista
   // vuota), come lo mostra già questo editor. Prima restava assente, e chi chiudeva tutti i giorni
   // per le ferie salvava una settimana a metà, che il sito leggeva «orari mai impostati» = sempre aperto.
@@ -37,7 +75,8 @@ export default function StoreHoursEditor({ value, onChange }: Props) {
     // «Chiudi» resta un chiudere: la settimana chiusa per le ferie la scrive lui.
     const tuttaVuota = DAYS.every((d) => (d.key === key ? resto : value[d.key] ?? []).length === 0);
     if (tuttaVuota && senzaOrari.current) {
-      onChange(senzaOrari.current);
+      // I giorni chiusi scritti nel frattempo restano: l'annullare riguarda solo le fasce.
+      onChange(conChiusure(senzaOrari.current, chiusure));
       return;
     }
     setDay(key, resto);
@@ -123,6 +162,49 @@ export default function StoreHoursEditor({ value, onChange }: Props) {
         );
       })}
       <p className="text-xs text-ink-500 pt-2">Aggiungi più fasce per la pausa pranzo. &quot;Chiudi&quot; segna il giorno come chiuso.</p>
+
+      <div className="mt-4 border-t border-cream-200 pt-4">
+        <p className="text-sm font-medium text-ink-700">Giorni di chiusura</p>
+        <p className="mb-2 text-xs text-ink-500">
+          Natale, il patrono, un giorno di ferie: in quei giorni il negozio non riceve ordini da consegnare.
+        </p>
+        {prossimeChiusure.length > 0 && (
+          <ul className="mb-2 flex flex-wrap gap-2" aria-label="Giorni di chiusura scelti">
+            {prossimeChiusure.map((g) => (
+              <li key={g} className="inline-flex items-center gap-1 rounded-lg border border-cream-200 bg-cream-50 px-2 py-1 text-sm text-ink-700">
+                Chiuso il {giornoLeggibile(g)}
+                <button
+                  type="button"
+                  onClick={() => togliChiusura(g)}
+                  aria-label={`Togli la chiusura del ${giornoLeggibile(g)}`}
+                  className="ml-0.5 text-ink-400 hover:text-rose-600"
+                >
+                  <X size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="giorno-di-chiusura" className="sr-only">Giorno di chiusura</label>
+          <input
+            id="giorno-di-chiusura"
+            type="date"
+            min={oggi}
+            value={nuovaChiusura}
+            onChange={(e) => setNuovaChiusura(e.target.value)}
+            className="rounded-lg border border-cream-200 bg-white px-2 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
+          />
+          <button
+            type="button"
+            onClick={aggiungiChiusura}
+            disabled={!nuovaChiusura || nuovaChiusura < oggi}
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:text-primary-800 disabled:opacity-50"
+          >
+            <Plus size={14} /> Chiuso questo giorno
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

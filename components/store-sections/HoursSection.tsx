@@ -1,7 +1,16 @@
 'use client';
 
 import { Clock } from 'lucide-react';
-import { formatToday, isOpenNow, chiaveDiOggi, orariImpostati, type StoreHours } from '@/lib/store-hours';
+import {
+  formatToday,
+  isOpenNow,
+  chiaveDiOggi,
+  chiusoIlGiorno,
+  giorniDiChiusura,
+  orariImpostati,
+  type StoreHours,
+} from '@/lib/store-hours';
+import { giornoPiacenza } from '@/lib/tempo-piacenza';
 import type { SectionContext } from './SectionContext';
 
 const DAYS: { key: keyof StoreHours; label: string }[] = [
@@ -26,12 +35,23 @@ export default function HoursSection({ ctx }: { ctx: SectionContext }) {
   // qualunque ora), e questa scheda gli scriveva «Chiuso» tutti i giorni. Qualunque soglia scelga Nicola
   // (R12-004), la scheda la segue da sola.
   const hasHours = orariImpostati(hours) !== null;
-  if (!hasHours) return null;
+  // Onda 3 (R12-009, cucitura B) — I giorni chiusi per data (`store_hours.chiusure`: Natale, il patrono,
+  // un giorno di ferie) la cassa li rispetta già; la scheda li mostra: «Chiuso oggi» invece dell'orario
+  // del giorno, e i prossimi giorni chiusi. Anche un negozio senza orari settimanali che ha scritto
+  // un giorno chiuso lo fa sapere.
+  const oggi = giornoPiacenza();
+  const prossimeChiusure = giorniDiChiusura(hours).filter((g) => g >= oggi);
+  if (!hasHours && prossimeChiusure.length === 0) return null;
 
+  const chiusoOggi = chiusoIlGiorno(hours);
   const todayKey = chiaveDiOggi();
   const todayIntervals = hours[todayKey] ?? [];
-  const openNow = isOpenNow(todayIntervals);
-  const todayLabel = formatToday(todayIntervals);
+  const openNow = !chiusoOggi && isOpenNow(todayIntervals);
+  const todayLabel = chiusoOggi ? 'Chiuso oggi' : formatToday(todayIntervals);
+  const quando = (giorno: string) => {
+    const [a, m, g] = giorno.split('-');
+    return a === oggi.slice(0, 4) ? `${g}/${m}` : `${g}/${m}/${a}`;
+  };
 
   return (
     <section className="rounded-2xl border border-cream-300 bg-white p-6 shadow-warm-sm">
@@ -40,37 +60,46 @@ export default function HoursSection({ ctx }: { ctx: SectionContext }) {
           <Clock size={18} className="text-accent-600" aria-hidden />
           Orari di apertura
         </h2>
-        <span className={`text-sm font-medium ${openNow ? 'text-olive-700' : 'text-ink-500'}`}>
-          {openNow ? 'Aperto ora' : todayLabel}
-        </span>
+        {(hasHours || chiusoOggi) && (
+          <span className={`text-sm font-medium ${openNow ? 'text-olive-700' : 'text-ink-500'}`}>
+            {openNow ? 'Aperto ora' : todayLabel}
+          </span>
+        )}
       </div>
-      <ul className="divide-y divide-cream-100">
-        {DAYS.map((d) => {
-          const intervals = hours[d.key];
-          const closed = !intervals || intervals.length === 0;
-          const isToday = d.key === todayKey;
-          return (
-            <li
-              key={d.key}
-              className={`flex items-center justify-between py-2.5 text-sm ${
-                isToday ? 'font-semibold text-ink-900' : 'text-ink-700'
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                {d.label}
-                {isToday && (
-                  <span className="rounded bg-primary-50 px-1.5 py-0.5 text-2xs uppercase tracking-label text-primary-700">
-                    Oggi
-                  </span>
-                )}
-              </span>
-              <span className={closed ? 'text-ink-400' : ''}>
-                {closed ? 'Chiuso' : intervals.map(([o, c]) => `${o} – ${c}`).join(' · ')}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      {prossimeChiusure.length > 0 && (
+        <p className="mb-2 text-sm text-ink-700">
+          {prossimeChiusure.map((g) => `Chiuso il ${quando(g)}`).join(' · ')}
+        </p>
+      )}
+      {hasHours && (
+        <ul className="divide-y divide-cream-100">
+          {DAYS.map((d) => {
+            const intervals = hours[d.key];
+            const closed = !intervals || intervals.length === 0;
+            const isToday = d.key === todayKey;
+            return (
+              <li
+                key={d.key}
+                className={`flex items-center justify-between py-2.5 text-sm ${
+                  isToday ? 'font-semibold text-ink-900' : 'text-ink-700'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  {d.label}
+                  {isToday && (
+                    <span className="rounded bg-primary-50 px-1.5 py-0.5 text-2xs uppercase tracking-label text-primary-700">
+                      Oggi
+                    </span>
+                  )}
+                </span>
+                <span className={closed ? 'text-ink-400' : ''}>
+                  {closed ? 'Chiuso' : intervals.map(([o, c]) => `${o} – ${c}`).join(' · ')}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
