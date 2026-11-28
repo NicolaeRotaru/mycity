@@ -152,4 +152,21 @@ describe('onda 3 · R14-009 — lo storno del bonifico di un ordine rimborsato t
     expect(ordine().payout_status).toBe('REVERSAL_FAILED');
     expect(stato.avvisi).toContain('⚠️ Bonifico partito su un ordine rimborsato per intero');
   });
+
+  it('onda 3, R14-007 (collaudo, nota minore) — dal giro, Stripe dà il bonifico già tutto ripreso: l ordine è REVERSED col bonifico scritto', async () => {
+    stato.durante = rimborsoPienoNelFrattempo;
+    // Un'altra chiamata ha già ripreso tutto il bonifico appena partito, prima che il giro lo registri.
+    const prima = stato.libro.db.guasto;
+    stato.libro.db.guasto = (s) => {
+      const b = stato.bonifici[0];
+      if (b && b.amount_reversed === 0 && s.tabella === 'orders' && s.operazione === 'update') b.amount_reversed = b.amount;
+      return prima(s);
+    };
+
+    await releaseOrderPayout('o1');
+
+    expect(ordine().stripe_transfer_id, 'l ordine resta REFUNDED senza il bonifico scritto').toBe('tr_1');
+    expect(ordine().payout_status).toBe('REVERSED');
+    expect(stato.avvisi).toEqual([]);
+  });
 });

@@ -489,8 +489,11 @@ async function stornaIlBonificoDellOrdineRimborsato(
     if (quanto <= 0) {
       // Onda 3, R03-005 (collaudo) — Stripe dice che il bonifico è già tutto stornato (uno storno di questo
       // stesso rimborso, arrivato prima): l'ordine è un bonifico partito e ripreso, REVERSED, non REFUNDED
-      // col bonifico in mano. Solo quando chi chiama non ha dato la cifra e la cifra l'ha detta Stripe.
-      if (importoCents === null && suStripe) {
+      // col bonifico in mano. Solo quando la cifra l'ha detta Stripe.
+      // Onda 3, R14-007 (collaudo) — anche dal giro (che passa la cifra versata): se Stripe dice che il
+      // bonifico è già tutto ripreso, l'ordine resta REFUNDED senza il bonifico scritto. La scrittura è
+      // condizionata a REFUNDED: se un'altra chiamata ha già scritto l'esito, non tocca niente.
+      if (suStripe) {
         const { data: o } = await admin.from('orders').select('seller_payout_cents').eq('id', orderId).single();
         const nettoTutto = (o as { seller_payout_cents?: number | null } | null)?.seller_payout_cents ?? 0;
         const { error: errGia } = await admin
@@ -1089,16 +1092,36 @@ export async function reverseOrderTransfer(
   try {
     const reversal = await stripe.transfers.createReversal(
       order.stripe_transfer_id,
-      { amount: reverseCents, metadata: { order_id: order.id } },
+      // Onda 3, R14-007 (collaudo) — la chiave anche nei metadati: dopo un errore si cerca fra gli storni.
+      { amount: reverseCents, metadata: { order_id: order.id, [METADATO_DELLO_STORNO]: chiave } },
       { idempotencyKey: chiave },
     );
     reversalId = reversal.id;
   } catch (err) {
-    // Onda 3, R14-007 — il bonifico di partenza non ha più tanto da stornare: il resto sta su un altro.
-    const suPiuBonifici = await stornoSuPiuBonifici(order, order.stripe_transfer_id, reverseCents, chiave);
-    if (!suPiuBonifici) throw err;
-    reversalId = suPiuBonifici.reversalId;
-    stornati = suPiuBonifici.stornati;
+    /**
+     * 28/11/2026 (onda 3, R14-007, collaudo) — PRIMA DI DIVIDERE, LO STORNO DI QUESTA CHIAVE C'È GIÀ?
+     *
+     * La divisione su più bonifici scattava per QUALUNQUE errore, purché dopo il bonifico di partenza
+     * avesse meno del richiesto. Ma con la risposta persa (il tetto dei 10 secondi del client, un 5xx)
+     * lo storno su Stripe è avvenuto: il bonifico ha meno proprio perché l'ha appena ripreso. Si stornava
+     * di nuovo con chiavi nuove, e al negozio si toglieva due volte (27 € invece di 15 o di 18), col
+     * database che registrava solo la seconda parte. Adesso: prima si cerca fra gli storni del bonifico
+     * quello con questa chiave nei metadati; se c'è, è questo storno, e si registra. Si divide solo se
+     * Stripe ha rifiutato per l'importo (`rifiutoPerLImporto`); ogni altro errore si rilancia com'era.
+     */
+    const giaFatto = await stornoConLaChiave(order.stripe_transfer_id, METADATO_DELLO_STORNO, chiave, order.id);
+    if (giaFatto) {
+      logger.warn('[stripe] storno al negozio con la risposta persa: Stripe lo ha fatto, si registra quello', { orderId: order.id, reversalId: giaFatto.id });
+      reversalId = giaFatto.id;
+      stornati = typeof giaFatto.amount === 'number' && giaFatto.amount > 0 ? giaFatto.amount : reverseCents;
+    } else {
+      if (!rifiutoPerLImporto(err)) throw err;
+      // Onda 3, R14-007 — il bonifico di partenza non ha più tanto da stornare: il resto sta su un altro.
+      const suPiuBonifici = await stornoSuPiuBonifici(order, order.stripe_transfer_id, reverseCents, chiave);
+      if (!suPiuBonifici) throw err;
+      reversalId = suPiuBonifici.reversalId;
+      stornati = suPiuBonifici.stornati;
+    }
   }
 
   const admin = getAdminSupabase();
@@ -1121,6 +1144,52 @@ export async function reverseOrderTransfer(
   }
 
   return { reversalId, reversedCents: stornati };
+}
+
+/** Onda 3, R14-007 (collaudo) — il metadato che porta la chiave di uno storno al negozio. */
+const METADATO_DELLO_STORNO = 'chiave_storno';
+
+/**
+ * 28/11/2026 (onda 3, R14-007, collaudo) — STRIPE HA RIFIUTATO PER L'IMPORTO?
+ *
+ * Vero solo per il rifiuto di Stripe sulla cifra (richiesta non valida sul parametro `amount`: lo
+ * storno chiede più di quello che resta sul bonifico). Un timeout, un errore di rete, un 5xx, un conto
+ * che non accetta storni: no. Solo il primo autorizza a dividere lo storno su altri bonifici; con gli
+ * altri lo storno può essere avvenuto.
+ */
+function rifiutoPerLImporto(errore: unknown): boolean {
+  if (!errore || typeof errore !== 'object') return false;
+  const e = errore as { type?: unknown; rawType?: unknown; param?: unknown; code?: unknown; statusCode?: unknown };
+  const richiestaNonValida = e.type === 'StripeInvalidRequestError' || e.rawType === 'invalid_request_error';
+  return richiestaNonValida && (e.param === 'amount' || e.code === 'amount_too_large');
+}
+
+/**
+ * 28/11/2026 (onda 3, R14-007, collaudo) — LO STORNO CON QUESTA CHIAVE, FRA QUELLI DEL BONIFICO.
+ *
+ * Stripe tiene gli storni di un bonifico per sempre (la chiave di idempotenza solo 24 ore): uno storno
+ * che porta la chiave nei metadati si ritrova anche se la risposta si è persa. `null` se non c'è, se il
+ * client non sa elencarli (i finti di alcune prove) o se l'elenco non risponde. La usano lo storno della
+ * quota del negozio (`reverseOrderTransfer`) e quello di un rimborso con la chiave (R03-004).
+ */
+async function stornoConLaChiave(
+  transferId: string,
+  campo: string,
+  valore: string,
+  orderId: string,
+): Promise<{ id: string; amount?: number | null } | null> {
+  const stripe = getStripe();
+  const elencoDegliStorni = (stripe.transfers as unknown as {
+    listReversals?: (id: string, p: { limit: number }) => Promise<{ data?: Array<{ id: string; amount?: number | null; metadata?: Record<string, string> | null }> }>;
+  }).listReversals;
+  if (typeof elencoDegliStorni !== 'function') return null;
+  try {
+    const gia = await elencoDegliStorni.call(stripe.transfers, transferId, { limit: 100 });
+    return (gia.data ?? []).find((s) => s.metadata?.[campo] === valore) ?? null;
+  } catch (e) {
+    logger.warn('[stripe] storni del bonifico non letti', { orderId, transferId, e });
+    return null;
+  }
 }
 
 /**
@@ -1173,11 +1242,24 @@ async function stornoSuPiuBonifici(
   for (const t of [partenza, ...altri]) {
     const pezzo = Math.min(restaSu(t), mancano);
     if (pezzo <= 0) continue;
-    const storno = await stripe.transfers.createReversal(
-      t.id,
-      { amount: pezzo, metadata: { order_id: order.id } },
-      { idempotencyKey: `${chiave}_${t.id}` },
-    );
+    // Onda 3, R14-007 (collaudo) — anche ogni pezzo porta la sua chiave nei metadati, e un pezzo con la
+    // risposta persa si ritrova fra gli storni del suo bonifico invece di rifarlo. Un pezzo che non si
+    // fa e non si ritrova ferma la divisione: quello che è uscito si registra, il resto si dice.
+    const chiaveDelPezzo = `${chiave}_${t.id}`;
+    let storno: { id: string } | null = null;
+    try {
+      storno = await stripe.transfers.createReversal(
+        t.id,
+        { amount: pezzo, metadata: { order_id: order.id, [METADATO_DELLO_STORNO]: chiaveDelPezzo } },
+        { idempotencyKey: chiaveDelPezzo },
+      );
+    } catch (e) {
+      storno = await stornoConLaChiave(t.id, METADATO_DELLO_STORNO, chiaveDelPezzo, order.id);
+      if (!storno) {
+        logger.error('[stripe] storno diviso: un pezzo non è riuscito, si registra quello che è uscito', { orderId: order.id, transferId: t.id, e });
+        break;
+      }
+    }
     ultimo = storno.id;
     mancano -= pezzo;
     if (mancano <= 0) break;
@@ -1217,19 +1299,8 @@ async function stornoDelRimborsoConLaChiave(
   r: { chiave: string; segno: string },
 ): Promise<{ reversalId: string | null; reversedCents: number; segnoScritto?: boolean }> {
   const stripe = getStripe();
-  let reversal: { id: string; amount?: number | null } | null = null;
-  const elencoDegliStorni = (stripe.transfers as unknown as {
-    listReversals?: (id: string, p: { limit: number }) => Promise<{ data?: Array<{ id: string; amount?: number | null; metadata?: Record<string, string> | null }> }>;
-  }).listReversals;
-  if (typeof elencoDegliStorni === 'function') {
-    try {
-      const gia = await elencoDegliStorni.call(stripe.transfers, transferId, { limit: 100 });
-      reversal = (gia.data ?? []).find((s) => s.metadata?.chiave_rimborso === r.chiave) ?? null;
-    } catch (e) {
-      // Senza l'elenco resta la chiave di Stripe, stabile per questo rimborso (24 ore).
-      logger.warn('[stripe] storni del bonifico non letti: resta la chiave dello storno', { orderId: order.id, e });
-    }
-  }
+  // Senza l'elenco degli storni resta la chiave di Stripe, stabile per questo rimborso (24 ore).
+  let reversal: { id: string; amount?: number | null } | null = await stornoConLaChiave(transferId, 'chiave_rimborso', r.chiave, order.id);
   if (!reversal) {
     reversal = await stripe.transfers.createReversal(
       transferId,
