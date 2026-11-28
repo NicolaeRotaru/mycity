@@ -817,8 +817,22 @@ export default function CheckoutPage() {
   // 26/11/2026 (R26-005) — Gli ingressi del conto nascono dallo stato della cassa passato così
   // com'è, coi suoi nomi: il passaggio (sottototali, codice, credito) sta in `ingressiDellaCassa`,
   // dove una prova lo esegue. Qui nessun valore si riscrive a mano: c'è solo la regola del credito.
+  /**
+   * 28/11/2026 (onda 3, R18-006) — LA RIGA ESAURITA NON STA NEL CONTO.
+   * Il prodotto nascosto dal negozio esce dal carrello con l'avviso (gli «orfani», qui sopra); quello
+   * esaurito restava nel totale: 13,00 € a schermo per un ordine che non può partire, quando il conto
+   * vero (quello che il carrello adesso scrive) era 9,00 €. Il conto si fa sulle righe che si possono
+   * ordinare; la riga esaurita resta in elenco col suo riquadro, e «Ordina» resta fermo finché c'è
+   * (ordineBloccato). Senza righe esaurite i gruppi del conto sono i gruppi della cassa, gli stessi
+   * che l'invio manda al server.
+   */
+  const esaurita = (it: { id: string; variantId?: string | null }) =>
+    stockIssues.some((p) => p.id === it.id && (p.variantId ?? null) === (it.variantId ?? null) && p.available <= 0);
+  const groupsDelConto = stockIssues.some((p) => p.available <= 0)
+    ? groups.map((g) => ({ ...g, items: g.items.filter((it) => !esaurita(it)) })).filter((g) => g.items.length > 0)
+    : groups;
   const ingressiDelConto = ingressiDellaCassa({
-    groups,
+    groups: groupsDelConto,
     form,
     pickupInStore,
     appliedCoupon,
