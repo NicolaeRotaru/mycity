@@ -5,7 +5,7 @@ import { sendEmail } from '@/lib/email/client';
 import { withCronAuth } from '@/lib/api/middleware';
 import { chiamataDelCalendarioFerma, rispostaDelFermo, VARIABILE_DEL_FERMO, VALORE_CHE_ACCENDE } from '@/lib/cron/fermo-dei-lavori';
 import { escapeHtml } from '@/lib/html-escape';
-import { ORE_PER_ACCETTARE, fineDellaFascia, scadenzaAccettazione } from '@/lib/ordini/scadenza-accettazione';
+import { ORE_PER_ACCETTARE, entroQuandoAccettare, fineDellaFascia, scadenzaAccettazione } from '@/lib/ordini/scadenza-accettazione';
 import { ApiErrors } from '@/lib/api/responses';
 import { logger } from '@/lib/logger';
 import { lavoriFermi, type CronHeartbeat } from '@/lib/cron-health';
@@ -388,10 +388,16 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   //     accettati dopo) quelli con la fascia già finita, accettati prima, restavano fuori e non
   //     suonavano mai. Ora si scorrono le pagine (sempre dai più recenti, con l'id a spareggio) fino
   //     all'ultima o a PAGINE_ACCETTATI pagine, e decide la fascia riga per riga.
+  //     28/11/2026 (onda 3, R06-001) — ALL'ULTIMO RITIRO UTILE, NON ALLA FINE DELLA FASCIA. Con gli
+  //     orari del negozio la merce di una fascia si ritira solo finché il negozio è aperto (l'ultimo
+  //     ritiro che si può cominciare: `entroQuandoAccettare`, la stessa regola di cassa, rotte e giro
+  //     notturno). Il forno che accetta la «Oggi · 13:00–16:30» e chiude alle 13 senza segnare
+  //     «Pronto» ha perso il ritiro alle 12:45: l'allarme suonava alle 16:30, quasi quattro ore dopo,
+  //     quando il cliente aspettava già da un pezzo. Senza orari scritti resta la fine della fascia.
   const leggiAccettati = (da: number) => {
     const q = admin
       .from('orders')
-      .select('id, created_at, accepted_at, delivery_slot, profiles!orders_seller_id_fkey(store_name)')
+      .select('id, created_at, accepted_at, delivery_slot, profiles!orders_seller_id_fkey(store_name, store_hours)')
       .eq('delivery_status', 'ACCEPTED')
       .order('accepted_at', { ascending: false, nullsFirst: false })
       .order('id', { ascending: true });
@@ -410,8 +416,11 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   }
   if (err_accettatiFermi) controlliSaltati.push('ordini accettati e mai pronti');
   for (const o of accettatiFermi) {
-    const r = o as { id: string; created_at: string; accepted_at?: string | null; delivery_slot?: string | null; profiles?: { store_name?: string } | null };
-    const fine = fineDellaFascia(r);
+    const r = o as { id: string; created_at: string; accepted_at?: string | null; delivery_slot?: string | null; profiles?: { store_name?: string; store_hours?: unknown } | null };
+    const fineFascia = fineDellaFascia(r);
+    // Solo con una fascia leggibile: senza (la veloce, nessuna fascia) vale la regola delle 2 ore.
+    const fine = fineFascia ? (entroQuandoAccettare(r, r.profiles?.store_hours) ?? fineFascia) : null;
+    const primaDellaFine = !!fine && !!fineFascia && fine.getTime() < fineFascia.getTime();
     const daQuando = new Date(r.accepted_at ?? r.created_at).getTime();
     const oltre = fine ? Date.now() - fine.getTime() : Date.now() - daQuando - 2 * 60 * 60_000;
     if (!(oltre > 0)) continue;
@@ -420,7 +429,9 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
       key: `ACCETTATO_MAI_PRONTO|${r.id}`,
       type: 'ACCETTATO_MAI_PRONTO',
       detail: fine
-        ? `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato ma mai segnato «Pronto», e la fascia ${r.delivery_slot} è finita da ${Math.floor(oltre / 60_000)} min`
+        ? primaDellaFine
+          ? `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato ma mai segnato «Pronto», e l'ultimo ritiro utile per la fascia ${r.delivery_slot} è passato da ${Math.floor(oltre / 60_000)} min (il negozio è chiuso o chiude prima della fine della fascia)`
+          : `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato ma mai segnato «Pronto», e la fascia ${r.delivery_slot} è finita da ${Math.floor(oltre / 60_000)} min`
         : `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato da ${Math.floor((Date.now() - daQuando) / 60_000)} min e mai segnato «Pronto»`,
       url: `/admin/orders/${r.id}`,
     });
