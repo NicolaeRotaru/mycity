@@ -730,6 +730,13 @@ export async function togliLaSchedaDalFornitoreKyc(admin: Admin, userId: string)
  * la cancellazione non riesce, la persona resta con un account intero e la
  * richiesta viene ritentata: non le abbiamo tolto niente a metà.
  *
+ * 28/11/2026 (onda3 R04-003) — Il motivo per cui il ③ falliva era il guardiano
+ * degli ordini: lo stacco `user_id`/`seller_id`/`rider_id`/`cash_collected_by`
+ * = NULL fatto dalla cascata di Auth non porta né token né spia, e veniva
+ * respinto. Adesso i guardiani di ordini e profili lasciano passare quello
+ * stacco, e solo quello (migrations/onda3_R04_1_lo_stacco_alla_cancellazione_
+ * passa_i_guardiani.sql, prova tests/sql/rls/onda3-r04-chi-ha-un-ordine-si-cancella).
+ *
  * Nota: la riga del profilo punta a `auth.users` con ON DELETE CASCADE
  * (migrations/001), quindi cancellato l'utente questa riga di solito non
  * esiste più e l'aggiornamento non tocca nulla. Resta qui come rete: se un
