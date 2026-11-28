@@ -7,12 +7,23 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * scorta, e alle 12:11 la torta era di nuovo comprabile sul sito, ancora nel suo zaino. Adesso
  * l'annullo del «cliente assente» non rimette niente (`merceNonTorna`, contanti e carta), e la merce
  * torna in vendita quando il negozio dice che gli è arrivata (app/api/seller/orders/[id]/merce-rientrata),
- * una volta sola (la rivendicazione `stock_restored_at` della migrazione 160).
+ * una volta sola.
+ *
+ * Correzione del collaudo 3: la rotta leggeva CANCELED e poi chiamava `restore_stock_for_order`, che non
+ * guarda lo stato. Con la carta l'annullo scrive CANCELED prima del rimborso e, se il rimborso cade,
+ * riporta l'ordine vivo: un tocco in quella finestra lasciava un pezzo fantasma. Adesso decide una
+ * scrittura sola nel database (`rimetti_merce_rientrata`, migrazione onda3_R18_1, provata in SQL da
+ * tests/sql/rls/onda3-r18-la-merce-rientrata-su-un-annullo-chiuso.test.sql): qui il database finto
+ * risponde con le stesse condizioni, e `restore_stock_for_order` somma come quella vera, senza guardare
+ * lo stato. E l'annullo che torna indietro non riporta in vita un ordine la cui merce è già in vendita.
  */
 
 const ID = '18005000-2222-4333-8444-555555555555';
 type Riga = Record<string, unknown>;
-const db: { ordine: Riga; rpc: Array<{ nome: string; args: Riga }>; letturaGuasta: boolean } = { ordine: {}, rpc: [], letturaGuasta: false };
+const db: { ordine: Riga; rpc: Array<{ nome: string; args: Riga }>; letturaGuasta: boolean; torte: number; senzaFunzione: boolean } = {
+  ordine: {}, rpc: [], letturaGuasta: false, torte: 0, senzaFunzione: false,
+};
+const avvisi = vi.hoisted(() => [] as string[]);
 const chiama = vi.hoisted(() => ({ utente: 'negozio-1' }));
 const refundOrder = vi.hoisted(() => vi.fn(async () => ({ refundId: 're_1', importoCents: 1850 })));
 
@@ -26,7 +37,7 @@ vi.mock('@/lib/api/middleware', () => ({
 vi.mock('@/lib/stripe/payout', () => ({ refundOrder }));
 vi.mock('@/lib/stripe/client', async (orig) => ({ ...(await orig<object>()), isStripeConfigured: () => true }));
 vi.mock('@/lib/stripe/rimborsi-da-dividere', () => ({ ilCarrelloAspettaLaDivisione: async () => false }));
-vi.mock('@/lib/stripe/webhook/comune', () => ({ notifyAdmins: vi.fn(async () => undefined) }));
+vi.mock('@/lib/stripe/webhook/comune', () => ({ notifyAdmins: vi.fn(async (titolo: string, corpo: string) => { avvisi.push(`${titolo}: ${corpo}`); }) }));
 vi.mock('@/lib/email/client', () => ({ sendEmail: vi.fn(async () => ({ ok: true })) }));
 
 function tabella() {
@@ -61,8 +72,26 @@ const admin = {
   from: (t: string) => (t === 'orders' ? tabella() : { insert: async () => ({ error: null }), select: () => tabella() }),
   rpc: async (nome: string, args: Riga) => {
     db.rpc.push({ nome, args });
-    // La 160: la prima chiamata prende il turno, le altre non sommano.
-    if (nome === 'restore_stock_for_order' && !db.ordine.stock_restored_at) db.ordine.stock_restored_at = '2026-11-28T12:30:00Z';
+    const o = db.ordine;
+    // La 160 com'è: rivendica il segno e somma, SENZA guardare lo stato dell'ordine.
+    if (nome === 'restore_stock_for_order') {
+      if (!o.stock_restored_at) { o.stock_restored_at = '2026-11-28T12:30:00Z'; db.torte += 1; }
+      return { data: null, error: null };
+    }
+    // onda3_R18_1: tutte le condizioni nella stessa scrittura (le stesse della migrazione).
+    if (nome === 'rimetti_merce_rientrata') {
+      if (db.senzaFunzione) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+      const chiuso = o.payment_method !== 'card' || o.payment_status == null || !['PAID', 'PARTIALLY_REFUNDED'].includes(String(o.payment_status));
+      if (o.id === args.p_order_id && o.seller_id === args.p_seller_id && o.delivery_status === 'CANCELED' && !o.stock_restored_at && chiuso) {
+        o.stock_restored_at = '2026-11-28T12:30:00Z';
+        db.torte += 1;
+        return { data: 'OK', error: null };
+      }
+      if (o.id !== args.p_order_id || o.seller_id !== args.p_seller_id) return { data: 'NON_TROVATO', error: null };
+      if (o.delivery_status !== 'CANCELED') return { data: 'NON_ANNULLATO', error: null };
+      if (o.stock_restored_at) return { data: 'GIA_RIMESSA', error: null };
+      return { data: 'RIMBORSO_IN_CORSO', error: null };
+    }
     return { data: null, error: null };
   },
   auth: { admin: { getUserById: async (id: string) => ({ data: { user: { id, email: `${id}@esempio.it` } }, error: null }) } },
@@ -73,6 +102,7 @@ import { POST as clienteAssente } from '@/app/api/rider/orders/[id]/cliente-asse
 import { GET as daRimettere, POST as rimetti } from '@/app/api/seller/orders/[id]/merce-rientrata/route';
 
 const rimesse = () => db.rpc.filter((c) => c.nome === 'restore_stock_for_order').length;
+const somme = () => db.rpc.filter((c) => c.nome === 'rimetti_merce_rientrata' || c.nome === 'restore_stock_for_order');
 const con = async (f: unknown) => {
   const r = await (f as (q: unknown, c: unknown) => Promise<Response>)(new Request('http://localhost/x', { method: 'POST' }), { params: Promise.resolve({ id: ID }) });
   return { status: r.status, corpo: (await r.json()) as Record<string, unknown> };
@@ -91,6 +121,9 @@ beforeEach(() => {
   db.ordine = ordine();
   db.rpc = [];
   db.letturaGuasta = false;
+  db.torte = 0;
+  db.senzaFunzione = false;
+  avvisi.length = 0;
   refundOrder.mockClear();
 });
 
@@ -120,29 +153,76 @@ describe('R18-005 · il negozio la rimette in vendita quando gli arriva, una vol
   it('ordine annullato con la merce fuori: c è merce da rimettere, il tocco la rimette, il secondo no', async () => {
     expect((await con(daRimettere)).corpo).toEqual({ daRimettere: true });
     expect((await con(rimetti)).status).toBe(200);
-    expect(db.rpc).toEqual([{ nome: 'restore_stock_for_order', args: { p_order_id: ID } }]);
+    expect(somme()).toEqual([{ nome: 'rimetti_merce_rientrata', args: { p_order_id: ID, p_seller_id: 'negozio-1' } }]);
+    expect(db.torte).toBe(1);
     expect((await con(daRimettere)).corpo).toEqual({ daRimettere: false });
     expect((await con(rimetti)).status).toBe(409);
-    expect(rimesse()).toBe(1);
+    expect(db.torte).toBe(1);
+    expect(rimesse(), 'la somma della 160 non guarda lo stato: non si chiama da qui').toBe(0);
   });
 
   it('un altro negozio non vede e non tocca niente', async () => {
     chiama.utente = 'negozio-2';
     expect((await con(daRimettere)).status).toBe(404);
     expect((await con(rimetti)).status).toBe(404);
-    expect(rimesse()).toBe(0);
+    expect(db.torte).toBe(0);
   });
 
   it('un ordine non annullato non ha merce da rimettere', async () => {
     db.ordine = ordine({ delivery_status: 'OUT_FOR_DELIVERY' });
     expect((await con(daRimettere)).corpo).toEqual({ daRimettere: false });
     expect((await con(rimetti)).status).toBe(409);
-    expect(rimesse()).toBe(0);
+    expect(db.torte).toBe(0);
   });
 
-  it('senza la colonna della 160 non si rimette niente: la somma di prima conterebbe due volte', async () => {
-    db.letturaGuasta = true;
+  it('IL CASO DEL COLLAUDO — carta, annullo col rimborso per strada: il tocco non rimette niente, e se il rimborso cade non resta un pezzo fantasma', async () => {
+    // L'annullo con la carta ha scritto CANCELED e sta aspettando Stripe: il pagamento è ancora PAID.
+    db.ordine = ordine({ delivery_status: 'CANCELED', payment_method: 'card', payment_status: 'PAID', stripe_payment_intent: 'pi_1' });
+    expect((await con(daRimettere)).corpo).toEqual({ daRimettere: false });
+    const r = await con(rimetti);
+    expect(r.status).toBe(409);
+    expect(String((r.corpo.error as { message?: string } | undefined)?.message)).toMatch(/rimborso .* non è ancora chiuso/);
+    // Il rimborso cade: l'ordine torna in consegna (riportaInVitaDopoIlRimborsoCaduto).
+    db.ordine.delivery_status = 'OUT_FOR_DELIVERY';
+    expect(db.torte, 'la torta è in vendita mentre l ordine è di nuovo col fattorino').toBe(0);
+    expect(db.ordine.stock_restored_at, 'il segno è già messo: il prossimo annullo non la toglierebbe').toBeNull();
+  });
+
+  it('carta col rimborso riuscito (REFUNDED): la merce si rimette', async () => {
+    db.ordine = ordine({ delivery_status: 'CANCELED', payment_method: 'card', payment_status: 'REFUNDED', stripe_payment_intent: 'pi_1' });
+    expect((await con(daRimettere)).corpo).toEqual({ daRimettere: true });
+    expect((await con(rimetti)).status).toBe(200);
+    expect(db.torte).toBe(1);
+  });
+
+  it('senza la funzione del database (migrazione non applicata) non si rimette niente, e non si ripiega sulla somma di prima', async () => {
+    db.senzaFunzione = true;
     expect((await con(rimetti)).status).toBe(503);
+    expect(db.torte).toBe(0);
     expect(rimesse()).toBe(0);
+  });
+});
+
+describe('R18-005 · l annullo con la carta che torna indietro non riporta in vita un ordine la cui merce è già in vendita', () => {
+  it('rimborso caduto dopo che la merce è tornata in vendita: l ordine resta annullato e gli amministratori lo sanno', async () => {
+    db.ordine = ordine({ payment_method: 'card', payment_status: 'PAID', stripe_payment_intent: 'pi_1', stripe_session_id: 'cs_1' });
+    refundOrder.mockImplementationOnce(async () => {
+      // Mentre Stripe risponde, la merce torna in vendita (da qualunque strada: il segno è messo).
+      db.ordine.stock_restored_at = '2026-11-28T12:30:00Z';
+      throw new Error('Stripe 503');
+    });
+    chiama.utente = 'rider-1';
+    const r = await con(clienteAssente);
+    expect(r.status).toBe(502);
+    expect(db.ordine.delivery_status, 'riportato in consegna con la merce già in vendita: un pezzo fantasma').toBe('CANCELED');
+    expect(avvisi.join(' | ')).toMatch(/merce è già tornata in vendita/);
+  });
+
+  it('controprova: rimborso caduto con la merce non ancora in vendita → l ordine torna com era, come prima', async () => {
+    db.ordine = ordine({ payment_method: 'card', payment_status: 'PAID', stripe_payment_intent: 'pi_1', stripe_session_id: 'cs_1' });
+    refundOrder.mockImplementationOnce(async () => { throw new Error('Stripe 503'); });
+    chiama.utente = 'rider-1';
+    expect((await con(clienteAssente)).status).toBe(502);
+    expect(db.ordine.delivery_status).toBe('OUT_FOR_DELIVERY');
   });
 });
