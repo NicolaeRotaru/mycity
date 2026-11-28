@@ -102,7 +102,8 @@ $$;
 -- ③ L'SOS DEL FATTORINO AGLI AMMINISTRATORI (037) ---------------------------------------------
 -- Il push diretto parte già da app/api/rider/sos/avvisa a prescindere dalle preferenze; questa è la
 -- sua copia nella campanella (e nel giro delle notifiche push), che con 'order' spariva a chi aveva
--- spento gli aggiornamenti d'ordine. Il titolo è quello del push diretto, senza faccina.
+-- spento gli aggiornamenti d'ordine. Il titolo è quello del push diretto, senza faccina; il testo dice
+-- «fattorino» come la 999ze (R10-004), che questa sostituisce.
 CREATE OR REPLACE FUNCTION public.notify_admins_on_sos()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -117,7 +118,7 @@ BEGIN
         VALUES (
             admin_row.id,
             'SOS RIDER',
-            'Un rider ha attivato il SOS. Verifica subito.',
+            'Un fattorino ha attivato il SOS. Verifica subito.',
             '/admin/sos',
             'system'
         );
