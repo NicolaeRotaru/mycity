@@ -98,28 +98,51 @@ export function esclusoDalRecesso(prodotto: ProdottoPerIlRecesso | null | undefi
   return prodotto?.non_recedibile === true;
 }
 
+/** Una riga d'ordine con la copia di quello che decideva il recesso quando è nata (migrazione 999zb). */
+export type RigaConLAcquisto = RigaPerIlRecesso & { recesso_all_acquisto?: unknown };
+
+/** Il prodotto di una riga com'era all'acquisto: categoria, conservazione, spunta. */
+export type ProdottoAllAcquisto = ProdottoPerIlRecesso & { category_id?: unknown; attributes?: unknown };
+
+function copiaDellAcquisto(v: unknown): { category_id: unknown; attributes: unknown; non_recedibile: boolean } | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const c = v as Record<string, unknown>;
+  return {
+    category_id: typeof c.category_id === 'string' ? c.category_id : null,
+    attributes: c.attributes && typeof c.attributes === 'object' && !Array.isArray(c.attributes) ? c.attributes : {},
+    non_recedibile: c.non_recedibile === true,
+  };
+}
+
 /**
- * 28/11/2026 (R13-021, onda 3) — IL PRODOTTO COM'ERA QUANDO IL CLIENTE L'HA COMPRATO.
+ * 28/11/2026 (R13-021, onda 3, rifatta dopo il collaudo) — IL PRODOTTO COM'ERA QUANDO IL CLIENTE
+ * L'HA COMPRATO.
  *
- * La rotta leggeva l'esclusione com'è adesso: il negozio accendeva la spunta dopo qualche vendita
- * (o spostava il prodotto fra i freschi, o lo segnava «Frigorifero»), e anche chi aveva comprato
- * quando la scheda prometteva i 14 giorni si vedeva rifiutare il ripensamento. Il database segna
- * quando è cambiato l'ultima volta ciò che decide il recesso (`recesso_cambiato_il`, migrazione
- * 999zb): se è dopo la nascita dell'ordine, per quell'ordine il prodotto non ha esclusioni
- * (né spunta, né categoria, né conservazione) e il reso lo decide il negozio. Senza la data (prima
- * della migrazione) o senza la nascita dell'ordine il prodotto resta com'è.
+ * La rotta leggeva l'esclusione com'è adesso: il negozio accendeva la spunta dopo qualche vendita (o
+ * spostava il prodotto fra i freschi, o lo segnava «Frigorifero»), e chi aveva comprato quando la
+ * scheda prometteva i 14 giorni si vedeva rifiutare il ripensamento. La prima cura guardava una data
+ * di «scheda cambiata» e per gli ordini più vecchi toglieva TUTTE le esclusioni: un pane del
+ * Panificio a cui il forno aggiungeva «Conservazione: Luogo fresco e asciutto» tornava recedibile.
+ *
+ * Adesso ogni riga d'ordine porta la copia di quello che decideva il recesso quando è nata
+ * (`order_items.recesso_all_acquisto`, la scrive il database): categoria, conservazione, spunta. Qui
+ * la si mette al posto dei tre campi del prodotto di oggi, e la regola unica (categoria dei freschi,
+ * frigorifero, spunta solo sugli alimenti) gira sulla scheda dell'acquisto: niente esclusioni
+ * arrivate dopo, nessuna tolta che c'era. Una riga per ogni riga d'ordine, come `prodottiDelleRighe`:
+ * - con la copia: vale la copia (anche se il prodotto è stato tolto dal catalogo dopo);
+ * - senza copia (righe nate prima della 999zb) e col prodotto: vale il prodotto com'è, come prima;
+ * - senza copia e senza prodotto: recedibile.
  */
-export function comeAllAcquisto<P extends ProdottoPerIlRecesso & { category_id?: unknown; attributes?: unknown; recesso_cambiato_il?: unknown }>(
-  prodotti: P[],
-  ordineNatoIl: string | null | undefined,
-): P[] {
-  const nato = typeof ordineNatoIl === 'string' ? Date.parse(ordineNatoIl) : NaN;
-  if (!Number.isFinite(nato)) return prodotti;
-  return prodotti.map((p) => {
-    const cambiato = typeof p.recesso_cambiato_il === 'string' ? Date.parse(p.recesso_cambiato_il) : NaN;
-    return Number.isFinite(cambiato) && cambiato > nato
-      ? { ...p, non_recedibile: false, category_id: null, attributes: null }
-      : p;
+export function prodottiAllAcquisto(
+  righe: RigaConLAcquisto[],
+  prodotti: Array<ProdottoAllAcquisto & { id?: string | null }>,
+): ProdottoAllAcquisto[] {
+  const perId = new Map(prodotti.filter((p) => typeof p.id === 'string').map((p) => [p.id as string, p]));
+  return righe.map((r) => {
+    const trovato = typeof r.product_id === 'string' ? perId.get(r.product_id) : undefined;
+    const copia = copiaDellAcquisto(r.recesso_all_acquisto);
+    if (copia) return { ...(trovato ?? {}), name: trovato?.name ?? r.product_name ?? null, ...copia };
+    return trovato ?? { name: r.product_name ?? null, non_recedibile: false };
   });
 }
 
