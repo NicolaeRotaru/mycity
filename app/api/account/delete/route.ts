@@ -5,6 +5,7 @@ import { withAuth, withAuthRateLimit } from '@/lib/api/middleware';
 import { ApiErrors } from '@/lib/api/responses';
 import { sullaPortaDeiDiritti } from '@/lib/privacy/porta-dei-diritti';
 import { motivoDellAttesa } from '@/lib/privacy/avvisi-a-chi-aspetta';
+import { eCancellazioneInCorso } from '@/lib/account/turno-della-cancellazione';
 import { dopoLaRisposta } from '@/lib/api/dopo-la-risposta';
 import { conFilaPerRichiesta } from '@/lib/api/fila-per-richiesta';
 import { sendEmail } from '@/lib/email/client';
@@ -206,6 +207,16 @@ const annulla = withAuth(async ({ user }): Promise<NextResponse> => {
     .update({ deletion_requested_at: null })
     .eq('id', user.id);
 
+  // 28/11/2026 (onda3 R17-002) — Mentre il giro notturno ha il turno di questo account (lo sta
+  // cancellando adesso) il database non lascia azzerare la richiesta: prima qui si rispondeva
+  // «Richiesta annullata.» e l'account spariva lo stesso un istante dopo. Si dice com'è davvero.
+  if (error && eCancellazioneInCorso(error)) {
+    logger.warn('[account-delete] annullo respinto: la cancellazione è in corso', { userId: user.id });
+    return ApiErrors.conflict(
+      'La cancellazione del tuo account è in corso proprio adesso e non si può più fermare. ' +
+        'Se non va a termine, fra qualche minuto potrai annullarla da qui.',
+    );
+  }
   if (error) {
     logger.error('account delete cancel failed', error);
     return ApiErrors.internal('Impossibile annullare la richiesta. Riprova.');

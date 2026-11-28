@@ -11,6 +11,7 @@ import {
 } from '@/lib/cron/fermo-dei-lavori';
 import { logger } from '@/lib/logger';
 import { cancellaAccount } from '@/lib/account/cancellazione';
+import { lasciaIlTurno, prendiIlTurno } from '@/lib/account/turno-della-cancellazione';
 import {
   chiaveAvviso,
   verdettoDelGiro,
@@ -280,7 +281,31 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     // piattaforma prima di arrivare alla sveglia e alle email. Finito il tempo non lo si aspetta più:
     // conta come non preso in carico (la richiesta resta, la riprende la notte dopo, il tetto lo
     // dice agli amministratori) e cancellaAccount, con la stessa scadenza, non comincia altri passi.
-    const annullata = await entroLaScadenza(haAnnullatoNelFrattempo(admin, userId), scadenzaDelCiclo);
+    // 28/11/2026 (onda3 R17-002) — IL TURNO DELL'ACCOUNT, PRIMA DEI PASSI IRREVERSIBILI. La rilettura
+    // qui sopra non bastava: un annullo arrivato dopo, mentre cancellaAccount lavorava, rispondeva
+    // «annullata» e l'account spariva lo stesso. Adesso il giro prende il turno con una scrittura sola e
+    // condizionata (lib/account/turno-della-cancellazione.ts): finché è suo il database non lascia
+    // azzerare la richiesta, e se la cancellazione non va a termine il turno si lascia. Senza la
+    // migrazione onda3_R17_1 la colonna non c'è e si rilegge come prima.
+    const turno = await entroLaScadenza(prendiIlTurno(admin, userId, riga.deleted_at), scadenzaDelCiclo);
+    if (turno === null) {
+      presiInCarico--;
+      break;
+    }
+    if (turno.turno === 'guasto') {
+      // Senza turno non si tocca niente; ma un database che non risponde non tace: è un guasto della notte.
+      tentativi.push({ userId, ok: false, errore: `turno della cancellazione non preso: ${turno.errore}`, chiestaIl: riga.deleted_at });
+      results.errors.push('cancellazione non riuscita');
+      continue;
+    }
+    if (turno.turno === 'altrove') {
+      logger.info('[cron-deletions] un altro giro ha il turno di questo account: lo lavora lui', { userId });
+      continue;
+    }
+    // 'senza_profilo': nessuno può più annullare, si va avanti come prima (cancellaAccount lo dà per già chiuso).
+    const annullata =
+      turno.turno === 'annullata' ||
+      (turno.turno === 'senza_colonna' && (await entroLaScadenza(haAnnullatoNelFrattempo(admin, userId), scadenzaDelCiclo)));
     if (annullata === null) {
       presiInCarico--;
       break;
@@ -291,6 +316,9 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
       continue;
     }
     const esito = await entroLaScadenza(cancellaAccount(admin, userId, { scadenza: scadenzaDelCiclo }), scadenzaDelCiclo);
+    // Non è andata a termine e cancellaAccount ha finito (non è più in volo): il turno si lascia, così la
+    // persona può annullare. Se è ancora in volo (tempo finito qui fuori) il turno scade da solo.
+    if (turno.turno === 'preso' && esito !== null && !esito.ok) await lasciaIlTurno(admin, userId, turno.presa);
     if (esito === null || esito.tempoFinito) {
       presiInCarico--;
       logger.warn('[cron-deletions] tetto di tempo raggiunto durante una cancellazione: account rimandato', { userId });
@@ -791,7 +819,10 @@ async function segnalaLeCancellazioniRinviate(admin: Admin, prese: Set<string>):
   }
 }
 
-/** Chi ha annullato la richiesta dopo la lettura della lista: la riga del profilo non la porta più. */
+/**
+ * Chi ha annullato la richiesta dopo la lettura della lista: la riga del profilo non la porta più.
+ * Dall'onda3 R17-002 serve solo finché la colonna del turno non c'è (migrazione onda3_R17_1 da applicare).
+ */
 async function haAnnullatoNelFrattempo(admin: Admin, userId: string): Promise<boolean> {
   try {
     const { data, error } = await admin.from('profiles').select('deletion_requested_at').eq('id', userId).maybeSingle();
