@@ -63,30 +63,41 @@ describe('la FAQ non manda più nessuno a una casella di posta', () => {
   });
 });
 
+/**
+ * 28/11/2026 (onda3 R07-008, R07-009) — LA STRADA DELL'ISCRIZIONE NON ARRIVAVA IN FONDO.
+ *
+ * Questa prova teneva ferma la FAQ su `/sign-up?role=rider`. Ma con la decisione 1 del 26/10 il
+ * reclutamento pubblico è chiuso: il portiere tiene fuori il fattorino non approvato e la pagina dei
+ * documenti è chiusa, quindi chi si iscriveva tornava alla home senza una parola. La strada che la
+ * FAQ indica adesso è la pagina dei fattorini (lib/fattorini-di-persona.ts, app/fattorini): esiste,
+ * dice «di persona», e è la stessa di «Lavora con noi». L'iscrizione non offre più il ruolo «rider».
+ */
 describe('la strada che la FAQ indica al fattorino esiste davvero', () => {
-  it('la risposta manda alla pagina di iscrizione col ruolo già scelto', () => {
-    const sezione = FAQ.slice(FAQ.indexOf("title: 'Diventare rider'"));
-    const rotta = sezione.match(/href="(\/sign-up\?role=rider)"/)?.[1];
-    expect(rotta, 'la FAQ non dice più dove ci si iscrive come fattorino').toBe('/sign-up?role=rider');
+  const sezione = FAQ.slice(FAQ.indexOf("title: 'Diventare rider'"));
+
+  it('la risposta manda alla pagina dei fattorini, non a un’iscrizione che non arriva in fondo', () => {
+    expect(sezione, 'la FAQ non dice più dove guardare per consegnare').toMatch(/href=\{PAGINA_FATTORINI\}/);
+    expect(senzaCommenti(sezione), 'la FAQ manda ancora a iscriversi come fattorino').not.toMatch(/sign-up\?role=rider/);
+    expect(FAQ).toMatch(/import \{[^}]*PAGINA_FATTORINI[^}]*\} from '@\/lib\/fattorini-di-persona'/);
   });
 
-  it('quella pagina c’è, e il ruolo «rider» lo accetta', () => {
-    const percorso = join(RADICE, 'app/sign-up/page.tsx');
+  it('quella pagina c’è, e dice che i fattorini li cerchiamo di persona', () => {
+    const regola = readFileSync(join(RADICE, 'lib/fattorini-di-persona.ts'), 'utf8');
+    expect(regola).toMatch(/PAGINA_FATTORINI = '\/fattorini'/);
+    const percorso = join(RADICE, 'app/fattorini/page.tsx');
     expect(existsSync(percorso), 'la FAQ manda a una pagina che non esiste').toBe(true);
-    const iscrizione = readFileSync(percorso, 'utf8');
-    // La pagina legge il ruolo dall'indirizzo e «rider» è fra quelli buoni: se
-    // domani sparisse, la FAQ manderebbe su una pagina che ignora la richiesta.
-    expect(iscrizione, 'la pagina di iscrizione non legge più il ruolo dall’indirizzo').toMatch(
-      /searchParams\.get\('role'\)/,
-    );
-    expect(iscrizione, 'il ruolo «rider» non è più fra quelli accettati').toMatch(/'rider'/);
+    expect(readFileSync(percorso, 'utf8')).toMatch(/FRASE_FATTORINI_DI_PERSONA/);
   });
 
-  it('è la stessa strada che indica già «Lavora con noi»: una sola, non due', () => {
+  it('l’iscrizione non offre più il ruolo «rider»', () => {
+    const iscrizione = senzaCommenti(readFileSync(join(RADICE, 'app/sign-up/page.tsx'), 'utf8'));
+    expect(iscrizione, 'la mattonella «Rider» è tornata').not.toMatch(/value: 'rider'/);
+    expect(iscrizione).toMatch(/type Role = 'buyer' \| 'seller';/);
+  });
+
+  it('è la stessa strada che indica «Lavora con noi»: una sola, non due', () => {
     const lavora = readFileSync(join(RADICE, 'app/lavora-con-noi/page.tsx'), 'utf8');
-    expect(
-      lavora,
-      'le due pagine mandano il fattorino in due posti diversi',
-    ).toContain('/sign-up?role=rider');
+    expect(lavora, 'le due pagine mandano il fattorino in due posti diversi').toMatch(/href: PAGINA_FATTORINI/);
+    expect(senzaCommenti(lavora)).not.toContain('/sign-up?role=rider');
   });
 });

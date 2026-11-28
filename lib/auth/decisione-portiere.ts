@@ -29,6 +29,7 @@
 
 import type { ProfileRole } from '@/lib/shopping-access';
 import { PERCORSO_ABBONAMENTO, PERCORSO_SERVIZI } from '@/lib/agenzia/indirizzi-servizi';
+import { PAGINA_FATTORINI } from '@/lib/fattorini-di-persona';
 
 /**
  * Quanto il portiere aspetta, al massimo, una risposta.
@@ -280,6 +281,9 @@ export function percorsoInRevisione(pathname: string): boolean {
  *   schermata di attesa o di rifiuto. Il resto del pannello resta chiuso.
  * - Fattorino non approvato: resta fuori. Decisione 1 del 26/10 (Nicola): il
  *   reclutamento pubblico è chiuso, nessun documento si carica dal sito.
+ *   28/11/2026 (onda3 R07-008, R07-009) — Fuori, ma non sulla home senza una
+ *   parola: sulla pagina che dice che i fattorini li cerchiamo di persona e
+ *   cosa fare con un account già creato (PAGINA_FATTORINI, app/fattorini).
  */
 export function decidiAccessoArea(stato: {
   role: RuoloArea | undefined;
@@ -300,5 +304,6 @@ export function decidiAccessoArea(stato: {
   // in revisione. Il layout lo mostra solo a chi è «in attesa»; le rotte lo ricontrollano
   // (withSellerAnchePendingRateLimit). Rifiutati e sospesi vedono la loro schermata.
   if (role === 'seller' && percorsoInRevisione(percorso)) return { azione: 'entra' };
+  if (role === 'rider') return { azione: 'rimanda', verso: PAGINA_FATTORINI };
   return fuori;
 }
