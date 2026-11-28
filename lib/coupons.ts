@@ -28,6 +28,36 @@ export type Coupon = {
   description: string | null;
 };
 
+/**
+ * 28/11/2026 (onda3 R07-010) — UN CODICE CHE NON STA IN PIEDI NON VALE.
+ *
+ * Il database accettava un codice PERCENT a 150: un cliente con 20 € di spesa si vedeva 30 € di
+ * sconto e pagava un centesimo. Adesso i paletti stanno nel database (migrazione onda3_R07_1,
+ * sezione ②: una percentuale va da 1 a 100, uno sconto fisso sopra zero, spesa minima e usi
+ * massimi sensati), ma valgono per le scritture nuove: un codice storto scritto prima resta nella
+ * tabella. Questa regola, la stessa dei paletti, la usano il modulo dell'amministrazione prima di
+ * salvare e la cassa (`validateCoupon`) prima di applicare: un codice storto di ieri risponde
+ * «Codice non valido», come risponde il carrello (`check_coupon`, stessa migrazione).
+ *
+ * Restituisce la frase da mostrare all'amministratore, o null se il codice sta in piedi.
+ */
+export function erroreNelCoupon(c: {
+  type: string;
+  value: number | string | null;
+  min_subtotal?: number | string | null;
+  max_uses?: number | string | null;
+}): string | null {
+  const valore = Number(c.value);
+  if (c.type === 'PERCENT' && !(valore > 0 && valore <= 100)) return 'Una percentuale va da 1 a 100.';
+  if (c.type === 'FIXED' && !(valore > 0)) return 'Lo sconto fisso deve essere più di 0 €.';
+  if (c.type === 'FREE_SHIPPING' && !(valore >= 0)) return 'Il valore non può essere negativo.';
+  if (c.min_subtotal != null && !(Number(c.min_subtotal) >= 0)) return 'La spesa minima non può essere negativa.';
+  if (c.max_uses != null && !(Number.isInteger(Number(c.max_uses)) && Number(c.max_uses) >= 1)) {
+    return 'Gli usi massimi partono da 1 (vuoto vuol dire senza limite).';
+  }
+  return null;
+}
+
 export type CouponValidation =
   | { ok: true; coupon: Coupon; discount: number; freeShipping: boolean }
   | { ok: false; reason: string };
@@ -72,6 +102,8 @@ export async function validateCoupon(
     .maybeSingle();
 
   if (error || !coupon) return { ok: false, reason: 'Codice non valido' };
+  // onda3 R07-010 — Un codice scritto storto prima dei paletti (150%, 0 €) non si applica.
+  if (erroreNelCoupon(coupon)) return { ok: false, reason: 'Codice non valido' };
 
   if (coupon.expires_at && new Date(coupon.expires_at) < new Date()) {
     return { ok: false, reason: 'Codice scaduto' };
