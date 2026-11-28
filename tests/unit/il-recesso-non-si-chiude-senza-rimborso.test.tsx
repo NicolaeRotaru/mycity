@@ -82,11 +82,11 @@ vi.mock('@/lib/supabase/server', () => ({
 import { POST } from '@/app/api/returns/[id]/avanza/route';
 import ReturnRequestCard, { type ReturnRow } from '@/components/seller/ReturnRequestCard';
 
-function chiudiSenzaRimborso() {
+function chiudiSenzaRimborso(note?: string) {
   const req = new Request('http://localhost/api/returns/r1/avanza', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ stato: 'CANCELED' }),
+    body: JSON.stringify({ stato: 'CANCELED', ...(note === undefined ? {} : { note }) }),
   });
   return POST(req as never, { params: Promise.resolve({ id: 'r1' }) });
 }
@@ -134,9 +134,12 @@ describe('la rotta: il recesso non si chiude senza rimborso', () => {
     expect(chiusoSenzaRimborso()).toBe(true);
   });
 
-  it('un reso per prodotto danneggiato, gia\' ricevuto, si puo\' ancora chiudere senza rimborso', async () => {
+  it('un reso per prodotto danneggiato, gia\' ricevuto, si puo\' ancora chiudere senza rimborso, scrivendo il motivo', async () => {
     stato.reso = reso('RECEIVED', 'DAMAGED', fa(3));
-    const res = await chiudiSenzaRimborso();
+    // Onda 3, R14-015 — con la merce già tornata, senza il motivo scritto non si chiude.
+    expect((await chiudiSenzaRimborso()).status).toBe(409);
+    expect(chiusoSenzaRimborso()).toBe(false);
+    const res = await chiudiSenzaRimborso('Il prodotto è tornato integro, non era danneggiato.');
     expect(res.status).toBe(200);
     expect(chiusoSenzaRimborso()).toBe(true);
   });

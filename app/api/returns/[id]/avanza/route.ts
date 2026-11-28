@@ -20,6 +20,7 @@ import {
   interoDelRecesso,
   motivoNienteDaRestituire,
   percheIlRecessoNonSiChiude,
+  percheIlResoTornatoNonSiChiudeSenzaMotivo,
   percheIlRimborsoDelRecessoNonBasta,
   quantoSiPuoRestituire,
   rigaResaCents,
@@ -36,6 +37,8 @@ import { bonificoDellaChiave, rimborsiGiaScritti } from '@/lib/stripe/elenco-dei
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 import { scriviCampanella } from '@/lib/ordini/campanella';
 import { formatPriceFromCents } from '@/lib/format';
+import { sendEmail } from '@/lib/email/client';
+import { resoChiusoSenzaRimborsoAlClienteTemplate } from '@/lib/rimborsi/email-del-reso-chiuso';
 
 export const runtime = 'nodejs';
 
@@ -236,6 +239,9 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
   if (body.stato === 'CANCELED' && !ritiro) {
     const perche = percheIlRecessoNonSiChiude(ret, Date.now());
     if (perche) return ApiErrors.conflict(perche);
+    // Onda 3, R14-015 — con la merce già tornata in negozio, «senza rimborso» solo col motivo scritto.
+    const senzaMotivo = percheIlResoTornatoNonSiChiudeSenzaMotivo(ret, body.note);
+    if (senzaMotivo) return ApiErrors.conflict(senzaMotivo);
   }
 
   const admin = getAdminSupabase();
@@ -525,6 +531,28 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     body: body.note ?? null,
     link: ritiro ? `/seller/orders/${ret.order_id}` : `/orders/${ret.order_id}`,
   }, { dove: 'returns-avanza', ordine: ret.order_id, reso: ret.id });
+  /**
+   * 28/11/2026 (onda 3, R14-015) — IL RESO CHIUSO SENZA RIMBORSO DAL NEGOZIO ARRIVA AL CLIENTE PER EMAIL.
+   * Prima solo la campanella, mentre il rifiuto da `decide` manda l'email col motivo. Con la merce già
+   * tornata è lo stesso rifiuto, per un'altra porta: il cliente lo legge, col motivo (obbligatorio da
+   * RECEIVED, qui sopra). Il ritiro del cliente non manda niente a lui. Best-effort, una per reso.
+   */
+  if (body.stato === 'CANCELED' && !ritiro && ret.buyer_id) {
+    try {
+      const { data: cliente } = await admin.auth.admin.getUserById(ret.buyer_id);
+      const email = cliente?.user?.email;
+      if (email) {
+        const t = resoChiusoSenzaRimborsoAlClienteTemplate({ orderId: ret.order_id, merceTornata: statoPrecedente === 'RECEIVED', nota: body.note ?? null });
+        const res = await sendEmail({
+          to: email, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale',
+          idempotencyKey: `reso-chiuso:${ret.id}`, rimandaA: ret.buyer_id,
+        });
+        if (!res.ok) logger.warn('[returns/avanza] email del reso chiuso senza rimborso non partita', { returnId: ret.id });
+      }
+    } catch (e) {
+      logger.warn('[returns/avanza] email del reso chiuso senza rimborso non partita', { returnId: ret.id, e });
+    }
+  }
   if (body.stato === 'REFUNDED' && cifraChiesta !== null && comando.autorizzato && comando.sellerOrdine) {
     await scriviCampanella(admin, {
       category: 'order',

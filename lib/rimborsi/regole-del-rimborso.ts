@@ -417,6 +417,26 @@ export function percheIlRecessoNonSiChiude(reso: ResoDaValutare, adesso: number)
 }
 
 /**
+ * 28/11/2026 (onda 3, R14-015) — LA MERCE TORNATA NON SI TIENE «SENZA RIMBORSO» SENZA DIRE PERCHÉ.
+ *
+ * Per i motivi diversi dal recesso (danneggiato, sbagliato, non come descritto) il negozio poteva
+ * chiudere senza rimborso anche un reso con la merce già tornata in negozio (RECEIVED), senza una
+ * parola: il cliente restava senza merce e senza soldi, e il bonifico al negozio ripartiva. È il
+ * rifiuto per una porta laterale, ma il rifiuto da `decide` arriva al cliente col motivo. Da RECEIVED
+ * adesso si chiude senza rimborso solo scrivendo il motivo (la stessa soglia del recesso sotto
+ * l'intero), che arriva al cliente per email. Chi ritira la sua richiesta non passa da qui.
+ * `null` se si può chiudere.
+ */
+export function percheIlResoTornatoNonSiChiudeSenzaMotivo(reso: { status: string }, nota?: string | null): string | null {
+  if (reso.status !== 'RECEIVED') return null;
+  if ((nota ?? '').trim().length >= MOTIVO_MINIMO_CARATTERI) return null;
+  return (
+    'La merce è già tornata in negozio: per chiudere il reso senza rimborso scrivi nella nota il motivo ' +
+    '(arriva al cliente per email). Altrimenti rimborsa, anche in parte se la merce non è come doveva tornare.'
+  );
+}
+
+/**
  * L'intero del recesso: il residuo dell'ordine se torna tutto (consegna compresa),
  * altrimenti il prezzo della riga resa, mai oltre il residuo.
  */
