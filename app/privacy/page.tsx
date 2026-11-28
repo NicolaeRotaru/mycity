@@ -117,7 +117,14 @@ export default function PrivacyPage() {
         <ul className="list-disc list-inside space-y-1">
           <li><strong>Dati anagrafici e di contatto:</strong> nome, cognome, email, telefono, indirizzo di consegna e di residenza.</li>
           <li><strong>Dati di account:</strong> credenziali (password hashata), data di registrazione, preferenze, log di accesso, indirizzo IP, user-agent.</li>
+          {/* 28/11/2026 (onda3 R15-003) — L'elenco era scritto sui documenti caricati, non sui campi dei
+              moduli: il modulo del fattorino (app/rider/onboarding) chiede anche data di nascita, codice
+              fiscale, mezzo, targa e scadenze di patente e polizza, e la candidatura del negozio
+              (app/api/seller/apply) la data di nascita di chi lo gestisce. L'art. 13 GDPR vuole le
+              categorie di dati raccolte: qui ci sono tutte, e nella tabella della sezione 3 quanto restano. */}
+          <li><strong>Dati di chi gestisce il negozio (Venditori):</strong> nome e cognome e data di nascita, per verificare che abbia almeno 18 anni.</li>
           <li><strong>Dati fiscali (Venditori):</strong> codice fiscale, partita IVA, ragione sociale, sede legale, PEC, codice SDI, IBAN.</li>
+          <li><strong>Dati del Rider:</strong> nome e cognome, data di nascita (per verificare che abbia almeno 18 anni), codice fiscale, tipo di mezzo (bici, bici elettrica, scooter o auto), targa se il mezzo è a motore, data di scadenza della patente e della polizza RC (per sapere quando un documento non vale più).</li>
           <li><strong>Documenti d&apos;identità (KYC per Venditori/Rider):</strong> documento di riconoscimento, un selfie da confrontare col documento, patente, certificato HACCP, polizza RC — trattati e conservati con misure di sicurezza rafforzate.</li>
           <li><strong>Dati di transazione:</strong> ordini, importi, metodi di pagamento, ultime 4 cifre della carta (mai il numero completo né il CVV).</li>
           {/* 11/10/2026 (R71) — Chi paga in contanti e restituisce un prodotto
@@ -190,6 +197,12 @@ export default function PrivacyPage() {
                   nessun codice tiene i documenti per quell'obbligo. Finalità e base giuridica sono la
                   bozza del registro dei difetti, da far validare a un legale abilitato. */}
               <tr><td className="border px-3 py-2">Verifica dell&apos;identità di Venditori e Rider (KYC)</td><td className="border px-3 py-2">Esecuzione del contratto (art. 6.1.b) e legittimo interesse alla sicurezza della piattaforma (art. 6.1.f)</td><td className="border px-3 py-2">Fino alla cancellazione dell&apos;account, quando documenti e selfie si cancellano subito; domanda respinta: 90 giorni; iscrizione lasciata a metà: {GIORNI_DOCUMENTI_ISCRIZIONE_A_META} giorni</td></tr>
+              {/* 28/11/2026 (onda3 R15-003) — I campi dei moduli d'iscrizione non avevano una riga. Il tempo è
+                  quello che fa il codice: stanno sul profilo (profiles) e se ne vanno con l'account
+                  (lib/account/cancellazione.ts, poi il profilo cade con l'utente); la potatura dei respinti
+                  toglie solo i documenti caricati. Finalità e base giuridica sono una bozza da far validare a
+                  un legale abilitato, come le altre righe. */}
+              <tr><td className="border px-3 py-2">Iscrizione di Venditori e Rider: dati scritti nel modulo (nome e cognome, data di nascita, codice fiscale; per il Rider anche mezzo, targa e scadenze di patente e polizza RC)</td><td className="border px-3 py-2">Esecuzione del contratto (art. 6.1.b) e legittimo interesse alla sicurezza delle consegne e della piattaforma (art. 6.1.f)</td><td className="border px-3 py-2">Fino alla cancellazione dell&apos;account, anche se la domanda viene respinta (i documenti caricati si cancellano invece nei tempi della riga qui sopra)</td></tr>
               {/* 27/8/2026 (R059) — La riga diceva 12 mesi e il lavoro notturno ne
                   applicava 14, e le righe di accesso non le cancellava mai
                   nessuno. Adesso il codice fa quello che c'è scritto qui, e
