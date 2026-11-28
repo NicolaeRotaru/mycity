@@ -107,6 +107,86 @@ $$;
 
 REVOKE ALL ON FUNCTION public.activity_events_un_accesso_una_riga() FROM PUBLIC, anon, authenticated;
 
+-- -----------------------------------------------------------------------------
+-- R10-004 — La campanella del ritiro dice «fattorino», non «rider»
+-- -----------------------------------------------------------------------------
+-- La campanella «Ordine pronto» dice già «un fattorino passa a prenderlo»
+-- (832, notify_buyer_on_order_status). Quella del ritiro no: verify_pickup_code
+-- (ultima versione: 540) scriveva al cliente «Ordine ritirato dal rider · Il
+-- rider ha ritirato il tuo ordine dal negozio» e al negozio «Il rider ha
+-- confermato il ritiro con il codice», mentre la pagina dell'ordine dice «Il
+-- fattorino ha ritirato il tuo ordine» (app/orders/[id]/page.tsx, PICKED_UP).
+-- Qui cambiano SOLO quei tre testi: il resto della funzione è identico alla 540
+-- (controlli, tentativi, blocco, scritture), firma e permessi restano.
+--
+-- Prova: tests/sql/rls/onda3-r10-il-ritiro-dice-fattorino.test.sql
+-- Indietro: la funzione della 540 (stessa, coi tre testi di prima).
+CREATE OR REPLACE FUNCTION public.verify_pickup_code(p_order_id uuid, p_code text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE stored_code text; current_status text; is_assigned boolean; v_seller_id uuid; v_buyer_id uuid;
+        v_attempts int; v_locked timestamptz;
+BEGIN
+  IF p_code IS NULL OR btrim(p_code) = '' THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'WRONG_CODE');
+  END IF;
+
+  -- 540 (R30-023) — e solo se e' ancora un fattorino approvato: il sospeso non ritira.
+  SELECT (rider_id = (SELECT auth.uid()) AND delivery_status = 'ASSIGNED' AND public.is_rider_approvato()),
+         seller_id, user_id, delivery_status
+  INTO is_assigned, v_seller_id, v_buyer_id, current_status
+  FROM public.orders WHERE id = p_order_id;
+  IF v_seller_id IS NULL THEN RETURN jsonb_build_object('ok', false, 'reason', 'ORDER_NOT_FOUND'); END IF;
+  IF is_assigned IS NOT TRUE THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'NOT_ASSIGNED_OR_WRONG_STATUS', 'status', current_status);
+  END IF;
+
+  SELECT code, attempts, locked_until INTO stored_code, v_attempts, v_locked
+  FROM public.order_pickup_codes WHERE order_id = p_order_id FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'CODE_NOT_ISSUED');
+  END IF;
+
+  IF v_locked IS NOT NULL AND v_locked > now() THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'LOCKED');
+  END IF;
+
+  IF stored_code IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'CODE_NOT_ISSUED');
+  END IF;
+
+  IF stored_code IS DISTINCT FROM btrim(p_code) THEN
+    UPDATE public.order_pickup_codes
+      SET attempts = attempts + 1,
+          locked_until = CASE WHEN attempts + 1 >= 5 THEN now() + interval '15 minutes' ELSE locked_until END
+      WHERE order_id = p_order_id;
+    IF v_attempts + 1 >= 5 THEN
+      RETURN jsonb_build_object('ok', false, 'reason', 'LOCKED');
+    END IF;
+    RETURN jsonb_build_object('ok', false, 'reason', 'WRONG_CODE');
+  END IF;
+
+  PERFORM set_config('mycity.allow_order_write', '1', true);
+
+  UPDATE public.order_pickup_codes SET verified_at = now(), attempts = 0, locked_until = NULL
+    WHERE order_id = p_order_id;
+  UPDATE public.orders SET delivery_status = 'PICKED_UP', picked_up_at = now() WHERE id = p_order_id;
+  BEGIN
+    -- R10-004 — «fattorino», come la pagina dell'ordine e la campanella «Ordine pronto».
+    INSERT INTO public.notifications (user_id, title, body, link, category) VALUES
+      (v_buyer_id,  'Ordine ritirato dal fattorino', 'Il fattorino ha ritirato il tuo ordine dal negozio. Sta arrivando da te.', '/orders/' || p_order_id, 'order'),
+      (v_seller_id, 'Ordine ritirato', 'Il fattorino ha confermato il ritiro con il codice.', '/seller/orders/' || p_order_id, 'order');
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
+  RETURN jsonb_build_object('ok', true);
+END;
+$function$;
+
 COMMIT;
 
 NOTIFY pgrst, 'reload schema';

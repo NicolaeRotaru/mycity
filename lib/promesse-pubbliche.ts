@@ -315,7 +315,8 @@ export function frasePagamento(metodi: readonly MetodoPagamento[] = metodiAlChec
  */
 export function fraseComeSiPaga(metodi: readonly MetodoPagamento[] = metodiAlCheckout()): string {
   const come: string[] = [];
-  if (metodi.includes('contanti-alla-consegna')) come.push('al rider quando arriva');
+  // R10-004 — «fattorino», come le campanelle e la pagina dell'ordine: «rider» al cliente non si dice.
+  if (metodi.includes('contanti-alla-consegna')) come.push('al fattorino quando arriva');
   if (metodi.includes('carta-adesso')) come.push('su Stripe prima della conferma');
   const frase = frasePagamento(metodi);
   return come.length ? `${frase}: ${come.join(', oppure ')}.` : `${frase}.`;
