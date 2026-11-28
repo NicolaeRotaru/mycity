@@ -67,7 +67,7 @@ describe('R11-023 — contestazione persa su una parte del carrello', () => {
     expect(stato.rpc).not.toContain('restore_stock_for_order');
     expect(stato.scritture.some((v) => v.payment_status === 'REFUNDED')).toBe(false);
     expect(stato.scritture).toContainEqual({ dispute_status: 'LOST', payment_status: 'PARTIALLY_REFUNDED' });
-    expect(stato.avvisi).toContain('✕ Chargeback perso su una parte del carrello');
+    expect(stato.avvisi).toContain('Chargeback perso su una parte del carrello');
   });
 
   it('persa per intero: come prima', async () => {
