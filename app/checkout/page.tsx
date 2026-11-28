@@ -682,11 +682,17 @@ export default function CheckoutPage() {
   // battito del minuto: il selettore sposta la scelta e lo dice, come quando il no arriva col battito.
   const [richiediVeloce, setRichiediVeloce] = useState(0);
   const haGruppi = groups.length > 0;
+  // 28/11/2026 (onda 3, R18-017) — La lettura del carrello è finita (riuscita senza negozi, o caduta).
+  // Finché è in corso «non so» resta un'attesa: chi torna dall'accesso con «Adesso» nella bozza non se
+  // la vede togliere prima della domanda (30/10, ondata 18).
+  const cassaLettaSenzaNegozi = carrelloLetto && cart.length > 0 && !loadingGroups && !haGruppi;
   useEffect(() => {
     // 5/11/2026 — Un carrello senza negozio letto non può avere la veloce: prima la domanda non
     // partiva mai e la tessera «Adesso» diceva «Sto controllando…» per sempre.
+    // R18-017 — Anche quando il carrello non si è letto per niente (lettura caduta, nessun gruppo):
+    // «Sto controllando…» restava per sempre, perché qui si rispondeva solo con dei gruppi senza negozio.
     if (!negoziDelCarrello) {
-      if (haGruppi) setEsitoVeloce({ negozi: '', possibile: false });
+      if (haGruppi || cassaLettaSenzaNegozi) setEsitoVeloce({ negozi: '', possibile: false });
       return;
     }
     let vivo = true;
@@ -716,7 +722,7 @@ export default function CheckoutPage() {
       vivo = false;
       clearInterval(battito);
     };
-  }, [negoziDelCarrello, haGruppi, richiediVeloce]);
+  }, [negoziDelCarrello, haGruppi, cassaLettaSenzaNegozi, richiediVeloce]);
 
   // Usa il credito MyCity (opt-in, default sì): applicato solo agli ordini COD.
   const [useCredit, setUseCredit] = useState(true);
