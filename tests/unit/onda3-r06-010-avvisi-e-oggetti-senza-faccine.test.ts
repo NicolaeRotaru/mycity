@@ -15,9 +15,9 @@ import { join } from 'node:path';
  * Qui si leggono i file: i titoli delle campanelle (`title:` e `titolo:`), il titolo di ogni avviso agli
  * amministratori (`notifyAdmins(`), gli oggetti delle email (`subject:`) e il loro titolo grande (`<h1>`).
  *
- * LIMITE DICHIARATO: l'email del rimborso dei contanti (`refundCashTemplate` e gemelle, lib/email/
- * templates.ts) tiene «💶»: il suo oggetto lo fissa una prova di un'altra squadra
- * (il-rimborso-dei-contanti-arriva-col-bonifico.test.ts:255 e :275). Va tolto insieme a quella prova.
+ * 28/11/2026 (CUC-R06-010) — Tolto anche il «💶» dell'email del rimborso dei contanti, insieme alla
+ * prova che ne fissava l'oggetto (il-rimborso-dei-contanti-arriva-col-bonifico.test.ts): niente più
+ * eccezioni. Il resto del sito lo guarda onda3-cucitura-r06-010-nessun-avviso-comincia-con-una-faccina.
  */
 
 const FACCINA = /[\p{Extended_Pictographic}✀-➿️]/u;
@@ -40,7 +40,7 @@ function titoli(testo: string): string[] {
   return trovati;
 }
 
-/** L'oggetto e il titolo grande delle email, tranne il rimborso dei contanti (vedi il limite in cima). */
+/** L'oggetto e il titolo grande delle email. */
 function voceDelleEmail(testo: string): string[] {
   const trovati: string[] = [];
   for (const riga of testo.split('\n')) {
@@ -50,7 +50,7 @@ function voceDelleEmail(testo: string): string[] {
   }
   // Gli oggetti scritti fuori da `subject:` (le scelte fra due testi).
   for (const m of testo.matchAll(/\?\s*'([^'\n]*)'\s*\n\s*:\s*'([^'\n]*)'/g)) trovati.push(m[1], m[2]);
-  return trovati.filter((v) => !/^💶 \$\{titolo\}$/.test(v));
+  return trovati;
 }
 
 describe('Onda 3 · R06-010 — gli avvisi dei lavori a orario e dell annullo sono senza faccine', () => {

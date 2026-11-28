@@ -281,7 +281,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const { data: capi } = await admin.from('profiles').select('id').eq('role', 'admin');
       const righe = (capi ?? []).map((c) => ({
         user_id: c.id as string,
-        title: '🚩 Nuova segnalazione',
+        title: 'Nuova segnalazione',
         body: `Segnalato ${oggettoConArticolo(corpo.tipo)} per «${motivoLeggibile(corpo.motivo)}». Va esaminata e chiusa con un esito motivato.`,
         link: '/admin/segnalazioni',
         category: 'system',

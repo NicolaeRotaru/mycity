@@ -58,7 +58,7 @@ const respinto = (id: string, centesimi: number, metadata: Record<string, string
   ({ id, amount: centesimi, status: 'failed', payment_intent: 'pi_1', metadata }) as unknown as Parameters<typeof handleRefundUpdated>[0];
 
 const riga = (id: string) => stato.db.tabelle.orders!.find((r) => r.id === id)!;
-const avvisi = () => stato.db.tabelle.notifications!.filter((n) => n.title === '⚠️ Rimborso rifiutato dalla banca');
+const avvisi = () => stato.db.tabelle.notifications!.filter((n) => n.title === 'Rimborso rifiutato dalla banca');
 
 beforeEach(() => {
   stato.db = fintoDatabase({ orders: [], profiles: [{ id: 'admin1', role: 'admin' }], notifications: [] });

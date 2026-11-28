@@ -9,6 +9,7 @@ import { type ProductVariant } from '@/lib/products/variants';
 import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
 import { logger } from '@/lib/logger';
+import { SCEGLI_LA_SOTTOCATEGORIA, soloSullaRadiceDegliAlimentari, type CategoriaPerIlRecesso } from '@/lib/ordini/recesso-per-categoria';
 
 export const runtime = 'nodejs';
 
@@ -247,6 +248,16 @@ export const POST = withAdminAuth(async ({ user, req }) => {
 
   const admin = getAdminSupabase();
   if (!(await assertSeller(admin, d.seller_id))) return ApiErrors.invalidRequest('Negozio di destinazione non valido');
+
+  // 28/11/2026 (CUC-R04-001) — Come il modulo del negozio in creazione: un alimentare nuovo non nasce
+  // sulla sola radice «Alimentari». Lì un pane, senza la spunta, accettava «Ho cambiato idea».
+  if (d.category_id) {
+    const { data: categorie, error: eCat } = await admin.from('categories').select('id, slug, parent_id');
+    if (eCat || !Array.isArray(categorie)) return ApiErrors.internal('Non riesco a controllare la categoria: riprova');
+    if (soloSullaRadiceDegliAlimentari(categorie as CategoriaPerIlRecesso[], d.category_id)) {
+      return ApiErrors.invalidRequest(SCEGLI_LA_SOTTOCATEGORIA);
+    }
+  }
 
   // R08-006 — Con le varianti si nasce bozza: lo stato voluto arriva insieme a loro.
   const conVarianti = !!d.variants && d.variants.length > 0;

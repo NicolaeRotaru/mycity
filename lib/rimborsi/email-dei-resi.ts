@@ -29,7 +29,7 @@ export function resoRichiestoAlNegozioTemplate(a: { orderId: string; motivo: str
     'Aprilo dal pannello per approvarlo o rifiutarlo: finché il reso è aperto il bonifico di quell\'ordine resta fermo.',
   ];
   return {
-    subject: `↩️ Nuova richiesta di reso per l'ordine ${numero(a.orderId)}`,
+    subject: `Nuova richiesta di reso per l'ordine ${numero(a.orderId)}`,
     html: `${righe.map(p).join('')}<p style="margin:24px 0"><a href="${escapeHtml(link)}">Apri l'ordine</a></p>`,
     text: `${righe.join(' ')} ${link}`,
   };

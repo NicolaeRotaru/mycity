@@ -39,7 +39,7 @@ export async function avvisaDelLinkFermoPerOggi(codice: string, tetto: TettoDelL
   const inizio = codice.slice(0, 6);
   try {
     await notifyAdmins(
-      '🔒 Link del preventivo fermo fino a domani',
+      'Link del preventivo fermo fino a domani',
       `Il link del preventivo che comincia con «${inizio}» ha raggiunto ${COSA[tetto]}: fino a domani non accetta più ` +
         'richieste. Può essere qualcuno che prova a indovinare il codice, oppure il titolare che non riesce a confermare: ' +
         'se è lui, sentilo e, se serve, mandagli un preventivo nuovo.',

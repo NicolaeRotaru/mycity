@@ -148,7 +148,7 @@ describe("il freno della veloce dice il vero a negozio, cliente e amministratori
     leve.campanellaGiu = true;
     sendEmailMock.mockImplementationOnce(async () => ({ ok: false }));
     const esito = await giro("2026-10-30T17:16:00.000Z");
-    expect(titoli()).toContain("⚠️ Veloce spostata ma il cliente non è stato avvisato");
+    expect(titoli()).toContain("Veloce spostata ma il cliente non è stato avvisato");
     expect(esito).toMatchObject({ ok: true, spostati: 0, daSistemareAMano: 1 });
   });
 
@@ -158,7 +158,7 @@ describe("il freno della veloce dice il vero a negozio, cliente e amministratori
     await giro("2026-10-30T17:16:00.000Z");
     expect(o("o1").delivery_slot).toBe(ETICHETTA_ADESSO);
     expect(db.notifications.filter((n) => n.user_id === "maria")).toHaveLength(0);
-    expect(titoli()).toContain("⚠️ Freno della veloce fermo prima di cominciare");
+    expect(titoli()).toContain("Freno della veloce fermo prima di cominciare");
   });
 
   it("2366 · un guasto passeggero su due ordini manda UN avviso, non uno per ordine", async () => {
@@ -182,9 +182,9 @@ describe("il freno della veloce dice il vero a negozio, cliente e amministratori
     leve.scritturaVuota = true;
     const esito = await giro("2026-10-30T17:16:00.000Z");
     expect(esito).toMatchObject({ accettatiNelFrattempo: 0, daRiprovare: 1 });
-    expect(titoli()).toContain("⚠️ Veloce: la fascia non si scrive");
+    expect(titoli()).toContain("Veloce: la fascia non si scrive");
     await giro("2026-10-30T17:21:00.000Z");
-    expect(notifyAdminsMock.mock.calls.filter((c) => c[0] === "⚠️ Veloce: la fascia non si scrive")).toHaveLength(2);
+    expect(notifyAdminsMock.mock.calls.filter((c) => c[0] === "Veloce: la fascia non si scrive")).toHaveLength(2);
     expect(notifyAdminsMock.mock.calls.every((c) => (c[3] as { unaVoltaPer?: string } | undefined)?.unaVoltaPer === "veloce-non-scritta-o1")).toBe(true);
   });
 
@@ -229,7 +229,7 @@ describe("2332 · 2333 · le prove dei soldi che mancavano", () => {
     expect(o("o1")).toMatchObject({ delivery_slot: "Oggi · 18:00–19:30", delivery_fee_cents: 400, wallet_applied_cents: 1850 });
     const alCliente = db.notifications.find((n) => n.user_id === "maria");
     expect(String(alCliente?.body)).not.toContain("non lo paghi");
-    expect(titoli()).toContain("⚠️ Veloce non confermata da sistemare");
+    expect(titoli()).toContain("Veloce non confermata da sistemare");
   });
 
   it("2333 · un rimborso prenotato che non è mai arrivato a Stripe (niente stripe_refund_id) non vale «ti torna sulla carta»", async () => {

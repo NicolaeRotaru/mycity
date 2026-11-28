@@ -117,7 +117,7 @@ describe('R71 — i contanti tornano col bonifico, mai come credito', () => {
 
     const [avviso] = avvisi();
     expect(avvisi()).toHaveLength(1);
-    expect(avviso.title).toBe('💶 Bonifico di rimborso da fare');
+    expect(avviso.title).toBe('Bonifico di rimborso da fare');
     // R05-004 (onda 2) — Il link porta dove si segna «Fatto», come dice il testo.
     expect(avviso.link).toBe('/admin/bonifici-rimborso');
     const testo = String(avviso.body);
@@ -252,7 +252,7 @@ describe('R25 — l email al cliente dice come tornano davvero i soldi', () => {
     await rimborso();
 
     const [email] = allaCliente();
-    expect(email.subject).toBe(`💶 Rimborso di ${formatPriceFromCents(4000)} per l'ordine ${NUMERO}: rispondi con il tuo IBAN`);
+    expect(email.subject).toBe(`Rimborso di ${formatPriceFromCents(4000)} per l'ordine ${NUMERO}: rispondi con il tuo IBAN`);
     expect(email.text).toContain(`Per l'ordine ${NUMERO} ti restituiamo ${formatPriceFromCents(4000)} con un bonifico, senza costi per te.`);
     expect(email.text).toContain('rispondi a questa email');
     expect(email.text).toContain('IBAN');
@@ -272,7 +272,7 @@ describe('R25 — l email al cliente dice come tornano davvero i soldi', () => {
     await refundOrder({ orderId: ORDINE, amountCents: 5000, idempotencyKey: 'return_f00dcafe-1', notifyBuyer: true });
 
     const [email] = allaCliente();
-    expect(email.subject).toBe(`💶 Rimborso di ${formatPriceFromCents(5000)} per l'ordine ${NUMERO}: credito MyCity e bonifico`);
+    expect(email.subject).toBe(`Rimborso di ${formatPriceFromCents(5000)} per l'ordine ${NUMERO}: credito MyCity e bonifico`);
     expect(email.text).toContain(`${formatPriceFromCents(2000)} come credito MyCity, perché li avevi pagati con il credito`);
     expect(email.text).toContain(`${formatPriceFromCents(3000)} con un bonifico, senza costi per te`);
     expect(email.text, 'il cliente ha 20 € di credito e l email non gli dice dove sono').toContain('«Gift card»');

@@ -26,6 +26,8 @@ function tabella(nome: string) {
   const b: Record<string, unknown> = {
     select: (_c?: string, o?: { count?: string }) => { if (o?.count) conta = true; return b; },
     eq: (c: string, v: unknown) => { filtri.push([c, v]); return b; },
+    // CUC-R04-001 — la scrittura vale solo se slug e genitore sono quelli letti (`is` per il genitore nullo).
+    is: (c: string, v: unknown) => { filtri.push([c, v]); return b; },
     update: () => { op = 'update'; return b; },
     delete: () => { op = 'delete'; return b; },
     maybeSingle: async () => ({ data: righe()[0] ?? null, error: null }),

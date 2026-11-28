@@ -102,12 +102,25 @@ END $$;
 -- =============================================================================
 -- ③ Cancellato l'utente: la riga dei conti resta, e non dice piu chi era
 -- =============================================================================
--- Anche la chiusura dell'account passa dalla chiave di servizio: staccare il
--- legame (`user_id` = NULL) e' una modifica a un campo protetto, e senza quel
--- permesso la cancellazione non riesce proprio — e' il difetto riparato oggi
--- stesso (tests/unit/chi-cancella-l-account-non-resta-col-profilo-svuotato).
-DELETE FROM auth.users WHERE id = 'eeeeeeee-0000-0000-0000-00000000000e';
+-- 28/11/2026 (CUC-R04-003) — La chiusura dell'account NON passa dalla chiave di
+-- servizio: la riga in auth.users la cancella il servizio di accesso di
+-- Supabase (deleteUser), che parla al database come `supabase_auth_admin` e
+-- senza nessun token nella sessione. Lo stacco del legame (`user_id` = NULL,
+-- ON DELETE SET NULL) e' un UPDATE su `orders` che il guardiano deve lasciar
+-- passare da solo (onda3_R04_1, il blocco «lo stacco»). Qui prima la DELETE
+-- girava ancora col token service_role messo a mano nel blocco ①-② (un
+-- set_config locale resta fino a fine transazione): il guardiano lo vedeva e
+-- la prova restava verde anche quando in produzione la cancellazione tornava
+-- indietro per chiunque avesse un ordine. Adesso si cancella come in
+-- produzione: senza token, come supabase_auth_admin.
 DO $$ BEGIN PERFORM set_config('request.jwt.claims', '', true); END $$;
+-- In Supabase auth.users e' di supabase_auth_admin: qui lo shim e' di postgres,
+-- e il ruolo prende solo quello che gli serve per la DELETE.
+GRANT USAGE ON SCHEMA auth TO supabase_auth_admin;
+GRANT SELECT, DELETE ON auth.users TO supabase_auth_admin;
+SET LOCAL ROLE supabase_auth_admin;
+DELETE FROM auth.users WHERE id = 'eeeeeeee-0000-0000-0000-00000000000e';
+RESET ROLE;
 
 DO $$
 DECLARE o record; rimasti text;

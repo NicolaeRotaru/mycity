@@ -50,7 +50,7 @@ export async function avvisaDegliStorniNonConfermati(
     if (centesimi === null) continue;
     logger.error('[stripe] storno al negozio chiesto e mai confermato', { orderId: ordine.id, centesimi });
     await notifyAdmins(
-      '⚠️ Storno al negozio da controllare',
+      'Storno al negozio da controllare',
       `Sull'ordine ${ordine.id} è registrato un rimborso dal cruscotto Stripe, e al negozio vanno ripresi ` +
         `${formatPriceFromCents(centesimi)} con uno storno, ma l'esito dello storno non risulta registrato: il lavoro che lo ` +
         "chiedeva può essersi fermato a metà. Guarda su Stripe (Connect → il bonifico dell'ordine → Storni): se lo storno " +

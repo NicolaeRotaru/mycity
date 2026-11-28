@@ -102,7 +102,7 @@ describe('R14-020 — l incasso che non quadra', () => {
     state.order = ordine(45);
     const res = await conferma(nonQuadra);
     expect(res.status).toBe(200);
-    expect(campanelle.map((c) => c.title)).toEqual(['⚠️ Incasso COD non quadra']);
+    expect(campanelle.map((c) => c.title)).toEqual(['Incasso COD non quadra']);
     expect(campanelle[0].category).toBe('system');
     expect(erroriDelLog().some((m) => /NON partito/.test(m))).toBe(false);
   });
@@ -140,7 +140,7 @@ describe('R14-020 — l incasso senza foto', () => {
     state.order = ordine(60);
     const res = await conferma(senzaFoto);
     expect(res.status).toBe(200);
-    expect(campanelle.map((c) => c.title)).toEqual(['📷 Incasso senza foto']);
+    expect(campanelle.map((c) => c.title)).toEqual(['Incasso senza foto']);
   });
 
   it('la campanella rifiutata non passa in silenzio', async () => {

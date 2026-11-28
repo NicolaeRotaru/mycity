@@ -92,7 +92,7 @@ export async function handleServiziSubscription(session: Stripe.Checkout.Session
       await admin.from('notifications').insert({
         category: 'order',
         user_id: sellerId,
-        title: '⚠️ Hai due abbonamenti ai servizi',
+        title: 'Hai due abbonamenti ai servizi',
         body: 'Risultano due abbonamenti ai servizi. Non devi fare niente: lo togliamo noi e ti rimborsiamo quello in più.',
         link: PERCORSO_ABBONAMENTO,
       }),
@@ -135,7 +135,7 @@ export async function handleServiziSubscription(session: Stripe.Checkout.Session
     await admin.from('notifications').insert({
       category: 'order',
       user_id: sellerId,
-      title: `✅ Abbonamento ${nome} attivo`,
+      title: `Abbonamento ${nome} attivo`,
       body: `Grazie! Il tuo abbonamento ${nome} è attivo. Ti contattiamo per fissare l’incontro nel locale.`,
       link: PERCORSO_ABBONAMENTO,
     }),

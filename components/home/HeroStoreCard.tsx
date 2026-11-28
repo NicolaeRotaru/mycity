@@ -16,6 +16,7 @@ import { chiaveDiOggi, isOpenNow, streetFromAddress, type StoreHours } from '@/l
 import { primoDelMesePiacenza } from '@/lib/tempo-piacenza';
 import caricatoreFotoRemote from '@/lib/image-loader';
 import { consegnaDellaVetrina, vetrinaChiedeLaVeloce } from '@/lib/promessa-consegna';
+import { VOCE_CONSEGNA } from '@/lib/promesse-pubbliche';
 import { scrittaApertura } from './orari-di-oggi';
 import { useOraDiPiacenza, useVeloceDelNegozio } from '@/components/ui/DeliveryCutoff';
 
@@ -263,8 +264,10 @@ export default function HeroStoreCard() {
             {openNow && (
               <div className="flex items-center justify-between text-xs pt-2 border-t border-cream-200">
                 {/* 29/10/2026 — Era «oggi, in 30 minuti o un'ora» a ogni negozio aperto, senza sapere se
-                    c'era un fattorino: la consegna arriva nella fascia che il cliente sceglie in cassa. */}
-                <span className="text-ink-500">Consegna a casa</span>
+                    c'era un fattorino: la consegna arriva nella fascia che il cliente sceglie in cassa.
+                    28/11/2026 (R05-009) — Il nome è quello della voce da 3 € in carrello, cassa e Stripe:
+                    «Consegna a casa» qui era un terzo nome per lo stesso servizio. */}
+                <span className="text-ink-500">{VOCE_CONSEGNA}</span>
                 <span className="font-semibold text-ink-900">all&apos;ora che scegli</span>
               </div>
             )}

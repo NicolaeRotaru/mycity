@@ -5,6 +5,7 @@ import { ApiErrors, apiSuccess } from '@/lib/api/responses';
 import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { writeAudit } from '@/lib/audit';
 import { fotoDiCategoria, motivoDaSegnalare } from '@/lib/immagine-categoria';
+import { rifiutoPerIFreschi } from '@/lib/ordini/recesso-per-categoria';
 
 export const runtime = 'nodejs';
 
@@ -157,7 +158,37 @@ export const PATCH = withAdminAuth(async ({ req, user }) => {
     const no = await genitoreNonAmmesso(admin, id, rest.parent_id);
     if (no) return ApiErrors.invalidRequest(no);
   }
-  const { error } = await admin.from('categories').update(patch).eq('id', id);
+
+  /*
+   * 28/11/2026 (CUC-R04-001) — LO SLUG E IL POSTO DEI FRESCHI NON SI CAMBIANO DA QUI.
+   * L'esclusione dal recesso di pane, dolci, salumi, latticini (lib/ordini/recesso-per-categoria.ts)
+   * si appoggia allo slug della categoria e dei suoi padri: uno slug cambiato dal pannello la
+   * spegneva. Il pannello manda sempre slug e genitore, anche invariati: si rifiuta solo un cambio
+   * vero. La scrittura poi vale solo se slug e genitore sono ancora quelli letti qui (se nel frattempo
+   * qualcuno li ha cambiati, 409 e si ricarica): la decisione non si prende su una lettura vecchia.
+   */
+  let attuale: { slug: string; parent_id: string | null } | null = null;
+  if (rest.slug !== undefined || rest.parent_id !== undefined) {
+    const { data: tutte, error: eTutte } = await admin.from('categories').select('id, name, slug, parent_id');
+    if (eTutte || !Array.isArray(tutte)) return ApiErrors.internal('Non riesco a controllare la categoria: riprova');
+    const righe = tutte as Array<{ id: string; name: string | null; slug: string; parent_id: string | null }>;
+    const questa = righe.find((c) => c.id === id);
+    if (!questa) return ApiErrors.notFound('Categoria non trovata');
+    const slugDel = (x: string) => righe.find((c) => c.id === x)?.slug;
+    const no = rifiutoPerIFreschi(questa, { slug: rest.slug, parent_id: rest.parent_id }, slugDel);
+    if (no) return ApiErrors.invalidRequest(no);
+    attuale = { slug: questa.slug, parent_id: questa.parent_id ?? null };
+  }
+
+  let scrittura = admin.from('categories').update(patch).eq('id', id);
+  if (attuale) {
+    scrittura = scrittura.eq('slug', attuale.slug);
+    scrittura = attuale.parent_id ? scrittura.eq('parent_id', attuale.parent_id) : scrittura.is('parent_id', null);
+  }
+  const { data: scritte, error } = await scrittura.select('id');
+  if (!error && attuale && Array.isArray(scritte) && scritte.length === 0) {
+    return ApiErrors.conflict('La categoria è cambiata mentre salvavi: ricarica la pagina e riprova.');
+  }
   if (error) {
     const guardia = rifiutoDellaGuardiaAllergeni(error);
     if (guardia) return ApiErrors.invalidRequest(guardia);
@@ -179,9 +210,12 @@ export const DELETE = withAdminAuth(async ({ req, user }) => {
   // I vincoli del database NON proteggono: le sottocategorie si cancellano a
   // cascata e i prodotti perdono la categoria (migrations/002). Il controllo
   // che la risposta prometteva si fa qui, prima di cancellare.
-  const { data: cat, error: eCat } = await admin.from('categories').select('id, name, slug').eq('id', id).maybeSingle();
+  const { data: cat, error: eCat } = await admin.from('categories').select('id, name, slug, parent_id').eq('id', id).maybeSingle();
   if (eCat) return ApiErrors.internal('Impossibile eliminare la categoria');
   if (!cat) return ApiErrors.notFound('Categoria non trovata');
+  // CUC-R04-001 — Una categoria dei freschi non si cancella: con lei se ne andrebbe l'esclusione dal recesso.
+  const freschi = rifiutoPerIFreschi(cat as { slug: string; parent_id: string | null; name: string | null }, { cancella: true }, () => undefined);
+  if (freschi) return ApiErrors.invalidRequest(freschi);
   const [figli, prodotti] = await Promise.all([
     admin.from('categories').select('id', { count: 'exact', head: true }).eq('parent_id', id),
     admin.from('products').select('id', { count: 'exact', head: true }).eq('category_id', id),
@@ -196,7 +230,11 @@ export const DELETE = withAdminAuth(async ({ req, user }) => {
     ].filter(Boolean).join(' e ');
     return ApiErrors.invalidRequest(`Categoria usata da ${pezzi}: spostali prima di eliminarla`);
   }
-  const { error } = await admin.from('categories').delete().eq('id', id);
+  // Lo slug letto qui sopra: se nel frattempo è cambiato, non si cancella alla cieca.
+  const { data: tolte, error } = await admin.from('categories').delete().eq('id', id).eq('slug', (cat as { slug: string }).slug).select('id');
+  if (!error && Array.isArray(tolte) && tolte.length === 0) {
+    return ApiErrors.conflict('La categoria è cambiata mentre la eliminavi: ricarica la pagina e riprova.');
+  }
   if (error) {
     const guardia = rifiutoDellaGuardiaAllergeni(error);
     if (guardia) return ApiErrors.invalidRequest(guardia);

@@ -304,7 +304,7 @@ async function segnalaIlCarrelloSenzaRiga(admin: SupabaseClient, o: RigaVeloce):
     logger.warn('[veloce-non-confermata] carrello in contanti senza riga: ordine trattato da solo', { orderId: o.id, vicini: gruppo });
     const elenco = senzaRiga.map((r) => `${codiceDi(r.id)} (${r.delivery_status}, ${r.delivery_slot ?? 'senza fascia'})`).join(', ');
     await notifyAdmins(
-      '⚠️ Veloce in contanti: carrello da controllare a mano',
+      'Veloce in contanti: carrello da controllare a mano',
       `Il freno della veloce tratta l'ordine ${codiceDi(o.id)} da solo: la riga del suo carrello non c’è, e il sito non unisce gli ordini da solo. ` +
         `Lo stesso cliente ha altri ordini in contanti nati entro due minuti e senza una riga di carrello: ${elenco}. ` +
         'Se sono lo stesso carrello, il freno li sposta uno alla volta, ognuno con la sua fascia e la sua campanella al cliente, ' +
@@ -401,7 +401,7 @@ async function nonSiSposta(
   if (Array.isArray(gia) && gia.length > 0) return 'gia-segnalato';
   const scadenza = scadenzaAccettazione(o, undefined, orari) ?? new Date(adesso.getTime() + 3 * 3_600_000);
   await notifyAdmins(
-    '⚠️ Veloce non confermata: il carrello non si è potuto spostare',
+    'Veloce non confermata: il carrello non si è potuto spostare',
     `L'ordine ${codiceDi(o.id)} non è stato confermato in ${MINUTI_PER_CONFERMARE_LA_VELOCE} minuti e il freno non l'ha spostato: ${perche}. È rimasto com'era, con la veloce nel conto, e si annulla da solo alle ${scadenzaLeggibile(scadenza, adesso).replace(/^le /, '')}: senti il negozio, e se serve scegli tu la fascia col cliente.`,
     '/admin/orders',
     { unaVoltaPer: `veloce-ferma-${o.id}` },
@@ -565,7 +565,7 @@ async function spostaIlCarrello(
   if (partiti.length > 0) {
     const tutti = vivi.map((c) => `${codiceDi(c.id)} (${c.delivery_status})`).join(', ');
     await notifyAdmins(
-      '⚠️ Veloce non confermata con un ordine già partito',
+      'Veloce non confermata con un ordine già partito',
       `L'ordine ${codiceDi(o.id)} non è stato confermato in ${MINUTI_PER_CONFERMARE_LA_VELOCE} minuti, ma nello stesso carrello ${partiti.map((c) => codiceDi(c.id)).join(', ')} è già partito col fattorino. Il freno non ha spostato niente e non ha scritto al cliente. Carrello: ${tutti}. Da fare: senti il negozio di ${codiceDi(o.id)}; se non conferma, annullalo o mettilo in una fascia col cliente, e se la veloce cade togli l'euro della veloce dal conto.`,
       '/admin/orders',
       { unaVoltaPer: `veloce-partita-${o.id}` },
@@ -843,7 +843,7 @@ async function spostaIlCarrello(
             if (FUORI_DAL_GIRO.includes(String(vero.delivery_status ?? ''))) return 'annullato';
             if (vero.delivery_slot === ETICHETTA_ADESSO && vero.delivery_status === 'NEW') {
               await notifyAdmins(
-                '⚠️ Veloce: la fascia non si scrive',
+                'Veloce: la fascia non si scrive',
                 `L'ordine ${codiceDi(o.id)} non è stato confermato in ${MINUTI_PER_CONFERMARE_LA_VELOCE} minuti, ma la fascia ${fascia} non si è potuta scrivere: è ancora «Adesso» e nuovo. Il freno riprova da solo ogni 5 minuti; se resta così, senti il negozio e metti tu la fascia col cliente.`,
                 '/admin/orders',
                 { unaVoltaPer: `veloce-non-scritta-${o.id}` },
@@ -864,7 +864,7 @@ async function spostaIlCarrello(
           const stato = String(vero?.delivery_status ?? '');
           if (errOra || !vero) {
             await notifyAdmins(
-              '⚠️ Veloce: euro reso e ordine non riletto',
+              'Veloce: euro reso e ordine non riletto',
               `Mentre il freno della veloce rendeva al cliente ${reso} (sulla carta o sul credito MyCity), l'ordine ${codiceDi(o.id)} è cambiato e non si è potuto rileggere${errOra ? ` (${errOra.message})` : ''}. Guarda tu com'è adesso: se è annullato, controlla che al cliente sia tornato in tutto quello che ha pagato, non di più; se è confermato, la veloce resta e l'euro è già reso.`,
               '/admin/orders',
               { unaVoltaPer: `veloce-resa-non-riletto-${o.id}` },
@@ -873,7 +873,7 @@ async function spostaIlCarrello(
           }
           if (FUORI_DAL_GIRO.includes(stato)) {
             await notifyAdmins(
-              '⚠️ Ordine annullato mentre il freno rendeva l’euro',
+              'Ordine annullato mentre il freno rendeva l’euro',
               `L'ordine ${codiceDi(o.id)} risulta annullato, dal cliente o dal negozio che l'ha rifiutato (stato riletto adesso: ${stato}) mentre il freno della veloce rendeva al cliente ${reso} (sulla carta o sul credito MyCity). Il negozio non l'ha confermato e la fascia non è cambiata. Controlla che in tutto al cliente sia tornato quello che ha pagato, non di più e non di meno: l'euro della veloce è già fra quello che gli è tornato.`,
               '/admin/orders',
               { unaVoltaPer: `veloce-resa-annullato-${o.id}` },
@@ -884,7 +884,7 @@ async function spostaIlCarrello(
           // Ancora «Adesso» e NEW: è cambiata la consegna, e il giro dopo riprova con la stessa chiave.
           if (vero.delivery_slot === ETICHETTA_ADESSO && stato !== 'NEW') {
             await notifyAdmins(
-              '⚠️ Veloce confermata dopo il rimborso dell’euro',
+              'Veloce confermata dopo il rimborso dell’euro',
               `Il negozio ha confermato l'ordine ${codiceDi(o.id)} mentre il freno della veloce rendeva al cliente ${reso} (sulla carta o sul credito MyCity). La veloce resta e il cliente ha già avuto indietro l'euro: non serve fare niente, ma la consegna di questo carrello è costata al cliente 1 € in meno di quello scritto.`,
               '/admin/orders',
               { unaVoltaPer: `veloce-resa-${o.id}` },
@@ -986,7 +986,7 @@ async function spostaIlCarrello(
   }
   if (daFare.length > 0) {
     await notifyAdmins(
-      '⚠️ Veloce non confermata da sistemare',
+      'Veloce non confermata da sistemare',
       `L'ordine ${codiceDi(o.id)} non è stato confermato in ${MINUTI_PER_CONFERMARE_LA_VELOCE} minuti ed è passato alla fascia ${fascia}. ${daFare.join(' ')}`,
       '/admin/orders',
     ).catch((err) => logger.error('[veloce-non-confermata] avviso agli amministratori non partito', { orderId: o.id, err }));
@@ -1004,7 +1004,7 @@ async function spostaIlCarrello(
   // email gli sono arrivate, non è un giro pulito. Gli amministratori lo avvisano a voce.
   if (!clienteAvvisato) {
     await notifyAdmins(
-      '⚠️ Veloce spostata ma il cliente non è stato avvisato',
+      'Veloce spostata ma il cliente non è stato avvisato',
       `L'ordine ${codiceDi(o.id)} è passato alla fascia ${fascia}, ma né la campanella né l'email al cliente sono partite. Avvisalo tu: la consegna non arriva più in 30-60 minuti.`,
       '/admin/orders',
       { unaVoltaPer: `veloce-cliente-non-avvisato-${o.id}` },
@@ -1094,7 +1094,7 @@ export async function frenoDellaVeloce(admin: SupabaseClient, adesso: Date = new
       // (gli avvisi partono alla fine): l'avviso lo dice, invece di parlare solo dell'ordine «Adesso».
       const unoGiaSpostato = fatto.some((f) => f.includes('già passato alla fascia'));
       await notifyAdmins(
-        '⚠️ Freno della veloce fermo a metà',
+        'Freno della veloce fermo a metà',
         `Il freno della veloce non è riuscito a finire il carrello dell'ordine ${codiceDi(o.id)}: ${perche}. ` +
           // 12/11/2026 (R09-025) — Le frasi dicono lo stato dell'ordine (anche quello lasciato da un giro di
           // prima), non solo cosa ha fatto questo giro: «in questo giro» era falso.
@@ -1112,7 +1112,7 @@ export async function frenoDellaVeloce(admin: SupabaseClient, adesso: Date = new
   if (fermiSenzaNiente.length > 0) {
     const codici = fermiSenzaNiente.map((f) => codiceDi(f.id));
     await notifyAdmins(
-      '⚠️ Freno della veloce fermo prima di cominciare',
+      'Freno della veloce fermo prima di cominciare',
       `In questo giro il freno della veloce non ha potuto lavorare ${fermiSenzaNiente.length === 1 ? "sull'ordine" : 'sugli ordini'} ${codici.join(', ')}: ${fermiSenzaNiente[0].perche}. ` +
         'In questo giro non ha fatto niente su quegli ordini. ' +
         // 12/11/2026 (R09-025, collaudo) — Si dice solo quello che la riga letta sa: i rimborsi sulla carta

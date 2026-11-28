@@ -26,7 +26,7 @@ import { centesimiDelBonificoDalSegno, eUnBonificoDiRimborso, segnoDelBonifico }
 export { centesimiDelBonificoDalSegno, eUnBonificoDiRimborso, segnoDelBonifico };
 
 /** Il titolo dell'avviso agli amministratori: lo stesso dappertutto. */
-export const TITOLO_DEL_BONIFICO_DA_FARE = '💶 Bonifico di rimborso da fare';
+export const TITOLO_DEL_BONIFICO_DA_FARE = 'Bonifico di rimborso da fare';
 
 /** Il numero dell'ordine come lo vede il cliente: i primi sei caratteri, in maiuscolo (app/orders/[id]/page.tsx). */
 function numeroDellOrdine(ordineId: string): string {
@@ -428,7 +428,7 @@ export function avvisoDelRimborsoNonRegistrato(r: {
     `Il rimborso del reso ${r.resoId.slice(0, 6).toUpperCase()} sull'ordine ${numeroDellOrdine(r.ordineId)} è partito, ` +
     "ma il reso non l'ha registrato.";
   return {
-    titolo: '⚠️ Rimborso partito ma non registrato sul reso',
+    titolo: 'Rimborso partito ma non registrato sul reso',
     testo:
       r.bonificoCents > 0
         ? `${inizio} Dentro c'è un bonifico di ${formatPriceFromCents(r.bonificoCents)}: è lo stesso dell'avviso ` +
@@ -452,11 +452,11 @@ export function avvisoDelRimborsoNonRegistrato(r: {
  * bonifico» e taceva il credito gia' disponibile.
  */
 export function titoloDelResoRimborsato(r: { importoCents: number; bonificoCents: number }): string {
-  if (r.bonificoCents <= 0) return '✓ Reso rimborsato';
+  if (r.bonificoCents <= 0) return 'Reso rimborsato';
   const credito = r.importoCents - r.bonificoCents;
   if (credito > 0) {
-    return `✓ Reso chiuso: ${formatPriceFromCents(credito)} sono già tornati come credito MyCity, ` +
+    return `Reso chiuso: ${formatPriceFromCents(credito)} sono già tornati come credito MyCity, ` +
       "il resto arriva con un bonifico, ti chiediamo l'IBAN per email";
   }
-  return "✓ Reso chiuso: il rimborso arriva con un bonifico, ti chiediamo l'IBAN per email";
+  return "Reso chiuso: il rimborso arriva con un bonifico, ti chiediamo l'IBAN per email";
 }

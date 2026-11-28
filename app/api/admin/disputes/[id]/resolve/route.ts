@@ -454,10 +454,10 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     user_id: dispute.opener_id,
     title:
       body.status === 'resolved_buyer'
-        ? '✓ Reclamo risolto a tuo favore'
+        ? 'Reclamo risolto a tuo favore'
         : body.status === 'resolved_seller'
           ? 'Reclamo risolto a favore del venditore'
-          : '✕ Reclamo respinto',
+          : 'Reclamo respinto',
     body: body.notes,
     link: `/orders/${dispute.order_id}`,
   }, { dove: 'dispute-resolve', ordine: dispute.order_id });
@@ -473,7 +473,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
       body.status === 'resolved_buyer'
         ? 'Reclamo chiuso a favore del cliente'
         : body.status === 'resolved_seller'
-          ? '✓ Reclamo chiuso a tuo favore'
+          ? 'Reclamo chiuso a tuo favore'
           : 'Reclamo respinto';
     const rimborso = body.status === 'resolved_buyer' && importo && rimborsoEmesso
       ? `\nRimborso al cliente: ${formatPriceFromCents(importo)}.`
