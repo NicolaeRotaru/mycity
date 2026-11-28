@@ -285,6 +285,17 @@ jobs:
       - name: Controlli di permessi e privacy
         run: bash tests/sql/harness/run.sh mycity_ci
 
+      # 28/11/2026 (onda3 R07-012, cucitura B) — I PERMESSI SONO SCRITTI NELLE MIGRAZIONI.
+      #
+      # L'impalcatura (00_shim_supabase.sql) riproduce il permesso di partenza di una volta
+      # (ALTER DEFAULT PRIVILEGES ... GRANT ad anon e authenticated): il passo qui sopra non si
+      # accorgerebbe di una migrazione nuova che dimentica i suoi GRANT. Su un progetto Supabase
+      # nuovo quel permesso non c'e': le migrazioni girano e poi i visitatori non leggono il
+      # catalogo. Questo passo costruisce anche il database come un progetto nuovo (senza i
+      # permessi di partenza) e lo confronta con quello di sempre: una porta murata e' rosso.
+      - name: Su un progetto nuovo i permessi del sito sono gli stessi
+        run: bash tests/sql/harness/onda3-r07-su-un-progetto-nuovo-il-catalogo-si-legge.sh r07_nuovo_ci
+
       # La ricostruzione qui sopra parte da tabelle VUOTE: una migrazione che
       # riscrive righe esistenti li' non riscrive niente, e passa comunque. La
       # 124 e' passata cosi' e si e' fermata sul primo database con dentro un
