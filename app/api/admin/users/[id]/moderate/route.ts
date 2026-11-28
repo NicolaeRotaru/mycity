@@ -170,6 +170,44 @@ function inAttesa(stato: unknown): boolean {
 }
 
 /**
+ * 28/11/2026 (onda 3, R16-004) — LA DECISIONE DELLO STAFF CHIUDE LA VERIFICA D'IDENTITÀ MANUALE.
+ *
+ * In produzione, senza Onfido, il fornitore della verifica è la revisione manuale: /api/kyc/start-check
+ * scrive `kyc_provider_status = 'PENDING'` con un id «manual_…», e il fattorino legge «KYC inviato,
+ * verifica in corso». Quella verifica la fa una persona, qui: approvando o rifiutando. Ma questa rotta
+ * scriveva solo l'approvazione, e lo stato della verifica restava PENDING per sempre (nessun webhook
+ * del fornitore esiste per una revisione che non ha fornitore). Adesso «Approva» lo chiude APPROVED e
+ * «Rifiuta» REJECTED.
+ *
+ * Scrittura condizionata, mai «leggi e poi scrivi»: tocca la riga solo se la verifica è ANCORA una
+ * revisione manuale in attesa. Una verifica di un fornitore vero (Onfido) la decide il fornitore, non
+ * questa rotta; una già chiusa non si riapre. Se la scrittura non riesce l'approvazione resta valida:
+ * lo si dice a chi ha premuto il pulsante. `true` chiusa (o niente da chiudere), `false` non scritta.
+ */
+async function chiudiLaVerificaManuale(
+  admin: ReturnType<typeof getAdminSupabase>,
+  id: string,
+  esito: 'APPROVED' | 'REJECTED',
+): Promise<boolean> {
+  try {
+    const { error } = await admin
+      .from('profiles')
+      .update({ kyc_provider_status: esito })
+      .eq('id', id)
+      .eq('kyc_provider_status', 'PENDING')
+      .like('kyc_provider_check_id', 'manual_%');
+    if (error) {
+      logger.error('[moderate] verifica d identita manuale non chiusa', { target: id, esito, code: error.code, err: error.message });
+      return false;
+    }
+    return true;
+  } catch (e) {
+    logger.error('[moderate] verifica d identita manuale non chiusa', { target: id, esito, err: e instanceof Error ? e.message : String(e) });
+    return false;
+  }
+}
+
+/**
  * L'update condizionato allo stato letto. `count` dice quante righe ha toccato:
  * 0 vuol dire che un'altra decisione è arrivata prima.
  */
@@ -199,7 +237,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
   const admin = getAdminSupabase();
   const { data: target, error: errTarget } = await admin
     .from('profiles')
-    .select(`id, role, store_name, full_name, legal_birth_date, ${COLONNE_PER_APPROVARE}`)
+    .select(`id, role, store_name, full_name, legal_birth_date, kyc_provider_status, kyc_provider_check_id, ${COLONNE_PER_APPROVARE}`)
     .eq('id', params.id)
     .single();
   // 20/11/2026 (R04-002) — Un guasto del database non è «non trovato»: 500 «riprova». «Non c'è»
@@ -336,6 +374,14 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     return ApiErrors.conflict('Lo stato di questo profilo è cambiato nel frattempo: ricarica la pagina e riprova.');
   }
 
+  // R16-004 — Approvare o rifiutare è la revisione manuale della verifica d'identità: la chiude.
+  // La lettura serve solo a non scrivere a vuoto: la scrittura ricontrolla da sé lo stato.
+  const verificaManualeInAttesa = (target as { kyc_provider_status?: unknown }).kyc_provider_status === 'PENDING'
+    && String((target as { kyc_provider_check_id?: unknown }).kyc_provider_check_id ?? '').startsWith('manual_');
+  const verificaChiusa = verificaManualeInAttesa && (body.action === 'approve' || body.action === 'reject')
+    ? await chiudiLaVerificaManuale(admin, params.id, body.action === 'approve' ? 'APPROVED' : 'REJECTED')
+    : true;
+
   // L'esito della notifica si guarda: chi e' rifiutato deve ricevere il motivo,
   // e se non parte chi ha premuto il pulsante lo deve sapere.
   const { error: notErr } = await admin.from('notifications').insert({ category: 'system', user_id: params.id, ...note });
@@ -406,6 +452,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
   const avvisi = [
     notErr ? 'la notifica all\'utente non e\' partita' : null,
     emailInviata === false ? 'l\'email all\'utente non e\' partita' : null,
+    !verificaChiusa ? 'la verifica d\'identità resta segnata «in attesa» nel profilo, anche se l\'esito vale' : null,
     consegneInCorso > 0 ? `il fattorino ha ancora ${consegneInCorso} consegne in corso: riassegnale dalla pagina Ordini` : null,
     consegneNonContate ? 'non ho potuto contare le consegne in corso del fattorino: controllale nella pagina Ordini e riassegnale' : null,
     body.action === 'suspend' && target.role === 'rider' && rimesseInBacheca === null

@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/email/client';
 import { messaggioNuovoAlNegozioTemplate } from '@/lib/email/templates';
 import { logger } from '@/lib/logger';
@@ -60,9 +61,10 @@ export type EsitoAvvisoNegozio =
 
 type Errore = { message?: string } | null;
 
-// Acceptable any: client Supabase senza Database type, come nel giro della coda.
+// Onda 3 (R11-001, cucitura B) — Era `admin: any`: adesso la parte del client di servizio che serve
+// (le tabelle e la lettura dell'utente di Supabase Auth).
 export async function avvisaNegozioMessaggioNuovo(
-  admin: any,
+  admin: Pick<SupabaseClient, 'from' | 'auth'>,
   args: { conversationId: string; senderId: string },
   adesso: Date = new Date(),
 ): Promise<EsitoAvvisoNegozio> {

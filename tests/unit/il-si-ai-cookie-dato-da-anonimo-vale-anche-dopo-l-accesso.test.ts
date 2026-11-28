@@ -27,9 +27,13 @@ type RigaConsenso = {
   anon_id: string | null;
   categoria: string;
   valore: boolean;
+  versione_testo?: string | null;
   created_at: string;
 };
 const consensi: RigaConsenso[] = [];
+// 28/11/2026 (R13-024) — Il sì vale sei mesi e per l'informativa di oggi (versione '2'): le righe
+// della prova sono di dieci giorni fa, non di una data fissa che fra qualche mese sarebbe scaduta.
+const RECENTE = new Date(Date.now() - 10 * 86_400_000).toISOString();
 /** Le chiamate uscite verso il raccoglitore. */
 const inviatoAPostHog: Array<Record<string, unknown>> = [];
 const inseriti: Array<Record<string, unknown>> = [];
@@ -69,7 +73,7 @@ function tabellaConsensi() {
             .filter((r) => (filtri.user_id === undefined || r.user_id === filtri.user_id))
             .filter((r) => (filtri.categoria === undefined || r.categoria === filtri.categoria))
             .sort((a, b2) => (a.created_at < b2.created_at ? 1 : -1));
-          return Promise.resolve({ data: trovate[0] ? { valore: trovate[0].valore } : null, error: null });
+          return Promise.resolve({ data: trovate[0] ? { valore: trovate[0].valore, versione_testo: trovate[0].versione_testo ?? null, created_at: trovate[0].created_at } : null, error: null });
         },
       };
       return b;
@@ -239,8 +243,8 @@ describe('l acquisto di chi aveva accettato i cookie da anonimo', () => {
   it('arriva al raccoglitore, perche il si di questo browser diventa suo', async () => {
     // Come succede davvero: si accettano i cookie prima di avere un account.
     consensi.push({
-      user_id: null, anon_id: 'vid-1', categoria: 'analytics', valore: true,
-      created_at: '2026-08-01T10:00:00Z',
+      user_id: null, anon_id: 'vid-1', categoria: 'analytics', valore: true, versione_testo: '2',
+      created_at: RECENTE,
     });
 
     const res = await ordina('mc_vid=vid-1; altrocookie=x');
@@ -258,8 +262,8 @@ describe('l acquisto di chi aveva accettato i cookie da anonimo', () => {
 
   it('e porta con se il gruppo dell esperimento letto dal cookie (R165)', async () => {
     consensi.push({
-      user_id: null, anon_id: 'vid-1', categoria: 'analytics', valore: true,
-      created_at: '2026-08-01T10:00:00Z',
+      user_id: null, anon_id: 'vid-1', categoria: 'analytics', valore: true, versione_testo: '2',
+      created_at: RECENTE,
     });
 
     await ordina('mc_vid=vid-1; mc_exp_home_hero=b');
@@ -273,8 +277,8 @@ describe('l acquisto di chi aveva accettato i cookie da anonimo', () => {
 
   it('chi ha detto NO da anonimo resta fuori: la ricucitura non ribalta la scelta', async () => {
     consensi.push({
-      user_id: null, anon_id: 'vid-2', categoria: 'analytics', valore: false,
-      created_at: '2026-08-01T10:00:00Z',
+      user_id: null, anon_id: 'vid-2', categoria: 'analytics', valore: false, versione_testo: '2',
+      created_at: RECENTE,
     });
 
     await ordina('mc_vid=vid-2');
@@ -303,8 +307,10 @@ describe('la ricucitura dei consensi anonimi, da sola', () => {
 
   it('non tocca le righe che hanno gia un proprietario', async () => {
     const { collegaConsensiAnonimi } = await import('@/lib/analytics/riconcilia-consenso');
-    consensi.push({ user_id: 'un-altro', anon_id: 'vid-9', categoria: 'analytics', valore: true, created_at: '2026-08-01T10:00:00Z' });
-    await collegaConsensiAnonimi({ from: (t: string) => (t === 'consent_log' ? tabellaConsensi() : risolvibile({ data: null, error: null })) }, 'cliente-1', ['vid-9']);
+    consensi.push({ user_id: 'un-altro', anon_id: 'vid-9', categoria: 'analytics', valore: true, versione_testo: '2', created_at: RECENTE });
+    // Onda 3 (R11-001, cucitura B) — Il client ora ha il tipo vero (Pick<SupabaseClient, 'from'>): il finto ci passa col cast.
+    const admin = { from: (t: string) => (t === 'consent_log' ? tabellaConsensi() : risolvibile({ data: null, error: null })) };
+    await collegaConsensiAnonimi(admin as unknown as Parameters<typeof collegaConsensiAnonimi>[0], 'cliente-1', ['vid-9']);
     expect(consensi[0].user_id, 'ha rubato il consenso di un altro account').toBe('un-altro');
   });
 });

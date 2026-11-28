@@ -18,6 +18,7 @@ import { ritornoDopoLaConferma } from '@/lib/analytics/porta-di-ingresso';
 import { memoriaDellaScheda, percorsoVerificaEmail, ricordaEmailDaConfermare } from '@/lib/auth/conferma-email';
 import { indirizzoContatto } from '@/lib/contatti-pubblici';
 import { chiediPermessoDiIscrizione } from './azioni';
+import { FRASE_FATTORINI_DI_PERSONA, PAGINA_FATTORINI } from '@/lib/fattorini-di-persona';
 
 /**
  * #79 — Quale versione dei testi legali si sta accettando. Va tenuta allineata
@@ -26,19 +27,27 @@ import { chiediPermessoDiIscrizione } from './azioni';
  */
 
 
-type Role = 'buyer' | 'seller' | 'rider';
+/**
+ * 28/11/2026 (onda3 R07-008, R07-009) — NIENTE PIÙ MATTONELLA «RIDER».
+ *
+ * Decisione 1 del 26/10: il reclutamento pubblico dei fattorini è chiuso, li cerchiamo di persona
+ * (lib/fattorini-di-persona.ts). La mattonella «Rider · Consegna ordini» (anche preselezionata da
+ * ?role=rider) creava un account che il portiere poi teneva fuori, e la pagina dei documenti era
+ * chiusa: un'iscrizione che non si poteva finire. Chi arriva con ?role=rider legge la frase e il
+ * link alla pagina dei fattorini; il modulo resta per clienti e negozi.
+ */
+type Role = 'buyer' | 'seller';
 
 const ROLES: { value: Role; Icon: LucideIcon; title: string; subtitle: string }[] = [
   { value: 'buyer',  Icon: ShoppingCart, title: 'Acquirente', subtitle: 'Compra dai negozi locali' },
   { value: 'seller', Icon: Store,        title: 'Venditore',  subtitle: 'Vendi i tuoi prodotti' },
-  { value: 'rider',  Icon: Bike,         title: 'Rider',      subtitle: 'Consegna ordini' },
 ];
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? '';
 
 function isRole(v: string | null): v is Role {
-  return v === 'buyer' || v === 'seller' || v === 'rider';
+  return v === 'buyer' || v === 'seller';
 }
 
 /**
@@ -79,9 +88,11 @@ function SignUpInner() {
   const returnTo = searchParams.get('returnTo') ?? '';
   // Dal carrello o dal checkout si sta comprando: niente scelta del ruolo.
   const dalCarrello = arrivaDaUnOrdine(returnTo);
-  // Ruolo preselezionato dai link di reclutamento (/sign-up?role=seller|rider).
+  // Ruolo preselezionato dai link di reclutamento (/sign-up?role=seller).
   const roleParam = searchParams.get('role');
   const initialRole: Role = dalCarrello ? 'buyer' : isRole(roleParam) ? roleParam : 'buyer';
+  // onda3 R07-008 — Un vecchio link «diventa rider» (/sign-up?role=rider): si dice come stanno le cose.
+  const cercaDiConsegnare = !dalCarrello && roleParam === 'rider';
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -90,10 +101,11 @@ function SignUpInner() {
   const [role, setRole] = useState<Role>(initialRole);
   /**
    * Google non porta il ruolo scelto (signInWithOAuth non ha `data`): handle_new_user crea sempre un
-   * cliente. 17/11 (R02-009) per il fattorino; 20/11 (R03-020) anche per il venditore, che con
-   * Google diventava cliente e il negozio non nasceva. A loro Google non si mostra né si consiglia.
+   * cliente. 20/11 (R03-020) per il venditore, che con Google diventava cliente e il negozio non
+   * nasceva: a lui Google non si mostra né si consiglia. (Il fattorino, R02-009, non si iscrive più
+   * dal sito: onda3 R07-008.)
    */
-  const senzaGoogle = role === 'rider' || role === 'seller';
+  const senzaGoogle = role === 'seller';
   const [captchaToken, setCaptchaToken] = useState('');
   /**
    * 22/8/2026 — IL GETTONE ANTI-BOT SI CONSUMA AL PRIMO TENTATIVO.
@@ -135,7 +147,7 @@ function SignUpInner() {
     if (TURNSTILE_SITE_KEY && !captchaToken) {
       // Il messaggio a comparsa dice lo stesso guasto del riquadro sotto il modulo (il motivo arriva
       // da Turnstile: «non ha risposto», «non si è aperto»…), non un altro nome e un'altra causa.
-      // 17/11/2026 (R02-009) — A chi ha scelto Rider non si consiglia Google: con Google nasce un
+      // 20/11/2026 (R03-020) — A chi ha scelto Venditore non si consiglia Google: con Google nasce un
       // account cliente (vedi sotto, vicino ad AuthAlternatives).
       toast.error(captchaRotto
         ? `${captchaRotto} Senza questo controllo l'iscrizione con email non può partire: ${senzaGoogle ? `ricarica la pagina o scrivici a ${indirizzoContatto('info')}.` : 'ricarica la pagina o registrati con Google.'}`
@@ -250,10 +262,20 @@ function SignUpInner() {
         </div>
       )}
 
+      {cercaDiConsegnare && (
+        <div role="status" className="mb-5 flex items-start gap-2 rounded-lg border border-cream-300 bg-cream-50 p-3 text-sm leading-relaxed text-ink-700">
+          <Bike size={18} strokeWidth={2.2} className="mt-0.5 shrink-0 text-primary-700" aria-hidden />
+          <span>
+            {FRASE_FATTORINI_DI_PERSONA} Dal sito non ci si iscrive come fattorino:{' '}
+            <Link href={PAGINA_FATTORINI} className="font-bold text-primary-700 underline">leggi come fare</Link>.
+          </span>
+        </div>
+      )}
+
       {dalCarrello ? null : (
       <fieldset className="mb-5">
         <legend className="mb-2 text-sm font-medium text-ink-700">Come vuoi usare MyCity?</legend>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {ROLES.map((r) => (
             <button
               key={r.value}
@@ -362,16 +384,10 @@ function SignUpInner() {
         </Button>
       </form>
 
-      {/* 17/11/2026 (R02-009) — CHI SCEGLIEVA «RIDER» E POI PREMEVA GOOGLE DIVENTAVA CLIENTE.
-          Il pulsante Google non porta il ruolo scelto (signInWithOAuth non ha `data`), quindi il
-          profilo nasceva 'buyer' e la candidatura da fattorino si perdeva senza una strada per
-          rifarla. Con Rider scelto qui Google non si mostra: si passa da email e password, dove
-          handle_new_user crea il fattorino in attesa di approvazione. */}
-      {role === 'rider' ? (
-        <p className="mt-5 text-sm leading-relaxed text-ink-600">
-          Con Google si crea un account cliente: per candidarti come fattorino usa email e password.
-        </p>
-      ) : role === 'seller' ? (
+      {/* 20/11/2026 (R03-020) — Il pulsante Google non porta il ruolo scelto (signInWithOAuth non ha
+          `data`): con Venditore scelto Google non si mostra, il negozio nasce da email e password.
+          (La riga per il fattorino, R02-009, non serve più: dal sito non ci si iscrive come fattorino.) */}
+      {role === 'seller' ? (
         <p className="mt-5 text-sm leading-relaxed text-ink-600">
           Con Google si crea un account cliente: i negozi si iscrivono con email e password.
         </p>

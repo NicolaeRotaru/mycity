@@ -31,7 +31,7 @@ const GRATIS = /gratis|gratuit/i;
 /** Il riepilogo della cassa con 20 euro di spesa e una consegna, riletto il 27/10: 23 euro, niente regali. */
 const RIEPILOGO_RILETTO =
   `Subtotale ${euro(2000)} ${VOCE_CONSEGNA} ${TRE_EURO} Totale ${euro(2300)} ` +
-  `Ordina e paga alla consegna · ${euro(2300)} Non paghi adesso. Paghi in contanti al rider quando arriva. ` +
+  `Ordina e paga alla consegna · ${euro(2300)} Non paghi adesso. Paghi in contanti al fattorino quando arriva. ` +
   `${FRASE_RESO} Venditore locale`;
 /**
  * Lo stesso riepilogo per chi paga con la carta, riletto il 27/10 sera: 23 euro, niente regali.
@@ -197,7 +197,7 @@ describe('sopra la vecchia soglia dei 30 euro la cassa non regala la consegna da
     const pagamento =
       paymentMethod === 'card'
         ? `Paga con carta · ${totale} Pagamento sicuro con Stripe. Niente costi nascosti. `
-        : `Ordina e paga alla consegna · ${totale} Non paghi adesso. Paghi in contanti al rider quando arriva. `;
+        : `Ordina e paga alla consegna · ${totale} Non paghi adesso. Paghi in contanti al fattorino quando arriva. `;
     return `Subtotale ${euro(spesaCentesimi)} ${VOCE_CONSEGNA} ${TRE_EURO} Totale ${totale} ${pagamento}${FRASE_RESO} Venditore locale`;
   };
   const cassa = (

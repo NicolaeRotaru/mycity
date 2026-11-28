@@ -7,13 +7,14 @@ import { readFileSync } from 'node:fs';
 const help = readFileSync('app/help/page.tsx', 'utf8');
 const scheda = help.match(/title: 'Diventa rider',\s*desc: '([^']+)'/)?.[1] ?? '';
 
+// 28/11/2026 (onda3 R07-008, cucitura) — Dalla decisione 1 del 26/10 la candidatura dal sito non c'è per nessuno:
+// la scheda non la promette più né al nuovo né al cliente già registrato, e dice «di persona».
 describe('R13-010 — la scheda «Diventa rider» non promette la candidatura dal sito a chi è già cliente', () => {
-  it('la candidatura dal sito è detta solo per chi è nuovo', () => {
-    expect(scheda).toMatch(/Nuovo su MyCity\? Ti candidi dal sito\./);
-    expect(scheda).not.toMatch(/città\. Ti candidi dal sito\.$/);
+  it('la candidatura dal sito non è promessa a nessuno: i fattorini si cercano di persona', () => {
+    expect(scheda).not.toMatch(/Ti candidi dal sito/);
+    expect(scheda).toMatch(/Per ora i fattorini li cerchiamo di persona/);
   });
-  it('il cliente già registrato è mandato al paragrafo sotto, che esiste', () => {
-    expect(scheda).toMatch(/Hai già un account cliente\? Leggi qui sotto\./);
+  it('il paragrafo per il cliente già registrato resta', () => {
     expect(help).toMatch(/id="gia-cliente-rider"/);
   });
 });

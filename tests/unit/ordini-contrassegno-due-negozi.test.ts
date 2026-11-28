@@ -251,7 +251,9 @@ describe('ordine in contanti da due negozi', () => {
     // L'ordine del primo negozio era stato creato: deve essere stato cancellato.
     expect(inseriti.length).toBe(1);
     expect(cancellati.some((c) => c.tabella === 'orders' && c.valore === 'ord-1')).toBe(true);
-    expect(cancellati.some((c) => c.tabella === 'order_items' && c.valore === 'ord-1')).toBe(true);
+    // Onda 3, R03-009 — gli articoli se ne vanno con l'ordine (order_items.order_id ON DELETE CASCADE),
+    // nella stessa istruzione: cancellarli prima, a parte, lasciava un ordine vuoto se l'ordine non si cancellava.
+    expect(cancellati.some((c) => c.tabella === 'order_items' && c.valore === 'ord-1')).toBe(false);
 
     // E la merce del primo deve essere tornata disponibile.
     expect(rpcCalls.some((c) => c.name === 'restore_stock')).toBe(true);

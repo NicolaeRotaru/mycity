@@ -86,7 +86,7 @@ export const POST = withAuthRateLimit({ name: 'disputes-create', max: 10, window
 
   try {
     await notifyAdmins(
-      '⚖️ Nuovo reclamo da gestire',
+      'Nuovo reclamo da gestire',
       `Reclamo sull'ordine #${breve} (${motivo}): «${body.description.slice(0, 200)}». ` +
         "Il bonifico di quell'ordine resta fermo finché il reclamo è aperto.",
       '/admin/disputes',
@@ -100,14 +100,14 @@ export const POST = withAuthRateLimit({ name: 'disputes-create', max: 10, window
     await scriviCampanella(admin, {
       user_id: order.seller_id,
       category: 'order',
-      title: '⚖️ Un cliente ha aperto un reclamo',
+      title: 'Un cliente ha aperto un reclamo',
       body: `Reclamo sull'ordine #${breve} (${motivo}). Ti scriviamo per sentire la tua versione; intanto il bonifico di quell'ordine resta fermo.`,
       link: `/seller/orders/${order.id}`,
     }, {
       dove: 'disputes-create',
       ordine: order.id,
       ripiego: {
-        titolo: '⚖️ Nuovo reclamo (avviso al negozio non scritto)',
+        titolo: 'Nuovo reclamo (avviso al negozio non scritto)',
         corpo: `Reclamo sull'ordine #${breve}, ma l'avviso al negozio non è partito: avvisalo tu.`,
         link: '/admin/disputes',
       },

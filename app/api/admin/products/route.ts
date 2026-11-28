@@ -8,6 +8,8 @@ import { DaCompletare, tracciaDellaModifica, type VoceDiTraccia } from '@/lib/pr
 import { type ProductVariant } from '@/lib/products/variants';
 import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
+import { logger } from '@/lib/logger';
+import { SCEGLI_LA_SOTTOCATEGORIA, soloSullaRadiceDegliAlimentari, type CategoriaPerIlRecesso } from '@/lib/ordini/recesso-per-categoria';
 
 export const runtime = 'nodejs';
 
@@ -195,6 +197,48 @@ function taglieCambiate(prima: TagliaLetta[], dopo: TagliaLetta[]): boolean {
   return coppie.some((a) => coppie.some((b) => a.ora < b.ora && a.prima > b.prima));
 }
 
+/**
+ * 28/11/2026 (R08-006, onda 3) — IL PRODOTTO NUOVO CON LE VARIANTI NON SI VEDE A METÀ.
+ *
+ * La creazione faceva due passi: il prodotto (già «in vendita») e poi le varianti. Se le varianti
+ * cadevano, restava in vetrina un prodotto senza taglie («Prodotto creato ma errore nel salvataggio
+ * delle varianti»), e nei millisecondi in mezzo un cliente poteva già trovarlo. Ora, con le
+ * varianti, il prodotto nasce come bozza (nessun cliente vede una bozza) e lo stato voluto arriva
+ * insieme alle varianti, in una scrittura sola (`salva_prodotto_e_varianti`, migrazioni 405 e 709).
+ * Se quella scrittura non riesce, la bozza si toglie: non resta niente scritto a metà.
+ * Senza la funzione nel database: varianti, poi lo stato, sempre sulla bozza ancora invisibile.
+ */
+async function completaLaBozza(
+  admin: ReturnType<typeof getAdminSupabase>,
+  id: string,
+  stato: string,
+  variants: ProductVariant[],
+): Promise<boolean> {
+  const { error } = await admin.rpc('salva_prodotto_e_varianti', {
+    p_product_id: id,
+    p_prodotto: stato === 'draft' ? {} : { status: stato },
+    p_scorta_vista: null,
+    p_varianti: variants.map((v) => ({ options: v.options, label: v.label, stock: v.stock })),
+    p_scorte_viste: null,
+  });
+  if (!error) return true;
+  if (!salvataggioUnicoMancante(error)) return false;
+  try {
+    await saveProductVariantsServer(admin, id, variants);
+  } catch {
+    return false;
+  }
+  if (stato === 'draft') return true;
+  const { data, error: errStato } = await admin.from('products').update({ status: stato }).eq('id', id).eq('status', 'draft').select('id');
+  return !errStato && Array.isArray(data) && data.length > 0;
+}
+
+/** La bozza che non è diventata prodotto si toglie (le sue varianti vanno con lei). */
+async function togliLaBozza(admin: ReturnType<typeof getAdminSupabase>, id: string): Promise<void> {
+  const { error } = await admin.from('products').delete().eq('id', id).eq('status', 'draft');
+  if (error) logger.error('[admin/products] bozza non tolta dopo le varianti cadute', { productId: id, message: error.message });
+}
+
 export const POST = withAdminAuth(async ({ user, req }) => {
   let body: unknown;
   try { body = await jsonRichiesta(req, TETTO_JSON); } catch { return ApiErrors.invalidRequest('Corpo della richiesta non valido'); }
@@ -204,6 +248,20 @@ export const POST = withAdminAuth(async ({ user, req }) => {
 
   const admin = getAdminSupabase();
   if (!(await assertSeller(admin, d.seller_id))) return ApiErrors.invalidRequest('Negozio di destinazione non valido');
+
+  // 28/11/2026 (CUC-R04-001) — Come il modulo del negozio in creazione: un alimentare nuovo non nasce
+  // sulla sola radice «Alimentari». Lì un pane, senza la spunta, accettava «Ho cambiato idea».
+  if (d.category_id) {
+    const { data: categorie, error: eCat } = await admin.from('categories').select('id, slug, parent_id');
+    if (eCat || !Array.isArray(categorie)) return ApiErrors.internal('Non riesco a controllare la categoria: riprova');
+    if (soloSullaRadiceDegliAlimentari(categorie as CategoriaPerIlRecesso[], d.category_id)) {
+      return ApiErrors.invalidRequest(SCEGLI_LA_SOTTOCATEGORIA);
+    }
+  }
+
+  // R08-006 — Con le varianti si nasce bozza: lo stato voluto arriva insieme a loro.
+  const conVarianti = !!d.variants && d.variants.length > 0;
+  const statoVoluto = d.status ?? 'available';
 
   const { data, error } = await admin
     .from('products')
@@ -221,7 +279,7 @@ export const POST = withAdminAuth(async ({ user, req }) => {
       attributes: d.attributes ?? {},
       tags: d.tags ?? [],
       express_enabled: d.express_enabled ?? null,
-      status: d.status ?? 'available',
+      status: conVarianti ? 'draft' : statoVoluto,
       ...externalPatch(d),
     })
     .select('id')
@@ -229,12 +287,9 @@ export const POST = withAdminAuth(async ({ user, req }) => {
   if (error) return ApiErrors.internal('Impossibile creare il prodotto');
 
   const id = data.id as string;
-  if (d.variants && d.variants.length > 0) {
-    try {
-      await saveProductVariantsServer(admin, id, d.variants as ProductVariant[]);
-    } catch {
-      return ApiErrors.internal('Prodotto creato ma errore nel salvataggio delle varianti');
-    }
+  if (conVarianti && !(await completaLaBozza(admin, id, statoVoluto, d.variants as ProductVariant[]))) {
+    await togliLaBozza(admin, id);
+    return ApiErrors.internal('Prodotto non creato: prodotto e varianti non si sono salvati insieme, e non è rimasto scritto niente. Riprova.');
   }
 
   await writeAudit({

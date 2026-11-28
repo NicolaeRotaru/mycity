@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { FILTRO_PRIMO_INCASSO } from '@/lib/abbonamento-primo-incasso';
 import { ABBONAMENTO_CENTESIMI_MESE, PREZZO_ABBONAMENTO_MESE } from '@/app/seller/earnings/commissione';
-import { getAdminSupabase, getServerSupabase } from '@/lib/supabase/server';
+import { getAdminSupabase } from '@/lib/supabase/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/client';
 import { env } from '@/lib/env';
 import { logger } from '@/lib/logger';
@@ -33,7 +33,7 @@ const PRIMO_INCASSO = FILTRO_PRIMO_INCASSO;
 
 export const POST = withAuthRateLimit(
   { name: 'seller-subscription-checkout', max: 10, windowMs: 10 * 60_000 },
-  async ({ user }): Promise<NextResponse> => {
+  async ({ user, supaUtente }): Promise<NextResponse> => {
     // 31/10/2026 — L'abbonamento e le sponsorizzate sono sospesi al lancio
     // (ABBONAMENTO_NEGOZI_ACCESO): niente pagamenti chiesti al negozio, anche con
     // le chiavi Stripe presenti.
@@ -41,7 +41,8 @@ export const POST = withAuthRateLimit(
     if (!isStripeConfigured()) return ApiErrors.unavailable('Pagamenti non disponibili al momento.');
     if (!user.email) return ApiErrors.unauthorized();
 
-    const supa = await getServerSupabase();
+    // onda3 R17-009 — Il client di chi ha chiamato, gettone o cookie che sia (lib/api/middleware.ts).
+    const supa = supaUtente;
     const { data: profile } = await supa
       .from('profiles')
       .select('role, is_approved, stripe_customer_id, subscription_status')

@@ -49,7 +49,7 @@
  *
  * Prova: tests/unit/il-conto-alla-rovescia-col-negozio-chiuso.test.ts
  */
-import { DAY_KEYS, isOpenNow, orariImpostati, romeNow, type HoursInterval, type StoreHours } from '@/lib/store-hours';
+import { DAY_KEYS, chiusoIlGiorno, isOpenNow, orariImpostati, romeNow, type HoursInterval, type StoreHours } from '@/lib/store-hours';
 import { EXPRESS_ETA_MAX, EXPRESS_ETA_MIN } from '@/lib/delivery';
 import {
   APERTURA_EXPRESS,
@@ -117,13 +117,18 @@ export function quandoRiapre(orari: unknown, adesso: Date = romeNow()): string |
   const oggi = adesso.getDay();
   const minutiAdesso = adesso.getHours() * 60 + adesso.getMinutes();
 
-  const piuTardiOggi = fasceDelGiorno(o, oggi)
-    .map(([apre]) => apre)
-    .filter((apre) => inMinuti(apre) > minutiAdesso)
-    .sort((a, b) => inMinuti(a) - inMinuti(b))[0];
+  // Onda 3 (R12-009, cucitura B) — Un giorno chiuso per data (`store_hours.chiusure`) non è un giorno
+  // in cui si riapre: a Natale il forno non «riapre alle 16:30», riapre il 26 (o quando apre dopo).
+  const piuTardiOggi = chiusoIlGiorno(o, adesso, 0)
+    ? undefined
+    : fasceDelGiorno(o, oggi)
+        .map(([apre]) => apre)
+        .filter((apre) => inMinuti(apre) > minutiAdesso)
+        .sort((a, b) => inMinuti(a) - inMinuti(b))[0];
   if (piuTardiOggi) return `alle ${piuTardiOggi}`;
 
   for (let avanti = 1; avanti <= 6; avanti++) {
+    if (chiusoIlGiorno(o, adesso, avanti)) continue;
     const indice = (oggi + avanti) % 7;
     const prima = fasceDelGiorno(o, indice)
       .map(([apre]) => apre)
@@ -152,6 +157,10 @@ export function promessaDiConsegna(s: {
   adesso?: Date;
 }): PromessaConsegna {
   const adesso = s.adesso ?? romeNow();
+  // Onda 3 (R12-009, cucitura B) — Il giorno chiuso per data (Natale, il patrono) viene prima degli
+  // orari della settimana: la cassa quel giorno non vende consegne, e la scheda diceva «aperto». Vale
+  // anche per un negozio senza orari settimanali che ha scritto solo il giorno chiuso.
+  if (chiusoIlGiorno(s.orari, adesso)) return { tipo: 'chiuso', riapre: quandoRiapre(s.orari, adesso) };
   if (haOrari(s.orari)) {
     const o = s.orari as StoreHours;
     if (!isOpenNow(fasceDelGiorno(o, adesso.getDay()), adesso)) {

@@ -34,6 +34,10 @@ export const AZIONI_AUDIT = [
   'dispute.resolve_buyer',
   'dispute.resolve_seller',
   'dispute.reject',
+  // Onda 3 (R06-004) — il reclamo dei contanti aperto dal sito al posto dell'annullo.
+  'dispute.opened_by_site',
+  // Onda 3 (R15-010) — il cambio di ruolo scritto dal grilletto del database (migrazione 999zc).
+  'user.role_change',
   'coupon.create',
   'coupon.delete',
   'kyc.approve',
@@ -74,6 +78,8 @@ export const ETICHETTE_AZIONI_AUDIT: Record<AuditAction, string> = {
   'dispute.resolve_buyer': 'Reclamo risolto a favore del buyer',
   'dispute.resolve_seller': 'Reclamo risolto a favore del seller',
   'dispute.reject': 'Reclamo rifiutato',
+  'dispute.opened_by_site': 'Reclamo dei contanti aperto dal sito',
+  'user.role_change': 'Ruolo cambiato',
   'coupon.create': 'Coupon creato',
   'coupon.delete': 'Coupon eliminato',
   'kyc.approve': 'KYC approvato',

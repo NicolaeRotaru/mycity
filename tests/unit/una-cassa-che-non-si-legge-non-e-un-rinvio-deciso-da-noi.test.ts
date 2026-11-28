@@ -46,7 +46,12 @@ import { POST } from '@/app/api/cron/process-deletions/route';
 import { cancellaAccount, contantiAncoraDaVersare } from '@/lib/account/cancellazione';
 
 const FATTORINO = '00000000-0000-0000-0000-00000000f1f0';
-const giorniFa = (g: number) => new Date(Date.now() - g * 86_400_000).toISOString();
+// Un istante solo per tutta la prova: la richiesta nel profilo e quella che restituisce il giro devono
+// essere la stessa data, come in produzione (la funzione del database rende proprio deletion_requested_at).
+// Con due Date.now() sotto carico cadevano in due millisecondi diversi e il turno (R17-002) le leggeva
+// come una richiesta annullata e rifatta.
+const ORA_DELLA_PROVA = Date.now();
+const giorniFa = (g: number) => new Date(ORA_DELLA_PROVA - g * 86_400_000).toISOString();
 
 const SABATO_NON_VERSATO = {
   for_date: '2026-08-29',

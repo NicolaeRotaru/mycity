@@ -1,11 +1,12 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { safeInternalPath } from '@/lib/safe-redirect';
 import { Mail } from 'lucide-react';
 import { supabase, auth } from '@/lib/supabase/client';
+import Turnstile, { type ManopolaAntiBot } from '@/components/Turnstile';
 import { useTranslations } from 'next-intl';
 import {
   leggiEmailDaConfermare,
@@ -25,6 +26,8 @@ import {
  * un campo. «Esci» compare solo a chi e' davvero entrato.
  * La logica sta in `lib/auth/conferma-email.ts`.
  */
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
+
 function VerifyEmailInner() {
   const tStates = useTranslations('states');
   // #112 — Chi si stava registrando dal checkout deve poter tornare al suo
@@ -40,6 +43,17 @@ function VerifyEmailInner() {
   const [verified, setVerified] = useState<boolean>(false);
   const [resending, setResending] = useState(false);
   const [esito, setEsito] = useState<EsitoReinvio | null>(null);
+  /**
+   * 28/11/2026 (onda3 R08-012, cucitura B) — IL REINVIO PORTA IL GETTONE ANTI-ROBOT.
+   *
+   * Col CAPTCHA acceso su Supabase anche `auth.resend` vuole il gettone (lib/auth/conferma-email.ts lo
+   * passa già, R23-014), ma questa pagina, l'unica che rimanda il link, non aveva il riquadro: ogni
+   * reinvio sarebbe stato rifiutato. Come nell'accesso: il riquadro c'è solo se c'è la chiave, il
+   * gettone vale una volta, e dopo ogni invio se ne chiede uno nuovo.
+   */
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaRotto, setCaptchaRotto] = useState<string | null>(null);
+  const antiBot = useRef<ManopolaAntiBot>(null);
   // 12/11/2026 (R12-017) — «Reinvia» si spegneva solo durante l'invio: chi lo
   // ripremeva subito prendeva il freno di Supabase e un messaggio rosso. Dopo un
   // invio, o dopo il freno, resta spento col conto alla rovescia.
@@ -67,11 +81,31 @@ function VerifyEmailInner() {
   async function resend(e?: React.FormEvent) {
     e?.preventDefault();
     if (!vista.puoReinviare || attesa > 0) return;
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      setEsito({
+        esito: 'errore',
+        messaggio: captchaRotto
+          ? 'Il controllo anti-robot non si è caricato: ricarica la pagina e riprova.'
+          : 'Completa il controllo anti-robot qui sopra, poi premi di nuovo.',
+      });
+      return;
+    }
+    // Il gettone vale una volta: si prende adesso e se ne chiede subito uno nuovo per il prossimo invio.
+    const gettone = captchaToken || undefined;
+    if (gettone) {
+      setCaptchaToken('');
+      antiBot.current?.reset();
+    }
     setResending(true);
     setEsito(null);
     try {
       const base = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
-      const risposta = await rimandaLinkDiConferma(supabase, { email: vista.emailPerIlReinvio, base, returnTo });
+      const risposta = await rimandaLinkDiConferma(supabase, {
+        email: vista.emailPerIlReinvio,
+        base,
+        returnTo,
+        captchaToken: gettone,
+      });
       setEsito(risposta);
       if (risposta.attesaSecondi) setAttesa(risposta.attesaSecondi);
     } catch {
@@ -143,6 +177,17 @@ function VerifyEmailInner() {
                 <p className="mt-1 text-xs text-ink-500">
                   Se l&apos;avevi scritta sbagliata quando ti sei registrato, registrati di nuovo con quella giusta.
                 </p>
+              </div>
+            )}
+            {TURNSTILE_SITE_KEY && (
+              <div className="flex justify-center">
+                <Turnstile
+                  ref={antiBot}
+                  siteKey={TURNSTILE_SITE_KEY}
+                  onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(null); }}
+                  onExpire={() => setCaptchaToken('')}
+                  onError={(motivo) => setCaptchaRotto(motivo)}
+                />
               </div>
             )}
             <button

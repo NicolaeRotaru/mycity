@@ -475,7 +475,7 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
         // impara a saltare. Stessa memoria che usa il sorvegliante operativo.
         if (await avvisoDaMandare(admin, 'PAYOUT_COD_SALDO_INSUFFICIENTE')) {
         await notifyAdmins(
-          '⚠️ Saldo Stripe insufficiente per i bonifici in contanti',
+          'Saldo Stripe insufficiente per i bonifici in contanti',
           `Servono ${formatPriceFromCents(daPagareCents)} per pagare ${codIds.length} ordine/i in contanti e sul saldo Stripe ce ne sono ${formatPriceFromCents(disponibile)}. I contanti raccolti dai fattorini non entrano nel saldo Stripe: finché non si versano, questi bonifici non possono partire.`,
           '/admin/cod-remittance',
         );

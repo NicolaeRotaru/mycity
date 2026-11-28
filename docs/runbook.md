@@ -483,7 +483,7 @@ scavalcare dal giro dopo, e la stessa persona riceve il messaggio due volte.
 | Evento | Azione |
 |---|---|
 | SOS rider | Apri `/admin/sos`, chiama 112 e numero rider |
-| Sito giù | Verifica UptimeRobot, poi Vercel → Deployments → Instant Rollback (§4-bis). Supporto: vercel.com/help |
+| Sito giù | Apri `https://www.mycity-marketplace.com/api/health/ready` (200 pronto, 503 database giù). Un monitor esterno **non risulta acceso** (§13-bis): fino ad allora te lo dice un cliente o un negozio. Poi Vercel → Deployments → Instant Rollback (§4-bis). Supporto: vercel.com/help |
 | Allarme «Coda email: N messaggi non inviati» | §6-bis. Non è un'emergenza: le conferme d'ordine non passano da quella coda |
 | Frode evidente | Sospendi user via SQL (vedi #3) |
 | Buyer arrabbiato (telefonata) | Apri ticket WhatsApp, prometti risposta entro 24h |
@@ -514,7 +514,14 @@ numero, nessun testo) nello stesso Upstash del freno anti-abuso, e il sorveglian
 (operational-alerts, ogni 5 minuti) manda l'allarme **`ERRORI_DEL_SITO`** (campanella in
 `/admin/today` ed email a `SUPPORT_EMAIL`, al massimo ogni sei ore) quando nelle ultime due ore ce
 n'è almeno uno. Non serve nessuna chiave in più: bastano `UPSTASH_REDIS_REST_URL` e
-`UPSTASH_REDIS_REST_TOKEN`, che il sito ha già (se mancano, `/api/health` lo dice in rosso).
+`UPSTASH_REDIS_REST_TOKEN`, le stesse del freno anti-abuso.
+
+⚠️ **Senza quelle due variabili non si conta niente** e `ERRORI_DEL_SITO` non può suonare: con
+Sentry spento un errore del sito non lo vede nessuno. Al controllo del 5/11 in produzione mancavano.
+Da oggi (28/11, R16-001) lo dicono: l'allarme quotidiano `REGISTRATORE_ERRORI_SPENTO` scrive «nessuno
+conta gli errori del server», e `/api/health` (col segreto dei lavori, in `checks.registratore`) lo
+stesso. La cura è una delle due: la chiave di Sentry (sotto) o le due variabili di Upstash su Vercel
+→ Production, poi un nuovo deploy.
 
 **Quando arriva `ERRORI_DEL_SITO`**:
 
@@ -571,3 +578,20 @@ rifai il deploy. Se ne manca uno, il deploy parte lo stesso e le mappe semplicem
 ---
 
 *Aggiorna ogni volta che ti trovi a googleare la procedura per la 2a volta.*
+
+## 13-bis. Monitor esterno sul sito: da accendere
+
+**Com'è adesso (28/11/2026)**: nessuna prova che un monitor esterno guardi il sito. Le versioni
+vecchie di questo runbook dicevano «verifica UptimeRobot»: non risulta nessun account né nessuna
+sonda, quindi se il sito cade lo scopre un cliente. Il sorvegliante (operational-alerts) non basta:
+gira **dentro** il sito, e se il sito è giù è giù anche lui.
+
+**Cosa guardare**: `https://www.mycity-marketplace.com/api/health/ready`. Risponde 200 quando il sito
+può servire (database raggiungibile), 503 quando no. Non riavvia niente: serve solo ad avvisare una
+persona. Non usare `/api/health` per l'avviso: risponde 503 solo se mancano le variabili vitali, e
+un database giù lì è «degraded» con 200.
+
+**Come accenderlo (10 minuti, gratis)**: su UptimeRobot o Better Stack crea un monitor HTTP(S) su
+quell'indirizzo, ogni 5 minuti, che avvisa quando la risposta non è 2xx, con la notifica sull'app del
+telefono di Nicola. Fatto, scrivi qui la data e quale servizio, così il prossimo che legge sa che c'è.
+

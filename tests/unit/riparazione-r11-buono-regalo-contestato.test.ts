@@ -55,7 +55,7 @@ describe('R11-022 — buono regalo e contestazione', () => {
   it('una richiesta di informazioni non annulla il buono', async () => {
     await handleDisputeCreated(contestazione('warning_needs_response'));
     expect(stato.rpc, 'la banca chiede solo informazioni e il buono del cliente si spegne').not.toContain('gift_card_void_for_payment');
-    expect(stato.avvisi).toContain('ℹ️ La banca chiede informazioni su un pagamento');
+    expect(stato.avvisi).toContain('La banca chiede informazioni su un pagamento');
   });
 
   it('una contestazione vera lo annulla ancora', async () => {
@@ -67,13 +67,13 @@ describe('R11-022 — buono regalo e contestazione', () => {
     stato.buono = { code: 'BUONO-1', voided_cents: 3000, void_reason: 'disputed', voided_at: '2026-11-01T10:00:00Z' };
     await handleDisputeClosed(contestazione('won'));
     expect(stato.avvisi, 'MyCity vince e il buono resta spento senza che nessuno lo sappia').toContain(
-      '⚠️ Contestazione vinta: buono regalo da riattivare',
+      'Contestazione vinta: buono regalo da riattivare',
     );
   });
 
   it('persa, nessun avviso di riattivazione', async () => {
     stato.buono = { code: 'BUONO-1', voided_cents: 3000, void_reason: 'disputed', voided_at: '2026-11-01T10:00:00Z' };
     await handleDisputeClosed(contestazione('lost'));
-    expect(stato.avvisi).not.toContain('⚠️ Contestazione vinta: buono regalo da riattivare');
+    expect(stato.avvisi).not.toContain('Contestazione vinta: buono regalo da riattivare');
   });
 });

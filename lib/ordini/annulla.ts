@@ -213,7 +213,7 @@ export async function restituisciIlCreditoDellOrdine(
   if (opzioni.avvisaGliAmministratori === false) return walletCents;
   try {
     await notifyAdmins(
-      '⚠️ Credito MyCity non restituito dopo un annullo',
+      'Credito MyCity non restituito dopo un annullo',
       `L'ordine #${order.id.slice(0, 6).toUpperCase()} è annullato, ma il credito MyCity che il cliente aveva speso ` +
         `(${(walletCents / 100).toFixed(2).replace('.', ',')} €) non è tornato sul suo saldo: la scrittura è caduta ` +
         `${TENTATIVI_STORNO_CREDITO} volte. Un nuovo annullo non ci riprova, perché l'ordine risulta già annullato. ` +
@@ -371,7 +371,7 @@ export async function annullaERimborsa(
       logger.warn('[annullaERimborsa] annullo fermo: c e un rimborso dal cruscotto da dividere', { orderId: order.id });
       try {
         await notifyAdmins(
-          '⚠️ Annullo in attesa: prima va diviso il rimborso dal cruscotto',
+          'Annullo in attesa: prima va diviso il rimborso dal cruscotto',
           `Qualcuno ha chiesto di annullare l'ordine #${order.id.slice(0, 6).toUpperCase()}, pagato con la carta insieme ad altri negozi. ` +
             "Sullo stesso pagamento c'è un rimborso fatto dal cruscotto Stripe che non è ancora diviso fra i negozi: " +
             "finché non lo è, non si sa quanto rendere e l'ordine non si annulla. Dividilo dalla pagina Ordini, " +
@@ -543,7 +543,7 @@ export async function annullaERimborsa(
       });
       try {
         await notifyAdmins(
-          '⚠️ Merce non rimessa a scaffale dopo un annullo',
+          'Merce non rimessa a scaffale dopo un annullo',
           `L'ordine #${order.id.slice(0, 6).toUpperCase()} è annullato, ma i suoi prodotti non sono tornati in magazzino: ` +
             'le quantità in vendita sono più basse del vero. Vanno sistemate a mano dal pannello prodotti del negozio.',
           '/admin/orders',
@@ -615,7 +615,7 @@ export async function avvisaIlClienteDellAnnullo(
     // Solo l'invio caduto: un indirizzo che non si legge resta nel registro, come prima.
     if ((await spedisciLEmailDellAnnullo(admin, ordine, motivo, carrello, opzioni)) !== 'invio-fallito') return;
     await notifyAdmins(
-      '⚠️ Email di annullo non partita',
+      'Email di annullo non partita',
       `L'ordine #${ordine.id.slice(0, 6).toUpperCase()} è annullato, ma l'email che lo dice al cliente non è partita ` +
         '(il motivo è nel registro). Avvisa tu il cliente che l\'ordine è annullato e cosa gli torna.',
       '/admin/orders',
@@ -676,7 +676,7 @@ export async function avvisaIlClienteDelRimborso(
     const esito = await spedisciLEmailDelRimborso(admin, ordine, importo, motivo, credito);
     if (esito !== 'invio-fallito' && esito !== 'indirizzo-non-letto') return;
     await notifyAdmins(
-      '⚠️ Email del rimborso non partita',
+      'Email del rimborso non partita',
       `L'ordine #${ordine.id.slice(0, 6).toUpperCase()} è annullato e il rimborso di ${formatPriceFromCents(importo)} sulla carta è partito, ` +
         `ma l'email «Rimborso emesso» al cliente non è partita (${esito === 'indirizzo-non-letto' ? "l'indirizzo del cliente non si è potuto leggere" : 'il motivo è nel registro'}). ` +
         'Avvisa tu il cliente che il rimborso arriva sulla carta.',
@@ -833,7 +833,7 @@ export async function avvisaIlNegozioDellAnnullo(
     // Solo l'invio caduto: un indirizzo che non si legge resta nel registro, come per il cliente.
     if ((await spedisciLEmailAlNegozio(admin, ordine, frase)) !== 'invio-fallito') return;
     await notifyAdmins(
-      '⚠️ Email di annullo al negozio non partita',
+      'Email di annullo al negozio non partita',
       `L'ordine #${ordine.id.slice(0, 6).toUpperCase()} è annullato, ma l'email che lo dice al negozio non è partita ` +
         "(il motivo è nel registro). Il negozio ha l'avviso nella campanella: se sta già preparando l'ordine, avvisalo tu.",
       '/admin/orders',
@@ -1120,7 +1120,7 @@ async function segnalaIlCarrelloSenzaRiga(admin: SupabaseClient, o: RigaDelGiro,
         .join('; ')}.`
       : ' Le loro cifre non tornano con un carrello solo: probabilmente sono carrelli diversi, ma guardalo tu.';
     await notifyAdmins(
-      '⚠️ Annullo in contanti: carrello da controllare a mano',
+      'Annullo in contanti: carrello da controllare a mano',
       `L'ordine ${codiceDi(o.id)} è annullato, ma ${rigaNonLetta ? 'la riga del suo carrello non si è potuta leggere' : 'la riga del suo carrello non c’è'}: ` +
         'la consegna degli altri ordini dello stesso carrello NON è stata rifatta, e il sito non li unisce da solo. ' +
         `Lo stesso cliente ha altri ordini in contanti nati entro due minuti e senza una riga di carrello: ${adesso}.${seLoStesso} ` +
@@ -1417,7 +1417,7 @@ async function rifaiIlGiro(
     }
     logger.error('[ricalcolaLaConsegnaDelGiro] consegna del carrello NON rimessa com era', { orderId, esito: tornato });
     await notifyAdmins(
-      '⚠️ Carrello da sistemare a mano',
+      'Carrello da sistemare a mano',
       `L'annullo dell'ordine #${orderId.slice(0, 6).toUpperCase()} non è andato a buon fine, ma la consegna degli altri ordini dello stesso carrello ` +
         "era già stata spostata e non si è potuta rimettere com'era (un ordine del carrello è cambiato nel frattempo, o la scrittura non è passata). " +
         'Il carrello è tutto col conto nuovo, niente a metà: controlla consegna, fattorino e totale degli ordini del carrello prima che il negozio li accetti.',
@@ -1456,7 +1456,7 @@ async function rifaiIlGiroRigaPerRiga(admin: SupabaseClient, orderId: string): P
       if (tornata) continue;
       logger.error('[ricalcolaLaConsegnaDelGiro] consegna del carrello NON rimessa com era', { orderId, riga: s.r.id });
       await notifyAdmins(
-        '⚠️ Carrello da sistemare a mano',
+        'Carrello da sistemare a mano',
         `L'annullo dell'ordine #${orderId.slice(0, 6).toUpperCase()} non è andato a buon fine, ma la consegna degli altri ordini dello stesso carrello ` +
           `era già stata spostata e non si è potuta rimettere com'era (l'ordine #${s.r.id.slice(0, 6).toUpperCase()} è cambiato nel frattempo). ` +
           'Controlla consegna, fattorino e totale degli ordini del carrello prima che il negozio li accetti.',

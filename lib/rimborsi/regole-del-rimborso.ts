@@ -13,7 +13,7 @@
  */
 
 import { formatPriceFromCents } from '@/lib/format';
-import { recessoAperto } from '@/lib/ordini/termine-del-recesso';
+import { recessoAperto, ultimoGiornoDelRecesso } from '@/lib/ordini/termine-del-recesso';
 
 /**
  * Come torna il rimborso al cliente. «misto» e' l'ordine in contanti pagato in
@@ -370,6 +370,21 @@ function inizioDeiGiorni(reso: ResoDaValutare): number | null {
 }
 
 /**
+ * 28/11/2026 (onda 3, R14-016) — L'ULTIMO GIORNO PER RISPEDIRE, DETTO AL CLIENTE.
+ *
+ * Il giorno `AAAA-MM-GG` (a Piacenza) fino al quale il cliente può rispedire la merce di un recesso
+ * approvato: lo stesso conto che usa `percheIlRecessoNonSiChiude` per lasciar chiudere il negozio
+ * (14 giorni di calendario dal più tardi fra richiesta e approvazione, spostati al primo giorno
+ * lavorativo). L'email dell'approvazione lo scrive: il cliente non deve scoprirlo dalla chiusura.
+ * `null` se il reso non è un recesso o non ha date leggibili.
+ */
+export function ultimoGiornoPerRispedire(reso: ResoDaValutare): string | null {
+  if (!eUnRecesso(reso)) return null;
+  const inizio = inizioDeiGiorni(reso);
+  return inizio === null ? null : ultimoGiornoDelRecesso(inizio);
+}
+
+/**
  * Perche' il NEGOZIO (o l'amministratore) non puo' chiudere questo reso senza
  * rimborso; `null` se puo'. Il cliente che ritira la sua richiesta non passa da
  * qui: rinunciare al proprio recesso e' un suo diritto.
@@ -398,6 +413,26 @@ export function percheIlRecessoNonSiChiude(reso: ResoDaValutare, adesso: number)
   return (
     'Il recesso non si può chiudere senza rimborso (Cod. Cons. artt. 52-57): ' +
     `${prossimo}, anche meno dell'intero se la merce è tornata rovinata, scrivendo il motivo.`
+  );
+}
+
+/**
+ * 28/11/2026 (onda 3, R14-015) — LA MERCE TORNATA NON SI TIENE «SENZA RIMBORSO» SENZA DIRE PERCHÉ.
+ *
+ * Per i motivi diversi dal recesso (danneggiato, sbagliato, non come descritto) il negozio poteva
+ * chiudere senza rimborso anche un reso con la merce già tornata in negozio (RECEIVED), senza una
+ * parola: il cliente restava senza merce e senza soldi, e il bonifico al negozio ripartiva. È il
+ * rifiuto per una porta laterale, ma il rifiuto da `decide` arriva al cliente col motivo. Da RECEIVED
+ * adesso si chiude senza rimborso solo scrivendo il motivo (la stessa soglia del recesso sotto
+ * l'intero), che arriva al cliente per email. Chi ritira la sua richiesta non passa da qui.
+ * `null` se si può chiudere.
+ */
+export function percheIlResoTornatoNonSiChiudeSenzaMotivo(reso: { status: string }, nota?: string | null): string | null {
+  if (reso.status !== 'RECEIVED') return null;
+  if ((nota ?? '').trim().length >= MOTIVO_MINIMO_CARATTERI) return null;
+  return (
+    'La merce è già tornata in negozio: per chiudere il reso senza rimborso scrivi nella nota il motivo ' +
+    '(arriva al cliente per email). Altrimenti rimborsa, anche in parte se la merce non è come doveva tornare.'
   );
 }
 

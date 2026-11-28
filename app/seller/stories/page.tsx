@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Image from 'next/image';
 import { Camera, Eye, Trash2, Upload, Clock } from 'lucide-react';
@@ -115,6 +115,34 @@ export default function SellerStoriesPage() {
   const pubblicazioneInCorso = useRef(false);
   /** L'ultima foto scelta: una conversione finita dopo una scelta piu' nuova non la sovrascrive. */
   const sceltaCorrente = useRef(0);
+
+  /**
+   * 28/11/2026 (onda3 R17-011) — IL NEGOZIANTE VEDE LA FOTO CHE PUBBLICA.
+   *
+   * Dopo la scelta il modulo mostrava solo «IMG_4821.jpg (2345 KB)»: si pubblicava per 24 ore una
+   * storia senza aver visto quale foto si era presa né come la taglia il riquadro verticale 3:4.
+   * Adesso c'è la miniatura 3:4, tagliata come nella storia, da un indirizzo locale del browser
+   * (`URL.createObjectURL`, come in BulkPhotoCreate): si revoca quando cambia la foto, quando la
+   * finestra si chiude (la scelta si azzera) e quando si lascia la pagina.
+   */
+  const [anteprima, setAnteprima] = useState<string | null>(null);
+  useEffect(() => {
+    // Senza createObjectURL (un ambiente di prova, un browser vecchissimo) resta il nome del file.
+    if (!image || typeof URL.createObjectURL !== 'function') {
+      setAnteprima(null);
+      return;
+    }
+    const indirizzo = URL.createObjectURL(image);
+    setAnteprima(indirizzo);
+    return () => URL.revokeObjectURL(indirizzo);
+  }, [image]);
+
+  /** Chiudere la finestra azzera la foto scelta: il campo, riaperto, è vuoto, e l'anteprima si revoca. */
+  function chiudi() {
+    setOpen(false);
+    sceltaCorrente.current += 1;
+    setImage(null);
+  }
 
   const queryStories = useQuery({
     queryKey: queryKeys.seller.myStories,
@@ -325,11 +353,11 @@ export default function SellerStoriesPage() {
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={chiudi}
         title="Nuova storia"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setOpen(false)}>Annulla</Button>
+            <Button variant="secondary" onClick={chiudi}>Annulla</Button>
             <Button onClick={pubblica} disabled={create.isPending || uploading || !image} icon={Upload}>
               {uploading ? 'Carico…' : 'Pubblica (24h)'}
             </Button>
@@ -368,9 +396,22 @@ export default function SellerStoriesPage() {
                   className="w-full text-sm file:mr-3 file:bg-primary-100 file:text-primary-800 file:font-semibold file:rounded-lg file:px-3 file:py-2 file:border-0"
                 />
                 {image && (
-                  <p className="text-xs text-ink-500 mt-1">
-                    {image.name} ({(image.size / 1024).toFixed(0)} KB)
-                  </p>
+                  <div className="mt-2 flex items-start gap-3">
+                    {anteprima && (
+                      // In verticale e tagliata al centro come la storia (object-cover, come in StoryViewer).
+                      <div className="relative aspect-[3/4] w-28 shrink-0 overflow-hidden rounded-lg border border-cream-300 bg-cream-100">
+                        <img
+                          src={anteprima}
+                          alt="Anteprima della foto scelta per la storia"
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <p className="min-w-0 break-words text-xs text-ink-500">
+                      {image.name} ({(image.size / 1024).toFixed(0)} KB)
+                      <span className="mt-1 block">La storia si vede in verticale: quello che esce dal riquadro viene tagliato.</span>
+                    </p>
+                  </div>
                 )}
               </div>
               <Textarea

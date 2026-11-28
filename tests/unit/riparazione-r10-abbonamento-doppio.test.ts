@@ -35,9 +35,10 @@ vi.mock('@/lib/env', async (orig) => ({
   ...(await orig<typeof import('@/lib/env')>()),
   env: { ...(await orig<typeof import('@/lib/env')>()).env, appUrl: () => 'http://localhost' },
 }));
+// onda3 R17-009 — Il portiere passa alle rotte il client di chi chiama (supaUtente): qui è lo stesso finto di getServerSupabase.
 vi.mock('@/lib/api/middleware', () => ({
-  withAuthRateLimit: (_o: unknown, h: (c: Record<string, unknown>) => unknown) => (req: Request) =>
-    h({ user: { id: 's1', email: 'negozio@example.com' }, req }),
+  withAuthRateLimit: (_o: unknown, h: (c: Record<string, unknown>) => unknown) => async (req: Request) =>
+    h({ user: { id: 's1', email: 'negozio@example.com' }, req, supaUtente: await (await import('@/lib/supabase/server')).getServerSupabase() }),
 }));
 vi.mock('@/lib/supabase/server', () => ({
   getAdminSupabase: () => stato.db.client,

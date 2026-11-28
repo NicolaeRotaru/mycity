@@ -105,16 +105,16 @@ describe('il reso di un ordine pagato in parte col credito dice il vero', () => 
     // I contanti, 30 € su 40, vanno col bonifico: il resto e' credito.
     expect(String(finto.db.tabelle.orders[0].stripe_refund_id)).toMatch(/^bonifico:3000:/);
     const titoli = (finto.db.tabelle.notifications ?? []).filter((n) => n.user_id === 'giulia').map((n) => String(n.title));
-    const chiuso = titoli.find((t) => t.startsWith('✓ Reso chiuso'));
+    const chiuso = titoli.find((t) => t.startsWith('Reso chiuso'));
     expect(chiuso, `nessuna notifica di reso chiuso fra: ${titoli.join(' | ')}`).toBeTruthy();
     expect(chiuso).toContain(formatPriceFromCents(1000));
     expect(chiuso).toContain('credito MyCity');
     expect(chiuso).toContain('bonifico');
-    expect(titoli, 'il cliente legge «rimborsato» prima che parta il bonifico').not.toContain('✓ Reso rimborsato');
+    expect(titoli, 'il cliente legge «rimborsato» prima che parta il bonifico').not.toContain('Reso rimborsato');
   }, 60000);
 
   it('il titolo cambia coi soldi: carta o credito «rimborsato», tutto in contanti solo il bonifico, misto tutti e due', () => {
-    expect(titoloDelResoRimborsato({ importoCents: 4000, bonificoCents: 0 })).toBe('✓ Reso rimborsato');
+    expect(titoloDelResoRimborsato({ importoCents: 4000, bonificoCents: 0 })).toBe('Reso rimborsato');
     const contanti = titoloDelResoRimborsato({ importoCents: 4000, bonificoCents: 4000 });
     expect(contanti).toContain('bonifico');
     expect(contanti).not.toContain('credito');

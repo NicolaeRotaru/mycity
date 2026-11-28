@@ -88,3 +88,49 @@ export async function esclusiAncheDallaCategoria<P extends { category_id?: unkno
     return segnaIDeperibili(prodotti, []);
   }
 }
+
+/**
+ * 28/11/2026 (CUC-R04-001) — LE CATEGORIE DEI FRESCHI NON SI SPENGONO DAL PANNELLO.
+ * La regola qui sopra si appoggia agli slug: cambiato lo slug di «Panificio» (o cancellata la
+ * categoria, o spostata una sua sottocategoria sotto un'altra radice), il pane tornava recedibile
+ * senza che nessuno lo decidesse. La rotta delle categorie (app/api/admin/categories) chiede qui
+ * il motivo del rifiuto. Null = la modifica va bene.
+ */
+export function rifiutoPerIFreschi(
+  attuale: { slug: string; parent_id: string | null; name?: string | null },
+  richiesta: { slug?: string; parent_id?: string | null; cancella?: boolean },
+  slugDel: (id: string) => string | undefined,
+): string | null {
+  const nome = attuale.name?.trim() || attuale.slug;
+  if (CATEGORIE_DEPERIBILI.has(attuale.slug)) {
+    if (richiesta.cancella) {
+      return `La categoria «${nome}» non si cancella: da lei dipende l'esclusione dal recesso dei freschi (pane, dolci, salumi, latticini…).`;
+    }
+    if (richiesta.slug !== undefined && richiesta.slug !== attuale.slug) {
+      return `Lo slug di «${nome}» non si cambia: da lui dipende l'esclusione dal recesso dei freschi. Il nome mostrato si può cambiare.`;
+    }
+  }
+  const padre = attuale.parent_id ? slugDel(attuale.parent_id) : undefined;
+  const nuovoPadre = richiesta.parent_id === undefined ? attuale.parent_id : richiesta.parent_id;
+  if (!richiesta.cancella && padre && CATEGORIE_DEPERIBILI.has(padre) && nuovoPadre !== attuale.parent_id) {
+    const arrivo = nuovoPadre ? slugDel(nuovoPadre) : undefined;
+    if (!arrivo || !CATEGORIE_DEPERIBILI.has(arrivo)) {
+      return `«${nome}» sta sotto una categoria di freschi: spostata fuori, i suoi prodotti accetterebbero il ripensamento. Spostala solo sotto un'altra categoria di freschi.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * 28/11/2026 (CUC-R04-001) — UN ALIMENTARE NUOVO NON NASCE SULLA SOLA RADICE «ALIMENTARI».
+ * La sottocategoria dice se il prodotto è fresco (escluso dal recesso) o di dispensa: sulla sola
+ * radice un pane accettava «Ho cambiato idea». Il modulo del negozio la chiede già in creazione
+ * (components/seller/ProductForm.tsx); qui la stessa regola per le altre strade che creano un
+ * prodotto. Vero solo se la radice ha davvero delle sottocategorie fra cui scegliere.
+ */
+export const SCEGLI_LA_SOTTOCATEGORIA = 'Scegli la sottocategoria: dice se il prodotto è fresco ed escluso dal recesso.';
+export function soloSullaRadiceDegliAlimentari(categorie: CategoriaPerIlRecesso[], categoryId: unknown): boolean {
+  if (typeof categoryId !== 'string' || !categoryId) return false;
+  const c = categorie.find((x) => x.id === categoryId);
+  return !!c && c.slug === 'alimentari' && !c.parent_id && categorie.some((x) => x.parent_id === c.id);
+}

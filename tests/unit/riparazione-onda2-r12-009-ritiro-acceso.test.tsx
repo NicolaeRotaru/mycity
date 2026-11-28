@@ -76,8 +76,9 @@ describe('R12-009 · il ritiro in negozio è acceso dal lancio, gratis per il cl
     expect(cassa(false)).not.toMatch(/\bgratis\b/i);
     expect(html).toContain('Paghi in negozio quando ritiri la spesa.');
     expect(html).not.toContain('Paghi al rider');
-    // A domicilio il contante resta al rider.
-    expect(cassa(false)).toContain('Paghi al rider quando ricevi il pacco.');
+    expect(html).not.toContain('Paghi al fattorino');
+    // A domicilio il contante resta al fattorino (onda3 R10-004: al cliente si dice «fattorino»).
+    expect(cassa(false)).toContain('Paghi al fattorino quando ricevi il pacco.');
   });
 
   it('la pagina dell’ordine di un ritiro non mostra i passi del fattorino', () => {

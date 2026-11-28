@@ -30,7 +30,8 @@ const yaml = createRequire(import.meta.url)('js-yaml') as { load: (testo: string
 
 const RADICE = process.cwd();
 const SCRIPT = join(RADICE, 'scripts/check-migration-drift.mjs');
-const NOME_RE = /^(\d{3}[a-z]?)_([a-z0-9_]+)\.sql$/;
+// Come scripts/check-migration-drift.mjs: dopo 999z si prosegue con 999za, 999zb…
+const NOME_RE = /^(\d{3}(?:z?[a-z])?)_([a-z0-9_]+)\.sql$/;
 
 /** Le righe che il registro di Supabase avrebbe se tutte le migrazioni del repo fossero applicate. */
 const tutteApplicate = readdirSync(join(RADICE, 'migrations'))

@@ -57,9 +57,12 @@ beforeEach(() => {
 describe('il battito del lavoro periodico si aspetta, non si spara', () => {
   it('la risposta NON parte finche il battito non e scritto', async () => {
     let scriviIlBattito!: () => void;
-    upsert.mockImplementation(
+    // 28/11/2026 (onda 3, R06-006) — Dopo il battito si scrive anche la riga del giro riuscito
+    // (`<lavoro>:riuscito`): si ferma il primo upsert, il battito; gli altri rispondono subito.
+    upsert.mockImplementationOnce(
       () => new Promise((r) => { scriviIlBattito = () => r({ error: null }); }),
     );
+    upsert.mockImplementation(async () => ({ error: null }));
 
     const wrapped = withCronAuth(async () => rispostaOk as never);
     let rispostaArrivata = false;
@@ -74,7 +77,8 @@ describe('il battito del lavoro periodico si aspetta, non si spara', () => {
     scriviIlBattito();
     await inCorso;
     expect(rispostaArrivata).toBe(true);
-    expect(upsert).toHaveBeenCalledOnce();
+    expect(upsert.mock.calls[0][0]).toMatchObject({ name: 'send-emails' });
+    expect(upsert.mock.calls.map((c) => (c[0] as { name: string }).name)).toEqual(['send-emails', 'send-emails:riuscito']);
   });
 
   it('il battito porta il nome del lavoro giusto', async () => {

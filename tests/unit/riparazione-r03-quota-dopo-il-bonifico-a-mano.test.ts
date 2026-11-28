@@ -66,7 +66,7 @@ function preparaDatabase(ordine: Riga) {
 }
 
 const daTrattenere = () =>
-  (finto.db.tabelle.notifications ?? []).filter((n) => String(n.title ?? '').includes('Togli'));
+  (finto.db.tabelle.notifications ?? []).filter((n) => String(n.title ?? '').includes('già tolti'));
 
 const reclamo = () =>
   refundOrder({ orderId: ORDINE, amountCents: 2300, reason: 'reclamo', idempotencyKey: 'dispute_d1', notifyBuyer: true });
@@ -78,7 +78,7 @@ beforeEach(() => {
 });
 
 describe('R03-007 — la quota del negozio già pagato a mano non si perde', () => {
-  it('rimborso pieno su un ordine HELD: Nicola riceve «togli 18,00 € dal prossimo bonifico a Pane Quotidiano»', async () => {
+  it('rimborso pieno su un ordine HELD: Nicola riceve l avviso dei 18,00 € di Pane Quotidiano (onda 3, R03-006: «già tolti da Da versare»)', async () => {
     await reclamo();
     const avvisi = daTrattenere();
     expect(avvisi, 'nessun avviso dice di trattenere la quota al negozio').toHaveLength(1);
@@ -104,7 +104,7 @@ describe('R03-007 — la quota del negozio già pagato a mano non si perde', () 
     process.env[VAR_CONTANTI_DA_STRIPE] = '2026-01-01';
     await reclamo();
     expect(daTrattenere(), 'la quota si toglierebbe due volte').toHaveLength(0);
-    expect(posta.a.filter((m) => m.subject.includes('Togli'))).toHaveLength(0);
+    expect(posta.a.filter((m) => m.subject.includes('già tolti'))).toHaveLength(0);
   });
 
   it('collaudo K04: se l avviso agli admin non parte, arriva per email alla casella dei bonifici', async () => {
@@ -119,7 +119,7 @@ describe('R03-007 — la quota del negozio già pagato a mano non si perde', () 
           if (prop !== 'insert' && prop !== 'upsert') return v;
           return (righe: unknown) => {
             const elenco = (Array.isArray(righe) ? righe : [righe]) as Array<{ title?: string }>;
-            if (elenco.some((r) => String(r.title ?? '').includes('Togli'))) {
+            if (elenco.some((r) => String(r.title ?? '').includes('già tolti'))) {
               const caduta: Record<string, unknown> = {};
               for (const m of ['select', 'eq', 'single', 'maybeSingle']) caduta[m] = () => caduta;
               caduta.then = (r: (x: unknown) => unknown) => Promise.resolve({ data: null, error: { code: '08006', message: 'connessione persa' } }).then(r);
@@ -131,6 +131,6 @@ describe('R03-007 — la quota del negozio già pagato a mano non si perde', () 
       });
     };
     await reclamo();
-    expect(posta.a.some((m) => m.subject.includes('Togli') && m.subject.includes('Pane Quotidiano')), 'resta solo un log').toBe(true);
+    expect(posta.a.some((m) => m.subject.includes('già tolti') && m.subject.includes('Pane Quotidiano')), 'resta solo un log').toBe(true);
   });
 });

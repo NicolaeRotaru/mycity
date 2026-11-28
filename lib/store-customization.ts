@@ -410,7 +410,7 @@ export type SocialLink = { key: string; label: string; href: string };
  * unico fermava anche un profilo vero di Instagram o TikTok chiamato «live», «help» o «business».
  */
 const RISERVATI_FACEBOOK = new RegExp(
-  '^(?:profile\\.php|p|reel|reels|share|groups|pages|watch|people|events|photo|photo\\.php|photos|marketplace|hashtag|stories|story\\.php|permalink\\.php|pg|gaming|video|videos|media|sharer|sharer\\.php|login|login\\.php|plugins|dialog|l\\.php|ads|business|help|policies|privacy|settings|notifications|messages|friends|bookmarks|search|public|fundraisers|live|reviews|lite|home|notes|recover|places|saved|memories|jobs|offers|menu|me|pymk|find-friends|onthisday|games|latest|feed|feeds|donate|fundraiser|watchparty|about|legal|terms|careers|composer|creatorstudio|messenger|unsupportedbrowser|checkpoint|crisisresponse|community|developers|profile|story|permalink|topic|topics|directory|security|cookies|support|inbox|oauth|adsmanager|instantgames|logout|recommendations|biz|creators|tr|ajax|requests|invite|invites|groupcampaign|gamingvideo|tournaments|pokes|poke|birthdays|communities|fbreels|apps|flx|groupsbrowse|sharing|welcome|touch|zero|mobile|m|commerce|shops|workplace|oculus|fbwatch|newsroom|accountscenter|reg|campaign|brandedcontent|formedia|facebookmedia|votinginformationcenter|climatescience|pagesmanager|qr|codegen|subscriptions|audiencenetwork|whitehat|transparency|privacycenter|policy|cookie|stars|professionaldashboard|groupsmanager|eventsmanager|businesssuite|metaverified|verified|appcenter|bugbounty)$',
+  '^(?:profile\\.php|p|reel|reels|share|groups|pages|watch|people|events|photo|photo\\.php|photos|marketplace|hashtag|stories|story\\.php|permalink\\.php|pg|gaming|video|videos|media|sharer|sharer\\.php|login|login\\.php|plugins|dialog|l\\.php|ads|business|help|policies|privacy|settings|notifications|messages|friends|bookmarks|search|public|fundraisers|live|reviews|lite|home|notes|recover|places|saved|memories|jobs|offers|menu|me|pymk|find-friends|onthisday|games|latest|feed|feeds|donate|fundraiser|watchparty|about|legal|terms|careers|composer|creatorstudio|messenger|unsupportedbrowser|checkpoint|crisisresponse|community|developers|profile|story|permalink|topic|topics|directory|security|cookies|support|inbox|oauth|adsmanager|instantgames|logout|recommendations|biz|creators|tr|ajax|requests|invite|invites|groupcampaign|gamingvideo|tournaments|pokes|poke|birthdays|communities|fbreels|apps|flx|groupsbrowse|sharing|welcome|touch|zero|mobile|m|commerce|shops|workplace|oculus|fbwatch|newsroom|accountscenter|reg|campaign|brandedcontent|formedia|facebookmedia|votinginformationcenter|climatescience|pagesmanager|qr|codegen|subscriptions|audiencenetwork|whitehat|transparency|privacycenter|policy|cookie|stars|professionaldashboard|groupsmanager|eventsmanager|businesssuite|metaverified|verified|appcenter|bugbounty|browse|nfx|dating|pay|facebookpay|lists|connect|trending|ufi|api|graphql|salegroups|safety|yearinreview|instantarticles|communitystandards|hacked|dyi|journalismproject)$',
   'i',
 );
 const RISERVATI_INSTAGRAM = /^(?:p|reel|reels|stories|explore|direct|accounts|tv|share|about|legal|developer|web)$/i;
@@ -431,7 +431,16 @@ const SOTTOPAGINE_DI_UN_PROFILO_FACEBOOK =
  * «?id=». Il link di un profilo non la porta mai (al più «?mibextid=», «?ref=», «?sk=»).
  */
 const CODA_DI_UN_CONTENUTO_FACEBOOK = /(?:^|&)(?:story_fbid|fbid|v|set|id|multi_permalinks|comment_id|post_id|video_id|photo_id)=/i;
+/**
+ * 28/11/2026 (onda3 R04-012) — UN NOME DI FACEBOOK NON È MAI DI UNA O DUE LETTERE.
+ * Facebook chiede almeno 5 caratteri ai nomi nuovi; i più vecchi rimasti ne hanno 3 («cnn»). Le
+ * strade di una o due lettere sono tutte sue: «/i/…», «/n/?…», «/x», «/fb», «/gg», «/sk». Così una
+ * classe intera esce dall'elenco, che da solo non la chiude mai. Resta il limite già scritto: una
+ * parola di tre o più lettere che l'elenco non conosce, senza coda, sembra un nome vero.
+ */
+const LETTERE_MINIME_DI_UN_NOME_FACEBOOK = 3;
 function percorsoDiUnProfiloFacebook(nome: string, resto: string, coda = ''): boolean {
+  if (nome.replace(/^@+/, '').length < LETTERE_MINIME_DI_UN_NOME_FACEBOOK) return false;
   if (/\.php$/i.test(nome)) return false;
   if (CODA_DI_UN_CONTENUTO_FACEBOOK.test(coda)) return false;
   // R07-009 — Il nome di un profilo Facebook è fatto di lettere, cifre e punti, mai del trattino basso:

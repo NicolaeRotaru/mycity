@@ -174,7 +174,7 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
     const righe = (admins ?? []).map((a) => ({
       category: 'system',
       user_id: a.id,
-      title: '⚠️ Carrello scaduto con ordini gia creati',
+      title: 'Carrello scaduto con ordini gia creati',
       body: `${daAvvisare.length} carrello/i sono scaduti ma hanno gia' degli ordini: la merce NON e' stata rimessa in vendita. Vanno chiusi a mano.`,
       link: '/admin/orders',
     }));
@@ -272,7 +272,7 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
         // è già EXPIRED e nessun giro lo riprende, quindi lo deve sapere una persona.
         logger.error('[cron] restore_stock on expire fallita', { id: pc.id, message: rErr.message });
         await notifyAdmins(
-          '⚠️ Merce non rimessa in vendita',
+          'Merce non rimessa in vendita',
           `Il carrello ${pc.id} è scaduto ma la sua merce (${items.length} articolo/i) non è tornata in vendita: la giacenza va sistemata a mano.`,
           '/admin/orders',
         ).catch((e) => logger.error('[cron] expire-checkouts: avviso merce non partito', { id: pc.id, e }));

@@ -57,18 +57,21 @@ beforeEach(() => {
     order_items: [],
     profiles: [{ id: 'admin1', role: 'admin' }],
     notifications: [],
+    disputes: [],
   });
 });
 
 describe('annullo dell amministratore su un ordine in contanti', () => {
-  it.each(['incassato', 'consegnato'])('%s: frase intera a video, e il reclamo lo fa aprire al cliente', async (id) => {
+  // 28/11/2026 (onda 3, R06-004) — Il reclamo non lo fa più aprire al cliente: lo apre il sito, come
+  // deciso il 29/10 (pagamenti.rimborso-contanti). Prova: onda3-r06-004-il-sito-apre-il-reclamo-dei-contanti.
+  it.each(['incassato', 'consegnato'])('%s: frase intera a video, e il reclamo l ha già aperto il sito', async (id) => {
     const r = await premi(id);
     expect(r.status).toBe(409);
     const aVideo = friendlyError(new Error(r.messaggio));
     expect(aVideo, 'la pagina mostra un testo diverso da quello della rotta').toBe(r.messaggio);
     expect(aVideo).toMatch(/\.$/);
     expect(aVideo, 'chi amministra non può aprire un reclamo').not.toMatch(/\bapri un reclamo\b/i);
-    expect(aVideo).toMatch(/cliente un reclamo|aprire un reclamo/);
+    expect(aVideo).toMatch(/Ho aperto il reclamo/);
     expect(aVideo).toMatch(/chiudilo in Reclami/);
     expect(stato.db.tabelle.orders!.find((o) => o.id === id)!.delivery_status).not.toBe('CANCELED');
   });

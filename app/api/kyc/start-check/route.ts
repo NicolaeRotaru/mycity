@@ -35,6 +35,11 @@ const MESSAGGIO_DOCUMENTO_MANCANTE: Partial<Record<string, string>> = {
  * Onfido, il fornitore è la revisione manuale (id «manual_…»): la decisione la
  * prende una persona, e il sorvegliante (operational-alerts, punto 4) avvisa
  * l'amministratore dopo 48 ore, per i negozi e per i fattorini.
+ *
+ * 28/11/2026 (onda 3, R16-004) — La decisione di quella persona adesso chiude lo stato: «Approva» in
+ * /api/admin/users/[id]/moderate scrive APPROVED, «Rifiuta» REJECTED (solo su una revisione manuale
+ * ancora PENDING). Una verifica di Onfido resta del fornitore, e senza il suo webhook (che non c'è)
+ * resta aperta: vale solo se un giorno si accende Onfido, che al lancio non c'è.
  */
 // Rate limit: 5 check / ora — costo Onfido ~€1.5 a check, anti-abuse
 export const POST = withAuthRateLimit({ name: 'kyc-start', max: 5, windowMs: 60 * 60_000 }, async ({ user }): Promise<NextResponse> => {

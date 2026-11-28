@@ -19,6 +19,7 @@ import { scrivi } from '@/lib/esito-scrittura';
 import { vistaDeiCoupon, type Coupon, type CouponTipo } from '@/lib/admin/vista-dei-coupon';
 import { CODICI_SCONTO_IN_CASSA } from '@/lib/funzioni-al-lancio';
 import { spesaPerConsegnaGratisColCodiceCents } from '@/lib/ordini/prezzi';
+import { erroreNelCoupon } from '@/lib/coupons';
 
 /**
  * 8/9/2026 — QUESTA PAGINA RACCONTAVA ESITI CHE NON ERANO SUCCESSI, IN DUE PUNTI.
@@ -158,7 +159,19 @@ export default function AdminCouponsPage() {
 
       {showForm && (
         <form
-          onSubmit={(e) => { e.preventDefault(); create.mutate(); }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            // onda3 R07-010 — Un codice al 150% (o a 0 €) non parte: lo direbbe il database, ma qui si
+            // dice prima e con una frase chiara. La regola è quella dei paletti (lib/coupons.ts).
+            const errore = erroreNelCoupon({
+              type: form.type,
+              value: form.type === 'FREE_SHIPPING' ? 0 : form.value,
+              min_subtotal: form.min_subtotal,
+              max_uses: form.max_uses,
+            });
+            if (errore) { toast.error(errore); return; }
+            create.mutate();
+          }}
           className="bg-white border rounded-xl p-5 space-y-3"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -191,7 +204,8 @@ export default function AdminCouponsPage() {
                 type="number"
                 value={form.value}
                 onChange={(e) => setForm({ ...form, value: Number(e.target.value) })}
-                min={0}
+                min={form.type === 'PERCENT' ? 1 : 0.5}
+                max={form.type === 'PERCENT' ? 100 : undefined}
                 step={form.type === 'PERCENT' ? 1 : 0.5}
               />
             )}

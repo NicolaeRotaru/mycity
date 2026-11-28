@@ -192,7 +192,8 @@ async function avvisaSeLaPostaESpenta(orderId: string, esito: SendEmailResult): 
   if (esito.ok || !('skipped' in esito) || !/RESEND_(API_KEY|FROM)/.test(esito.reason)) return;
   try {
     await notifyAdmins(
-      '📭 Ordine senza email: la posta del sito è spenta',
+      // R13-025 — Senza faccina, come gli altri avvisi (migrazione 215, R31-024, R06-010).
+      'Ordine senza email: la posta del sito è spenta',
       `L'ordine in contanti #${orderId.slice(0, 8)} è nato, ma la posta non è partita (${esito.reason}): ` +
         'il negozio non ha ricevuto «Nuovo ordine» e il cliente nessuna conferma. Avvisa tu il negozio; ' +
         'la posta si riaccende mettendo la variabile su Vercel (Production).',
@@ -1413,10 +1414,16 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
       const restano: number[] = [];
       for (let j = createdOrderIds.length - 1; j >= 0; j--) {
         const oid = createdOrderIds[j];
-        const { error: errArticoli } = await admin.from('order_items').delete().eq('order_id', oid);
-        const { error: errOrdine } = errArticoli
-          ? { error: errArticoli }
-          : await admin.from('orders').delete().eq('id', oid);
+        /**
+         * 28/11/2026 (onda 3, R03-009) — L'ORDINE SI TOGLIE CON I SUOI ARTICOLI, IN UN COLPO SOLO.
+         * Prima si cancellavano gli articoli e poi l'ordine, con due scritture. Se la seconda cadeva
+         * l'ordine restava in piedi senza articoli: la merce scalata restava legata a lui (qui sotto non
+         * si rimette, l'ordine c'e'), ma `restore_stock_for_order` — quella che la rimette quando poi
+         * l'ordine si annulla — la ricava proprio dagli articoli, e non la ritrovava piu'. Adesso si
+         * cancella l'ordine e basta: `order_items.order_id` e' ON DELETE CASCADE (migrazione 001),
+         * quindi gli articoli se ne vanno nella stessa istruzione, o restano tutti con lui.
+         */
+        const { error: errOrdine } = await admin.from('orders').delete().eq('id', oid);
         if (errOrdine) {
           restano.unshift(j);
           logger.error('[cod] annullamento non riuscito: l ordine resta in piedi, la chiave resta, serve un controllo a mano', {
@@ -2016,6 +2023,9 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
               deliverySlot: body.pickupInStore ? null : (body.deliverySlot ?? null),
               pickupInStore: body.pickupInStore,
               paymentMethod: 'cod',
+              // 28/11/2026 (R13-009) — Il giorno della fascia si conta da quando è nato l'ordine (come
+              // nell'email al negozio qui sopra), non da quando parte l'email.
+              createdAt: c.creatoIl ? new Date(c.creatoIl) : new Date(),
             });
             // R24 — avviso di servizio: senza il tasto «annulla l'iscrizione».
             // R03-002 — emailCliente è l'indirizzo dell'account (user.email): se Resend la rifiuta, la coda la rimanda.

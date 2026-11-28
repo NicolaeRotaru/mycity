@@ -107,8 +107,10 @@ describe('POST /api/admin/cod-remittance: la nota è obbligatoria se i conti non
     const manda = (corpo: unknown, ruolo = 'admin') => (POST as unknown as (r: Request) => Promise<Response>)(
       new Request('http://x', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ruolo': ruolo }, body: JSON.stringify(corpo) }));
     expect((await manda({ riderId: RIDER, date: '2026-11-04' }, 'rider')).status).toBe(403);
-    expect((await manda({ riderId: RIDER, date: '2026-11-04', contatiCents: 900, attesiCents: 1000 })).status).toBe(400);
+    // Onda 3 R05-006 — la conferma porta sempre gli ordini visti: qui il 400 è solo per la nota che manca.
+    const orderIds = ['aaaaaaaa-1111-4111-8111-111111111111'];
+    expect((await manda({ riderId: RIDER, date: '2026-11-04', contatiCents: 900, attesiCents: 1000, orderIds })).status).toBe(400);
     expect(rpc).not.toHaveBeenCalled();
-    expect((await manda({ riderId: RIDER, date: '2026-11-04', contatiCents: 1000, attesiCents: 1000 })).status).toBe(200);
+    expect((await manda({ riderId: RIDER, date: '2026-11-04', contatiCents: 1000, attesiCents: 1000, orderIds })).status).toBe(200);
   });
 });

@@ -50,7 +50,8 @@ vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: 
 vi.mock('@/lib/env', () => ({ env: { appUrl: () => 'https://mycity.test' } }));
 
 import { POST as iscrivi } from '@/app/api/newsletter/route';
-import { GET as conferma } from '@/app/api/newsletter/confirm/route';
+// Onda 3 (R02-007): la conferma vera è la POST del pulsante (aprire il link non conferma).
+import { POST as conferma } from '@/app/api/newsletter/confirm/route';
 import { __resetRateLimitBuckets } from '@/lib/rate-limit';
 
 const ADESSO = new Date('2026-11-17T10:00:00Z');
@@ -102,6 +103,7 @@ describe('R32-012 · chi torna e conferma non resta disiscritto', () => {
     expect(token, 'nell\'email non c\'è il link di conferma').not.toBe('');
 
     const res = await conferma(new Request(`https://mycity.test/api/newsletter/confirm?token=${encodeURIComponent(token)}`, {
+      method: 'POST',
       headers: { 'x-forwarded-for': '93.40.30.7' },
     }));
     // R04-007 (onda 2): la conferma porta alla sua pagina, che dice l'esito (prima: la home con un parametro che nessuno leggeva).

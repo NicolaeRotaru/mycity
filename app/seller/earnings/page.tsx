@@ -13,7 +13,7 @@ import { vistaDaQuery } from '@/lib/vista-query';
 import { Card } from '@/components/ui/Card';
 import SellerPageTitle from '@/components/seller/SellerPageTitle';
 import { queryKeys } from '@/lib/queries/keys';
-import { riepilogoNegozio, riepilogoContanti } from '@/lib/guadagni/negozio';
+import { riepilogoNegozio, riepilogoContanti, nettoDopoStorni } from '@/lib/guadagni/negozio';
 import { incassoPerGiorno } from '@/lib/guadagni/giorni';
 import { TETTO_ORDINI_LETTI, avvisoDelTettoOrdini } from '@/lib/guadagni/tetto-ordini';
 import { spiegazioneCommissione } from './commissione';
@@ -103,6 +103,12 @@ function payoutBadge(o: OrderRow): { label: string; cls: string } {
 
 /** Quando arrivano i soldi: la stessa frase della spiegazione della commissione. */
 const tempiBonifico = spiegazioneCommissione().find((p) => p.tema === 'bonifico');
+
+/** Onda3 R17-010 — Il periodo delle cifre, detto in parole: «Negli ultimi 30 giorni», «In tutto lo storico». */
+function quandoNelPeriodo(periodo: PeriodKey): string {
+  const giorni = PERIODS.find((p) => p.key === periodo)?.days ?? null;
+  return giorni ? `Negli ultimi ${giorni} giorni` : 'In tutto lo storico';
+}
 
 /** R17-001 — Con la carta spenta tutto quello che aspetta è contanti: lo versiamo il lunedì. */
 const inAttesa = CARTA_ACCESA ? 'in attesa del bonifico' : 'in attesa del bonifico del lunedì';
@@ -343,12 +349,18 @@ export default function SellerEarningsPage() {
               <> · già versato: <strong>{formatPrice(contanti.giaVersatoCents / 100)}</strong></>
             )}
           </p>
-          {/* R11-005 — Il ritiro pagato al banco: i soldi li hai già tu, la commissione la devi a MyCity. */}
+          {/* R11-005 — Il ritiro pagato al banco: i soldi li hai già tu, la commissione la devi a MyCity.
+              Onda3 R17-010 — Non «te la chiediamo noi»: la commissione dei ritiri si toglie dal bonifico del
+              lunedì (regola ritiro.in-negozio, lib/ritiro-in-negozio.ts; il conto è quello di Admin → Bonifici)
+              e quel che il bonifico non copre va nella fattura del mese. Le cifre sono quelle del periodo
+              scelto qui sopra, non della settimana del bonifico: la frase lo dice. */}
           {contanti.incassatoAlBancoCents > 0 && (
             <p className="mt-2 text-xs text-olive-700">
-              Incassati da te al banco (ritiro in negozio): <strong>{formatPrice(contanti.incassatoAlBancoCents / 100)}</strong>
-              {' '}· nessun bonifico per questi: su questi ritiri la commissione MyCity è di{' '}
-              <strong>{formatPrice(contanti.commissioneDovutaCents / 100)}</strong>, e te la chiediamo noi.
+              {quandoNelPeriodo(period)}, incassati da te al banco (ritiro in negozio):{' '}
+              <strong>{formatPrice(contanti.incassatoAlBancoCents / 100)}</strong> · nessun bonifico per questi.
+              {' '}La commissione MyCity su questi ritiri, <strong>{formatPrice(contanti.commissioneDovutaCents / 100)}</strong>,
+              {' '}non devi versarla tu: la togliamo dal bonifico del lunedì, e se il bonifico non basta il resto va nella
+              fattura del mese.
             </p>
           )}
         </Card>
@@ -415,7 +427,8 @@ export default function SellerEarningsPage() {
                         <span className="block font-sans text-[11px] text-ink-500 sm:hidden">{fmtDate(o.created_at)}</span>
                       </td>
                       <td className="hidden px-5 py-3 text-[13px] text-ink-500 sm:table-cell">{fmtDate(o.created_at)}</td>
-                      <td className="px-3 py-3 text-right font-serif text-[15px] font-bold text-olive-700 sm:px-5">{formatPrice((o.seller_payout_cents ?? 0) / 100)}</td>
+                      {/* Onda 3 R05-007 — lo stesso netto della torre e del riquadro: meno gli storni (rimborsi, contestazioni). */}
+                      <td className="px-3 py-3 text-right font-serif text-[15px] font-bold text-olive-700 sm:px-5">{formatPrice(nettoDopoStorni(o) / 100)}</td>
                       <td className="px-3 py-3 text-right sm:px-5">
                         <span className={`${badge.cls} inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold`}>{badge.label}</span>
                       </td>

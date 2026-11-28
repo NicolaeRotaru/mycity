@@ -217,7 +217,7 @@ export function OrderSummary({
           ) : (
             <>
               <Banknote size={16} strokeWidth={2.2} className="text-olive-600 shrink-0 mt-0.5" aria-hidden />
-              <span><strong>Non paghi adesso.</strong> Paghi in contanti al rider quando arriva.</span>
+              <span><strong>Non paghi adesso.</strong> Paghi in contanti al fattorino quando arriva.</span>
             </>
           )}
         </p>

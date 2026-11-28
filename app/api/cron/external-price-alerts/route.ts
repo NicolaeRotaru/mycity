@@ -195,6 +195,10 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
       // Marca come errore. R04-011 — external_synced_at NON si tocca (non e'
       // arrivato niente): il freno e' ritentoDopoErroreConsentito, qui sopra.
       await supa.from('products').update({ external_sync_status: 'error' }).eq('id', r.id);
+      // Onda 3 (R09-003) — L'ora dell'errore nel database: il freno di sei ore parte da qui, per ogni
+      // copia del sito. A parte e senza guardare l'esito: prima della migrazione 999y la
+      // colonna non c'e', e lo stato 'error' qui sopra si scrive lo stesso.
+      await supa.from('products').update({ external_sync_error_at: new Date().toISOString() }).eq('id', r.id);
     }
   }
 

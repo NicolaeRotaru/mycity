@@ -35,7 +35,10 @@ vi.mock('resend', () => ({
   },
 }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), spesa: vi.fn() } }));
-vi.mock('@/lib/supabase/server', () => ({ getAdminSupabase: () => stato.db.client }));
+// 28/11/2026 (onda 3, R06-007) — Il giro send-emails usa ora il client di servizio di tutti
+// (`getAdminSupabase`), non un `createClient` suo: mentre gira (`giro.attivo`) risponde la coda finta
+// del giro, il resto del tempo il finto database dei rimborsi.
+vi.mock('@/lib/supabase/server', () => ({ getAdminSupabase: () => (giro.attivo ? clienteDelGiro() : stato.db.client) }));
 vi.mock('@/lib/stripe/client', () => ({ isStripeConfigured: () => true, getStripe: () => ({}) }));
 vi.mock('@/lib/api/middleware', () => ({
   withCronAuth: (h: (req: unknown) => unknown) => (req: unknown) => h(req),
@@ -43,12 +46,12 @@ vi.mock('@/lib/api/middleware', () => ({
 
 /** La coda vista dal giro send-emails: una presa, gli indirizzi degli account, le scritture sulle righe. */
 const giro = vi.hoisted(() => ({
+  attivo: false,
   presa: [] as Array<Record<string, unknown>>,
   segni: [] as Array<Record<string, unknown>>,
   indirizzi: { 'negozio-1': 'forno@negozio.test' } as Record<string, string>,
 }));
-vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => {
+const clienteDelGiro = vi.hoisted(() => () => {
     const scrittura = (valori: Record<string, unknown>) => {
       const q: Record<string, unknown> = {
         eq: async (_c: string, id: string) => { giro.segni.push({ id, ...valori }); return { error: null }; },
@@ -72,8 +75,8 @@ vi.mock('@supabase/supabase-js', () => ({
         return { update: scrittura };
       },
     };
-  },
-}));
+});
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => clienteDelGiro() }));
 
 const ADESSO = new Date('2026-11-27T10:00:00Z');
 const MESSAGGIO = {
@@ -96,6 +99,7 @@ beforeEach(() => {
   stato.resend = 'rifiuta';
   stato.spedite.length = 0;
   stato.appesi = 0;
+  giro.attivo = false;
   giro.presa = [];
   giro.segni.length = 0;
   stato.db = creaFintoDatabase({ profiles: [{ id: 'nicola', role: 'admin' }], notifications: [], email_queue: [] });
@@ -148,6 +152,7 @@ describe('R03-002 — un rifiuto di Resend non perde l email', () => {
       metadata: { subject: MESSAGGIO.subject, html: MESSAGGIO.html, text: MESSAGGIO.text, replyTo: 'info@mycity.example' },
     }];
     stato.resend = 'spedisce';
+    giro.attivo = true;
     const { POST } = await import('@/app/api/cron/send-emails/route');
     const res = await (POST as unknown as (req: Request) => Promise<Response>)(
       new Request('http://localhost/api/cron/send-emails', { method: 'POST' }),
@@ -167,6 +172,7 @@ describe('R03-002 — un rifiuto di Resend non perde l email', () => {
   it('una riga rimandata senza corpo si chiude, non spedisce un messaggio vuoto', async () => {
     giro.presa = [{ id: 'q2', user_id: 'negozio-1', template: 'posta_rimandata', attempts: 0, scade_at: '2026-11-30T10:00:00Z', metadata: { subject: 'x' } }];
     stato.resend = 'spedisce';
+    giro.attivo = true;
     const { POST } = await import('@/app/api/cron/send-emails/route');
     await (POST as unknown as (req: Request) => Promise<Response>)(new Request('http://localhost/api/cron/send-emails', { method: 'POST' }));
     expect(stato.spedite).toHaveLength(0);
@@ -217,6 +223,7 @@ describe('R03-002 (giro 2) — niente doppioni, niente annulli muti', () => {
   it('una riga posta_rimandata presa senza metadata si annulla scrivendo il motivo e lo dice nel registro', async () => {
     giro.presa = [{ id: 'q9', user_id: 'negozio-1', template: 'posta_rimandata', attempts: 0 }];
     stato.resend = 'spedisce';
+    giro.attivo = true;
     const { POST } = await import('@/app/api/cron/send-emails/route');
     const { logger } = await import('@/lib/logger');
     await (POST as unknown as (req: Request) => Promise<Response>)(new Request('http://localhost/api/cron/send-emails', { method: 'POST' }));

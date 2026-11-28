@@ -48,6 +48,9 @@ describe('pagina contatti: chi c\'e\' dietro MyCity', () => {
   it('con indirizzo e nome legale veri stampa quelli, senza la frase del vuoto', () => {
     vi.stubEnv('NEXT_PUBLIC_TITOLARE_NOME', 'MyCity S.r.l.');
     vi.stubEnv('NEXT_PUBLIC_TITOLARE_INDIRIZZO', 'Via Esempio 3, Piacenza');
+    // 28/11/2026 (onda 3, R02-001) — Un nome col marchio vale come nome legale solo con una partita
+    // IVA (lib/legal/titolare.ts, `nomeLegale`): senza, «MyCity S.r.l.» sarebbe una società inventata.
+    vi.stubEnv('NEXT_PUBLIC_TITOLARE_PIVA', 'IT01234567897');
     const riga = rigaPrincipaleDelRiquadro();
     expect(riga).toContain('MyCity S.r.l.');
     expect(riga).toContain('Via Esempio 3, Piacenza');

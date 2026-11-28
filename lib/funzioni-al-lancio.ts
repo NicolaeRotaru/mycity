@@ -42,7 +42,11 @@
 
 /** Vendita dei buoni regalo. Per riaccendere: parere legale e IVA sul buono
  *  multiuso, regole nei Termini (chi lo emette, validità, rimborso), fondi non
- *  trattenuti dalla piattaforma. Il riscatto e il credito restano accesi. */
+ *  trattenuti dalla piattaforma; e la riattivazione automatica del buono
+ *  annullato per contestazione quando MyCity vince (funzione del database
+ *  chiamata da lib/stripe/webhook/dispute.ts alla chiusura vinta; oggi lo fa un
+ *  admin, avvisato da lib/stripe/webhook/contestazione-buoni.ts). Il riscatto e
+ *  il credito restano accesi. */
 export const BUONI_REGALO_IN_VENDITA: boolean = false;
 
 /** Classifica mensile degli inviti. Per riaccendere coi premi: è un concorso a
@@ -58,7 +62,9 @@ export const DROP_DEL_GIORNO_ACCESO: boolean = false;
 
 /** Iscrizione alla newsletter. Per riaccendere: chiave di servizio Supabase e
  *  posta (Resend) in produzione; e nessun regalo promesso finché non esiste un
- *  buono vero legato all'iscrizione. Conferma e disiscrizione restano vive. */
+ *  buono vero legato all'iscrizione. Spenta, anche la conferma dal link non
+ *  scrive niente (app/api/newsletter/confirm, onda 3 R02-007): resta viva solo
+ *  la disiscrizione. */
 export const NEWSLETTER_ACCESA: boolean = false;
 
 /** Strumenti di intelligenza artificiale per i negozi. Per riaccendere:
@@ -113,7 +119,9 @@ export const CODICI_SCONTO_IN_CASSA: boolean = false;
 
 /** App installabile: manifest nel <head> e banner «metti MyCity in home».
  *  Letto da app/layout.tsx. Per riaccendere: provare l'installazione su un
- *  Android vero e su un iPhone, icone comprese. */
+ *  Android vero e su un iPhone, icone comprese; e le schermate per la finestra
+ *  d'installazione (screenshots narrow e wide in public/manifest.json, foto
+ *  vere del sito con negozi e prodotti veri, mai inventate). */
 export const APP_INSTALLABILE_ACCESA: boolean = false;
 
 /** Inviti («invita un amico», codice ?ref= all'iscrizione) e punti. Letto da

@@ -1,5 +1,6 @@
 import { prezziDelCarrello } from '@/lib/ordini/prezzi';
 import { CARTA_ACCESA, CODICI_SCONTO_IN_CASSA } from '@/lib/funzioni-al-lancio';
+import { fraseSoloContanti, laCartaPerQuestiNegozi } from '@/lib/stripe/carta-del-negozio';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAdminSupabase, getServerSupabase } from '@/lib/supabase/server';
@@ -386,62 +387,79 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit({ name: 'stripe-checko
     | { negozi: NegozioDelCarrello[]; rifiuto: null }
     | { negozi: null; rifiuto: ReturnType<typeof ApiErrors.unavailable> };
   let negoziRisolti: Promise<NegoziDelCarrello> | null = null;
+  /**
+   * 28/11/2026 (onda 3, R14-006) — E OGNI NEGOZIO DEL CARRELLO DEVE PRENDERE LA CARTA.
+   * La carta si accende negozio per negozio, dopo la verifica Stripe del suo conto
+   * (lib/stripe/carta-del-negozio.ts): un negozio senza conto collegato o senza bonifici attivi
+   * prende solo i contanti, e la cassa con carta risponde 409 col suo nome. Lo guardano tutte e due
+   * le strade (richiesta nuova e pagina già aperta), perché passano da qui.
+   */
   const negoziDelCarrello = (): Promise<NegoziDelCarrello> =>
     (negoziRisolti ??= (async (): Promise<NegoziDelCarrello> => {
-      if (venditoriLetti.error || !venditoriLetti.data) {
-        logger.error('[stripe] lettura dei negozi fallita: pagamento non aperto', {
-          userId: user.id,
-          negozi: sellerIds.length,
-          message: venditoriLetti.error?.message ?? 'nessun dato',
-        });
-        return {
-          negozi: null,
-          rifiuto: ApiErrors.unavailable('Non riusciamo a controllare il negozio in questo momento. Riprova fra poco.'),
-        };
+      const letti = await leggiINegoziDelCarrello();
+      if (letti.rifiuto) return letti;
+      const carta = await laCartaPerQuestiNegozi(admin, letti.negozi);
+      if (carta.esito === 'guasto') {
+        return { negozi: null, rifiuto: ApiErrors.unavailable('Non riusciamo a controllare il negozio in questo momento. Riprova fra poco.') };
       }
-      const negozi: NegozioDelCarrello[] = venditoriLetti.data.map((s) => ({
-        id: s.id,
-        store_name: s.store_name ?? null,
-        store_lat: s.store_lat ?? null,
-        store_lng: s.store_lng ?? null,
-        store_hours: (s as { store_hours?: unknown }).store_hours,
-      }));
-      const negoziLetti = new Set(negozi.map((s) => s.id));
-      const negoziMancanti = sellerIds.filter((id) => !negoziLetti.has(id));
-      if (negoziMancanti.length === 0) return { negozi, rifiuto: null };
-      // Un negozio approvato senza insegna (o fuori vetrina) la vetrina non lo restituisce: i dati
-      // per i controlli si prendono dal profilo, col client di servizio. Chi non è un negozio
-      // approvato non passa.
-      const { data: profiliMancanti, error: errProfili } = await admin
-        .from('profiles')
-        .select('id, store_name, store_lat, store_lng, store_hours, role, is_approved')
-        .in('id', negoziMancanti);
-      const recuperati = (profiliMancanti ?? []).filter((p) => p.role === 'seller' && p.is_approved === true);
-      if (errProfili || recuperati.length !== negoziMancanti.length) {
-        logger.error('[stripe] negozi del carrello non trovati: pagamento non aperto', {
-          userId: user.id,
-          negoziMancanti,
-          trovatiNelProfilo: recuperati.length,
-          message: errProfili?.message,
-        });
-        return {
-          negozi: null,
-          rifiuto: errProfili
-            ? ApiErrors.unavailable('Non riusciamo a controllare il negozio in questo momento. Riprova fra poco.')
-            : ApiErrors.conflict('Un negozio del carrello non accetta ordini in questo momento. Toglilo dal carrello e riprova.'),
-        };
-      }
-      for (const p of recuperati) {
-        negozi.push({
-          id: p.id,
-          store_name: p.store_name ?? null,
-          store_lat: p.store_lat ?? null,
-          store_lng: p.store_lng ?? null,
-          store_hours: p.store_hours,
-        });
-      }
-      return { negozi, rifiuto: null };
+      if (carta.esito === 'solo-contanti') return { negozi: null, rifiuto: ApiErrors.conflict(fraseSoloContanti(carta.negozi)) };
+      return letti;
     })());
+  const leggiINegoziDelCarrello = async (): Promise<NegoziDelCarrello> => {
+    if (venditoriLetti.error || !venditoriLetti.data) {
+      logger.error('[stripe] lettura dei negozi fallita: pagamento non aperto', {
+        userId: user.id,
+        negozi: sellerIds.length,
+        message: venditoriLetti.error?.message ?? 'nessun dato',
+      });
+      return {
+        negozi: null,
+        rifiuto: ApiErrors.unavailable('Non riusciamo a controllare il negozio in questo momento. Riprova fra poco.'),
+      };
+    }
+    const negozi: NegozioDelCarrello[] = venditoriLetti.data.map((s) => ({
+      id: s.id,
+      store_name: s.store_name ?? null,
+      store_lat: s.store_lat ?? null,
+      store_lng: s.store_lng ?? null,
+      store_hours: (s as { store_hours?: unknown }).store_hours,
+    }));
+    const negoziLetti = new Set(negozi.map((s) => s.id));
+    const negoziMancanti = sellerIds.filter((id) => !negoziLetti.has(id));
+    if (negoziMancanti.length === 0) return { negozi, rifiuto: null };
+    // Un negozio approvato senza insegna (o fuori vetrina) la vetrina non lo restituisce: i dati
+    // per i controlli si prendono dal profilo, col client di servizio. Chi non è un negozio
+    // approvato non passa.
+    const { data: profiliMancanti, error: errProfili } = await admin
+      .from('profiles')
+      .select('id, store_name, store_lat, store_lng, store_hours, role, is_approved')
+      .in('id', negoziMancanti);
+    const recuperati = (profiliMancanti ?? []).filter((p) => p.role === 'seller' && p.is_approved === true);
+    if (errProfili || recuperati.length !== negoziMancanti.length) {
+      logger.error('[stripe] negozi del carrello non trovati: pagamento non aperto', {
+        userId: user.id,
+        negoziMancanti,
+        trovatiNelProfilo: recuperati.length,
+        message: errProfili?.message,
+      });
+      return {
+        negozi: null,
+        rifiuto: errProfili
+          ? ApiErrors.unavailable('Non riusciamo a controllare il negozio in questo momento. Riprova fra poco.')
+          : ApiErrors.conflict('Un negozio del carrello non accetta ordini in questo momento. Toglilo dal carrello e riprova.'),
+      };
+    }
+    for (const p of recuperati) {
+      negozi.push({
+        id: p.id,
+        store_name: p.store_name ?? null,
+        store_lat: p.store_lat ?? null,
+        store_lng: p.store_lng ?? null,
+        store_hours: p.store_hours,
+      });
+    }
+    return { negozi, rifiuto: null };
+  };
 
   const sessioneGiaAperta =
     (tentativoGiaAperto.data as {

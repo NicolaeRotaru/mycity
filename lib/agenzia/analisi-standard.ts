@@ -3,7 +3,7 @@ import type { Abbonamento } from './preventivo';
 import { ANALISI_PER_FASCIA, fonteDiGoogle } from './rapporto';
 import type { AnalisiAvvioOrdine } from './analisi-dell-ordine-ad';
 import type { Analisi } from './lavoro-consegnato/tipi';
-import { canaleE } from './social-standard';
+import { canaleE } from './canale-trovato';
 
 /**
  * LO STANDARD DELL'ANALISI DI MERCATO — 28/11/2026.

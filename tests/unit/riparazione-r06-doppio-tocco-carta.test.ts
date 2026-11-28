@@ -105,7 +105,7 @@ describe('doppio tocco sull annullo di un ordine pagato con la carta', () => {
 
     expect(esitoPrimo).toMatchObject({ ok: true });
     expect(secondo).toEqual({ ok: false, motivo: 'GIA_ANNULLATO' });
-    expect(avvisi, 'avviso falso agli amministratori').not.toContain('⚠️ Carrello da sistemare a mano');
+    expect(avvisi, 'avviso falso agli amministratori').not.toContain('Carrello da sistemare a mano');
     expect(stripe.map((s) => s.orderId), 'un solo rimborso del pane').toEqual(['pane']);
     // Il carrello resta quello su cui il primo ha reso: il pane se ne va con 16 €, la frutta prende i 3 € di consegna.
     expect(stripe[0].cents).toBe(1600);

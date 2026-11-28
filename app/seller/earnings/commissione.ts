@@ -82,8 +82,8 @@ export const COMMISSIONE_DEL_PERCENTO = `${siPronunciaConVocale(COMMISSIONE_PERC
  * commissioni mensili» in «Chi siamo», «Nessun costo mensile» nell'aiuto e qui
  * sotto, e «Abbonamento €50/mese» nell'area venditori. Il prezzo firmato da Nicola
  * il 26/10 (fatti pricing.abbonamento e pricing.commissione) è uno: 50 € al mese di
- * listino, sospeso finché il negozio non incassa con MyCity, più il 10% IVA
- * inclusa solo sul venduto tramite MyCity. Adesso ogni pagina legge questa frase,
+ * listino, sospeso finché il negozio non incassa con MyCity, più il 10% solo sul
+ * venduto tramite MyCity (l'IVA: vedi IVA_SULLA_COMMISSIONE qui sotto). Adesso ogni pagina legge questa frase,
  * e se l'abbonamento si accende (`ABBONAMENTO_NEGOZI_ACCESO`) la frase cambia da sola.
  * Prova: tests/unit/ai-negozi-diciamo-un-prezzo-solo.test.tsx
  */
@@ -96,11 +96,17 @@ export const ABBONAMENTO_CENTESIMI_MESE = 5000;
 export const PREZZO_ABBONAMENTO_MESE = formatPriceFromCents(ABBONAMENTO_CENTESIMI_MESE);
 
 /**
- * Come si scrive l'IVA sulla commissione (fatto pricing.commissione: «IVA inclusa», la
- * conferma il commercialista). I Termini dicevano «IVA esclusa» mentre le pagine dicevano
- * «IVA inclusa»: adesso tutte e due le leggono da qui.
+ * Come si scrive l'IVA sulla commissione. I Termini dicevano «IVA esclusa» mentre le pagine
+ * dicevano «IVA inclusa»: adesso tutte e due le leggono da qui.
+ *
+ * 28/11/2026 (R13-022) — Il fatto pricing.commissione, nella versione dell'1/11, SOSPENDE la
+ * dicitura «IVA inclusa» finché il commercialista non conferma il regime (col forfettario la
+ * commissione non ha IVA). Qui c'era ancora «IVA inclusa», dalla versione del 26/10: finiva nella
+ * frase del prezzo ai negozi, in Guadagni e nel §9 dei Termini. Finché la risposta non c'è, la frase
+ * è neutra e vera in tutti e due i regimi. Quando il commercialista risponde, si cambia qui (e si
+ * alza la versione dei Termini).
  */
-export const IVA_SULLA_COMMISSIONE = 'IVA inclusa';
+export const IVA_SULLA_COMMISSIONE = 'IVA secondo il regime fiscale di MyCity';
 
 function fraseCanone(abbonamentoAcceso: boolean): string {
   return abbonamentoAcceso

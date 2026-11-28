@@ -60,7 +60,19 @@ vi.mock('@/lib/supabase/server', () => {
       select: () => q, not: () => q, order: () => q, limit: () => q, insert: async () => ({ error: null }),
       neq: () => q,
       or: () => { filtro = 'sani'; return q; },
-      update: (v: Record<string, unknown>) => { aggiornamento = v; return q; },
+      update: (v: Record<string, unknown>) => {
+        // Onda 3 (R09-003) — Qui il database e' quello di prima della migrazione 999y: la
+        // colonna del freno non c'e' e PostgREST rifiuta la scrittura; il freno resta il contatore.
+        // Il freno nel database lo prova tests/unit/onda3-r09-003-freno-nel-database.test.ts.
+        if ('external_sync_error_at' in v) {
+          const no = { data: null, error: { code: 'PGRST204', message: "Could not find the 'external_sync_error_at' column of 'products'" } };
+          const catena: Record<string, unknown> = {};
+          Object.assign(catena, { eq: () => catena, or: () => catena, select: () => catena, then: (ok: (x: unknown) => void) => ok(no) });
+          return catena;
+        }
+        aggiornamento = v;
+        return q;
+      },
       eq: (c: string, v: unknown) => {
         if (aggiornamento) {
           stato.aggiornamenti.push({ ...aggiornamento, id: v });

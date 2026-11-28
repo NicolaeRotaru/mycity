@@ -19,7 +19,9 @@ const Body = z.object({
   nota: z.string().trim().max(500).optional(),
   // 15/11/2026 (R26-019) — gli ordini che la pagina mostrava quando l'admin ha
   // contato i contanti: la conferma rilascia solo quelli.
-  orderIds: z.array(z.string().uuid()).min(1).max(1000).optional(),
+  // Onda 3 R05-006 — obbligatori: senza elenco la conferma rilascerebbe tutto il
+  // giorno, anche gli incassi registrati dopo che la pagina è stata aperta.
+  orderIds: z.array(z.string().uuid()).min(1).max(1000),
 }).refine(
   (b) => b.contatiCents === undefined || b.attesiCents === undefined || b.contatiCents === b.attesiCents || Boolean(b.nota),
   { message: 'I contanti contati sono diversi dall’atteso: scrivi una nota', path: ['nota'] },
@@ -49,28 +51,25 @@ export const POST = withAdminAuth(async ({ req, user }): Promise<NextResponse> =
    * Con (fattorino, giorno) la funzione rendeva pagabili anche gli ordini
    * chiusi DOPO che la pagina era stata aperta: contanti che nessuno ha contato.
    * Con l'elenco degli ordini mostrati (migrazione 501) si rilasciano solo
-   * quelli. Finche' la 501 non e' applicata si ripiega sulla forma vecchia,
-   * scritto forte: i negozi non devono restare senza pagamento nell'attesa.
+   * quelli.
+   *
+   * Onda 3 R05-006 — Niente più ripiego sulla forma per giorno. Serviva solo
+   * finché la 501 non era nel database (applicata il 21/11/2026), ma restava
+   * una strada per rilasciare contanti mai contati: una richiesta senza elenco,
+   * o la 501 che sparisce. Se la forma con l'elenco manca, la conferma si ferma
+   * e lo dice: nessun ordine cambia stato, la rimessa si riconferma dopo.
    */
-  let { data, error } = body.orderIds
-    ? await supa.rpc('confirm_cod_remittance', {
-        p_rider: body.riderId,
-        p_date: body.date,
-        p_order_ids: body.orderIds,
-      })
-    : await supa.rpc('confirm_cod_remittance', {
-        p_rider: body.riderId,
-        p_date: body.date,
-      });
+  const { data, error } = await supa.rpc('confirm_cod_remittance', {
+    p_rider: body.riderId,
+    p_date: body.date,
+    p_order_ids: body.orderIds,
+  });
   const codice = (error as { code?: unknown } | null)?.code;
-  if (body.orderIds && (codice === 'PGRST202' || codice === '42883')) {
-    logger.error('[admin] conferma rimessa con gli ordini visti non disponibile (migrazione 501 da applicare): uso la forma per giorno', {
+  if (codice === 'PGRST202' || codice === '42883') {
+    logger.error('[admin] conferma rimessa con gli ordini visti non disponibile (migrazione 501 da applicare): nessun ordine rilasciato', {
       riderId: body.riderId, giorno: body.date,
     });
-    ({ data, error } = await supa.rpc('confirm_cod_remittance', {
-      p_rider: body.riderId,
-      p_date: body.date,
-    }));
+    return ApiErrors.unavailable('Conferma rimessa non disponibile: manca la migrazione 501 nel database. Nessun ordine è stato rilasciato.');
   }
   if (error) {
     logger.error('[admin] confirm_cod_remittance fallita', { error: error.message });

@@ -34,6 +34,7 @@ import { escapeHtml } from '@/lib/html-escape';
 import { idDaChiave, notifyAdmins, provaAMandare } from './comune';
 import { scritturaFacoltativa } from './esito';
 import { merceDelCarrello } from './quadratura';
+import { chiudiLaRivendicazioneDelCarrello } from './rivendicazione-del-codice';
 
 type Admin = ReturnType<typeof getAdminSupabase>;
 
@@ -85,9 +86,9 @@ export async function rimborsaLaFasciaPersa(
     .update({ status: 'CANCELED' })
     .eq('id', pendingCheckoutId)
     .eq('status', 'PENDING')
-    .select('id, groups, coupon_code');
+    .select('id, groups, coupon_code, delivery');
   scritturaFacoltativa(esito, 'carrello chiuso per fascia non più possibile');
-  const carrello = (esito.data as Array<{ groups?: unknown; coupon_code?: string | null }> | null)?.[0];
+  const carrello = (esito.data as Array<{ groups?: unknown; coupon_code?: string | null; delivery?: unknown }> | null)?.[0];
   if (carrello) {
     const merce = merceDelCarrello(carrello.groups);
     if (merce.length > 0) {
@@ -98,6 +99,8 @@ export async function rimborsaLaFasciaPersa(
     if (codice) {
       const { error } = await admin.rpc('release_coupon', { p_code: codice });
       if (error) logger.warn('[stripe] fascia non più possibile: codice sconto non restituito', { pendingCheckoutId, message: error.message });
+      // Onda 3, R14-004 — e la rivendicazione del cliente si chiude, come nel carrello scaduto.
+      else await chiudiLaRivendicazioneDelCarrello(admin, carrello, pendingCheckoutId);
     }
   }
   await diciloAlCliente(admin, session, pendingCheckoutId, motivo, cliente);

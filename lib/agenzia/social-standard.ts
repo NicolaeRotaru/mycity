@@ -5,6 +5,7 @@ import type { ContenutoDelPiano, PianoDelMese } from './piano-del-primo-mese';
 import type { Social } from './lavoro-consegnato/tipi';
 import type { AnalisiAvvioOrdine } from './analisi-dell-ordine-ad';
 import { daDovePartiamoSuiSocial } from './analisi-standard';
+import { CANALE_TROVATO, canaleE } from './canale-trovato';
 
 /**
  * LO STANDARD DELLA GESTIONE SOCIAL — 28/11/2026.
@@ -109,22 +110,9 @@ function profiloCorto(fonte: string | null | undefined): string | null {
   }
 }
 
-const CANALE_TROVATO: Record<'Instagram' | 'Facebook' | 'Scheda Google', RegExp> = {
-  Instagram: /instagram/i,
-  Facebook: /facebook/i,
-  'Scheda Google': /google|maps/i,
-};
-
-/** Il canale si riconosce dal suo nome o dal dominio della pagina, mai dal resto dell'indirizzo («instagram.com/mapsbakery»). */
-export function canaleE(nome: keyof typeof CANALE_TROVATO, c: { canale: string; fonte: string | null }): boolean {
-  let dominio = '';
-  try {
-    dominio = c.fonte ? new URL(c.fonte).hostname : '';
-  } catch {
-    dominio = '';
-  }
-  return CANALE_TROVATO[nome].test(c.canale) || CANALE_TROVATO[nome].test(dominio);
-}
+// Onda 3 (R14-005) — `canaleE` sta in un file suo: analisi-standard la usa e social-standard usa
+// analisi-standard, e il giro di import faceva arrivare una delle due a metà caricamento.
+export { canaleE } from './canale-trovato';
 
 function canaliDelPiano(d: DatiPerLoStandard): Social['canali'] {
   const f = FASCE[d.fascia];

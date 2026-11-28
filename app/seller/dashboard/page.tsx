@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ordineContaNelFatturato, metricheVenditore, totaliDiSempre, pezziVenduti, type NumeriDalDatabase } from '@/lib/metriche-venditore';
+import { ordineContaNelFatturato, metricheVenditore, totaliDiSempre, pezziVenduti, sottotitoloOrdini, type NumeriDalDatabase } from '@/lib/metriche-venditore';
 import {
   avvisoLettureFallite, lettureFallite, letturaRiuscita, targhettaArticoli, targhettaNetto,
   targhettaProdotti, targhettaValutazione, type Targhetta,
@@ -152,7 +152,7 @@ export default function SellerDashboard() {
         // qui non le arrivavano. Un ordine da 100 € rimborsato per 40 restava
         // 100 sul cruscotto del negoziante.
         supabase.from('orders')
-          .select('total_price, delivery_status, payment_status, application_fee_cents, shipping_cost, delivery_fee_cents, refunded_amount_cents, wallet_applied_cents, seller_payout_cents, seller_payout_reversed_cents, created_at')
+          .select('total_price, delivery_status, payment_status, payment_method, application_fee_cents, shipping_cost, delivery_fee_cents, refunded_amount_cents, wallet_applied_cents, seller_payout_cents, seller_payout_reversed_cents, created_at')
           .eq('seller_id', user.id)
           .gte('created_at', inizio30.toISOString()),
         supabase.rpc('numeri_del_negozio', { p_seller: user.id, p_giorni: 30 }),
@@ -255,9 +255,14 @@ export default function SellerDashboard() {
         revenueToday: oggi.tuoNettoCents / 100,
         revenue7: sette.tuoNettoCents / 100,
         revenue30: trenta.tuoNettoCents / 100,
-        ordiniOggi: oggi.ordini,
-        ordini7: sette.ordini,
-        ordini30: trenta.ordini,
+        // R13-007 — Gli ordini RICEVUTI, contanti da incassare compresi: alle 9 il fornaio con tre
+        // ordini in contanti da preparare leggeva «0 ordini». I soldi restano quelli entrati.
+        ordiniOggi: oggi.ricevuti,
+        ordini7: sette.ricevuti,
+        ordini30: trenta.ricevuti,
+        daIncassareOggi: oggi.daIncassareCents,
+        daIncassare7: sette.daIncassareCents,
+        daIncassare30: trenta.daIncassareCents,
       };
     },
     enabled: isSeller,
@@ -377,9 +382,9 @@ export default function SellerDashboard() {
               prende tutta la riga, e gli altri due stanno appaiati sotto; da
               tablet in su tornano tutti e tre in fila. */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 mt-6">
-            <HeroStat label="Oggi" value={formatPrice(stats.revenueToday)} sub={`${stats.ordiniOggi} ordini · al netto`} className="col-span-2 sm:col-span-1" />
-            <HeroStat label="7 giorni" value={formatPrice(stats.revenue7)} sub={`${stats.ordini7} ordini · al netto`} />
-            <HeroStat label="30 giorni" value={formatPrice(stats.revenue30)} sub={`${stats.ordini30} ordini · al netto`} />
+            <HeroStat label="Oggi" value={formatPrice(stats.revenueToday)} sub={sottotitoloOrdini(stats.ordiniOggi, stats.daIncassareOggi)} className="col-span-2 sm:col-span-1" />
+            <HeroStat label="7 giorni" value={formatPrice(stats.revenue7)} sub={sottotitoloOrdini(stats.ordini7, stats.daIncassare7)} />
+            <HeroStat label="30 giorni" value={formatPrice(stats.revenue30)} sub={sottotitoloOrdini(stats.ordini30, stats.daIncassare30)} />
           </div>
         </div>
       </section>

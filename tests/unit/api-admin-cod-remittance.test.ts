@@ -7,6 +7,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  */
 
 const RIDER = '11111111-1111-1111-1111-111111111111';
+// Onda 3 R05-006 — la conferma porta sempre gli ordini visti: senza, la rotta la rifiuta.
+const ORDINE = 'aaaaaaaa-1111-4111-8111-111111111111';
 const state: { released: number; rpcError: null | { message: string } } = {
   released: 3,
   rpcError: null,
@@ -45,20 +47,21 @@ beforeEach(() => {
 
 describe('POST /api/admin/cod-remittance', () => {
   it('conferma rimessa → chiama l\'RPC e ritorna gli ordini rilasciati', async () => {
-    const res = await run({ riderId: RIDER, date: '2026-06-15' });
+    const res = await run({ riderId: RIDER, date: '2026-06-15', orderIds: [ORDINE] });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, released: 3 });
-    expect(rpcMock).toHaveBeenCalledWith('confirm_cod_remittance', { p_rider: RIDER, p_date: '2026-06-15' });
+    expect(rpcMock).toHaveBeenCalledWith('confirm_cod_remittance', { p_rider: RIDER, p_date: '2026-06-15', p_order_ids: [ORDINE] });
   });
 
   it('body non valido (uuid/data) → 400, nessuna chiamata RPC', async () => {
-    expect((await run({ riderId: 'not-a-uuid', date: '2026-06-15' })).status).toBe(400);
-    expect((await run({ riderId: RIDER, date: '15/06/2026' })).status).toBe(400);
+    expect((await run({ riderId: 'not-a-uuid', date: '2026-06-15', orderIds: [ORDINE] })).status).toBe(400);
+    expect((await run({ riderId: RIDER, date: '15/06/2026', orderIds: [ORDINE] })).status).toBe(400);
+    expect((await run({ riderId: RIDER, date: '2026-06-15' })).status).toBe(400);
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
   it('errore RPC (es. forbidden) → 500', async () => {
     state.rpcError = { message: 'forbidden' };
-    expect((await run({ riderId: RIDER, date: '2026-06-15' })).status).toBe(500);
+    expect((await run({ riderId: RIDER, date: '2026-06-15', orderIds: [ORDINE] })).status).toBe(500);
   });
 });

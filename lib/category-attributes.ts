@@ -51,7 +51,10 @@ export const CATEGORY_ATTRIBUTES: Record<string, AttributeField[]> = {
       key: 'peso',
       label: 'Peso / Quantità',
       type: 'text',
-      placeholder: 'Es. 500g, 1L, 6 pezzi',
+      // 28/11/2026 (onda 3, R16-005) — Il segnaposto suggeriva «6 pezzi»: chi lo seguiva scriveva una
+      // quantità da cui la scheda non ricava il prezzo al chilo (lib/products/quantita-netta.ts). Ora
+      // ogni esempio è un peso o un volume che la scheda sa leggere.
+      placeholder: 'Es. 500 g, 1 kg, 750 ml',
       // R18-016 — Il campo resta facoltativo (se renderlo obbligatorio è una scelta di Nicola), ma chi compila
       // sa a cosa serve: con peso o volume leggibili la scheda mostra il prezzo al chilo o al litro.
       helpText: 'Scrivi quantità e unità (es. 500 g, 1 kg, 750 ml): con questo dato la scheda mostra il prezzo al chilo o al litro.',

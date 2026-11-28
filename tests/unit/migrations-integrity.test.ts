@@ -15,7 +15,11 @@ import path from 'node:path';
  */
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
 // NNN, con suffisso-lettera opzionale per gli "slot" intermedi (es. 052b_).
-const NAME_RE = /^(\d{3}[a-z]?)_[a-z0-9]+(?:_[a-z0-9]+)*\.sql$/;
+// 28/11/2026 — Dopo 999z le lettere erano finite: si prosegue con 999za, 999zb… Nell'ordine dei byte
+// (LC_ALL=C, quello di tests/sql/harness/apply.sh e di scripts/applica-migrazioni-mancanti.sh) «999z_»
+// viene prima di «999za_», perché «_» viene prima delle lettere: l'ordine di applicazione resta quello
+// dei nomi. Un numero a quattro cifre («1000_») invece finirebbe prima di «999_», per questo non si usa.
+const NAME_RE = /^(\d{3}(?:z?[a-z])?)_[a-z0-9]+(?:_[a-z0-9]+)*\.sql$/;
 
 function sqlFiles(): string[] {
   return fs
@@ -49,6 +53,14 @@ describe('integrita file migration', () => {
       dups.map(([p, files]) => `${p}: ${files.join(' + ')}`),
       'prefissi duplicati',
     ).toEqual([]);
+  });
+
+  it('dopo 999z i nomi 999za, 999zb… passano e restano in ordine; quattro cifre no', () => {
+    expect(NAME_RE.test('999za_dopo_la_z.sql')).toBe(true);
+    expect(NAME_RE.test('1000_quattro_cifre.sql')).toBe(false);
+    expect(NAME_RE.test('999aa_due_lettere_senza_z.sql')).toBe(false);
+    const ordinati = ['999za_b.sql', '999_a.sql', '999z_a.sql', '999zb_c.sql', '999y_a.sql'].sort();
+    expect(ordinati).toEqual(['999_a.sql', '999y_a.sql', '999z_a.sql', '999za_b.sql', '999zb_c.sql']);
   });
 
   it('nessun file migration vuoto', () => {

@@ -172,7 +172,22 @@ Attributi per categoria (usa SOLO le chiavi della categoria scelta; per i campi 
 ${ATTR_REFERENCE}`;
 }
 
+/**
+ * 28/11/2026 (onda 3, R09-002) — IL TENTATIVO HA IL TEMPO DELLA ROTTA, NON IL MINUTO DEL CLIENT.
+ *
+ * La risposta chiede fino a 6000 token, e il client AI chiude ogni chiamata a 60 s
+ * (TEMPO_TENTATIVO_AI_MS): sotto i 100 token al secondo una risposta lunga (molte foto, etichette
+ * complete) cadeva a meta' e il negoziante leggeva un errore, con la chiamata pagata. La rotta
+ * invece ha 120 s (vercel.json, «app/api/vision/extract-products/route.ts»): adesso l'unico
+ * tentativo (nessun ritentativo: una generazione lunga non ha il tempo di rifarsi) dura quanto
+ * resta della rotta, meno il margine per rispondere. Con circa 108 s basta un fornitore da 56
+ * token al secondo invece di 100. Come extract-product (R03-010) e il Copilot (R29-003).
+ */
+const TEMPO_ROTTA_MS = 120_000;
+const MARGINE_RISPOSTA_MS = 10_000;
+
 export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> => {
+  const inizio = Date.now();
   if (!env.anthropicKey()) return ApiErrors.unavailable('Servizio AI non configurato sul server.');
 
   // Rate limit: 6 chiamate / 10 min (ogni call analizza molte foto = costosa).
@@ -226,8 +241,10 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
       model: MODELS.vision,
       // S10 (5/11/2026) — Con piu' prodotti e le etichette complete 4096 token si
       // finivano a meta' risposta. Si paga solo quello che il modello scrive.
-      // Non oltre 6000: il client chiude ogni chiamata a 60 s (lib/ai/client.ts).
       max_tokens: 6000,
+      // R09-002 — Il tempo che resta della rotta (circa 108 s), non i 60 s del client.
+      timeoutMs: Math.max(1_000, TEMPO_ROTTA_MS - MARGINE_RISPOSTA_MS - (Date.now() - inizio)),
+      senzaRitentativi: true,
       tools: [EXTRACT_TOOL],
       tool_choice: { type: 'tool', name: 'extract_products' },
       messages: [{ role: 'user', content }],

@@ -15,6 +15,7 @@ import { queryKeys, invalidaProfiloDiChiEntrato } from '@/lib/queries/keys';
 import { useTranslations } from 'next-intl';
 import { Input } from '@/components/ui/Field';
 import { giornoPiacenza } from '@/lib/tempo-piacenza';
+import { identitaCambiataDopoLApprovazione } from '@/lib/kyc/esame-del-documento';
 import Link from 'next/link';
 import {
   Bike, Car, MapPin, ChevronRight, Star, Clock, FileText, HelpCircle, Package,
@@ -59,11 +60,19 @@ const FERMO: Record<'respinto' | 'sospeso', string> = {
   sospeso: 'Caricato · Account sospeso',
 };
 
-/** Documento d'identità: dopo l'approvazione dell'account è «Verificato». */
-function esitoDocumentoIdentita(caricato: boolean, account: StatoAccountFattorino): EsitoDocumento {
+/**
+ * Documento d'identità: «Verificato» se l'account è stato approvato DOPO il caricamento.
+ * R08-003 (onda 3) — Un documento cambiato dopo l'approvazione nessuno l'ha guardato: resta
+ * «In attesa di verifica» (lib/kyc/esame-del-documento.ts).
+ */
+function esitoDocumentoIdentita(
+  caricato: boolean,
+  account: StatoAccountFattorino,
+  cambiatoDopoLApprovazione: boolean,
+): EsitoDocumento {
   if (!caricato) return { sub: 'Da caricare', status: 'missing' };
   if (account === 'respinto' || account === 'sospeso') return { sub: FERMO[account], status: 'blocked' };
-  if (account === 'approvato') return { sub: 'Verificato', status: 'ok' };
+  if (account === 'approvato' && !cambiatoDopoLApprovazione) return { sub: 'Verificato', status: 'ok' };
   return { sub: 'Caricato · In attesa di verifica', status: 'review' };
 }
 
@@ -88,7 +97,7 @@ export default function RiderProfilePage() {
       if (!user) throw new Error('Non autenticato');
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, full_name, phone, is_approved, approval_status, rider_vehicle_type, rider_vehicle_plate, rider_zones, rider_haccp_expires_on, rider_license_expires_on, rider_insurance_expires_on, kyc_id_doc_front_url, rider_haccp_url')
+        .select('id, full_name, phone, is_approved, approval_status, approved_at, rider_vehicle_type, rider_vehicle_plate, rider_zones, rider_haccp_expires_on, rider_license_expires_on, rider_insurance_expires_on, kyc_id_doc_front_url, kyc_id_doc_back_url, kyc_selfie_url, rider_haccp_url')
         .eq('id', user.id)
         .single();
       if (error) throw error;
@@ -208,7 +217,12 @@ export default function RiderProfilePage() {
   const testoDellaScadenza = (d: string, ferma = true) =>
     scaduto(d) ? `Scaduta il ${fmtDate(d)}${ferma ? ' · non puoi prendere consegne' : ''}` : `Scade ${fmtDate(d)}`;
   const account = statoAccountFattorino(p?.approval_status as string | null, p?.is_approved as boolean | null);
-  const esitoIdentita = esitoDocumentoIdentita(idUploaded, account);
+  // R08-003 — Fronte, retro e selfie: se uno è cambiato dopo l'approvazione, il documento è da rivedere.
+  const identitaCambiata = identitaCambiataDopoLApprovazione(
+    [p?.kyc_id_doc_front_url as string | null, p?.kyc_id_doc_back_url as string | null, p?.kyc_selfie_url as string | null],
+    p?.approved_at as string | null,
+  );
+  const esitoIdentita = esitoDocumentoIdentita(idUploaded, account, identitaCambiata);
   const esitoHaccp = esitoAttestatoHaccp(haccpUploaded, account);
   // In bici patente e polizza non servono (lib/admin/regole-approvazione.ts): niente «Mancante» rosso.
   const inBici = vehicleType === 'BIKE' || vehicleType === 'EBIKE';

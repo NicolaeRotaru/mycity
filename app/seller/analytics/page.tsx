@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { metricheVenditore, ordineContaNelFatturato } from '@/lib/metriche-venditore';
+import { metricheVenditore, ordineContaNelFatturato, ordineRicevuto } from '@/lib/metriche-venditore';
 import { giornoPiacenza, inizioGiornoPiacenza, oraPiacenza, ultimiGiorniPiacenza } from '@/lib/tempo-piacenza';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -94,7 +94,7 @@ export default function SellerAnalyticsPage() {
           // 3/9/2026 — senza `refunded_amount_cents` la definizione unica del
           // fatturato non puo' togliere i rimborsi: la pagina Andamento
           // mostrava l'ordine rimborsato per intero.
-          .select('id, total_price, delivery_status, payment_status, application_fee_cents, shipping_cost, delivery_fee_cents, refunded_amount_cents, wallet_applied_cents, seller_payout_cents, seller_payout_reversed_cents, created_at')
+          .select('id, total_price, delivery_status, payment_status, payment_method, application_fee_cents, shipping_cost, delivery_fee_cents, refunded_amount_cents, wallet_applied_cents, seller_payout_cents, seller_payout_reversed_cents, created_at')
           .eq('seller_id', userId!)
           .gte('created_at', since30),
       ]);
@@ -143,8 +143,13 @@ export default function SellerAnalyticsPage() {
        *
        * `ordineContaNelFatturato` e' la definizione unica, la stessa che usa
        * l'incasso: non annullato E pagato.
+       *
+       * 28/11/2026 (R13-007) — Per CONTARE gli ordini vale `ordineRicevuto`: anche quelli in
+       * contanti non ancora incassati (PENDING finché il fattorino non conferma). Con la sola
+       * regola del fatturato «Ordini 30gg» e il tasso di conversione lasciavano fuori quasi tutti
+       * gli ordini del primo negozio vero, che si pagano alla consegna. L'incasso resta quello entrato.
        */
-      const ordiniValidi = (orders as never[]).filter(ordineContaNelFatturato);
+      const ordiniValidi = (orders as never[]).filter(ordineRicevuto);
       const orders30 = ordiniValidi.length;
       const orders7 = ordiniValidi.filter((o: { created_at: string }) => o.created_at >= since7).length;
       /** Quanti ne sono arrivati in tutto, validi o no: e' un altro numero. */
@@ -222,7 +227,7 @@ export default function SellerAnalyticsPage() {
       // #221 — L'ora di punta e' l'ora del negozio, non quella del browser di
       // chi guarda: chi apre la pagina da un fuso diverso vedeva altre fasce.
       // 5/11/2026 — e conta solo gli ordini pagati e non annullati (ordiniPerOra).
-      const hourCounts = ordiniPerOra(orders as never[], ordineContaNelFatturato, oraPiacenza);
+      const hourCounts = ordiniPerOra(orders as never[], ordineRicevuto, oraPiacenza); // R13-007: gli ordini ricevuti, contanti compresi
       const maxHour = Math.max(...hourCounts, 0);
       let peakHours: Array<{ label: string; value: number; pct: number }> = [];
       let peakLabel: string | null = null;
@@ -368,7 +373,9 @@ export default function SellerAnalyticsPage() {
           }
         />
         {/* Con la virgola: in italiano il voto si scrive «4,5», ed e' cosi' che
-            lo scrive la pagina delle recensioni del rider. */}
+            lo scrive la pagina delle recensioni del rider.
+            28/11/2026 (onda3 R07-003) — Il database conta le recensioni al negozio (quelle della
+            pagina Recensioni) insieme a quelle ai prodotti: lo si dice qui sotto il numero. */}
         <KpiCard
           icon={Star}
           label="Voto medio"
@@ -377,7 +384,7 @@ export default function SellerAnalyticsPage() {
             analytics.visiteIgnote
               ? 'Non sono riuscito a leggere le recensioni'
               : analytics.reviewCount != null && analytics.reviewCount > 0
-                ? `${analytics.reviewCount} recensioni`
+                ? `${analytics.reviewCount} ${analytics.reviewCount === 1 ? 'recensione' : 'recensioni'}, al negozio e ai prodotti`
                 : 'Nessuna recensione'
           }
           color="accent"

@@ -116,7 +116,7 @@ export async function handleRefundUpdated(refund: Stripe.Refund) {
         cliente = (pc as { buyer_id?: string | null } | null)?.buyer_id ?? null;
       }
       await notifyAdmins(
-        '⚠️ Rimborso senza ordine respinto dalla banca',
+        'Rimborso senza ordine respinto dalla banca',
         `La banca ha respinto il rimborso ${refund.id} da ${formatPriceFromCents(refund.amount ?? 0)} su un pagamento senza ordine` +
           (m.motivo ? ` (${m.motivo})` : '') +
           (carrello ? `, carrello ${carrello}` : '') +
@@ -155,7 +155,7 @@ export async function handleRefundUpdated(refund: Stripe.Refund) {
         : "Il bonifico al negozio non era da rimettere in coda (non era stato chiuso dal rimborso).";
   const avvisaGliAmministratori = () =>
     notifyAdmins(
-      '⚠️ Rimborso rifiutato dalla banca',
+      'Rimborso rifiutato dalla banca',
       `Il rimborso di ${formatPriceFromCents(tornatoIndietro)} su ${ordini.length === 1 ? `l'ordine ${ordini[0].id}` : `${ordini.length} ordini dello stesso pagamento`} non e' arrivato al cliente (${refund.status}). I soldi sono rientrati: va rimborsato in un altro modo. ${fraseDelBonifico} Se il rimborso era pieno e l'ordine non era ancora consegnato, la merce era stata rimessa a scaffale e la giacenza va ricontrollata a mano.`,
       '/admin/orders',
       refund.id ? { unaVoltaPer: `rimborso-respinto:${refund.id}` } : {},

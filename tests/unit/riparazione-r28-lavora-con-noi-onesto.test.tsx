@@ -31,7 +31,11 @@ describe('R28-007 · «Lavora con noi» dice solo quello che oggi è vero', () =
     expect(href).toMatch(/^mailto:/);
     expect(decodeURIComponent(href.replace(/&amp;/g, '&'))).toMatch(/Candidatura spontanea/);
   });
-  it('la strada del fattorino resta quella dell iscrizione (la stessa della FAQ)', () => {
-    expect(html).toContain('/sign-up?role=rider');
+  // 28/11/2026 (onda3 R07-008) — La strada del fattorino non è più l'iscrizione: con la decisione 1 del
+  // 26/10 i fattorini li cerchiamo di persona. Resta una sola strada, la stessa della FAQ: /fattorini.
+  it('la strada del fattorino è la pagina dei fattorini (la stessa della FAQ), non l iscrizione', () => {
+    expect(html).toContain('href="/fattorini"');
+    expect(html).not.toContain('/sign-up?role=rider');
+    expect(testo).toMatch(/Per ora i fattorini li cerchiamo di persona/);
   });
 });

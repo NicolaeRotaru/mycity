@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { getServerSupabase } from '@/lib/supabase/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/client';
 import { env } from '@/lib/env';
 import { logger } from '@/lib/logger';
@@ -18,7 +17,7 @@ export const runtime = 'nodejs';
  */
 export const POST = withAuthRateLimit(
   { name: 'seller-subscription-portal', max: 10, windowMs: 10 * 60_000 },
-  async ({ user }): Promise<NextResponse> => {
+  async ({ user, supaUtente }): Promise<NextResponse> => {
     // 31/10/2026 — L'abbonamento e le sponsorizzate sono sospesi al lancio
     // (ABBONAMENTO_NEGOZI_ACCESO): niente pagamenti chiesti al negozio, anche con
     // le chiavi Stripe presenti.
@@ -26,8 +25,8 @@ export const POST = withAuthRateLimit(
     // ha già un abbonamento in corso deve poterlo disdire anche adesso.
     if (!isStripeConfigured()) return ApiErrors.unavailable('Pagamenti non disponibili al momento.');
 
-    const supa = await getServerSupabase();
-    const { data: profile } = await supa
+    // onda3 R17-009 — Il client di chi ha chiamato, gettone o cookie che sia (lib/api/middleware.ts).
+    const { data: profile } = await supaUtente
       .from('profiles')
       .select('stripe_customer_id, subscription_status')
       .eq('id', user.id)

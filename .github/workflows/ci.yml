@@ -285,6 +285,17 @@ jobs:
       - name: Controlli di permessi e privacy
         run: bash tests/sql/harness/run.sh mycity_ci
 
+      # 28/11/2026 (onda3 R07-012, cucitura B) — I PERMESSI SONO SCRITTI NELLE MIGRAZIONI.
+      #
+      # L'impalcatura (00_shim_supabase.sql) riproduce il permesso di partenza di una volta
+      # (ALTER DEFAULT PRIVILEGES ... GRANT ad anon e authenticated): il passo qui sopra non si
+      # accorgerebbe di una migrazione nuova che dimentica i suoi GRANT. Su un progetto Supabase
+      # nuovo quel permesso non c'e': le migrazioni girano e poi i visitatori non leggono il
+      # catalogo. Questo passo costruisce anche il database come un progetto nuovo (senza i
+      # permessi di partenza) e lo confronta con quello di sempre: una porta murata e' rosso.
+      - name: Su un progetto nuovo i permessi del sito sono gli stessi
+        run: bash tests/sql/harness/onda3-r07-su-un-progetto-nuovo-il-catalogo-si-legge.sh r07_nuovo_ci
+
       # La ricostruzione qui sopra parte da tabelle VUOTE: una migrazione che
       # riscrive righe esistenti li' non riscrive niente, e passa comunque. La
       # 124 e' passata cosi' e si e' fermata sul primo database con dentro un
@@ -513,11 +524,13 @@ jobs:
   # variabile, non un segreto: lì GitHub i segreti non li mostra. Finché la
   # variabile manca il lavoro risulta «saltato», e il cancello di main lo conta
   # come tale. Con la variabile accesa:
-  #  - le tre prove girano insieme, solo con Stripe di prova pronto: il segreto
+  #  - rimborso e bonifico girano solo con Stripe di prova pronto: il segreto
   #    STRIPE_TEST_SECRET_KEY (sk_test_…) e la variabile E2E_STRIPE_CONTO_NEGOZIO
-  #    (un conto collegato acct_… di PROVA). Se ne manca uno, lo spec ha un solo
-  #    salto, e le salta tutte e tre dicendo cosa manca; il riepilogo lo scrive.
+  #    (un conto collegato acct_… di PROVA). Se ne manca uno, il salto unico
+  #    dello spec le salta tutte e due dicendo cosa manca; il riepilogo lo scrive.
   #    Una chiave che non comincia con sk_test_ non arriva mai al sito.
+  #  - 28/11/2026 (CUC-R01-004) il contrassegno non usa Stripe: come la cassa
+  #    disegnata gli basta il Supabase locale, e gira anche senza le chiavi.
   # Il segreto del webhook e quello dei lavori a orario sono di questo giro e
   # basta: li conosce solo il sito acceso qui dentro, che le prove firmano.
   #
@@ -527,11 +540,27 @@ jobs:
   # sceglieva nessun lavoro (negli altri E2E_DATI_DI_PROVA e' spenta, e il
   # filtro qui prendeva solo le tre prove dei soldi). Le basta il database:
   # senza le chiavi Stripe di prova gira lo stesso, le altre tre si saltano.
+  #
+  # 28/11/2026 (R01-004, onda 3) — UN VERDE CHE NON HA VISTO L'ACQUISTO NON SI
+  # CONTA COME UN ACQUISTO VISTO. Con la variabile accesa e senza le chiavi
+  # Stripe di prova le tre prove dei soldi si saltano (col motivo), Playwright
+  # esce 0 e il lavoro e' verde: giusto, mai rosso per un segreto che manca. Ma
+  # il cancello «Main» lo contava ✅ come gli altri. Adesso il lavoro dichiara
+  # due numeri, presi dal JSON di Playwright nel passo del riepilogo:
+  #   - `viste`: le prove davvero girate (passate, cadute o instabili);
+  #   - `acquisti`: quante delle TRE prove dell'acquisto vero sono girate.
+  # Il cancello conta un verde con zero viste come «non conta» (non rosso), e
+  # con zero acquisti scrive, in cima al suo riepilogo e come avviso, che
+  # l'acquisto in questo giro non e' provato. Il lavoro saltato (variabile
+  # spenta) lo dice anche lui, col motivo.
   e2e-cassa-vera:
     name: La cassa vera — l'ordine nasce nel database di prova
     if: ${{ vars.E2E_DATI_DI_PROVA == '1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      viste: ${{ steps.visto.outputs.viste }}
+      acquisti: ${{ steps.visto.outputs.acquisti }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -558,11 +587,11 @@ jobs:
             case "$CONTO_PROVA" in acct_*) bonifico=si ;; esac
           fi
           if [ -n "$STRIPE_PROVA" ] && [ "$carta" = no ]; then
-            echo "::warning::STRIPE_TEST_SECRET_KEY non comincia con sk_test_: le tre prove dell'acquisto vero NON partono (mai una chiave vera qui dentro)."
+            echo "::warning::STRIPE_TEST_SECRET_KEY non comincia con sk_test_: le prove con la carta (rimborso e bonifico) NON partono (mai una chiave vera qui dentro); il contrassegno gira col solo database."
           elif [ "$carta" = no ]; then
-            echo "::warning::Manca il segreto STRIPE_TEST_SECRET_KEY (sk_test_…): le tre prove dell'acquisto vero si saltano dicendolo."
+            echo "::warning::Manca il segreto STRIPE_TEST_SECRET_KEY (sk_test_…): le prove con la carta (rimborso e bonifico) si saltano dicendolo; il contrassegno gira col solo database."
           elif [ "$bonifico" = no ]; then
-            echo "::warning::Manca la variabile E2E_STRIPE_CONTO_NEGOZIO (acct_… di prova): le tre prove dell'acquisto vero si saltano dicendolo."
+            echo "::warning::Manca la variabile E2E_STRIPE_CONTO_NEGOZIO (acct_… di prova): le prove con la carta (rimborso e bonifico) si saltano dicendolo; il contrassegno gira col solo database."
           fi
           echo "carta=$carta" >> "$GITHUB_OUTPUT"
           echo "bonifico=$bonifico" >> "$GITHUB_OUTPUT"
@@ -608,12 +637,19 @@ jobs:
 
       # Il riepilogo dice, prova per prova, se l'acquisto vero e' stato visto:
       # passata, saltata (e perche'), o caduta. Gira sempre, anche col rosso.
+      # R01-004 — E scrive `viste` e `acquisti` per il cancello «Main» (vedi in
+      # testa al lavoro): girata = passata, caduta o instabile; saltata no.
       - name: Dichiara cosa ha visto la cassa vera
+        id: visto
         if: always()
         run: |
           node -e '
             const fs = require("fs");
             const righe = ["## La cassa vera: la cassa disegnata e le tre prove dell'"'"'acquisto vero", ""];
+            const ACQUISTO = /nasce e il negozio|il rimborso esiste|il bonifico al negozio/;
+            const GIRATA = new Set(["expected", "unexpected", "flaky"]);
+            let viste = 0;
+            let acquisti = 0;
             let rapporto = null;
             try { rapporto = JSON.parse(fs.readFileSync("risultati-cassa-vera.json", "utf8")); } catch {}
             if (!rapporto) {
@@ -627,10 +663,18 @@ jobs:
                 const visto = /disegna il modulo/.test(sp.title ?? "") ? "la cassa mostra il modulo col prodotto del database" : "l’ordine è nato davvero";
                 const segno = t.status === "expected" ? `✅ passata: ${visto}` : t.status === "skipped" ? `⏭️ saltata: ${motivo}` : "❌ caduta";
                 righe.push(`- **${sp.title}** — ${segno}`);
+                if (GIRATA.has(t.status)) {
+                  viste++;
+                  if (ACQUISTO.test(sp.title ?? "")) acquisti++;
+                }
               }
               if (spec.length === 0) righe.push("⚠️ Nessuna delle prove della cassa e'"'"' stata trovata: il filtro non ha preso niente.");
             }
+            if (acquisti === 0) {
+              righe.push("", "⏭️ **In questo giro l'"'"'acquisto vero non e'"'"' provato:** nessuna delle tre prove dei soldi e'"'"' girata davvero. Il lavoro resta verde se non e'"'"' caduto niente, ma il cancello «Main» lo scrive, e senza nessuna prova girata non lo conta fra i passati.");
+            }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, righe.join("\n") + "\n");
+            if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `viste=${viste}\nacquisti=${acquisti}\n`);
           '
 
   # 3/9/2026 — LE PROVE NEL BROWSER NON POSSONO PIU' SPEGNERSI DA SOLE.
@@ -1083,19 +1127,45 @@ jobs:
           #   {"unit-tests": {"result": "success", "outputs": {}}, ...}
           # Se non si legge, o e' vuoto, il cancello resta chiuso: un via
           # libera dato senza aver guardato e' la spunta bugiarda di sempre.
-          if ! RIGHE="$(printf '%s' "${ESITI:-}" | jq -er 'to_entries[] | "\(.key) \(.value.result // "sconosciuto")"' 2>/dev/null)"; then
+          # 28/11/2026 (R01-004, onda 3) — Il terzo campo e' `viste`, per i lavori che lo
+          # dichiarano (la cassa vera): «-» se il lavoro non lo dichiara, «nessuna» se e' vuoto.
+          if ! RIGHE="$(printf '%s' "${ESITI:-}" | jq -er 'to_entries[] | "\(.key) \(.value.result // "sconosciuto") \((.value.outputs // {}) | if has("viste") then ((.viste // "") | if . == "" then "nessuna" else . end) else "-" end)"' 2>/dev/null)"; then
             echo "::error::Non riesco a leggere l'esito dei controlli: niente via libera per main."
             exit 1
           fi
           PASSATI=0
           FERMI=""
-          while read -r LAVORO ESITO; do
+          while read -r LAVORO ESITO VISTE; do
             case "$ESITO" in
-              success) PASSATI=$((PASSATI + 1)); echo "✅ $LAVORO" ;;
+              # Verde con zero prove girate (tutto saltato: per esempio la cassa vera senza le
+              # chiavi di prova) non e' rosso, ma non e' nemmeno un controllo passato.
+              success)
+                if [ "${VISTE:--}" = "-" ] || [[ "$VISTE" =~ ^[1-9][0-9]*$ ]]; then
+                  PASSATI=$((PASSATI + 1)); echo "✅ $LAVORO"
+                else
+                  echo "⏭️  $LAVORO: verde ma nessuna prova girata, non conta"
+                fi ;;
               skipped) echo "⏭️  $LAVORO: saltato, non blocca" ;;
               *) echo "❌ $LAVORO: $ESITO"; FERMI="$FERMI $LAVORO ($ESITO)" ;;
             esac
           done <<< "$RIGHE"
+
+          # R01-004 — L'acquisto vero, detto per quello che e' stato visto. Mai rosso per una
+          # variabile o una chiave che manca: un avviso e una riga in cima al riepilogo.
+          CASSA="$(printf '%s' "$ESITI" | jq -r '(.["e2e-cassa-vera"] // {}) | "\(.result // "assente") \((.outputs // {}).acquisti // "")"' 2>/dev/null || echo "illeggibile")"
+          read -r ESITO_CASSA ACQUISTI_CASSA <<< "$CASSA" || true
+          case "${ESITO_CASSA:-}" in
+            skipped)
+              echo "::notice::La cassa vera e' spenta (manca la variabile del repository E2E_DATI_DI_PROVA = 1): in questo giro nessuna prova automatica ha portato un ordine fino al database."
+              echo "⏭️ **La cassa vera e' spenta:** manca la variabile del repository \`E2E_DATI_DI_PROVA\` = 1, quindi in questo giro nessun ordine, nessun rimborso e nessun bonifico sono stati visti nascere." >> "${GITHUB_STEP_SUMMARY:-/dev/null}" ;;
+            success)
+              if [[ "${ACQUISTI_CASSA:-}" =~ ^[1-9][0-9]*$ ]]; then
+                echo "✅ La cassa vera: $ACQUISTI_CASSA prove dell'acquisto vero su 3 girate davvero."
+              else
+                echo "::warning::La cassa vera e' verde, ma nessuna delle tre prove dell'acquisto vero e' girata (di solito mancano STRIPE_TEST_SECRET_KEY o E2E_STRIPE_CONTO_NEGOZIO): l'acquisto in questo giro non e' provato."
+                echo "⏭️ **La cassa vera e' verde, ma l'acquisto non e' provato:** nessuna delle tre prove dei soldi e' girata (il motivo, prova per prova, e' nel riepilogo di «La cassa vera»)." >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+              fi ;;
+          esac
           if [ -n "$FERMI" ]; then
             echo "::error::Controlli non passati:$FERMI. Niente via libera per main."
             echo "## ⛔ Niente via libera: controlli non passati:$FERMI" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

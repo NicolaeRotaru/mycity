@@ -8,7 +8,16 @@ import { handleEsatto, handleValido } from './handle';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { Trophy, Sparkles, MapPin } from 'lucide-react';
 
-export const revalidate = 300;
+/**
+ * 28/11/2026 (onda3 R15-002) — NESSUNA COPIA DICHIARATA CHE IL SITO NON USA.
+ *
+ * Qui c'era `revalidate = 300`, ma `dynamic = 'force-dynamic'` in app/layout.tsx (la parola d'ordine
+ * degli script) costruisce ogni pagina a ogni visita: la copia di cinque minuti non è mai esistita, e chi
+ * leggeva il codice ci credeva. Il giorno in cui quella riga venisse tolta, chi spegne il profilo
+ * pubblico resterebbe visibile fino a cinque minuti. Zero dice il vero oggi e regge domani, come
+ * prodotto, categoria, vetrina e pagine su misura (R04-013, R10-004).
+ */
+export const revalidate = 0;
 
 type Profile = {
   id: string;
