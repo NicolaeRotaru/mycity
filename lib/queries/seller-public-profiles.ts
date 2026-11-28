@@ -290,7 +290,13 @@ export async function fetchNomiPubblici(
   if (unici.length === 0) return nomi;
 
   let righe: Array<{ id: string; nome: string | null }>;
-  const vista = await supabase.from(VISTA_NOMI_PUBBLICI).select('id, nome').in('id', unici);
+  // 28/11/2026 (onda3 R15-009) — A BLOCCHI, COME LA VETRINA. Gli id vanno nell'indirizzo (circa 37
+  // caratteri l'uno): un solo `.in` con oltre ~216 autori diversi dava 414, letto come errore, e le
+  // firme restavano tutte generiche. Si legge a blocchi da cento (`leggiInBlocchi`, la stessa rete di
+  // `leggiDallaVista` qui sopra); un blocco che cade fa cadere la lettura intera, come prima.
+  const vista = await leggiInBlocchi<{ id: string; nome: string | null }>(unici, (blocco) =>
+    supabase.from(VISTA_NOMI_PUBBLICI).select('id, nome').in('id', blocco),
+  );
   if (!vista.error) {
     righe = (vista.data ?? []) as Array<{ id: string; nome: string | null }>;
   } else if (vistaNonAncoraCreata(vista.error)) {
@@ -300,7 +306,9 @@ export async function fetchNomiPubblici(
       avvisoSenzaLaVistaDato = true;
       logger.warn('[nomi] vista nomi_pubblici assente (migrazione 164 non applicata): leggo profiles', vista.error);
     }
-    const vecchia = await supabase.from('profiles').select('id, full_name').in('id', unici);
+    const vecchia = await leggiInBlocchi<{ id: string; full_name: string | null }>(unici, (blocco) =>
+      supabase.from('profiles').select('id, full_name').in('id', blocco),
+    );
     if (vecchia.error) {
       logger.warn('[nomi] nomi non letti nemmeno da profiles: le firme restano generiche', vecchia.error);
       return nomi;
