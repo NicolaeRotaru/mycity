@@ -56,20 +56,39 @@ export function domandaDellaZona(ind: { address: string; city: string; zip: stri
   return `${ind.address}, ${ind.zip} ${ind.city}, Italia`.trim().slice(0, 300);
 }
 
-export function useCoordinateDellaZona(
+/**
+ * 28/11/2026 (onda 3, R18-018) — MENTRE LA RICERCA GIRA, «ORDINA» ASPETTA.
+ *
+ * Per mezzo secondo dopo l'ultima lettera, più l'attesa della rete, la ricerca rispondeva «non so»
+ * (null): la cassa non vedeva il fuori zona e «Ordina» restava premibile, e il fuori zona lo diceva
+ * il server, dopo. Adesso la ricerca dice anche se sta ancora cercando (`inRicerca`), e la cassa
+ * ferma il pulsante con la sua frase finché la risposta non arriva. Una risposta che non arriva non
+ * blocca per sempre: dopo `TETTO_RICERCA_ZONA_MS` vale «non so», e decide il server come prima.
+ */
+export const TETTO_RICERCA_ZONA_MS = 8000;
+
+export function useZonaDellIndirizzo(
   ind: { address: string; city: string; zip: string; lat: number | null; lng: number | null },
   spento = false,
-): { lat: number; lng: number } | null {
+): { coordinate: { lat: number; lng: number } | null; inRicerca: boolean } {
   const conosciute = ind.lat != null && ind.lng != null;
   const domanda = !spento && !conosciute && ind.address.trim().length >= 3 ? domandaDellaZona(ind) : null;
-  const [trovate, setTrovate] = useState<{ domanda: string; lat: number; lng: number } | null>(null);
+  // La risposta per QUELLA domanda: le coordinate, oppure null («non so»: non trovato, rete giù, tetto).
+  const [risposta, setRisposta] = useState<{ domanda: string; coordinate: { lat: number; lng: number } | null } | null>(null);
 
   useEffect(() => {
     if (!domanda) return;
     let vale = true;
     // La ricerca vecchia si annulla davvero (non solo si ignora) quando si scrive ancora o si smonta.
     const annulla = new AbortController();
+    let risposto = false;
+    const rispondi = (coordinate: { lat: number; lng: number } | null) => {
+      if (!vale || risposto) return;
+      risposto = true;
+      setRisposta({ domanda, coordinate });
+    };
     const timer = setTimeout(async () => {
+      let trovate: { lat: number; lng: number } | null = null;
       try {
         const res = await fetch('/api/geocode', {
           method: 'POST',
@@ -77,25 +96,41 @@ export function useCoordinateDellaZona(
           body: JSON.stringify({ q: domanda }),
           signal: annulla.signal,
         });
-        if (!res.ok) return;
-        const j = (await res.json()) as { lat?: unknown; lng?: unknown };
-        if (vale && typeof j.lat === 'number' && typeof j.lng === 'number' && Number.isFinite(j.lat) && Number.isFinite(j.lng)) {
-          setTrovate({ domanda, lat: j.lat, lng: j.lng });
+        if (res.ok) {
+          const j = (await res.json()) as { lat?: unknown; lng?: unknown };
+          if (typeof j.lat === 'number' && typeof j.lng === 'number' && Number.isFinite(j.lat) && Number.isFinite(j.lng)) {
+            trovate = { lat: j.lat, lng: j.lng };
+          }
         }
       } catch {
         // Rete giu': non si sa, quindi non si avvisa — decide il server, come prima.
       }
+      rispondi(trovate);
     }, ATTESA_ZONA_MS);
+    const tetto = setTimeout(() => {
+      annulla.abort();
+      rispondi(null);
+    }, ATTESA_ZONA_MS + TETTO_RICERCA_ZONA_MS);
     return () => {
       vale = false;
       clearTimeout(timer);
+      clearTimeout(tetto);
       annulla.abort();
     };
   }, [domanda]);
 
-  if (spento) return null;
-  if (conosciute) return { lat: ind.lat as number, lng: ind.lng as number };
-  return trovate && trovate.domanda === domanda ? { lat: trovate.lat, lng: trovate.lng } : null;
+  if (spento) return { coordinate: null, inRicerca: false };
+  if (conosciute) return { coordinate: { lat: ind.lat as number, lng: ind.lng as number }, inRicerca: false };
+  const pronta = risposta !== null && risposta.domanda === domanda;
+  return { coordinate: pronta ? risposta.coordinate : null, inRicerca: domanda !== null && !pronta };
+}
+
+/** Le sole coordinate (o null), per chi non ha bisogno di sapere se la ricerca è ancora in corso. */
+export function useCoordinateDellaZona(
+  ind: { address: string; city: string; zip: string; lat: number | null; lng: number | null },
+  spento = false,
+): { lat: number; lng: number } | null {
+  return useZonaDellIndirizzo(ind, spento).coordinate;
 }
 
 export type SavedAddress = {

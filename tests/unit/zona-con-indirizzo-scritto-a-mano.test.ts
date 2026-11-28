@@ -121,7 +121,8 @@ describe('la cassa usa la zona cercata, non solo le coordinate del modulo', () =
     .replace(/^\s*\/\/.*$/gm, ' ');
 
   it('la domanda della zona parte dalle coordinate cercate per l\'indirizzo scritto', () => {
-    expect(src).toMatch(/const coordZona\s*=\s*useCoordinateDellaZona\(form,\s*pickupInStore\)/);
+    // Onda 3, R18-018 — la stessa ricerca, che dice anche se sta ancora cercando (useZonaDellIndirizzo).
+    expect(src).toMatch(/const \{ coordinate: coordZona, inRicerca: zonaInRicerca \}\s*=\s*useZonaDellIndirizzo\(form,\s*pickupInStore\)/);
     const def = src.match(/const gruppoFuoriZona\s*=\s*([\s\S]*?\}\)\);)/)![1];
     expect(def).toMatch(/deliveryLat:\s*coordZona\?\.lat/);
     expect(def).toMatch(/deliveryLng:\s*coordZona\?\.lng/);

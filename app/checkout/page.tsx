@@ -34,7 +34,7 @@ import { Textarea } from '@/components/ui/Field';
 import { StepIndicator, CHECKOUT_STEPS } from '@/components/checkout/StepIndicator';
 import { StepCard } from '@/components/checkout/StepCard';
 import { ScheletroCassa } from '@/components/checkout/ScheletroCassa';
-import { ShippingAddressForm, useCoordinateDellaZona } from '@/components/checkout/ShippingAddressForm';
+import { ShippingAddressForm, useZonaDellIndirizzo } from '@/components/checkout/ShippingAddressForm';
 import { PaymentMethodSelector, raccogliMetodoScelto } from '@/components/checkout/PaymentMethodSelector';
 import { DeliverySlotPicker } from '@/components/checkout/DeliverySlotPicker';
 
@@ -71,6 +71,8 @@ import { queryKeys } from '@/lib/queries/keys';
  * nel frattempo si può scegliere una fascia.
  */
 const MOTIVO_VELOCE_IN_ATTESA = 'Aspetto la risposta sulla consegna veloce: se non vuoi aspettare, scegli Oggi o Domani.';
+/** R18-018 — Il motivo del blocco mentre la cassa cerca dove sta l'indirizzo scritto a mano. */
+const MOTIVO_ZONA_IN_RICERCA = 'Sto controllando che l’indirizzo sia nella zona di consegna: un attimo.';
 
 type AddressForm = {
   fullName: string;
@@ -1245,7 +1247,8 @@ export default function CheckoutPage() {
    */
   // Con l'indirizzo scritto a mano le coordinate del modulo sono vuote: la zona
   // le cerca come le cerchera' il server, solo per avvisare (non per il prezzo).
-  const coordZona = useCoordinateDellaZona(form, pickupInStore);
+  // R18-018 — e se la ricerca sta ancora girando: finché non risponde, «Ordina» aspetta (`zonaInRicerca`).
+  const { coordinate: coordZona, inRicerca: zonaInRicerca } = useZonaDellIndirizzo(form, pickupInStore);
   const gruppoFuoriZona = groups.find((g) => fuoriZonaDiConsegna({
     storeLat: g.storeLat,
     storeLng: g.storeLng,
@@ -1256,7 +1259,7 @@ export default function CheckoutPage() {
   const fuoriZona = gruppoFuoriZona !== undefined;
 
   const ordineBloccato =
-    groups.length === 0 || stockIssues.length > 0 || variantIssues.length > 0 || fuoriZona || !consegnaConfermabile || veloceDaAspettare || contantiFuoriLegge;
+    groups.length === 0 || stockIssues.length > 0 || variantIssues.length > 0 || fuoriZona || zonaInRicerca || !consegnaConfermabile || veloceDaAspettare || contantiFuoriLegge;
 
   /*
    * 6/9/2026 — E LA FRASE CHE SPIEGA IL BLOCCO, MOTIVO PER MOTIVO.
@@ -1284,6 +1287,8 @@ export default function CheckoutPage() {
           ? 'Scegli le opzioni (taglia/colore) degli articoli segnalati qui sopra.'
           : fuoriZona
             ? motivoFuoriZona(gruppoFuoriZona?.storeName)
+            : zonaInRicerca
+              ? MOTIVO_ZONA_IN_RICERCA
             : !consegnaConfermabile
               ? rigaQuandoArriva(consegna)
               : veloceDaAspettare
