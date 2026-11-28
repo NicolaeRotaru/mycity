@@ -338,6 +338,18 @@ function AdminUsersPageInner() {
       );
 
       const unite = unisciPerId(perTesto, perContatto);
+      /**
+       * 28/11/2026 (onda 3, R03-001) — EMAIL NON ARRIVATE E NESSUN RISULTATO: LA RICERCA NON È FATTA.
+       * Con le righe trovate per nome la riga «Le email degli utenti non sono arrivate» c'è (R04-016).
+       * Senza righe no: l'elenco vuoto passava per una ricerca riuscita e la pagina scriveva «Nessun
+       * utente… Ho cercato su tutti gli utenti registrati». Nicola cerca mario.rossi@gmail.com per una
+       * richiesta di cancellazione, la lettura delle email va in timeout, e legge che non è iscritto.
+       * Ora l'errore risale come le altre letture: la pagina dice che la ricerca sul database non ha
+       * risposto e che «nessun risultato» NON vuol dire che quella persona non esista.
+       */
+      if (contatti === null && unite.length === 0) {
+        throw new Error('admin/users: email degli utenti non lette, la ricerca non ha guardato fra le email');
+      }
       const righe = contatti === null ? senzaEmailLette(unite) : conContattiAuth(unite, contatti);
       return { righe, troncato: righe.length >= TETTO_RISULTATI_RICERCA };
     },

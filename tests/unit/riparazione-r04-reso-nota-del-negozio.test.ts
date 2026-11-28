@@ -83,7 +83,9 @@ beforeEach(() => {
   stato.scritture.length = 0;
   stato.reso = {
     id: 'r1', status: 'APPROVED', seller_id: FORNAIO, buyer_id: ANNA, order_id: 'o1', reason: 'DAMAGED',
-    refund_amount_cents: 4200, created_at: '2026-11-10T10:00:00Z', refund_id: null, order_item_id: null, decision_notes: NOTA,
+    // Onda 3, R03-012 — approvato senza «rimborsa subito» (si rimborsa al rientro della merce): nessuna cifra del
+    // rimborso sul reso. Con la cifra il rimborso è in volo, e il ritiro del cliente non passa più.
+    refund_amount_cents: null, created_at: '2026-11-10T10:00:00Z', refund_id: null, order_item_id: null, decision_notes: NOTA,
   };
 });
 

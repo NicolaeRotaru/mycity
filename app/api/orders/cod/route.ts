@@ -1413,10 +1413,16 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
       const restano: number[] = [];
       for (let j = createdOrderIds.length - 1; j >= 0; j--) {
         const oid = createdOrderIds[j];
-        const { error: errArticoli } = await admin.from('order_items').delete().eq('order_id', oid);
-        const { error: errOrdine } = errArticoli
-          ? { error: errArticoli }
-          : await admin.from('orders').delete().eq('id', oid);
+        /**
+         * 28/11/2026 (onda 3, R03-009) — L'ORDINE SI TOGLIE CON I SUOI ARTICOLI, IN UN COLPO SOLO.
+         * Prima si cancellavano gli articoli e poi l'ordine, con due scritture. Se la seconda cadeva
+         * l'ordine restava in piedi senza articoli: la merce scalata restava legata a lui (qui sotto non
+         * si rimette, l'ordine c'e'), ma `restore_stock_for_order` — quella che la rimette quando poi
+         * l'ordine si annulla — la ricava proprio dagli articoli, e non la ritrovava piu'. Adesso si
+         * cancella l'ordine e basta: `order_items.order_id` e' ON DELETE CASCADE (migrazione 001),
+         * quindi gli articoli se ne vanno nella stessa istruzione, o restano tutti con lui.
+         */
+        const { error: errOrdine } = await admin.from('orders').delete().eq('id', oid);
         if (errOrdine) {
           restano.unshift(j);
           logger.error('[cod] annullamento non riuscito: l ordine resta in piedi, la chiave resta, serve un controllo a mano', {

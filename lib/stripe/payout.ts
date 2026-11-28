@@ -505,6 +505,69 @@ async function stornaIlBonificoDellOrdineRimborsato(
   return 'fallito';
 }
 
+/**
+ * 28/11/2026 (onda 3, R03-005) — LA QUOTA TOLTA MENTRE IL BONIFICO PARTIVA SI RIPRENDE DAL BONIFICO.
+ *
+ * Il giro legge l'importo quando prende il turno (PROCESSING) e versa quello. Un rimborso parziale
+ * arrivato dopo il turno trovava l'ordine non ancora TRANSFERRED: niente da stornare, e la quota del
+ * negozio si scriveva in `seller_payout_reversed_cents` «tolta dal bonifico da fare». Ma il bonifico da
+ * fare era già in viaggio col netto di prima, e il giro scriveva TRANSFERRED: la quota risultava ripresa
+ * e restava al negozio. Il caso: netto 18 €, rimborso di 10 € in quel minuto, partivano 18 € e i 9 € di
+ * quota non rientravano mai (e lo storno di un rimborso dopo partiva da un residuo già scontato).
+ *
+ * La riga è quella restituita dalla scrittura che registra il bonifico: cosa c'era scritto in quel
+ * momento, senza corse (una quota scritta dopo non passa: `addebitaQuotaVenditoreSeNonPagato` vuole un
+ * bonifico non ancora registrato, e se lo trova registrato storna lei). Al negozio spettava il netto meno
+ * le quote tolte; quello che il bonifico ha versato in più si storna subito. Lo storno che non riesce
+ * diventa REVERSAL_FAILED con l'avviso, come gli altri. Non lancia: il bonifico è già uscito.
+ */
+async function riprendiLaQuotaArrivataDuranteIlBonifico(
+  orderId: string,
+  transferId: string,
+  versatoCents: number,
+  riga: unknown,
+): Promise<void> {
+  const r = (Array.isArray(riga) ? riga[0] : riga) as { seller_payout_cents?: unknown; seller_payout_reversed_cents?: unknown } | null | undefined;
+  // Una riga senza il netto non dice quanto spettava: non si storna a occhio.
+  if (!r || typeof r.seller_payout_cents !== 'number') return;
+  const netto = r.seller_payout_cents;
+  const tolto = typeof r.seller_payout_reversed_cents === 'number' ? r.seller_payout_reversed_cents : 0;
+  const spettava = Math.max(0, netto - tolto);
+  const inPiu = Math.round(versatoCents) - spettava;
+  if (inPiu <= 0) return;
+  const admin = getAdminSupabase();
+  try {
+    const reversal = await getStripe().transfers.createReversal(
+      transferId,
+      { amount: inPiu, metadata: { order_id: orderId } },
+      { idempotencyKey: `reversal_${orderId}_quote_del_bonifico_${transferId}` },
+    );
+    const { error } = await admin
+      .from('orders')
+      .update({ stripe_reversal_id: reversal.id, ...(spettava <= 0 ? { payout_status: 'REVERSED' } : {}) })
+      .eq('id', orderId)
+      .eq('payout_status', 'TRANSFERRED');
+    if (error) logger.error('[stripe] quota ripresa dal bonifico ma storno non scritto sull ordine', { orderId, transferId, reversalId: reversal.id, message: error.message });
+    logger.spesa('[stripe] rimborso arrivato mentre partiva il bonifico: la quota del negozio torna con uno storno', { orderId, transferId, centesimi: inPiu });
+  } catch (e) {
+    const motivo = e instanceof Error ? e.message : 'errore sconosciuto';
+    logger.error('[stripe] bonifico partito con una quota gia tolta: storno non riuscito', { orderId, transferId, centesimi: inPiu, motivo });
+    const { error } = await admin
+      .from('orders')
+      .update({ payout_status: 'REVERSAL_FAILED', reversal_error: motivo.slice(0, 500) })
+      .eq('id', orderId)
+      .eq('payout_status', 'TRANSFERRED');
+    if (error) logger.error('[stripe] storno mancato non scritto sull ordine', { orderId, message: error.message });
+    await notifyAdmins(
+      '⚠️ Quota del negozio da recuperare a mano',
+      `Il bonifico ${transferId} al negozio dell'ordine ${orderId} è partito mentre un rimborso gli toglieva ${formatPriceFromCents(inPiu)}: ` +
+        `lo storno di quella quota non è riuscito (${motivo}). Prima di riprenderla a mano guarda su Stripe (Connect → il bonifico → Storni) se c'è già.`,
+      '/admin/orders',
+      { unaVoltaPer: `quota-durante-il-bonifico:${transferId}` },
+    ).catch(() => undefined);
+  }
+}
+
 async function registraIlBonificoAlNegozio(orderId: string, transferId: string, importoCents: number): Promise<PayoutResult> {
   const admin = getAdminSupabase();
   const adesso = new Date().toISOString();
@@ -513,7 +576,7 @@ async function registraIlBonificoAlNegozio(orderId: string, transferId: string, 
     .update({ stripe_transfer_id: transferId, payout_status: 'TRANSFERRED', payout_at: adesso })
     .eq('id', orderId)
     .eq('payout_status', 'PROCESSING')
-    .select('id');
+    .select('id, seller_payout_cents, seller_payout_reversed_cents');
   if (errFine) {
     // Il bonifico e' partito ma l'ordine resta in PROCESSING: senza questo
     // avviso nessuno lo scopre, e il recupero automatico non saprebbe che
@@ -523,7 +586,11 @@ async function registraIlBonificoAlNegozio(orderId: string, transferId: string, 
     });
     return { ok: true, transferId };
   }
-  if (!Array.isArray(scritti) || scritti.length > 0) return { ok: true, transferId };
+  if (!Array.isArray(scritti)) return { ok: true, transferId };
+  if (scritti.length > 0) {
+    await riprendiLaQuotaArrivataDuranteIlBonifico(orderId, transferId, importoCents, scritti);
+    return { ok: true, transferId };
+  }
 
   try {
     const { data: ora, error: errOra } = await admin
@@ -534,12 +601,17 @@ async function registraIlBonificoAlNegozio(orderId: string, transferId: string, 
     if (errOra || !ora) throw new Error(`ordine non riletto: ${errOra?.message ?? 'nessuna riga'}`);
     const statoOra = (ora as { payout_status?: string | null }).payout_status ?? null;
     if (statoOra === 'HELD' || statoOra === 'PENDING_SELLER_ONBOARDING') {
-      const { error } = await admin
+      const { data: registrati, error } = await admin
         .from('orders')
         .update({ stripe_transfer_id: transferId, payout_status: 'TRANSFERRED', payout_at: adesso })
         .eq('id', orderId)
-        .eq('payout_status', statoOra);
+        .eq('payout_status', statoOra)
+        .select('id, seller_payout_cents, seller_payout_reversed_cents');
       if (error) throw new Error(error.message);
+      // Onda 3, R03-005 — anche qui una quota tolta mentre il bonifico partiva si riprende dal bonifico.
+      if (Array.isArray(registrati) && registrati.length > 0) {
+        await riprendiLaQuotaArrivataDuranteIlBonifico(orderId, transferId, importoCents, registrati);
+      }
       return { ok: true, transferId };
     }
     if (statoOra === 'REFUNDED') {
@@ -1182,15 +1254,33 @@ const TENTATIVI_SU_UN_ORDINE_CHE_CAMBIA = 5;
  */
 async function addebitaQuotaVenditoreSeNonPagato(
   admin: ReturnType<typeof getAdminSupabase>,
-  order: { id: string; payout_status?: string | null; seller_payout_cents?: number | null; seller_payout_reversed_cents?: number | null },
+  order: {
+    id: string;
+    payout_status?: string | null;
+    seller_payout_cents?: number | null;
+    seller_payout_reversed_cents?: number | null;
+    stripe_refund_id?: string | null;
+  },
   sellerShare: number,
   giaStornato: number,
-): Promise<number> {
-  if (giaStornato !== 0 || sellerShare <= 0 || order.payout_status === 'TRANSFERRED') return giaStornato;
+  /**
+   * 28/11/2026 (onda 3, R03-004) — IL SEGNO DEL RIMBORSO IN CREDITO VA NELLA STESSA SCRITTURA DELLA QUOTA.
+   *
+   * Il segno `wallet:<chiave>` dice a una ripresa «questo rimborso è finito, quota del negozio compresa»
+   * (vedi `refundOrder`). Si scriveva DOPO la quota, con una scrittura a parte: un tentativo morto (o una
+   * scrittura caduta, nello stesso guasto che fa cadere la scrittura sul reso) fra le due lasciava la
+   * quota tolta e il segno assente. Alla ripresa coi passi normali il rimborso sembrava da finire e la
+   * quota si toglieva una seconda volta: al negozio 36 € invece di 18. Adesso, quando la quota si toglie
+   * dal bonifico da fare, il segno entra nella stessa scrittura: o tutte e due o nessuna.
+   */
+  segno?: string,
+): Promise<{ cents: number; segnoScritto: boolean; recuperoNonRiuscito?: string }> {
+  const fermo = { cents: giaStornato, segnoScritto: false };
+  if (giaStornato !== 0 || sellerShare <= 0 || order.payout_status === 'TRANSFERRED') return fermo;
   // 13/11/2026 (R17-024) — Il bonifico è già uscito e uno storno di prima non è riuscito: il giro non lo
   // paga più, quindi una quota «tolta dal bonifico da fare» resterebbe solo sulla carta. Si riprende a
   // mano (vedi `refundOrder`), come fa il rimborso dal cruscotto (rimborsi-da-fuori.ts, 'a-mano').
-  if (order.payout_status === 'REVERSAL_FAILED') return giaStornato;
+  if (order.payout_status === 'REVERSAL_FAILED') return fermo;
 
   /**
    * 16/10/2026 (quinto riesame del lotto) — LA QUOTA SI SOMMA A QUELLA DI ADESSO.
@@ -1205,37 +1295,69 @@ async function addebitaQuotaVenditoreSeNonPagato(
    */
   const nettoVenditore = order.seller_payout_cents ?? 0;
   let letto: number | null = order.seller_payout_reversed_cents ?? null;
+  let elencoLetto: string | null = order.stripe_refund_id ?? null;
+  let statoLetto: string | null = order.payout_status ?? null;
   for (let tentativo = 0; tentativo < TENTATIVI_SU_UN_ORDINE_CHE_CAMBIA; tentativo++) {
+    // R03-004 — Il segno c'è già: un altro tentativo della stessa chiave ha finito, quota compresa.
+    if (segno && rimborsiGiaScritti({ stripe_refund_id: elencoLetto }).has(segno)) return { cents: 0, segnoScritto: true };
     const giaAddebitato = letto ?? 0;
     const nuovoAddebito = Math.min(giaAddebitato + sellerShare, nettoVenditore);
-    let scrittura = admin.from('orders').update({ seller_payout_reversed_cents: nuovoAddebito }).eq('id', order.id);
+    const valori: Record<string, unknown> = { seller_payout_reversed_cents: nuovoAddebito };
+    if (segno) valori.stripe_refund_id = elencoDaScrivere(rimborsiGiaScritti({ stripe_refund_id: elencoLetto }), [segno]);
+    // Onda 3, R03-005 — «Tolta dal bonifico da fare» vale solo finché il bonifico non è registrato come
+    // partito: la scrittura passa solo se lo stato del bonifico è ancora quello letto. Se è diventato
+    // TRANSFERRED la quota si riprende con lo storno (qui sotto). Il giro che registra il bonifico guarda
+    // la quota nella sua stessa scrittura (`riprendiLaQuotaArrivataDuranteIlBonifico`): una quota scritta
+    // prima di lui la riprende lui, una scritta dopo non passa da qui.
+    let scrittura = admin.from('orders').update(valori).eq('id', order.id);
+    scrittura = statoLetto === null ? scrittura.is('payout_status', null) : scrittura.eq('payout_status', statoLetto);
     scrittura = letto === null
       ? scrittura.is('seller_payout_reversed_cents', null)
       : scrittura.eq('seller_payout_reversed_cents', letto);
+    if (segno) {
+      scrittura = elencoLetto === null ? scrittura.is('stripe_refund_id', null) : scrittura.eq('stripe_refund_id', elencoLetto);
+    }
     const { data: scritti, error: errQuota } = await scrittura.select('id');
     if (errQuota) {
       logger.error('[refundOrder] quota venditore non addebitata', {
         orderId: order.id, message: errQuota.message,
       });
-      return giaStornato;
+      return fermo;
     }
-    if (scritti && scritti.length > 0) return nuovoAddebito - giaAddebitato;
+    if (scritti && scritti.length > 0) return { cents: nuovoAddebito - giaAddebitato, segnoScritto: !!segno };
 
     const { data: ora, error: errLettura } = await admin
       .from('orders')
-      .select('seller_payout_reversed_cents')
+      .select('id, seller_payout_cents, seller_payout_reversed_cents, stripe_refund_id, payout_status, stripe_transfer_id, stripe_reversal_id')
       .eq('id', order.id)
       .single();
     if (errLettura || !ora) {
       logger.error('[refundOrder] quota venditore non addebitata: ordine cambiato e non riletto', {
         orderId: order.id, message: errLettura?.message,
       });
-      return giaStornato;
+      return fermo;
     }
-    letto = (ora as { seller_payout_reversed_cents?: number | null }).seller_payout_reversed_cents ?? null;
+    const adesso = ora as ReversibleOrder & { stripe_refund_id?: string | null };
+    // R03-005 — Il bonifico al negozio è partito mentre il rimborso usciva (era PROCESSING): la quota
+    // non si toglie più da un bonifico da fare, si storna da quello partito.
+    if (adesso.payout_status === 'TRANSFERRED') {
+      try {
+        const { reversedCents } = await reverseOrderTransfer(adesso, sellerShare);
+        logger.warn('[refundOrder] bonifico partito durante il rimborso: quota del negozio stornata', { orderId: order.id, centesimi: reversedCents });
+        return { cents: reversedCents, segnoScritto: false };
+      } catch (err) {
+        const motivo = err instanceof Error ? err.message : 'errore sconosciuto';
+        logger.error('[refundOrder] bonifico partito durante il rimborso: storno della quota non riuscito', { orderId: order.id, centesimi: sellerShare, motivo });
+        return { cents: 0, segnoScritto: false, recuperoNonRiuscito: motivo };
+      }
+    }
+    if (adesso.payout_status === 'REVERSAL_FAILED') return fermo;
+    letto = adesso.seller_payout_reversed_cents ?? null;
+    elencoLetto = adesso.stripe_refund_id ?? null;
+    statoLetto = adesso.payout_status ?? null;
   }
   logger.error('[refundOrder] quota venditore non addebitata: l ordine cambia a ogni tentativo', { orderId: order.id });
-  return giaStornato;
+  return fermo;
 }
 
 /**
@@ -1813,20 +1935,31 @@ async function laParteDeiRimborsiSenzaOrdine(
  * amministratori con negozio, cifra e ordine: «togli 18,00 € dal prossimo bonifico». Una volta
  * per rimborso (`unaVoltaPer` sulla chiave). Un avviso che non parte non ferma il rimborso, già
  * uscito: resta nel log, col testo.
+ *
+ * 28/11/2026 (onda 3, R03-007) — E SOPRATTUTTO SUL BONIFICO SEGNATO «FATTO».
+ *
+ * Dalla migrazione 916 il bonifico del lunedì segnato con «Bonifico fatto» porta l'ordine a
+ * PAID_MANUALLY. L'avviso partiva solo sugli HELD: proprio sull'ordine di cui il sito SA che il negozio
+ * è già stato pagato, il rimborso non avvisava nessuno (l'unico avviso «da recuperare a mano» era quello
+ * di uno storno caduto, REVERSAL_FAILED). La quota resta scritta, e la pagina dei bonifici la conta in
+ * «Da recuperare dal negozio» (`contanti_da_recuperare`, 916), ma solo per chi ci passa. Adesso parte
+ * l'avviso «riprendi X € da …», una volta per rimborso, con la stessa rete dell'email se non arriva.
  */
 async function avvisaDellaQuotaDaTrattenere(
   admin: ReturnType<typeof getAdminSupabase>,
   orderId: string,
   quotaCents: number,
   chiave: string,
+  /** Onda 3, R03-007 — il bonifico a mano di questo ordine è segnato fatto (PAID_MANUALLY). */
+  bonificoSegnatoFatto = false,
 ): Promise<void> {
   let negozio = 'il negozio';
   try {
     const { data: o } = await admin.from('orders').select('seller_id, delivered_at').eq('id', orderId).maybeSingle();
     // Collaudo K04 — se i contanti di quell'ordine li paga Stripe (contantiPagabiliDaStripe), il
     // bonifico automatico scala già la quota scritta sull'ordine: l'avviso la farebbe togliere due
-    // volte. L'avviso serve solo al bonifico fatto a mano.
-    if (o && contantiPagabiliDaStripe((o as { delivered_at?: string | null }).delivered_at)) return;
+    // volte. L'avviso serve solo al bonifico fatto a mano (e un bonifico segnato fatto è a mano).
+    if (!bonificoSegnatoFatto && o && contantiPagabiliDaStripe((o as { delivered_at?: string | null }).delivered_at)) return;
     const sellerId = (o as { seller_id?: string | null } | null)?.seller_id ?? null;
     if (sellerId) {
       const { data: p } = await admin.from('profiles').select('store_name').eq('id', sellerId).maybeSingle();
@@ -1837,14 +1970,30 @@ async function avvisaDellaQuotaDaTrattenere(
     // Il nome del negozio è solo per leggere meglio: l'avviso parte lo stesso, con l'ordine.
   }
   const cifra = formatPriceFromCents(quotaCents);
-  const titolo = `💶 Togli ${cifra} dal prossimo bonifico a ${negozio}`;
-  const testo =
-    `Sull'ordine in contanti #${orderId.slice(0, 8)} è partito un rimborso: la parte del negozio è ${cifra}. ` +
-    `Se il bonifico di quell'ordine a ${negozio} è già partito, togli ${cifra} dal prossimo; ` +
-    'se non è ancora partito, versa solo il resto.';
+  /**
+   * 28/11/2026 (onda 3, R03-006) — SULL'ORDINE NON ANCORA SEGNATO PAGATO LA QUOTA È GIÀ TOLTA.
+   *
+   * L'avviso diceva a tutti gli HELD «togli X dal prossimo bonifico». Ma dalla 916 un bonifico fatto si
+   * segna (PAID_MANUALLY, qui sopra), e un HELD è un contante ancora da versare: «Da versare lunedì»
+   * della pagina dei bonifici è il netto MENO le quote dei rimborsi, quindi questa quota l'ha già tolta.
+   * Chi seguiva l'avviso la toglieva una seconda volta, e il negozio perdeva 18 € suoi. Adesso l'avviso
+   * dice com'è: già tolta, si versa quello che c'è scritto. Resta la frase per il caso che il sito non
+   * può vedere: l'ordine pagato a mano senza segnarlo «Bonifico fatto».
+   */
+  const titolo = bonificoSegnatoFatto
+    ? `💶 Riprendi ${cifra} da ${negozio}: il bonifico a mano era già partito`
+    : `💶 Rimborso su un contante da versare a ${negozio}: ${cifra} già tolti da «Da versare»`;
+  const testo = bonificoSegnatoFatto
+    ? `Sull'ordine in contanti #${orderId.slice(0, 8)} il bonifico a ${negozio} è già segnato «Bonifico fatto», e adesso è partito un ` +
+      `rimborso: la parte del negozio è ${cifra}. Va ripresa dal negozio: la trovi anche in «Da recuperare dal negozio» nella pagina dei bonifici.`
+    : `Sull'ordine in contanti #${orderId.slice(0, 8)} è partito un rimborso: la parte del negozio, ${cifra}, è già tolta da quello ` +
+      `che la pagina dei bonifici ti dice di versare a ${negozio} per questo ordine. Versa quello che c'è scritto in «Da versare lunedì», ` +
+      `senza togliere altro. Solo se questo ordine l'avevi già pagato a mano senza segnarlo «Bonifico fatto», riprendi ${cifra} dal negozio.`;
+  const link = bonificoSegnatoFatto ? '/admin/payouts' : '/admin/cod-remittance';
+  const unaVoltaPer = bonificoSegnatoFatto ? `quota-da-riprendere:${chiave}` : `quota-da-trattenere:${chiave}`;
   let arrivato = false;
   try {
-    arrivato = (await notifyAdmins(titolo, testo, '/admin/cod-remittance', { unaVoltaPer: `quota-da-trattenere:${chiave}` })) !== 'nessuno';
+    arrivato = (await notifyAdmins(titolo, testo, link, { unaVoltaPer })) !== 'nessuno';
   } catch (err) {
     logger.error('[refundOrder] avviso della quota da trattenere al negozio non partito', {
       orderId, quotaCents, titolo, err,
@@ -2068,6 +2217,50 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
     }
   }
 
+  // 12/11/2026 (R03-005) — IL CREDITO DI QUESTA CHIAVE E' GIA' USCITO E GIA' CONTATO.
+  // La chiave dei resi (`return_<id>`) non porta la cifra. Il caso: il negozio approva 20 € di
+  // rimborso in credito, il credito esce e l'ordine lo conta, poi cade la scrittura sul reso
+  // (decide risponde 500, il reso resta APPROVED). Coi passi normali avanza ripropone 20 € con
+  // la stessa chiave: si prenotava di nuovo, il portafoglio trovava il doppione e taceva, e il
+  // rimborso si registrava due volte (40 € sull'ordine, 36 € tolti al negozio invece di 18).
+  // Il rimborso di prima e' finito quando sull'ordine c'e' il suo segno `wallet:<chiave>`, che si
+  // scrive a rimborso concluso, nella stessa scrittura della quota del negozio (onda 3, R03-004:
+  // vedi `addebitaQuotaVenditoreSeNonPagato`): si restituisce quello, senza toccare niente.
+  // Collaudo del 12/11 — prima si guardava il totale rimborsato dell'ordine, che puo' contenere
+  // ALTRI rimborsi: un reso stornato dopo un guasto doppio, su un ordine con un rimborso
+  // precedente, risultava «gia' contato» e non si registrava mai.
+  // 28/11/2026 (onda 3, R03-004) — E SI GUARDA PRIMA DEL TETTO. Stava dopo il calcolo di quanto
+  // resta da restituire: sul rimborso PIENO ripreso il residuo e' zero, e si fermava con «importo
+  // rimborso non valido» prima di riconoscere il suo segno; il reso non si chiudeva mai «rimborsato».
+  // La cifra a diario si confronta con quella chiesta (tagliata al residuo, se ne resta uno).
+  // Senza il segno (tentativo stornato, o morto prima della fine) si va avanti come sempre.
+  if (
+    tipo === 'contanti' && opts.idempotencyKey && !bonificoDiPrima &&
+    rimborsiGiaScritti({ stripe_refund_id: (order as { stripe_refund_id?: string | null }).stripe_refund_id ?? null })
+      .has(`wallet:${opts.idempotencyKey}`)
+  ) {
+    const giaADiario = await accreditoADiario(admin, opts.idempotencyKey);
+    if (giaADiario != null) {
+      const restaDaRestituire = quantoSiPuoRestituire(order).massimoCents;
+      controllaLaCifraGiaAccreditata(
+        giaADiario,
+        restaDaRestituire > 0 ? Math.min(opts.amountCents, restaDaRestituire) : opts.amountCents,
+      );
+      logger.warn('[refundOrder] credito di questa chiave gia uscito e contato: non si registra di nuovo', {
+        orderId: order.id, chiave: opts.idempotencyKey,
+      });
+      return {
+        refundId: `wallet:${opts.idempotencyKey}`,
+        reversedCents: 0,
+        pieno: Number(order.refunded_amount_cents ?? 0) >= lordoDellOrdine(order),
+        modo: 'credito',
+        importoCents: giaADiario,
+        creditoCents: giaADiario,
+        bonificoCents: 0,
+      };
+    }
+  }
+
   // 055 — DUE BASI DIVERSE, E IL CONTO NON TORNAVA.
   //
   // `total_price` e' la cassa attesa: il totale DOPO lo scomputo del credito
@@ -2137,41 +2330,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
     };
   }
 
-  // 12/11/2026 (R03-005) — IL CREDITO DI QUESTA CHIAVE E' GIA' USCITO E GIA' CONTATO.
-  // La chiave dei resi (`return_<id>`) non porta la cifra. Il caso: il negozio approva 20 € di
-  // rimborso in credito, il credito esce e l'ordine lo conta, poi cade la scrittura sul reso
-  // (decide risponde 500, il reso resta APPROVED). Coi passi normali avanza ripropone 20 € con
-  // la stessa chiave: si prenotava di nuovo, il portafoglio trovava il doppione e taceva, e il
-  // rimborso si registrava due volte (40 € sull'ordine, 36 € tolti al negozio invece di 18).
-  // Il rimborso di prima e' finito quando sull'ordine c'e' il suo segno `wallet:<chiave>`, che si
-  // scrive a rimborso concluso (quota del negozio compresa, piu' sotto): si restituisce quello,
-  // senza toccare niente. Collaudo del 12/11 — prima si guardava il totale rimborsato
-  // dell'ordine, che puo' contenere ALTRI rimborsi: un reso stornato dopo un guasto doppio,
-  // su un ordine con un rimborso precedente, risultava «gia' contato» e non si registrava mai.
-  // Senza il segno (tentativo stornato, o morto prima della fine) si va avanti come sempre.
-  if (
-    tipo === 'contanti' && opts.idempotencyKey && !bonificoDiPrima &&
-    ripartoVero.bonificoCents === 0 && ripartoVero.creditoCents > 0 &&
-    rimborsiGiaScritti({ stripe_refund_id: (order as { stripe_refund_id?: string | null }).stripe_refund_id ?? null })
-      .has(`wallet:${opts.idempotencyKey}`)
-  ) {
-    const giaADiario = await accreditoADiario(admin, opts.idempotencyKey);
-    if (giaADiario != null) {
-      controllaLaCifraGiaAccreditata(giaADiario, ripartoVero.creditoCents);
-      logger.warn('[refundOrder] credito di questa chiave gia uscito e contato: non si registra di nuovo', {
-        orderId: order.id, chiave: opts.idempotencyKey,
-      });
-      return {
-        refundId: `wallet:${opts.idempotencyKey}`,
-        reversedCents: 0,
-        pieno: Number(order.refunded_amount_cents ?? 0) >= grossCents,
-        modo,
-        importoCents: safeAmountCents,
-        creditoCents: ripartoVero.creditoCents,
-        bonificoCents: 0,
-      };
-    }
-  }
+  // (Il segno `wallet:<chiave>` del rimborso in credito finito si guarda piu' sopra, prima del tetto.)
 
   // L'email del cliente, prima dei soldi (vedi `emailDelCliente`). Col bonifico
   // serve all'avviso, e una lettura caduta ferma il rimborso; senza bonifico
@@ -2510,7 +2669,18 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   // 21/8/2026 — Se il bonifico al negozio non e' ancora partito, la sua quota
   // si scala da quello che gli verra' versato (vedi la funzione): una sola
   // copia per tutti i modi di pagare.
-  const reversedCents = await addebitaQuotaVenditoreSeNonPagato(admin, order, sellerShare, stornatoAlNegozio);
+  // R03-005 · onda 3 R03-004 — Il segno del rimborso in credito finito (`wallet:<chiave>`): quando la
+  // quota si toglie dal bonifico da fare entra nella stessa scrittura, cosi' una ripresa che lo trova sa
+  // che non manca niente, e una che non lo trova sa che manca anche la quota.
+  const segnoDelCredito =
+    tipo === 'contanti' && opts.idempotencyKey && ripartoVero.bonificoCents === 0 && ripartoVero.creditoCents > 0
+      ? `wallet:${opts.idempotencyKey}`
+      : undefined;
+  const quotaTolta = await addebitaQuotaVenditoreSeNonPagato(admin, order, sellerShare, stornatoAlNegozio, segnoDelCredito);
+  const reversedCents = quotaTolta.cents;
+  // Onda 3, R03-005 — il bonifico è partito mentre il rimborso usciva e lo storno della quota non è
+  // riuscito: lo stesso promemoria di uno storno caduto qui sopra (REVERSAL_FAILED e avviso, più sotto).
+  if (quotaTolta.recuperoNonRiuscito && !recuperoNonRiuscito) recuperoNonRiuscito = quotaTolta.recuperoNonRiuscito;
   // 13/11/2026 (R17-024) — IL BONIFICO E' USCITO E UNO STORNO DI PRIMA NON E' RIUSCITO: SI DICE, A MANO.
   // Lo storno qui sopra parte solo su TRANSFERRED e la quota non scende dal bonifico (già partito): senza
   // questo avviso i soldi restavano al negozio e nessuno lo sapeva. Col rimborso pieno la cifra è tutto
@@ -2536,14 +2706,19 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   if (tipo === 'contanti' && order.payout_status === 'HELD' && sellerShare > 0) {
     await avvisaDellaQuotaDaTrattenere(admin, order.id, sellerShare, chiave);
   }
+  // Onda 3, R03-007 — il bonifico a mano di questo ordine è già segnato fatto: la quota si riprende dal negozio.
+  if (tipo === 'contanti' && order.payout_status === 'PAID_MANUALLY' && sellerShare > 0) {
+    await avvisaDellaQuotaDaTrattenere(admin, order.id, sellerShare, chiave, true);
+  }
   // R03-005 — il segno del rimborso in credito finito (vedi sopra, `wallet:<chiave>`): si scrive
-  // dopo la quota del negozio, cosi' una ripresa che lo trova sa che non manca niente.
-  if (tipo === 'contanti' && opts.idempotencyKey && ripartoVero.bonificoCents === 0 && ripartoVero.creditoCents > 0) {
+  // dopo la quota del negozio, cosi' una ripresa che lo trova sa che non manca niente. Qui solo quando
+  // non e' entrato con la quota (nessuna quota da togliere dal bonifico da fare: storno, quota zero).
+  if (segnoDelCredito && !quotaTolta.segnoScritto) {
     const errSegno = await aggiungiAllElencoDeiRimborsi(
       admin,
       order.id,
       (order as { stripe_refund_id?: string | null }).stripe_refund_id ?? null,
-      `wallet:${opts.idempotencyKey}`,
+      segnoDelCredito,
     );
     if (errSegno) {
       logger.error('[refundOrder] segno del rimborso in credito non scritto sull ordine', { orderId: order.id, message: errSegno.message });

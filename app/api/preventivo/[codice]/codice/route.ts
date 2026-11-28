@@ -10,6 +10,7 @@ import { ABBONAMENTI, FASCE } from '@/lib/agenzia/preventivo';
 import { CODICE_VALIDO, leggiPreventivoColCodice } from '@/lib/agenzia/preventivo-col-codice';
 import { creaCodice } from '@/lib/agenzia/codice-dal-link';
 import { richiestaDalSito } from '@/lib/agenzia/richiesta-dal-sito';
+import { avvisaDelLinkFermoPerOggi, messaggioDelLinkFermo } from '@/lib/agenzia/link-fermo-per-oggi';
 
 export const runtime = 'nodejs';
 
@@ -43,7 +44,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
   if (!perLink.allowed) return ApiErrors.rateLimited(perLink.retryAfterSec);
   // E sul giorno: al massimo 15 email di codici per link, a nome di MyCity (terzo collaudo, M3).
   const perGiorno = await rateLimitAsync({ key: `preventivo-codice-email-link-giorno:${codice}`, max: 15, windowMs: 24 * 60 * 60_000 });
-  if (!perGiorno.allowed) return ApiErrors.rateLimited(perGiorno.retryAfterSec);
+  if (!perGiorno.allowed) {
+    // Onda 3, R03-011 — chi ha il link può aver consumato il tetto del titolare vero: Nicola lo sa (una volta
+    // al giorno) e chi legge sa che il link si riapre domani e a chi scrivere (lib/agenzia/link-fermo-per-oggi.ts).
+    await avvisaDelLinkFermoPerOggi(codice, 'codici');
+    return ApiErrors.rateLimited(perGiorno.retryAfterSec, messaggioDelLinkFermo('codici'));
+  }
 
   let corpo: unknown;
   try {
