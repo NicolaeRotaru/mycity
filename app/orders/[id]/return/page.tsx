@@ -14,6 +14,15 @@ import { confirmDialog } from '@/components/ConfirmDialog';
 import { apiErrorMessage, friendlyError } from '@/lib/errors';
 import { caricaImmagine } from '@/lib/storage/carica-immagine';
 import { attributoAccept } from '@/lib/storage/regole-secchi';
+import { SECCHIO_PUBBLICO } from '@/lib/storage/percorso-caricamento';
+import {
+  DURATA_LINK_FOTO_RESO,
+  SECCHIO_DEI_RESI,
+  cartellaDelleFotoDelReso,
+  riferimentoFotoPrivata,
+  secchioDelleFotoDelReso,
+  secchioMancante,
+} from '@/lib/storage/foto-del-reso';
 import { acceptSenzaHeic, avvisoFotoHeic, senzaHeic } from '@/lib/immagini/heic-in-jpeg';
 import { recessoAperto, ultimoGiornoDelRecesso } from '@/lib/ordini/termine-del-recesso';
 import { MOTIVO_RIPENSAMENTO } from '@/lib/ordini/recesso';
@@ -55,6 +64,13 @@ const STATI_RITIRABILI = ['REQUESTED', 'APPROVED'];
 const TUTTO_L_ORDINE = 'tutto';
 type RigaDaRendere = RigaOrdine & { id: string; quantity?: number | null; unit_price?: number | string | null; variant_label?: string | null };
 
+/**
+ * 28/11/2026 (onda3 R04-002) — Una foto allegata: cosa si salva nel reso (`riferimento`), cosa
+ * si guarda qui (`anteprima`: per il magazzino chiuso un link a scadenza) e dove sta il file,
+ * per toglierlo davvero quando il cliente la stacca.
+ */
+type FotoDelReso = { riferimento: string; anteprima: string; secchio: string; percorso: string };
+
 export default function NewReturnPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -64,7 +80,7 @@ export default function NewReturnPage() {
   const [reason, setReason] = useState<string>('');
   const [cosaRendo, setCosaRendo] = useState<string>('');
   const [notes, setNotes] = useState('');
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<FotoDelReso[]>([]);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState<any>(null);
@@ -211,13 +227,34 @@ export default function NewReturnPage() {
       // primo livello sia l'identita' di chi carica, e da qui quel livello non si vede piu'.
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Sessione scaduta');
-      const { publicUrl } = await caricaImmagine(supabase, {
-        file,
-        userId: user.id,
-        cartella: `returns/${params.id}`,
-        etichetta: file.name,
-      });
-      setPhotos((p) => [...p, publicUrl]);
+      // 28/11/2026 (onda3 R04-002) — Nel magazzino chiuso dei resi quando ha la sua regola
+      // (lib/storage/foto-del-reso.ts), se no in `products` come prima. Se il magazzino chiuso
+      // nel deposito non c'è ancora, si ripiega su `products`: il cliente la foto la allega lo stesso.
+      const carica = (secchio: string) =>
+        caricaImmagine(supabase, {
+          file,
+          userId: user.id,
+          secchio,
+          cartella: cartellaDelleFotoDelReso(secchio, params.id),
+          etichetta: file.name,
+        });
+      let secchio = secchioDelleFotoDelReso();
+      let esito: Awaited<ReturnType<typeof carica>>;
+      try {
+        esito = await carica(secchio);
+      } catch (e) {
+        if (secchio === SECCHIO_PUBBLICO || !secchioMancante(e)) throw e;
+        secchio = SECCHIO_PUBBLICO;
+        esito = await carica(secchio);
+      }
+      let foto: FotoDelReso = { riferimento: esito.publicUrl, anteprima: esito.publicUrl, secchio, percorso: esito.percorso };
+      if (secchio === SECCHIO_DEI_RESI) {
+        const { data: firmato } = await supabase.storage
+          .from(SECCHIO_DEI_RESI)
+          .createSignedUrl(esito.percorso, DURATA_LINK_FOTO_RESO);
+        foto = { ...foto, riferimento: riferimentoFotoPrivata(esito.percorso), anteprima: firmato?.signedUrl ?? '' };
+      }
+      setPhotos((p) => [...p, foto]);
     } catch (e) {
       // Qui il messaggio grezzo del deposito arrivava al cliente senza passare da
       // nessuna traduzione: «The object exceeded the maximum allowed size», in
@@ -243,7 +280,7 @@ export default function NewReturnPage() {
           orderItemId: articoloScelto,
           reason,
           notes: notes || undefined,
-          photoUrls: photos,
+          photoUrls: photos.map((f) => f.riferimento),
         }),
       });
       const data = await r.json();
@@ -512,17 +549,32 @@ export default function NewReturnPage() {
           {/* 27/8/2026 (R117) — ogni foto allegata al reso si chiamava «prova»:
               otto foto, otto volte la stessa parola. Almeno si numerano. */}
           {photos.map((p, i) => (
-            <div key={p} className="relative">
-              <img
-                src={p}
-                alt={`Foto ${i + 1} allegata alla richiesta di reso`}
-                loading="lazy"
-                className="h-20 w-20 rounded-lg object-cover ring-1 ring-cream-300"
-              />
-              {/* 5/11/2026 — La foto sbagliata si stacca: prima l'elenco cresceva e basta. */}
+            <div key={p.riferimento} className="relative">
+              {p.anteprima ? (
+                <img
+                  src={p.anteprima}
+                  alt={`Foto ${i + 1} allegata alla richiesta di reso`}
+                  loading="lazy"
+                  className="h-20 w-20 rounded-lg object-cover ring-1 ring-cream-300"
+                />
+              ) : (
+                <span className="flex h-20 w-20 items-center justify-center rounded-lg bg-cream-100 text-xs text-ink-600 ring-1 ring-cream-300">
+                  Foto {i + 1}
+                </span>
+              )}
+              {/* 5/11/2026 — La foto sbagliata si stacca: prima l'elenco cresceva e basta.
+                  28/11/2026 (onda3 R04-002) — …e si toglie anche dall'archivio: prima restava lì,
+                  senza nessun reso che la nominasse, raggiungibile da chi aveva il link. */}
               <button
                 type="button"
-                onClick={() => setPhotos((tutte) => tutte.filter((x) => x !== p))}
+                onClick={() => {
+                  setPhotos((tutte) => tutte.filter((x) => x.riferimento !== p.riferimento));
+                  try {
+                    void Promise.resolve(supabase.storage.from(p.secchio).remove([p.percorso])).catch(() => undefined);
+                  } catch {
+                    /* al meglio: la foto è già fuori dal reso */
+                  }
+                }}
                 aria-label={`Togli la foto ${i + 1}`}
                 // 12/11/2026 (R07-008) — il tasto era 24 px, la metà dei 44 minimi: ora l'area
                 // che si tocca è 44 px e dentro resta il pallino visibile da 24. Sporge di 8 px,
@@ -546,7 +598,7 @@ export default function NewReturnPage() {
                    rotto scattata con l'iPhone non la vedeva nemmeno comparire nella finestra di
                    scelta: il file c'era, il campo lo nascondeva. La lista arriva dalla stessa
                    regola che poi rifiuta il file. */
-                accept={acceptSenzaHeic(attributoAccept())}
+                accept={acceptSenzaHeic(attributoAccept(secchioDelleFotoDelReso()))}
                 className="sr-only"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
