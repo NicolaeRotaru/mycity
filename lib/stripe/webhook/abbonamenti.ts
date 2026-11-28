@@ -166,7 +166,7 @@ export async function handleSellerSubscription(session: Stripe.Checkout.Session)
           await admin.from('notifications').insert({
             category: CATEGORIA_DEGLI_AVVISI_DELL_ABBONAMENTO,
             user_id: sellerId,
-            title: '⚠️ Hai due abbonamenti',
+            title: 'Hai due abbonamenti',
             body: `Risultano due abbonamenti venditore (${PREZZO_ABBONAMENTO_MESE}/mese). Disdici quello in più da «Gestisci abbonamento» e scrivici per il rimborso.`,
             link: '/seller/dashboard',
           }),
@@ -203,7 +203,7 @@ export async function handleSellerSubscription(session: Stripe.Checkout.Session)
       // questo tipo di avviso: senza, gli interruttori non spegnevano niente.
       category: CATEGORIA_DEGLI_AVVISI_DELL_ABBONAMENTO,
       user_id: sellerId,
-      title: '✅ Abbonamento attivo',
+      title: 'Abbonamento attivo',
       body: `Il tuo abbonamento venditore (${PREZZO_ABBONAMENTO_MESE}/mese) è attivo. Grazie!`,
       link: '/seller/dashboard',
     }),
@@ -281,7 +281,7 @@ export async function handleInvoicePaymentFailed(invoice: Stripe.Invoice) {
         // questo tipo di avviso: senza, gli interruttori non spegnevano niente.
         category: CATEGORIA_DEGLI_AVVISI_DELL_ABBONAMENTO,
         user_id: r.id,
-        title: '⚠️ Pagamento abbonamento non riuscito',
+        title: 'Pagamento abbonamento non riuscito',
         body: 'Non siamo riusciti ad addebitare l’abbonamento mensile. Aggiorna il metodo di pagamento.',
         link: '/seller/dashboard',
       }),
@@ -316,7 +316,7 @@ export async function fatturaServiziRifiutata(subscriptionId: string | null): Pr
     await admin.from('notifications').insert({
       category: CATEGORIA_DEGLI_AVVISI_DELL_ABBONAMENTO,
       user_id: (data as { seller_id: string }).seller_id,
-      title: '⚠️ Pagamento dell’abbonamento non riuscito',
+      title: 'Pagamento dell’abbonamento non riuscito',
       body: 'Non siamo riusciti ad addebitare l’abbonamento dei servizi di questo mese. Scrivici dall’Aiuto e lo sistemiamo insieme.',
       link: PERCORSO_ABBONAMENTO,
     }),

@@ -151,7 +151,7 @@ describe('contestazione piena su un ordine con un reso già stornato, poi vinta'
     expect(vinta, 'col 500 Stripe riprova per tre giorni e nessuno sa della vittoria').toBe(200);
     expect(ordine()).toMatchObject({ payout_status: 'HELD', dispute_status: 'WON', stripe_transfer_id: null });
     expect(ordine().payout_tentativo, 'col tentativo vecchio Stripe restituisce il bonifico già stornato').toBe(1);
-    expect(avvisi()).toContain('✓ Chargeback vinto');
+    expect(avvisi()).toContain('Chargeback vinto');
   });
 
   it('senza la 126, su un ordine già rimesso in coda una volta: il tentativo sale a 2, non torna a 1 (riesame del 16/10)', async () => {

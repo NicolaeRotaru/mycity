@@ -500,7 +500,7 @@ export async function registraSullOrdine(
       orderId: ordine.id, centesimi: conto.quotaNegozioCents,
     });
     await notifyAdmins(
-      '⚠️ Quota del negozio da recuperare a mano',
+      'Quota del negozio da recuperare a mano',
       `Dal cruscotto Stripe è uscito un rimborso di ${formatPriceFromCents(conto.nuovoCents)} sull'ordine ${ordine.id}. ` +
         'Il bonifico al negozio era già partito e uno storno precedente su questo ordine non è riuscito: ' +
         `ai soldi da riprendere al negozio si aggiungono ${formatPriceFromCents(conto.quotaNegozioCents)}. ` +
@@ -537,7 +537,7 @@ export async function registraSullOrdine(
     // uno storno doppio, perché l'errore può essere una risposta di Stripe
     // persa per strada, con lo storno fatto davvero.
     await notifyAdmins(
-      '⚠️ Storno al venditore non riuscito',
+      'Storno al venditore non riuscito',
       `Dal cruscotto Stripe è uscito un rimborso di ${formatPriceFromCents(conto.nuovoCents)} sull'ordine ${ordine.id}, ` +
         `ma i ${formatPriceFromCents(conto.quotaNegozioCents)} di quota del negozio non risultano rientrati (${motivo}). ` +
         "Prima di recuperarli a mano, guarda su Stripe (Connect → il bonifico dell'ordine → Storni): la risposta di Stripe " +
@@ -573,7 +573,7 @@ async function fermaIBonificiDelCarrello(
     chargeId: charge.id, daDividere, ordini: ids,
   });
   await notifyAdmins(
-    '⚠️ Rimborso dal cruscotto da dividere fra i negozi',
+    'Rimborso dal cruscotto da dividere fra i negozi',
     `Dal cruscotto Stripe è uscito un rimborso di ${formatPriceFromCents(daDividere)} su un pagamento che copre ${ordini.length} ordini ` +
       `(${ids.map((i) => i.slice(0, 8)).join(', ')}). Stripe non dice a quale negozio appartiene: i bonifici di questi ordini sono fermi ` +
       'finché il rimborso non viene diviso. Si divide dal pannello, nella pagina Ordini, riquadro «Rimborsi dal cruscotto da dividere»: ' +

@@ -139,7 +139,7 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
       'richiesta di informazioni aperta sugli ordini',
     );
     await notifyAdmins(
-      'ℹ️ La banca chiede informazioni su un pagamento',
+      'La banca chiede informazioni su un pagamento',
       `Richiesta di informazioni ${dispute.id} sull'ordine ${orders[0].id}${orders.length > 1 ? ` (+${orders.length - 1})` : ''} — ${formatPriceFromCents(dispute.amount ?? 0)}. Nessun soldo tolto, nessuno storno al negozio: il bonifico non ancora partito resta fermo finché la banca chiude.`,
       '/admin/disputes',
     );
@@ -281,7 +281,7 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
 
   if (daControllare.length > 0) {
     await notifyAdmins(
-      '⚠️ Storno al negozio da controllare',
+      'Storno al negozio da controllare',
       `Contestazione bancaria ${dispute.id}: ${daControllare.map((d) => d.testo).join(' ')}`,
       '/admin/disputes',
     );
@@ -290,7 +290,7 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
   // R23-012 — Una volta per contestazione: anche col negozio non ancora pagato (niente storno), e
   // anche se il prelievo arriva prima di `created` (due passaggi, un avviso).
   await notifyAdmins(
-    '⚠️ Chargeback aperto',
+    'Chargeback aperto',
     `Contestazione bancaria su ordine ${orders[0].id}${orders.length > 1 ? ` (+${orders.length - 1})` : ''} — ${formatPriceFromCents(dispute.amount ?? 0)}.`,
     '/admin/disputes',
     { unaVoltaPer: `chargeback-aperto:${dispute.id}` },
@@ -454,7 +454,7 @@ export async function handleDisputeClosed(dispute: Stripe.Dispute) {
       });
     }
 
-    await notifyAdmins('✓ Chargeback vinto', `Contestazione vinta su ordine ${ids[0]}. Payout rimesso in coda.`, '/admin/disputes');
+    await notifyAdmins('Chargeback vinto', `Contestazione vinta su ordine ${ids[0]}. Payout rimesso in coda.`, '/admin/disputes');
   } else if (dispute.status === 'lost' && contestazioneDiUnaParte(dispute, orders)) {
     // R11-023 — persa su una PARTE del carrello: niente annulli, merce a scaffale o «rimborsato per
     // intero» sugli ordini degli altri negozi. Bonifici fermi (LOST), la perdita la divide Nicola.
@@ -464,7 +464,7 @@ export async function handleDisputeClosed(dispute: Stripe.Dispute) {
       'contestazione persa su una parte del carrello',
     );
     await notifyAdmins(
-      '✕ Chargeback perso su una parte del carrello',
+      'Chargeback perso su una parte del carrello',
       `Contestazione ${dispute.id} persa per ${formatPriceFromCents(dispute.amount ?? 0)} su un pagamento di ${ids.length} ordine/i (${ids.map((id) => id.slice(0, 8)).join(', ')}). Nessun ordine annullato: i bonifici di questi ordini sono fermi finché non dividi la perdita fra i negozi.`,
       '/admin/disputes',
     );
@@ -545,7 +545,7 @@ export async function handleDisputeClosed(dispute: Stripe.Dispute) {
       }
     }
     await notifyAdmins(
-      '✕ Chargeback perso',
+      'Chargeback perso',
       `Contestazione persa su ordine ${ids[0]}. ${consegnati.length > 0 ? 'La merce era gia stata consegnata: la giacenza non e stata toccata.' : 'Ordine annullato.'}` +
         (scaffaleNonRiuscito.length > 0
           ? ` La merce di ${scaffaleNonRiuscito.length} ordine/i non e tornata a scaffale: la giacenza va sistemata a mano.`
@@ -565,7 +565,7 @@ export async function handleDisputeClosed(dispute: Stripe.Dispute) {
       'richiesta di informazioni chiusa sugli ordini',
     );
     await notifyAdmins(
-      'ℹ️ Richiesta di informazioni chiusa',
+      'Richiesta di informazioni chiusa',
       `La banca ha chiuso la richiesta sull'ordine ${ids[0]} senza contestazione: il bonifico al negozio riparte al prossimo giro.`,
       '/admin/disputes',
     );

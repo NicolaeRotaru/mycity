@@ -34,7 +34,8 @@ const TIPIZZATI = [
   'lib/email/avviso-messaggio-negozio.ts',
   'lib/ordini/rivendica-il-codice-sconto.ts',
 ];
-const RIMASTI = ['app/orders/[id]/return/page.tsx', 'lib/analytics/server.ts'];
+// Onda 3, cucitura C (CUC-R11-001): tipizzato anche lib/analytics/server.ts; resta la pagina del reso (giro 3).
+const RIMASTI = ['app/orders/[id]/return/page.tsx'];
 
 function elencoAdAvviso(): string[] {
   const config = JSON.parse(readFileSync(join(ROOT, '.eslintrc.json'), 'utf8')) as {

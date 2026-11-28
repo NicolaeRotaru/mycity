@@ -64,8 +64,7 @@
     },
     {
       "files": [
-        "app/orders/\\[id\\]/return/page.tsx",
-        "lib/analytics/server.ts"
+        "app/orders/\\[id\\]/return/page.tsx"
       ],
       "rules": {
         "@typescript-eslint/no-explicit-any": "warn"
