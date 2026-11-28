@@ -1898,11 +1898,20 @@ async function laParteDeiRimborsiSenzaOrdine(
   senzaOrdine: ReadonlyArray<Stripe.Refund>,
 ): Promise<number> {
   if (senzaOrdine.length === 0) return 0;
+  // 28/11/2026 (onda 3, R14-003) — SI LEGGONO SOLO LE DIVISIONI DI QUESTO PAGAMENTO.
+  // Si leggeva tutto il registro dei rimborsi (`order.refund`, anche quelli di tutti gli altri ordini)
+  // e si filtrava qui: PostgREST si ferma a mille righe, e con un registro più lungo la divisione di
+  // questo pagamento poteva restare fuori. Il rimborso diviso si contava allora per intero, il reso
+  // ripreso sembrava «non contato» e al negozio la quota si toglieva una seconda volta. Adesso il
+  // filtro su origine e pagamento lo fa il database: le righe sono quelle di un pagamento solo.
+  if (!order.stripe_payment_intent) return senzaOrdine.reduce((s, r) => s + (r.amount ?? 0), 0);
   const { data, error } = await getAdminSupabase()
     .from('audit_logs')
     .select('metadata')
     .eq('action', 'order.refund')
-    .eq('target_table', 'orders');
+    .eq('target_table', 'orders')
+    .eq('metadata->>origine', 'divisione_del_rimborso_dal_cruscotto')
+    .eq('metadata->>pagamento', order.stripe_payment_intent);
   if (error) throw new Error(`refundOrder: divisioni dei rimborsi dal cruscotto non lette: ${error.message}`);
   const divisioni = ((data ?? []) as Array<{ metadata?: Record<string, unknown> | null }>)
     .map((r) => r.metadata ?? {})

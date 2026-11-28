@@ -97,6 +97,10 @@ beforeEach(() => {
     audit_logs: [{
       id: 'divisione-1', action: 'order.refund', target_table: 'orders', target_id: null,
       metadata: { origine: 'divisione_del_rimborso_dal_cruscotto', pagamento: 'pi_1', rimborsi: ['re_cruscotto'], parti: { o1: 500, o2: 2500 } },
+      // Onda 3, R14-003 — la lettura filtra nel database su `metadata->>origine` e `metadata->>pagamento`:
+      // il database finto confronta la colonna col nome intero, quindi i due valori stanno anche qui.
+      'metadata->>origine': 'divisione_del_rimborso_dal_cruscotto',
+      'metadata->>pagamento': 'pi_1',
     }],
   });
   stato.db.rispostaRpc = (nome, a) => {
