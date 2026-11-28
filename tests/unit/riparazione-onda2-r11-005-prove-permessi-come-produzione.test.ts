@@ -116,7 +116,7 @@ describe('① lo script dei nomi scrive l’elenco delle mancanti', () => {
   /** Lancia lo script vero con un `pg` finto il cui registro ha tutte le migrazioni tranne `mancanti`. */
   function lanciaLoScript(mancanti: string[], esporta: string | null) {
     const righe = NUMERATE.filter((f) => !mancanti.includes(f)).map((f) => {
-      const m = f.match(/^(\d{3}[a-z]?)_(.+)\.sql$/)!;
+      const m = f.match(/^(\d{3}(?:z?[a-z])?)_(.+)\.sql$/)!;
       return { version: m[1], name: m[2], statements: null };
     });
     const pgFinto = join(CARTELLA, `pg-finto-${mancanti.length}.mjs`);

@@ -49,7 +49,8 @@ const stato = vi.hoisted(() => {
     };
     c.then = (ok: (r: Esito) => unknown, ko?: (e: unknown) => unknown) => {
       const r: Esito = tavola === 'categories'
-        ? { data: [{ id: 'c-alim', name: 'Casa', slug: 'casa', parent_id: null }], error: null }
+        // 28/11/2026 (R13-002) — La spunta vale solo sugli alimenti: la categoria del prodotto è Alimentari.
+        ? { data: [{ id: 'c-alim', name: 'Alimentari', slug: 'alimentari', parent_id: null }], error: null }
         : { data: [], error: null };
       return Promise.resolve(r).then(ok, ko);
     };
@@ -94,7 +95,7 @@ const { default: PaginaNuovo } = await import('@/app/seller/products/new/page');
 const PANE = {
   id: SORGENTE, seller_id: 'negozio-1', name: 'Pane di Altamura', description: 'Pane di semola rimacinata, cotto nel forno a legna ogni mattina.',
   price: 4, compare_at_price: null, unit: 'pezzo', condition: null, stock: 6, category_id: 'c-alim',
-  images: ['https://x/pane.jpg'], attributes: {}, tags: [], express_enabled: true, status: 'available',
+  images: ['https://x/pane.jpg'], attributes: { allergeni: 'Glutine', ingredienti: 'Semola rimacinata, acqua, lievito madre, sale' }, tags: [], express_enabled: true, status: 'available',
 };
 
 const accesi: Root[] = [];
