@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client';
-import { getCart, saveCart, clearCart, fondiCarrelli, CART_UPDATED_AT_KEY, type CartItem } from '@/lib/cart';
+import { getCart, saveCart, clearCart, fondiCarrelli, fondiDaUnaBase, CART_UPDATED_AT_KEY, type CartItem, type RigaDellaBase } from '@/lib/cart';
 import { idUtenteInMemoria } from '@/components/hooks/useUtente';
 import { allineaUtenteDelBrowser } from '@/lib/account/piu-account';
 
@@ -59,17 +59,43 @@ const SYNCED_AT_KEY = 'mc_cart_synced_at';
  * vecchia (solo un numero) vale come `locale` senza `cloud`: si segue la regola di prima finché il primo
  * allineamento non la riscrive.
  */
-type Allineamento = { locale: number; cloud: number };
-function getAllineamento(): Allineamento {
+/*
+ * 28/11/2026 (onda 3, R19-008) — E UNA TERZA: IL CARRELLO DI QUEL MOMENTO.
+ *
+ * Quando erano cambiati tutti e due (il computer aveva aggiunto il latte, il telefono tolto la torta o
+ * pagato la spesa), la fusione «quantità più alta» non sapeva distinguere «tolta là» da «aggiunta qui»
+ * e la torta tornava. Adesso l'allineamento ricorda anche le righe che locale e cloud avevano uguali
+ * (`base`: prodotto, variante, quantità), e la fusione confronta ogni riga con quella
+ * (`fondiDaUnaBase` in lib/cart.ts): cambiata da una parte sola vale quella parte, anche tolta;
+ * cambiata da tutte e due vale la quantità più alta, come prima. Nessun orologio di un altro
+ * dispositivo entra nel conto. Sta nella stessa chiave, codificata, così va e viene con l'account
+ * (lib/account/piu-account.ts sposta `mc_cart_synced_at`) e le versioni di prima leggono ancora i
+ * primi due numeri. Senza `base` (chiave scritta da una versione di prima) si fonde come prima.
+ */
+type Allineamento = { locale: number; cloud: number; base: RigaDellaBase[] | null };
+function leggiBase(testo: string | undefined): RigaDellaBase[] | null {
+  if (!testo) return null;
   try {
-    const [locale, cloud] = (localStorage.getItem(SYNCED_AT_KEY) ?? '').split(':');
-    return { locale: Number(locale) || 0, cloud: Number(cloud) || 0 };
+    const righe: unknown = JSON.parse(decodeURIComponent(testo));
+    if (!Array.isArray(righe)) return null;
+    return righe
+      .filter((r): r is RigaDellaBase => !!r && typeof (r as RigaDellaBase).id === 'string' && Number.isFinite((r as RigaDellaBase).quantity))
+      .map((r) => ({ id: r.id, ...(r.variantId ? { variantId: r.variantId } : {}), quantity: r.quantity }));
   } catch {
-    return { locale: 0, cloud: 0 };
+    return null;
   }
 }
-function setAllineamento(locale: number, cloud: number) {
-  try { localStorage.setItem(SYNCED_AT_KEY, `${locale}:${cloud}`); } catch { /* noop */ }
+function getAllineamento(): Allineamento {
+  try {
+    const [locale, cloud, base] = (localStorage.getItem(SYNCED_AT_KEY) ?? '').split(':');
+    return { locale: Number(locale) || 0, cloud: Number(cloud) || 0, base: leggiBase(base) };
+  } catch {
+    return { locale: 0, cloud: 0, base: null };
+  }
+}
+function setAllineamento(locale: number, cloud: number, righe: ReadonlyArray<{ id: string; variantId?: string; quantity: number }>) {
+  const base = righe.map((r) => ({ id: r.id, ...(r.variantId ? { variantId: r.variantId } : {}), quantity: r.quantity }));
+  try { localStorage.setItem(SYNCED_AT_KEY, `${locale}:${cloud}:${encodeURIComponent(JSON.stringify(base))}`); } catch { /* noop */ }
 }
 
 export default function CartCrossDeviceSync() {
@@ -96,11 +122,14 @@ export default function CartCrossDeviceSync() {
       // dispositivo (saveCart la avanza): mai quella scritta da un altro orologio.
       const prendiIlCloud = () => {
         saveCart(cloudItems, { dallAltroDispositivo: true });
-        setAllineamento(getLocalUpdatedAt(), cloudUpdated);
+        setAllineamento(getLocalUpdatedAt(), cloudUpdated, cloudItems);
       };
       // Tutte e due le liste, e per la stessa riga la quantità più alta (vedi sotto, R092).
+      // R19-008 — Con la base dell'ultimo allineamento una riga tolta da una parte sola resta tolta.
       const fondi = async () => {
-        const fuso = fondiCarrelli(localItems, cloudItems);
+        const fuso = allineato.base && allineato.cloud > 0
+          ? fondiDaUnaBase(allineato.base, localItems, cloudItems)
+          : fondiCarrelli(localItems, cloudItems);
         saveCart(fuso, { dallAltroDispositivo: true });
         // Se dalla fusione è uscito qualcosa che il cloud non aveva, il cloud adesso è quello
         // vecchio: si rimanda su, altrimenti al prossimo accesso da un altro dispositivo la roba
@@ -108,7 +137,7 @@ export default function CartCrossDeviceSync() {
         const cloudEraGiaCosi =
           fuso.length === cloudItems.length &&
           fuso.every((r, i) => r.id === cloudItems[i].id && r.quantity === cloudItems[i].quantity);
-        if (cloudEraGiaCosi) setAllineamento(getLocalUpdatedAt(), cloudUpdated);
+        if (cloudEraGiaCosi) setAllineamento(getLocalUpdatedAt(), cloudUpdated, cloudItems);
         else await syncUp(uid, fuso);
       };
 
@@ -184,7 +213,7 @@ export default function CartCrossDeviceSync() {
             { onConflict: 'user_id' },
           );
         if (error) return;
-        setAllineamento(fotografia, now);
+        setAllineamento(fotografia, now, items);
       } catch {
         // Rete caduta: l'allineamento non avanza, al prossimo giro si riprova.
       }

@@ -53,6 +53,49 @@ export const fondiCarrelli = (locale: CartItem[], cloud: CartItem[]): CartItem[]
   return fuso;
 };
 
+/** Una riga del carrello com'era all'ultimo allineamento col cloud: solo quello che serve a confrontare. */
+export type RigaDellaBase = { id: string; variantId?: string; quantity: number };
+
+/**
+ * 28/11/2026 (onda 3, R19-008) — FONDERE SAPENDO DA DOVE SI È PARTITI.
+ *
+ * `fondiCarrelli` non sa com'era il carrello prima: una riga che c'è da una parte sola può essere
+ * «aggiunta qui» o «tolta là», e lei la tiene sempre. Così, quando tutti e due i dispositivi erano
+ * cambiati dall'ultimo allineamento, la torta tolta dal telefono (o la spesa appena pagata, tolta dal
+ * server) tornava dal computer che intanto aveva aggiunto il latte.
+ *
+ * Qui si confronta ogni riga con la sua quantità all'ultimo allineamento (`base`, il carrello che
+ * locale e cloud avevano uguale), senza orologi:
+ *  · cambiata solo da una parte → vale quella parte (anche se l'ha tolta, anche se l'ha abbassata);
+ *  · cambiata da tutte e due → la quantità più alta, come prima: un cambio voluto non si perde mai;
+ *  · una riga nuova (non c'era nella base) resta sempre, da qualunque parte arrivi.
+ * I dati descrittivi li porta il cloud, come in `fondiCarrelli`.
+ */
+export const fondiDaUnaBase = (base: RigaDellaBase[], locale: CartItem[], cloud: CartItem[]): CartItem[] => {
+  const quantitaDi = (righe: Array<{ id: string; variantId?: string; quantity: number }>, r: { id: string; variantId?: string }) =>
+    righe.find((x) => sameLine(x, r))?.quantity ?? 0;
+  const decidi = (l: CartItem | undefined, c: CartItem | undefined): CartItem | null => {
+    const riga = (l ?? c)!;
+    const b = quantitaDi(base, riga);
+    const ql = l?.quantity ?? 0;
+    const qc = c?.quantity ?? 0;
+    const q = ql === b ? qc : qc === b ? ql : Math.max(ql, qc);
+    if (q < 1) return null;
+    return { ...(l ?? {}), ...(c ?? {}), quantity: Math.min(q, MAX_PEZZI_PER_ARTICOLO) } as CartItem;
+  };
+  const fuso: CartItem[] = [];
+  for (const l of locale) {
+    const r = decidi(l, cloud.find((c) => sameLine(c, l)));
+    if (r) fuso.push(r);
+  }
+  for (const c of cloud) {
+    if (locale.some((l) => sameLine(l, c))) continue;
+    const r = decidi(undefined, c);
+    if (r) fuso.push(r);
+  }
+  return fuso;
+};
+
 
 /**
  * 22/8/2026 — IL CARRELLO NON AVEVA UN TETTO, IL SERVER SÌ.
