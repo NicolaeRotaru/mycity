@@ -1,16 +1,5 @@
 import { COMPENSO_RIDER_CENTS, COMPENSO_RIDER_NEGOZIO_IN_PIU_CENTS } from './constants';
 
-/** Gli ingressi del conto della spedizione di un gruppo (un negozio). */
-export type IngressiSpedizione = {
-  subtotal: number;
-  storeLat: number | null;
-  storeLng: number | null;
-  deliveryLat: number | null;
-  deliveryLng: number | null;
-  pickupInStore: boolean;
-  freeShipping?: boolean;
-};
-
 /**
  * La spedizione che il cliente paga per un gruppo (un negozio) OLTRE alla consegna. FONTE UNICA:
  * la usano la cassa e, attraverso `prezziDelCarrello`, le due rotte che creano l'ordine, così
@@ -29,8 +18,10 @@ export type IngressiSpedizione = {
  * `shipping_cost` dell'ordine e la riga «Spedizione» di Stripe nascono da qui. Se un giorno
  * tornasse una spedizione a pagamento, torna qui e da nessun'altra parte.
  * 16/11/2026 (R29-005) — Senza ingressi: sette argomenti che non cambiavano niente facevano credere
- * a chi legge che la spedizione dipendesse ancora da soglia e distanza. `shippingCentsFor` li
- * accetta ancora (e li ignora) solo perché lib/ordini/prezzi.ts glieli passa.
+ * a chi legge che la spedizione dipendesse ancora da soglia e distanza.
+ * 28/11/2026 (onda 3, CUC-R12-002) — Anche `shippingCentsFor` non ne prende più: lib/ordini/prezzi.ts
+ * glieli passava e lei li ignorava. Se un giorno la spedizione tornasse a dipendere da qualcosa, gli
+ * ingressi tornano qui insieme alla regola, non prima.
  *
  * Il codice «Spedizione gratuita» non passa più da qui: qui non c'è più niente da azzerare. Toglie
  * la consegna in `prezziDelCarrello`, e il fattorino lo paga la piattaforma (vedi lì).
@@ -39,8 +30,8 @@ export function shippingForEuro(): number {
   return 0;
 }
 
-/** Come shippingForEuro ma restituisce centesimi interi. Gli ingressi non cambiano niente (vedi sopra). */
-export function shippingCentsFor(_opts?: IngressiSpedizione): number {
+/** Come shippingForEuro ma restituisce centesimi interi. Senza ingressi (vedi sopra). */
+export function shippingCentsFor(): number {
   return Math.round(shippingForEuro() * 100);
 }
 
