@@ -136,8 +136,18 @@ export function __resetRateLimitBuckets(): void {
 // Se UPSTASH_REDIS_REST_URL non e' configurato, fallback automatico a
 // in-memory. Zero changes per il caller.
 
-const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL;
-const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
+/**
+ * 28/11/2026 (onda 3, R16-011) — LE DUE VARIABILI SI LEGGONO RIPULITE, COME LE LEGGE IL SEMAFORO.
+ *
+ * Qui si leggevano così com'erano. Un «a capo» incollato in fondo su Vercel (succede: R23-009 l'ha
+ * visto col segreto dei lavori) rende l'indirizzo `https://…\n/pipeline` e il gettone un'intestazione
+ * che fetch rifiuta: ogni richiesta finiva nel ripiego in memoria, un contatore per copia, mentre
+ * /api/health (`valorePresente`, che ripulisce) e il conto degli errori (lib/logger.ts) le davano per
+ * buone. Cioè il freno largo che il registro descrive, col semaforo verde. Ora si tolgono gli spazi
+ * ai bordi e la barra finale dell'indirizzo; una variabile di soli spazi vale come assente.
+ */
+const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL?.trim().replace(/\/+$/, '') || undefined;
+const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN?.trim() || undefined;
 
 import { logger } from '@/lib/logger';
 import { segretiCombaciano } from '@/lib/api/segreti';
