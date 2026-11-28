@@ -167,6 +167,17 @@ async function resoTuttoDaUnAltro(admin: SupabaseClient, order: OrdineDaAnnullar
   }
 }
 
+/** R18-005 (collaudo 3) — La merce di quest'ordine annullato è già tornata in vendita? Nel dubbio (lettura caduta) no. */
+async function laMerceETornataInVendita(admin: SupabaseClient, orderId: string): Promise<boolean> {
+  try {
+    const { data, error } = await admin.from('orders').select('stock_restored_at').eq('id', orderId).maybeSingle();
+    if (error || !data) return false;
+    return Boolean((data as { stock_restored_at?: string | null }).stock_restored_at);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 28/11/2026 (onda 2, R06-011) — Il rimborso sulla carta è caduto dopo che questo annullo aveva preso il
  * turno (CANCELED): l'ordine torna allo stato di prima, così si può riprovare. Solo se è ancora annullato
@@ -181,12 +192,19 @@ async function riportaInVitaDopoIlRimborsoCaduto(admin: SupabaseClient, order: O
       .from('orders')
       .update({ delivery_status: stato, canceled_at: null })
       .eq('id', order.id)
-      .eq('delivery_status', 'CANCELED');
+      .eq('delivery_status', 'CANCELED')
+      // 28/11/2026 (onda 3, R18-005, collaudo 3) — Un ordine la cui merce è già tornata in vendita non
+      // torna vivo: il fattorino lo consegnerebbe e in vetrina resterebbe un pezzo fantasma (il prossimo
+      // annullo trova il segno e non toglie niente). Resta annullato, e gli amministratori lo sanno.
+      .is('stock_restored_at', null);
     if (order.refunded_amount_cents != null) q = q.eq('refunded_amount_cents', Number(order.refunded_amount_cents));
     const { data, error } = await q.select('id');
     if (!error && Array.isArray(data) && data.length > 0) return;
     if (error) motivo = error.message;
     else if (await resoTuttoDaUnAltro(admin, order)) return;
+    else if (await laMerceETornataInVendita(admin, order.id)) {
+      motivo = 'la sua merce è già tornata in vendita, quindi resta annullato: non lo rimetto in consegna';
+    }
   } catch (err) {
     motivo = err instanceof Error ? err.message : String(err);
   }
