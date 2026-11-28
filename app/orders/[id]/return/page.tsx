@@ -28,6 +28,7 @@ import { recessoAperto, ultimoGiornoDelRecesso } from '@/lib/ordini/termine-del-
 import { MOTIVO_RIPENSAMENTO } from '@/lib/ordini/recesso';
 import { nomeDellaRigaOrdine, type RigaOrdine } from '@/lib/ordini/riga-ordine';
 import { formatPrice } from '@/lib/format';
+import { articoliGiaRimborsati, percheNonSiChiedeUnAltroReso, type ResoGiaChiesto } from '@/lib/ordini/un-altro-reso';
 import { useTranslations } from 'next-intl';
 import { Package, RefreshCw, AlertTriangle, MessageSquare, Clock, Pencil, type LucideIcon } from 'lucide-react';
 
@@ -86,6 +87,7 @@ export default function NewReturnPage() {
   const [order, setOrder] = useState<any>(null);
   const [loaded, setLoaded] = useState(false);
   const [resoAperto, setResoAperto] = useState<{ id: string; status: string } | null>(null);
+  const [resiRimborsati, setResiRimborsati] = useState<ResoGiaChiesto[]>([]);
   const [ritiroInCorso, setRitiroInCorso] = useState(false);
   // 5/11/2026 — Una lettura caduta non è «ordine non trovato»: si offre «Riprova».
   const [letturaFallita, setLetturaFallita] = useState(false);
@@ -94,13 +96,17 @@ export default function NewReturnPage() {
   useEffect(() => {
     (async () => {
       setLetturaFallita(false);
-      const [{ data, error }, { data: aperti }] = await Promise.all([
+      const [{ data, error }, { data: aperti }, rimborsati] = await Promise.all([
         supabase
           .from('orders')
-          .select('id, total_price, delivered_at, created_at, delivery_status, payment_method, stripe_payment_intent, wallet_applied_cents, order_items ( id, quantity, unit_price, product_name, variant_label, products ( name ) )')
+          .select('id, total_price, delivered_at, created_at, delivery_status, payment_method, payment_status, stripe_payment_intent, wallet_applied_cents, order_items ( id, quantity, unit_price, product_name, variant_label, products ( name ) )')
           .eq('id', params.id)
           .single(),
         supabase.from('returns').select('id, status').eq('order_id', params.id).in('status', STATI_APERTI).limit(1),
+        // R18-004 — Anche i resi già rimborsati: la stessa regola della rotta (lib/ordini/un-altro-reso.ts).
+        // Se la lettura cade si decide come prima, sui soli aperti: il server ha comunque l'ultima parola.
+        (async () => supabase.from('returns').select('status, order_item_id').eq('order_id', params.id).in('status', ['REFUNDED']))()
+          .catch(() => ({ data: null })),
       ]);
       // PGRST116 = nessuna riga (id inesistente o ordine non tuo): quello sì è «non trovato».
       if (error && (error as { code?: string }).code !== 'PGRST116') {
@@ -110,6 +116,8 @@ export default function NewReturnPage() {
       }
       setOrder(data);
       setResoAperto((aperti as Array<{ id: string; status: string }> | null)?.[0] ?? null);
+      const letti = (rimborsati as { data?: unknown } | null)?.data;
+      setResiRimborsati(Array.isArray(letti) ? (letti as ResoGiaChiesto[]).filter((r) => r?.status === 'REFUNDED') : []);
       setLoaded(true);
     })();
   }, [params.id, tentativo]);
@@ -439,6 +447,46 @@ export default function NewReturnPage() {
     );
   }
 
+  /**
+   * 28/11/2026 (onda 3, R18-004) — LA STESSA REGOLA DELLA ROTTA E DELLA PAGINA DELL'ORDINE.
+   * Il modulo guardava solo i resi aperti: su un ordine già rimborsato per intero (o col reso
+   * dell'intero ordine già rimborsato) si compilava tutto, e il server — che prima lo accettava —
+   * adesso lo rifiuta. Lo si dice qui, prima di far compilare (lib/ordini/un-altro-reso.ts).
+   */
+  const nonSiPuo = percheNonSiChiedeUnAltroReso({ resi: resiRimborsati, pagamento: order.payment_status ?? null });
+  if (nonSiPuo) {
+    return (
+      <div className="container mx-auto max-w-xl px-4 py-8">
+        <Link href={`/orders/${params.id}`} className="text-sm text-primary-700 hover:underline">
+          ← Torna all&apos;ordine
+        </Link>
+        <div className="mt-4 rounded-2xl bg-white p-6 shadow-sm-neutral ring-1 ring-cream-300">
+          <h1 className="text-2xl font-bold text-ink-900">Qui il reso non si può chiedere</h1>
+          <p className="mt-3 text-ink-700">{nonSiPuo}</p>
+          <p className="mt-2 text-ink-700">
+            Se c&apos;è un problema con quello che hai ricevuto, scrivici: la garanzia legale vale due anni.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link
+              href="/contact"
+              className="rounded-lg bg-primary-700 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-800"
+            >
+              Scrivici
+            </Link>
+            <Link
+              href={`/orders/${params.id}`}
+              className="rounded-lg border border-cream-300 px-4 py-2 text-sm font-semibold text-ink-800 hover:border-primary-300"
+            >
+              Torna all&apos;ordine
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  // Gli articoli con un reso già rimborsato non si scelgono di nuovo (gli altri sì).
+  const giaRimborsati = articoliGiaRimborsati(resiRimborsati);
+
   return (
     <div className="container mx-auto max-w-xl px-4 py-8">
       <Link href={`/orders/${params.id}`} className="text-sm text-primary-700 hover:underline">
@@ -454,13 +502,16 @@ export default function NewReturnPage() {
           <fieldset className="mb-6">
             <legend className="block text-sm font-medium text-ink-700">Cosa vuoi rendere?</legend>
             <div className="mt-2 space-y-2">
-              {righe.map((riga) => (
-                <label key={riga.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-cream-300 p-3 hover:bg-cream-50">
+              {righe.map((riga) => {
+                const giaReso = giaRimborsati.has(riga.id);
+                return (
+                <label key={riga.id} className={`flex items-center gap-3 rounded-lg border border-cream-300 p-3 ${giaReso ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-cream-50'}`}>
                   <input
                     type="radio"
                     name="articolo"
                     value={riga.id}
                     checked={cosaRendo === riga.id}
+                    disabled={giaReso}
                     onChange={(e) => setCosaRendo(e.target.value)}
                     className="h-4 w-4 text-primary-700"
                   />
@@ -469,9 +520,11 @@ export default function NewReturnPage() {
                     {riga.variant_label ? ` · ${riga.variant_label}` : ''}
                     {Number(riga.quantity ?? 1) > 1 ? ` × ${riga.quantity}` : ''}
                     <span className="text-ink-500"> · {formatPrice(Number(riga.unit_price ?? 0) * Number(riga.quantity ?? 1))}</span>
+                    {giaReso && <span className="text-ink-500"> · reso già rimborsato</span>}
                   </span>
                 </label>
-              ))}
+                );
+              })}
               <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-cream-300 p-3 hover:bg-cream-50">
                 <input
                   type="radio"
