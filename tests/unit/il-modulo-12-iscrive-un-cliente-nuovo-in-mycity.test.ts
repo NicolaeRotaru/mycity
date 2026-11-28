@@ -314,7 +314,13 @@ describe('il negozio nasce come Ora del Gusto', () => {
   it('un preventivo chiuso da Nicola non si riapre col modulo e non fa nascere un altro negozio', async () => {
     const a = (await (await chiama(BAR)).json()) as { id_attivita: string };
     db.link.set(a.id_attivita, { ...db.link.get(a.id_attivita)!, stato: 'chiuso' });
-    expect((await chiama(BAR)).status).toBe(409);
+    const r = await chiama(BAR);
+    expect(r.status).toBe(409);
+    // Onda 3 (R11-002, cucitura B) — Il negozio non è su MyCity: il modulo non dice «ha già accettato».
+    const corpo = (await r.json()) as { error: { code: string; message: string; perche?: string } };
+    expect(corpo.error.code).toBe('GIA_ATTIVA');
+    expect(corpo.error.message).not.toMatch(/già accettato/);
+    expect(corpo.error.perche).toBe('preventivo-chiuso');
     expect(db.utenti.size).toBe(1);
     expect(db.link.size).toBe(1);
     expect(db.link.get(a.id_attivita)!.stato).toBe('chiuso');
