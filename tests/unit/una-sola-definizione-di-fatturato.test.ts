@@ -82,6 +82,7 @@ describe('quanto resta al negozio', () => {
 
   it('senza ordini non inventa numeri', () => {
     const m = metricheVenditore([]);
-    expect(m).toEqual({ ordini: 0, incassatoCents: 0, commissioneCents: 0, tuoNettoCents: 0 });
+    // R13-007 — anche i due numeri nuovi: ordini ricevuti e contanti ancora da incassare.
+    expect(m).toEqual({ ordini: 0, ricevuti: 0, daIncassareCents: 0, incassatoCents: 0, commissioneCents: 0, tuoNettoCents: 0 });
   });
 });
