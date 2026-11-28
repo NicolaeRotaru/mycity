@@ -32,6 +32,14 @@ export const runtime = 'nodejs';
  * staff, col sorvegliante delle 48 ore (operational-alerts).
  */
 
+/**
+ * Onda 3 (R08-010, cucitura B) — La frase del vincolo dei 18 anni, la stessa di ETA_NON_SUFFICIENTE in
+ * lib/errors.ts (una prova le tiene uguali). Non si importa da lì: lib/errors porta con sé il
+ * tracciamento del browser (lib/analytics/events → posthog.tsx, 'use client'), che in una rotta non va.
+ */
+const FRASE_VINCOLO_18_ANNI =
+  'Per consegnare o vendere con MyCity servono 18 anni compiuti (il giorno del compleanno conta): controlla la data di nascita.';
+
 const AnagraficaDelFattorino = z.object({
   legalFirstName: z.string().trim().min(2, 'Inserisci il nome').max(80),
   legalLastName: z.string().trim().min(2, 'Inserisci il cognome').max(80),
@@ -94,6 +102,14 @@ export const PATCH = withAuthRateLimit(
       .or('approval_status.is.null,approval_status.neq.suspended')
       .select('id');
     if (error) {
+      // Onda 3 (R08-010, cucitura B) — Il vincolo dei 18 anni del database (profiles_maggiore_eta) ha la sua
+      // frase, come in lib/errors.ts (friendlyError): modulo e rotta contano già col giorno di Piacenza, ma se il database
+      // dice di no lo stesso (un vincolo più severo, un orologio diverso) la persona deve sapere cosa
+      // correggere, non leggere «non è stato possibile salvare» con un 500.
+      if (error.code === '23514' && /profiles_maggiore_eta/.test(`${error.message ?? ''} ${error.details ?? ''}`)) {
+        logger.warn('[rider-anagrafica] il database rifiuta la data di nascita (18 anni)', { userId: user.id });
+        return ApiErrors.invalidRequest(FRASE_VINCOLO_18_ANNI);
+      }
       logger.error('[rider-anagrafica] dati non salvati', { userId: user.id, code: error.code, message: error.message });
       return ApiErrors.internal('Non è stato possibile salvare i dati');
     }
