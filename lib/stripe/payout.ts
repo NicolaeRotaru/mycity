@@ -1299,6 +1299,12 @@ async function notifyRefundBuyer(
   riparto: RipartoDelRimborso,
   /** R03-002 — L'account del cliente: se Resend rifiuta l'email, la coda la rimanda a lui. */
   buyerId: string | null = null,
+  /**
+   * Onda 3, R14-018 — Il rimborso di cui si dà notizia (id Stripe, o il segno dei contanti): la chiave di
+   * idempotenza dell'email. La ripresa di un rimborso già uscito la rimanda, e se il primo tentativo
+   * l'aveva già spedita Resend riconosce la chiave e non la rispedisce (24 ore).
+   */
+  rimborsoId: string | null = null,
 ): Promise<'partita' | 'non-partita' | 'non-richiesta'> {
   if (!opts.notifyBuyer || !buyerEmail) return 'non-richiesta';
   try {
@@ -1317,6 +1323,7 @@ async function notifyRefundBuyer(
       text: t.text,
       ...(riparto.modo === 'carta' ? {} : { replyTo: indirizzoContatto('info') }),
       rimandaA: buyerId,
+      ...(rimborsoId ? { idempotencyKey: `rimborso-emesso:${orderId}:${rimborsoId}` } : {}),
     });
     // 5/11/2026 — Con la posta spenta (o un rifiuto) `sendEmail` non lancia: risponde ok=false.
     if (res && (res as { ok?: boolean }).ok === false) {
@@ -2372,6 +2379,27 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
             });
           }
         }
+        /**
+         * 28/11/2026 (onda 3, R14-018) — LA RIPRESA MANDA L'EMAIL «RIMBORSO EMESSO» CHE IL TENTATIVO DI PRIMA
+         * NON HA MANDATO.
+         *
+         * Il tentativo morto era caduto prima dell'email, che sta in fondo: qui si usciva presto senza
+         * mandarla, anche con `notifyBuyer`. Chi passa da qui (resi, reclami ripresi dopo un guasto) non
+         * sapeva mai che i soldi erano tornati sulla carta. Adesso parte, con la chiave del rimborso: se il
+         * tentativo di prima l'aveva già spedita, Resend la riconosce e non la rispedisce.
+         */
+        if (opts.notifyBuyer) {
+          const emailRipresa = await emailDelCliente(admin, order.user_id).catch(() => null);
+          await notifyRefundBuyer(
+            emailRipresa,
+            order.id,
+            uscito.amount ?? 0,
+            opts,
+            { modo: 'carta', cartaCents: uscito.amount ?? 0, creditoCents: 0, bonificoCents: 0 },
+            order.user_id ?? null,
+            uscito.id,
+          );
+        }
         // Contato solo in parte, o mai arrivato all'elenco: il tentativo di prima
         // puo' essere morto prima della quota del negozio. Lo guarda una persona.
         if (!giaNellElenco || registrato < totaleDellOrdineCents) {
@@ -3084,7 +3112,8 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
     });
   }
 
-  const emailAlCliente = await notifyRefundBuyer(emailCliente, order.id, safeAmountCents, opts, ripartoVero, order.user_id ?? null);
+  // Onda 3, R14-018 — con la chiave del rimborso: la ripresa di un rimborso già uscito la rimanda uguale.
+  const emailAlCliente = await notifyRefundBuyer(emailCliente, order.id, safeAmountCents, opts, ripartoVero, order.user_id ?? null, refundId);
   // 5/11/2026 — L'IBAN si chiede solo con quell'email, e l'avviso del bonifico
   // da fare dice a Nicola che e' partita. Se non e' partita, glielo si dice.
   if (emailAlCliente === 'non-partita' && ripartoVero.bonificoCents > 0) {
