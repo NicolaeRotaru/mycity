@@ -896,6 +896,16 @@ jobs:
               else
                 echo "Ho guardato quelle migrazioni: nessuna contiene DROP COLUMN, DROP TABLE o RENAME, e nemmeno DROP FUNCTION, DROP VIEW o un DROP di colonna scritto senza COLUMN, quindi il codice di prima dovrebbe trovare ancora tutto quello che gli serve."
               fi
+              # 28/11/2026 (R01-007, onda 3) — LA PROVA A MANO, SCRITTA DOVE SERVE. Il terzo pezzo della
+              # correzione («come si verifica che il codice di prima regga lo schema nuovo») non c'era
+              # da nessuna parte: chi legge questo riepilogo deve sapere cosa guardare, in che ordine,
+              # e cosa fare se il codice di prima non regge.
+              echo ""
+              echo "**Come verifichi a mano che il codice di prima regga lo schema nuovo** (dieci minuti):"
+              echo "1. apri \`/api/health/ready\` sul dominio: deve rispondere 200;"
+              echo "2. su Vercel → il progetto → Logs, dall'ora del ritorno indietro, cerca \`does not exist\`: «column … does not exist», «function … does not exist» o «relation … does not exist» vogliono dire che il codice di prima chiede qualcosa che le migrazioni di questo giro hanno tolto o cambiato;"
+              echo "3. prova a mano il giro dei soldi senza pagare: la vetrina, la scheda di un prodotto, il carrello fino alla cassa, e nel pannello di un negozio la pagina degli ordini;"
+              echo "4. se uno dei tre passi cade, non tornare piu' indietro: si va AVANTI, con il codice nuovo corretto o con una migrazione che rimette quello che il codice di prima cerca."
             fi
           }
 
