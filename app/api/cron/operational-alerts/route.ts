@@ -259,12 +259,17 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   // PENDING finché una persona non decide: nessuna parte del sistema la chiude da sola (il webhook
   // del fornitore non esiste). Il fattorino leggeva «verifica in corso» per sempre e nessuno lo
   // sapeva: adesso dopo 48 ore l'amministratore è avvisato anche per lui.
+  // 28/11/2026 (onda 3, R16-006) — Solo chi aspetta ancora la decisione dello staff (in attesa, o vuoto
+  // per le righe nate prima della colonna). Un profilo già approvato, rifiutato o sospeso restava fra
+  // le «verifiche ferme» per sempre: l'approvazione non chiudeva lo stato della verifica (ora lo chiude
+  // per la revisione manuale, R16-004), e le righe già decise prima di oggi restano PENDING.
   const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString();
   const { data: kycPending, error: err_kycPending } = await admin
     .from('profiles')
     .select('id, role, store_name, full_name, kyc_provider_checked_at')
     .in('role', ['seller', 'rider'])
     .eq('kyc_provider_status', 'PENDING')
+    .or('approval_status.is.null,approval_status.eq.pending')
     .lt('kyc_provider_checked_at', twoDaysAgo)
     // Le più vecchie prima: con più di 20 verifiche ferme, senza un ordine le stesse 20 terrebbero
     // sempre il posto e le altre non avviserebbero mai.
