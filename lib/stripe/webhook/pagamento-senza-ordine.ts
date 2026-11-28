@@ -28,6 +28,43 @@ export type CarrelloLetto = {
   total_cents: number | null;
 };
 
+/** Com'è andato il rimborso di un carrello che finisce qui. */
+export type EsitoDelRimborso = 'rimborsato' | 'gia-tornato' | 'contestato';
+
+/**
+ * 28/11/2026 (R13-014, R13-015) — LA CARTA GIÀ TORNATA NON È UN GUASTO DA RITENTARE.
+ * Senza importo: Stripe rimborsa quello che resta. Se la carta è già stata rimborsata per intero
+ * (dal cruscotto, da un altro ramo, o da un tentativo di più di 24 ore fa, quando la chiave
+ * stabile non vale più) Stripe risponde `charge_already_refunded`; se è contestata in banca,
+ * `charge_disputed`. Sono esiti, non guasti: si lanciava, Stripe ripeteva l'evento per tre giorni,
+ * e l'avviso agli amministratori non partiva mai (o partiva a ogni ripetizione). Si lancia solo
+ * per un errore vero, che al secondo colpo può riuscire.
+ */
+export async function rimborsaQuelloCheResta(
+  stripe: StripeClient,
+  paymentIntent: string,
+  chiave: string,
+  metadata: Record<string, string>,
+): Promise<EsitoDelRimborso> {
+  try {
+    await stripe.refunds.create({ payment_intent: paymentIntent, metadata }, { idempotencyKey: chiave });
+    return 'rimborsato';
+  } catch (err) {
+    const e = err as { code?: unknown; raw?: { code?: unknown } } | null;
+    const codice = e?.code ?? e?.raw?.code;
+    if (codice === 'charge_already_refunded') return 'gia-tornato';
+    if (codice === 'charge_disputed') return 'contestato';
+    throw err;
+  }
+}
+
+/** La riga per gli amministratori, secondo com'è andato il rimborso. */
+function comeEAndato(esito: EsitoDelRimborso): string {
+  if (esito === 'gia-tornato') return 'La carta risultava già rimborsata per intero: nessun rimborso nuovo.';
+  if (esito === 'contestato') return 'La carta è contestata in banca: il rimborso automatico non è partito, va guardato su Stripe.';
+  return 'Rimborsato automaticamente.';
+}
+
 /**
  * Riserva della merce già scaduta: la merce è stata rimessa in vendita e potrebbe essere stata
  * comprata da un altro. Creare l'ordine qui vorrebbe dire vendere due volte la stessa cosa. Il
@@ -72,23 +109,26 @@ export async function pagatoSuCarrelloScaduto(
   logger.error('[stripe] pagamento su una riserva scaduta: rimborso', { pendingCheckoutId });
   const importoCents = session.amount_total ?? 0;
   const pi = typeof session.payment_intent === 'string' ? session.payment_intent : null;
+  let esito: EsitoDelRimborso = 'rimborsato';
   if (pi && importoCents > 0) {
     try {
-      await stripe.refunds.create(
-        { payment_intent: pi, metadata: { motivo: 'riserva_scaduta', pending_checkout_id: pendingCheckoutId } },
-        { idempotencyKey: `refund_scaduto_${pendingCheckoutId}` },
-      );
+      // R13-014 — Carta già rimborsata per intero o contestata: un esito, non un guasto (rimborsaQuelloCheResta).
+      esito = await rimborsaQuelloCheResta(stripe, pi, `refund_scaduto_${pendingCheckoutId}`, {
+        motivo: 'riserva_scaduta', pending_checkout_id: pendingCheckoutId,
+      });
     } catch (err) {
       logger.error('[stripe] rimborso su riserva scaduta fallito', { pendingCheckoutId, err });
       throw err;   // Stripe riprova: meglio ritentare che tenere soldi non dovuti
     }
   }
+  // Una volta sola: una riconsegna (o un avviso che lancia dopo il rimborso) non lo ripete.
   await notifyAdmins(
     '⚠️ Pagamento su carrello scaduto',
-    `Un pagamento è arrivato dopo la scadenza della riserva merce (${pendingCheckoutId}). Rimborsato automaticamente.`,
+    `Un pagamento è arrivato dopo la scadenza della riserva merce (${pendingCheckoutId}). ${comeEAndato(esito)}`,
     '/admin/orders',
+    { unaVoltaPer: `riserva-scaduta:${pendingCheckoutId}` },
   );
-  if (pi && importoCents > 0) await diciAlClienteDelCarrelloRimborsato(admin, session, 'riserva-scaduta', pendingCheckoutId, pending.buyer_id, importoCents);
+  if (pi && importoCents > 0 && esito === 'rimborsato') await diciAlClienteDelCarrelloRimborsato(admin, session, 'riserva-scaduta', pendingCheckoutId, pending.buyer_id, importoCents);
 }
 
 /**
