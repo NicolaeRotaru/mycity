@@ -135,3 +135,26 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.risposta_avvisa_chi_ha_chiesto() FROM PUBLIC, anon, authenticated;
 
 NOTIFY pgrst, 'reload schema';
+
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+-- ③ R09-010 — LA SCADENZA DEL DOCUMENTO D'IDENTITA' HA LA SUA COLONNA.
+--
+-- Patente, polizza e attestato HACCP hanno la loro data di scadenza (rider_*_expires_on); il
+-- documento d'identita' (kyc_id_doc_front_url / kyc_id_doc_back_url) no: nella scheda dello staff
+-- fronte e retro escono senza scadenza, e nessuna regola puo' guardarla.
+-- Qui solo il posto per la data, vuoto per tutti: nessun dato esistente cambia e nessuna regola
+-- nuova parte. Fuori dall'elenco dei campi che ognuno cambia di se' (enforce_profile_update_rules,
+-- 861): la scrive solo il server (rotta di caricamento o staff), come i dati del titolare.
+-- Restano fuori da qui, e sono di altri file: chiederla nel caricamento del documento, mostrarla
+-- nella scheda dello staff (app/api/kyc/documenti-rider), e la regola di Nicola su cosa succede a
+-- documento scaduto.
+-- Prova: tests/sql/rls/onda3-r09-scadenza-documento-identita.test.sql.
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS kyc_id_doc_expires_on date;
+
+COMMENT ON COLUMN public.profiles.kyc_id_doc_expires_on IS
+  'Data di scadenza del documento d''identita'' caricato (fronte e retro), come rider_license_expires_on per la patente. La scrive solo il server.';
+
+NOTIFY pgrst, 'reload schema';
