@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Star, Moon } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
-import { formatPrice, formatDate } from '@/lib/format';
+import { formatPrice, formatDate, giorniFa, pluralize } from '@/lib/format';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { vistaDaQuery } from '@/lib/vista-query';
@@ -96,7 +96,7 @@ export default function SellerCustomersPage() {
       <SellerPageTitle
         eyebrow="Relazioni"
         title="Clienti"
-        sub={`${customers.length} clienti totali · ${formatPrice(totalRevenue)} spesi dai clienti`}
+        sub={`${pluralize(customers.length, 'cliente', 'clienti')} in tutto · ${formatPrice(totalRevenue)} spesi dai clienti`}
         className="mb-0"
       />
       {avvisoTetto && <p role="note" className="text-xs text-ink-500">{avvisoTetto}</p>}
@@ -165,7 +165,7 @@ export default function SellerCustomersPage() {
                   <span className="font-bold">{c.ordersCount}</span> {c.ordersCount === 1 ? 'ordine' : 'ordini'} · speso{' '}
                   <span className="font-semibold text-olive-700">{formatPrice(c.totalSpent)}</span>
                 </p>
-                <p className="text-xs text-ink-500">Ultimo ordine: {formatDate(c.lastOrderAt)} ({daysAgo} giorni fa)</p>
+                <p className="text-xs text-ink-500">Ultimo ordine: {formatDate(c.lastOrderAt)} ({giorniFa(daysAgo)})</p>
               </li>
             );
           })
@@ -200,7 +200,7 @@ export default function SellerCustomersPage() {
                     <td className="p-3 text-right font-semibold text-olive-700">{formatPrice(c.totalSpent)}</td>
                     <td className="p-3 text-ink-600 whitespace-nowrap">
                       {formatDate(c.lastOrderAt)}
-                      <p className="text-xs text-ink-400">{daysAgo} giorni fa</p>
+                      <p className="text-xs text-ink-400">{giorniFa(daysAgo)}</p>
                     </td>
                     <td className="p-3">
                       <div className="flex flex-wrap gap-1">
