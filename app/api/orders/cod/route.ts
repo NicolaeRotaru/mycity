@@ -17,7 +17,7 @@ import { romeNow } from '@/lib/store-hours';
 import { MOTIVO_FASCIA_PIENA, motivoFasciaRifiutata, motivoRitiroRifiutato } from '@/lib/quando-arriva';
 import { eLaFasciaPienaDelDatabase, rifiutoPerFasciaPiena } from '@/lib/ordini/giri-della-fascia';
 // R09-009 — La fascia riportata al giorno della richiesta: una copia sola, condivisa con la carta.
-import { fasciaDelGiornoDellaRichiesta } from '@/lib/ordini/fascia-leggibile';
+import { fasciaDelGiornoDellaRichiesta, fasciaLeggibile } from '@/lib/ordini/fascia-leggibile';
 import { contaFattoriniOnline, eConsegnaVeloce, veloceSiPuo } from '@/lib/ordini/consegna-veloce';
 import { computeOrderSplit } from '@/lib/stripe/client';
 import { fetchActiveDiscounts, type MappaSconti } from '@/lib/promotions';
@@ -258,6 +258,96 @@ function eLaVeloceSenzaFattorinoLibero(errore: unknown): boolean {
   return e?.code === '23514' && e?.hint === 'veloce_senza_fattorino_libero';
 }
 
+/**
+ * 28/11/2026 (onda 3, R19-006) — LO STESSO CARRELLO CON UN'ALTRA FASCIA NON È «LO STESSO INVIO».
+ *
+ * La chiave del tentativo nasce dall'impronta del carrello (negozi, prodotti, quantità): fascia e
+ * indirizzo non ci sono. Se la risposta del primo «Ordina» si perde e il cliente, prima di
+ * ritoccare, cambia la fascia (o l'indirizzo), il ritocco arriva con la stessa chiave: la rotta
+ * restituiva l'ordine di prima e la cassa diceva «fatto». Il cliente credeva di aver scelto
+ * «Domani 9-11» e l'ordine era rimasto «Oggi 18-20», o a un altro indirizzo.
+ *
+ * Fare un ordine nuovo vorrebbe dire il doppione (stessa merce, due ordini); dire «fatto» è falso.
+ * Allora 409 col vero: l'ordine c'è già, con quella fascia e quell'indirizzo, e per cambiarli si
+ * annulla (si può finché il negozio non l'ha accettato) e si ordina di nuovo. La chiave resta (niente
+ * `chiaveLiberata`): un altro tocco ritrova lo stesso 409, mai un secondo ordine; con l'ordine di
+ * prima annullato vale `ordineDiPrimaAnnullato`, e il tocco dopo ne fa uno nuovo.
+ *
+ * Si confronta solo quello che l'ordine scritto dice: un campo vuoto non conta come «diverso».
+ * La fascia si confronta come giorno vero (`fasciaLeggibile`): «Domani 9-11» scelto alle 23:50 e
+ * riportato a «In giornata 9-11» dopo mezzanotte è la stessa consegna.
+ */
+type ConsegnaScritta = {
+  id?: unknown;
+  created_at?: unknown;
+  delivery_slot?: unknown;
+  pickup_in_store?: unknown;
+  delivery_address?: unknown;
+  delivery_city?: unknown;
+  delivery_zip?: unknown;
+};
+
+const COLONNE_DELLA_CONSEGNA = 'delivery_slot, pickup_in_store, delivery_address, delivery_city, delivery_zip, created_at';
+
+function testoPulito(v: unknown): string {
+  return String(v ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function fasciaNelCalendario(fascia: string, natoIl: string | number | Date): string {
+  return fasciaLeggibile({ delivery_slot: fascia, created_at: new Date(natoIl).toISOString(), pickup_in_store: false }) ?? fascia;
+}
+
+function consegnaCambiata(
+  ordini: ConsegnaScritta[] | null | undefined,
+  chiesta: { ritiro: boolean; fascia: string | null | undefined; indirizzo: string; citta: string; cap: string },
+  adesso: Date,
+): ConsegnaScritta | null {
+  for (const o of ordini ?? []) {
+    if (typeof o.pickup_in_store === 'boolean' && o.pickup_in_store !== chiesta.ritiro) return o;
+    if (chiesta.ritiro) continue;
+    if (typeof o.delivery_slot === 'string' && o.delivery_slot && chiesta.fascia) {
+      const nato = typeof o.created_at === 'string' && Number.isFinite(Date.parse(o.created_at)) ? o.created_at : adesso;
+      if (fasciaNelCalendario(o.delivery_slot, nato) !== fasciaNelCalendario(chiesta.fascia, adesso)) return o;
+    }
+    const campi: Array<[unknown, string]> = [
+      [o.delivery_address, chiesta.indirizzo],
+      [o.delivery_city, chiesta.citta],
+      [o.delivery_zip, chiesta.cap],
+    ];
+    if (campi.some(([scritto, nuovo]) => typeof scritto === 'string' && scritto.trim() !== '' && testoPulito(scritto) !== testoPulito(nuovo))) {
+      return o;
+    }
+  }
+  return null;
+}
+
+function giaOrdinatoConUnAltraConsegna(o: ConsegnaScritta, orderIds: string[]): NextResponse {
+  const fascia = typeof o.delivery_slot === 'string' && o.delivery_slot
+    ? fasciaLeggibile({
+      delivery_slot: o.delivery_slot,
+      created_at: typeof o.created_at === 'string' ? o.created_at : null,
+      pickup_in_store: false,
+    }) ?? o.delivery_slot
+    : null;
+  const come = o.pickup_in_store === true
+    ? 'con il ritiro in negozio'
+    : [fascia ? `con consegna «${fascia}»` : null, typeof o.delivery_address === 'string' && o.delivery_address.trim() ? `in ${o.delivery_address.trim()}` : null]
+      .filter(Boolean)
+      .join(' ');
+  return apiError(
+    409,
+    `Questo carrello l’hai già ordinato poco fa${come ? ` ${come}` : ''}: l’ordine è in «I miei ordini» e non ne facciamo un secondo. ` +
+      'Se vuoi un’altra fascia o un altro indirizzo, annullalo dalla pagina dell’ordine (si può finché il negozio non l’ha accettato) e ordina di nuovo.',
+    'GIA_ORDINATO_CON_UN_ALTRA_CONSEGNA',
+    { orderIds },
+  );
+}
+
 function ordineDiPrimaAnnullato(): Promise<NextResponse> {
   return conLaChiaveLiberata(
     ApiErrors.conflict(
@@ -496,6 +586,14 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
      * qui — l'importante e' che sia UNA per invio, non una per ordine.
      */
     let chiaveCarrello = chiaveTentativo || `cod-${crypto.randomUUID()}`;
+    // R19-006 — La consegna di questo invio, per riconoscere un ritocco con un'altra fascia o un altro indirizzo.
+    const consegnaChiesta = {
+      ritiro: body.pickupInStore,
+      fascia: body.deliverySlot,
+      indirizzo: body.delivery.address,
+      citta: body.delivery.city,
+      cap: body.delivery.zip,
+    };
     if (chiaveTentativo) {
       /**
        * 21/8/2026 — LA CHIAVE SI RIVENDICA PRIMA, NON DOPO.
@@ -574,12 +672,18 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
           // 5/11/2026 — Prima di dire «fatto» si guarda se quegli ordini sono ancora vivi.
           const { data: statiGia, error: errStatiGia } = await admin
             .from('orders')
-            .select('id, delivery_status')
+            .select(`id, delivery_status, ${COLONNE_DELLA_CONSEGNA}`)
             .eq('user_id', user.id)
             .in('id', ordiniGia.map((o) => o.id));
           if (!errStatiGia && tuttiAnnullati(statiGia as Array<{ delivery_status?: unknown }> | null)) {
             logger.info('[cod] tentativo ripetuto ma gli ordini di prima sono annullati: libero la chiave', { chiave: chiaveTentativo });
             return ordineDiPrimaAnnullato();
+          }
+          // R19-006 — Stesso carrello, ma un'altra fascia o un altro indirizzo: non è lo stesso invio.
+          const cambiataGia = errStatiGia ? null : consegnaCambiata(statiGia as ConsegnaScritta[] | null, consegnaChiesta, new Date());
+          if (cambiataGia) {
+            logger.info('[cod] tentativo ripetuto con un’altra consegna: non dico «fatto» con l’ordine di prima', { chiave: chiaveTentativo });
+            return giaOrdinatoConUnAltraConsegna(cambiataGia, ordiniGia.map((o) => o.id));
           }
           logger.info('[cod] tentativo ripetuto: restituisco gli ordini gia creati', { chiave: chiaveTentativo });
           return NextResponse.json(
@@ -633,7 +737,7 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
           const idDellaChiave = await idOrdiniDelTentativo(chiaveTentativo, user.id, NEGOZI_PER_CARRELLO);
           const { data: ordiniDopo, error: errOrdiniDopo } = await admin
             .from('orders')
-            .select('id, seller_id, total_price, delivery_status')
+            .select(`id, seller_id, total_price, delivery_status, ${COLONNE_DELLA_CONSEGNA}`)
             .eq('user_id', user.id)
             .in('id', idDellaChiave);
           if (errOrdiniDopo) {
@@ -756,6 +860,10 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
                 chiave: chiaveTentativo, message: errRiscrivi.message,
               });
             }
+            // R19-006 — Gli ordini della chiave ci sono, ma con un'altra fascia o un altro indirizzo:
+            // la riga del tentativo li ricorda lo stesso (il prossimo tocco li ritrova), ma non si dice «fatto».
+            const cambiataDopo = consegnaCambiata(ordiniDopo as ConsegnaScritta[], consegnaChiesta, new Date());
+            if (cambiataDopo) return giaOrdinatoConUnAltraConsegna(cambiataDopo, ordiniTrovati.map((o) => o.id));
             return NextResponse.json(
               { orderIds: ordiniTrovati.map((o) => o.id), ordini: ordiniTrovati, ripetuto: true },
               { status: 200 },
