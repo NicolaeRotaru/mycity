@@ -68,3 +68,70 @@ $function$;
 REVOKE ALL ON FUNCTION public.products_campi_sincronizzazione_dal_server() FROM PUBLIC, anon, authenticated;
 
 NOTIFY pgrst, 'reload schema';
+
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+-- ② R09-009 — LA RISPOSTA DEL NEGOZIO SVUOTATA E RISCRITTA NON RIAVVISA IL CLIENTE.
+--
+-- risposta_avvisa_chi_ha_chiesto (822, poi 900 e 993) riconosce la PRIMA risposta solo da
+-- OLD.answer vuota: un negozio che dall'API svuota la risposta e la riscrive (la 995 lo permette:
+-- togliere la risposta e' legittimo) metteva una voce nuova nella campanella di chi aveva chiesto
+-- a ogni giro, e una push a ognuna.
+-- Qui la funzione e' quella della 993 riga per riga (gli stessi due controlli: chi risponde a una
+-- domanda sua non si avvisa, guardando auth.uid(); il negozio del prodotto che ha fatto la domanda
+-- non si avvisa, chiunque risponda), con UNA differenza: la voce ha un id fisso per domanda,
+-- md5('mycity:risposta-alla-domanda:' || id della domanda), e ON CONFLICT (id) DO NOTHING. Una
+-- domanda avvisa chi l'ha fatta una volta sola, comunque si riscriva la risposta; due domande dello
+-- stesso cliente avvisano una volta ciascuna. (La 930 di R14 aveva questa cura ripartendo dalla
+-- 822: unita alla 900 perdeva il controllo sul negozio. Qui le correzioni sono tutte insieme.)
+-- Le domande risposte prima di questa migrazione, svuotate e riscritte, avvisano al piu' una volta
+-- ancora: la voce di allora aveva un id a caso.
+-- ORDINE: dopo la 993 e la 995 (questa ridefinisce solo l'avviso; il guardiano resta quello della
+-- 995). REVERSIBILE: rieseguire migrations/993_risposta_avvisa_chi_ha_chiesto.sql e poi la 995.
+-- Prova: tests/sql/rls/onda3-r09-risposta-riscritta-non-riavvisa.test.sql.
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION public.risposta_avvisa_chi_ha_chiesto()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_prodotto text;
+  v_negozio uuid;
+BEGIN
+  IF NEW.is_public IS NOT TRUE
+     OR coalesce(btrim(NEW.answer), '') = ''
+     OR coalesce(btrim(OLD.answer), '') <> ''
+     OR NEW.author_id IS NOT DISTINCT FROM (SELECT auth.uid()) THEN
+    RETURN NULL;
+  END IF;
+  BEGIN
+    SELECT p.name, p.seller_id INTO v_prodotto, v_negozio FROM public.products p WHERE p.id = NEW.product_id;
+    -- Chi ha chiesto e' il negozio del prodotto: risponde a se stesso, anche senza answered_by.
+    IF NEW.author_id IS NOT DISTINCT FROM v_negozio THEN
+      RETURN NULL;
+    END IF;
+    -- Una voce sola per domanda: l'id e' fisso, una risposta svuotata e riscritta non ne aggiunge.
+    INSERT INTO public.notifications (id, user_id, category, title, body, link)
+    VALUES (
+      md5('mycity:risposta-alla-domanda:' || NEW.id::text)::uuid,
+      NEW.author_id,
+      'system',
+      'Il negozio ha risposto alla tua domanda',
+      'Su «' || left(coalesce(nullif(btrim(v_prodotto), ''), 'un prodotto'), 80)
+        || '»: la risposta la trovi sotto il prodotto.',
+      '/product/' || NEW.product_id::text
+    )
+    ON CONFLICT (id) DO NOTHING;
+  EXCEPTION WHEN OTHERS THEN
+    NULL; -- best-effort: la risposta resta scritta anche se la campanella non parte
+  END;
+  RETURN NULL;
+END;
+$$;
+
+-- La fa scattare il trigger (trg_risposta_avvisa_chi_ha_chiesto, 993): nessuno la chiama a mano.
+REVOKE EXECUTE ON FUNCTION public.risposta_avvisa_chi_ha_chiesto() FROM PUBLIC, anon, authenticated;
+
+NOTIFY pgrst, 'reload schema';
