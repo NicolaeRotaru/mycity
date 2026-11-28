@@ -26,6 +26,7 @@ import { orderConfirmedBuyerTemplate, newOrderSellerTemplate } from '@/lib/email
 import { contaAcquisto, analyticsConsentita } from '@/lib/analytics/server';
 import { clientIdGaDalCookie } from '@/lib/analytics/ga-client-id';
 import { marcaCarrelloRecuperato } from '@/lib/carrelli-abbandonati';
+import { togliIlPagatoDalCarrelloSalvato } from '@/lib/carrello-sul-server';
 import { collegaConsensiAnonimi, identificativiAnonimi } from '@/lib/analytics/riconcilia-consenso';
 import { variantiDaiCookie } from '@/lib/analytics/varianti-dai-cookie';
 import { chiaveCheckoutValida } from '@/lib/analytics/chiave-checkout';
@@ -1948,7 +1949,24 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
     // un ordine. Lo marca anche il browser, ma il browser puo' chiudersi. Qui il
     // fatto e' certo, e senza questa riga la colonna `recovered` resta a zero
     // per sempre: la campagna di recupero carrelli non si puo' misurare.
-    if (comunicazioni.length > 0) await marcaCarrelloRecuperato(admin, user.id);
+    if (comunicazioni.length > 0) {
+      await marcaCarrelloRecuperato(admin, user.id);
+      /**
+       * 28/11/2026 (onda 3, R19-007) — LA SPESA ORDINATA ESCE ANCHE DAL CARRELLO SALVATO SUL SERVER.
+       *
+       * La copia del carrello sul server (`user_carts`) la svuotava solo il browser che ha ordinato,
+       * dopo la risposta. Se la risposta si perde o la scheda si chiude, restava piena: l'altro
+       * dispositivo (o lo stesso, al giro dopo) rimetteva nel carrello la spesa già ordinata, e un
+       * tocco distratto su «Ordina» la ordinava due volte. Come il webhook della carta (R10-006,
+       * lib/carrello-sul-server.ts): qui l'ordine è un fatto certo, e dalla copia si tolgono le righe
+       * ordinate, della quantità ordinata. Una riga aggiunta intanto resta; non lancia mai.
+       */
+      await togliIlPagatoDalCarrelloSalvato(
+        admin,
+        user.id,
+        body.groups.flatMap((g) => g.items.map((it) => ({ productId: it.productId, variantId: it.variantId ?? null, quantity: it.quantity }))),
+      );
+    }
 
     // Le email: preparate qui, spedite senza far aspettare chi ha ordinato.
     // L'indirizzo si prende ADESSO: dentro la funzione che parte per conto suo
