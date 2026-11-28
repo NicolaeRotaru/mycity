@@ -8,10 +8,11 @@ const stato: { ordine: Record<string, unknown>; selezione: string; costruita: un
   ordine: {}, selezione: '', costruita: null,
 };
 
+// onda3 R17-009 — Il portiere passa alle rotte il client di chi chiama (supaUtente): qui è lo stesso finto di getServerSupabase.
 vi.mock('@/lib/api/middleware', () => ({
   withSellerAuthRateLimit: (_o: unknown, h: (c: unknown) => unknown) =>
-    (req: unknown, ctx: { params: Record<string, string> }) =>
-      h({ req, user: { id: 'negozio-1' }, params: ctx.params }),
+    async (req: unknown, ctx: { params: Record<string, string> }) =>
+      h({ req, user: { id: 'negozio-1' }, params: ctx.params, supaUtente: await (await import('@/lib/supabase/server')).getServerSupabase() }),
 }));
 vi.mock('@/lib/supabase/server', () => ({
   getServerSupabase: async () => ({

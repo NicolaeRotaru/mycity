@@ -103,10 +103,28 @@ export const SECCHI_CON_FILE_PERSONALI = ['kyc-docs', 'cod-proof', 'reviews'] as
  * era in nessun elenco, quindi dopo «cancella account» la foto restava
  * raggiungibile da chi aveva l'indirizzo, per sempre. Qui si svuota la sola
  * cartella dei resi di quella persona, a qualunque profondità.
+ *
+ * 28/11/2026 (onda3 R17-005) — NON SOLO I RESI: TUTTA LA CARTELLA DELLA PERSONA.
+ * Le regole dello storage (lib/storage/regole-secchi.ts, migrazioni 114 e 119)
+ * fanno caricare OGNI file nella cartella `<utente>/` di chi carica, anche nei
+ * secchi pubblici: in `products` il logo, la copertina e le foto della vetrina,
+ * le immagini del sito del negozio, le foto dei prodotti, l'avatar, le foto dei
+ * resi; in `stories` le storie del negozio. Si svuotava solo `returns`: il
+ * fornaio che cancellava l'account lasciava online il logo con la sua faccia e
+ * le foto del banco, all'indirizzo pubblico del secchio. Adesso si svuota tutta
+ * la cartella della persona (`cartella: ''`) in tutti e due i secchi pubblici;
+ * la cartella `home/` dello staff e quelle degli altri non si toccano. Una prova
+ * confronta questo elenco con le regole dei magazzini: un magazzino nuovo con
+ * la cartella per persona che resta fuori la fa diventare rossa.
+ *
+ * Restano qui e non in SECCHI_CON_FILE_PERSONALI perché quei secchi l'app non li
+ * svuota mai interi: è la regola che la copia notturna usa per accorgersi di una
+ * cancellazione di massa (scripts/backup-db.sh, SECCHI_SVUOTATI_DALL_APP).
  */
-export const CARTELLE_PERSONALI_NEI_SECCHI_PUBBLICI = [
-  { secchio: 'products', cartella: 'returns' },
-] as const;
+export const CARTELLE_PERSONALI_NEI_SECCHI_PUBBLICI: ReadonlyArray<{ secchio: string; cartella: string }> = [
+  { secchio: 'products', cartella: '' },
+  { secchio: 'stories', cartella: '' },
+];
 
 /**
  * L'ELENCO UNICO delle tabelle che tengono dati personali, e di cosa si azzera
@@ -298,8 +316,9 @@ export const TABELLE_CON_DATI_PERSONALI: readonly TabellaConDatiPersonali[] = [
      * legge cosa succede: quella frase e questo elenco devono dire la stessa
      * cosa (app/profile/settings/page.tsx).
      *
-     * ⚠️ QUI NON VANNO `cash_photo_url`, `delivery_photo_url` e
-     * `cash_signature_url`. Quelle tre colonne sono l'unico filo che porta ai
+     * ⚠️ QUI NON VANNO le colonne delle prove di consegna
+     * (`COLONNE_DELLE_PROVE_DI_CONSEGNA`: le foto, la firma per ricevuta e la firma
+     * della consegna). Sono l'unico filo che porta ai
      * file nello storage, e le azzera `cancellaProveDiConsegna` DOPO aver
      * tolto i file. Azzerarle qui — che gira prima — vorrebbe dire lasciare la
      * fotografia dell'ingresso di casa nello storage per sempre (R058).
@@ -361,7 +380,7 @@ export async function cancellaFilePersonali(
     ...SECCHI_CON_FILE_PERSONALI.map((secchio) => ({ secchio, cartella: userId })),
     ...CARTELLE_PERSONALI_NEI_SECCHI_PUBBLICI.map(({ secchio, cartella }) => ({
       secchio,
-      cartella: `${userId}/${cartella}`,
+      cartella: cartella ? `${userId}/${cartella}` : userId,
     })),
   ];
 
@@ -442,6 +461,13 @@ async function elencaCartella(
       offset: pagina * FILE_PER_PAGINA,
       sortBy: { column: 'name', order: 'asc' },
     });
+    // 28/11/2026 (onda3 R17-005) — Un magazzino che nel progetto non c'è (per esempio `stories` se la
+    // migrazione 035 non fosse applicata) non ha file da togliere: non è un guasto che ferma la
+    // cancellazione di tutti. Ogni altro errore resta un errore.
+    if (error && pagina === 0 && /bucket not found/i.test(String(error.message ?? ''))) {
+      logger.warn('[cancellazione] magazzino assente: niente da togliere', { secchio });
+      return { voci };
+    }
     if (error) return { voci, errore: `elenco di ${cartella} non letto: ${error.message}` };
     const lette = data ?? [];
     voci.push(...lette.map((v) => ({ name: v.name, id: v.id ?? null })));
@@ -472,7 +498,22 @@ async function elencaCartella(
  * Qui si parte dai suoi ordini, che e' l'unico filo che porta a quei file.
  * Prima si tolgono i file, poi si azzerano le colonne: al peggio resta una
  * colonna che punta al vuoto, mai una riga che promette una prova sparita.
+ *
+ * 28/11/2026 (onda3 R17-004) — LE COLONNE SONO QUATTRO, NON TRE. `delivery_signature_url`
+ * (migrations/024) oggi non la scrive nessuno, ma un file scritto lì restava in cod-proof dopo la
+ * cancellazione dell'account. È lo stesso elenco del passo degli orfani (COLONNE_PROVE in
+ * lib/privacy/potature-ritenzione.ts) e della scadenza dei 90 giorni (`foto_consegna_da_cancellare`,
+ * migrazione onda3_R17_1): una prova li confronta.
  */
+export const COLONNE_DELLE_PROVE_DI_CONSEGNA = [
+  'cash_photo_url',
+  'delivery_photo_url',
+  'cash_signature_url',
+  'delivery_signature_url',
+] as const;
+
+type ColonnaProva = (typeof COLONNE_DELLE_PROVE_DI_CONSEGNA)[number];
+
 export async function cancellaProveDiConsegna(
   admin: Admin,
   userId: string,
@@ -482,17 +523,12 @@ export async function cancellaProveDiConsegna(
   try {
     const { data: ordini, error } = await admin
       .from('orders')
-      .select('id, cash_photo_url, delivery_photo_url, cash_signature_url')
+      .select(['id', ...COLONNE_DELLE_PROVE_DI_CONSEGNA].join(', '))
       .eq('user_id', userId);
     if (error) return { rimossi: 0, errori: [`orders: ${error.message}`] };
 
-    for (const ordine of (ordini ?? []) as Array<{
-      id: string;
-      cash_photo_url: string | null;
-      delivery_photo_url: string | null;
-      cash_signature_url: string | null;
-    }>) {
-      const percorsi = [ordine.cash_photo_url, ordine.delivery_photo_url, ordine.cash_signature_url]
+    for (const ordine of (ordini ?? []) as unknown as Array<{ id: string } & Partial<Record<ColonnaProva, string | null>>>) {
+      const percorsi = COLONNE_DELLE_PROVE_DI_CONSEGNA.map((c) => ordine[c])
         .filter((p): p is string => typeof p === 'string' && p.length > 0);
       if (percorsi.length === 0) continue;
 
@@ -504,7 +540,7 @@ export async function cancellaProveDiConsegna(
       rimossi += percorsi.length;
       await admin
         .from('orders')
-        .update({ cash_photo_url: null, delivery_photo_url: null, cash_signature_url: null })
+        .update(Object.fromEntries(COLONNE_DELLE_PROVE_DI_CONSEGNA.map((c) => [c, null])) as Record<ColonnaProva, null>)
         .eq('id', ordine.id);
     }
   } catch (e) {
@@ -1064,7 +1100,51 @@ async function annotaIlContoCollegato(
     return { ok: false, errore: `il codice del conto Stripe collegato non è stato annotato (${error.message})` };
   }
   logger.warn('[cancellazione] conto Stripe collegato da chiudere a mano', { userId, conto });
+  await avvisaDelContoDaChiudere(admin, userId, conto);
   return { ok: true };
+}
+
+/**
+ * 28/11/2026 (onda3 R17-003) — IL CONTO DA CHIUDERE A MANO, MA NESSUNO LO SAPEVA.
+ *
+ * Il codice del conto collegato finiva nel registro delle azioni e basta: nessuna pagina lo mostrava,
+ * nessuno riceveva niente, e il conto del fornaio che se n'era andato restava aperto e collegato alla
+ * piattaforma (con un eventuale saldo senza più un proprietario visibile da noi). Adesso ogni
+ * amministratore riceve un avviso nella campanella con il codice e cosa fare. Uno per conto e per
+ * amministratore: l'identificativo viene dalla chiave, una cancellazione ripetuta non ne scrive un
+ * altro. Non ferma la cancellazione: il registro delle azioni (qui sopra) resta la traccia che conta;
+ * un avviso non scritto si dice nei log.
+ */
+async function avvisaDelContoDaChiudere(admin: Admin, userId: string, conto: string): Promise<void> {
+  try {
+    const { data: amministratori, error } = await admin.from('profiles').select('id').eq('role', 'admin').limit(10);
+    if (error) throw new Error(error.message);
+    const righe = ((amministratori ?? []) as Array<{ id?: string | null }>)
+      .filter((a): a is { id: string } => typeof a.id === 'string' && a.id.length > 0)
+      .map((a) => ({
+        id: identificativoDaChiave(`conto-stripe-da-chiudere:avviso:${userId}:${conto}:${a.id}`),
+        user_id: a.id,
+        category: 'system',
+        title: 'Conto Stripe collegato da chiudere',
+        body:
+          `Un account di negozio o di fattorino è stato cancellato (${userId.slice(0, 8)}), ma il suo conto ` +
+          `Stripe collegato ${conto} resta aperto: da qui non si chiude. Quando i suoi pagamenti sono tutti ` +
+          'rilasciati e il saldo è a zero, chiudilo dalla dashboard di Stripe, nella sezione Connect.',
+        link: '/admin/payouts',
+      }));
+    if (righe.length === 0) {
+      logger.error('[cancellazione] nessun amministratore a cui dire del conto Stripe da chiudere', { userId, conto });
+      return;
+    }
+    const { error: erroreAvviso } = await (admin.from('notifications') as unknown as {
+      insert(r: Record<string, unknown>[]): PromiseLike<{ error: { message: string } | null }>;
+    }).insert(righe);
+    if (erroreAvviso && !eUnDoppione(erroreAvviso.message)) throw new Error(erroreAvviso.message);
+  } catch (e) {
+    logger.error('[cancellazione] avviso del conto Stripe da chiudere non scritto: resta il registro delle azioni', {
+      userId, conto, err: e instanceof Error ? e.message : 'errore',
+    });
+  }
 }
 
 export type EsitoCancellazione = {

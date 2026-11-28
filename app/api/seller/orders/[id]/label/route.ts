@@ -1,11 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { getServerSupabase } from '@/lib/supabase/server';
 // #12 — La cartella si chiamava `lib/shipping/`, come il file `lib/shipping.ts`
 // che sta accanto: due cose diverse con lo stesso nome. Un `import from
 // '@/lib/shipping'` prende il file, `'@/lib/shipping/label'` prende la
 // cartella, e chi legge non ha modo di accorgersi della differenza. Rinominata.
 import { buildShippingLabel } from '@/lib/shipping-etichetta/label';
-import { withSellerAuthRateLimit } from '@/lib/api/middleware';
+import { withSellerAuthRateLimit, type ClientDiChiChiama } from '@/lib/api/middleware';
 import { ApiErrors } from '@/lib/api/responses';
 import { fasciaLeggibile } from '@/lib/ordini/fascia-leggibile';
 
@@ -16,9 +15,9 @@ export const runtime = 'nodejs';
  * Genera PDF label 4×6 thermal-ready per stampa.
  * Auth: solo il seller proprietario dell'ordine.
  */
-async function handler(_req: NextRequest, user: { id: string }, params: { id: string }) {
-  const supa = await getServerSupabase();
-  const { data: order, error } = await supa
+async function handler(_req: NextRequest, user: { id: string }, params: { id: string }, supaUtente: ClientDiChiChiama) {
+  // onda3 R17-009 — Il client di chi ha chiamato, gettone o cookie che sia (lib/api/middleware.ts).
+  const { data: order, error } = await supaUtente
     .from('orders')
     .select(`
       id, seller_id, total_price, payment_method,
@@ -74,5 +73,5 @@ async function handler(_req: NextRequest, user: { id: string }, params: { id: st
 // risolve l'involucro, una volta sola, e arrivano gia' pronti nel contesto.
 export const GET = withSellerAuthRateLimit(
   { name: 'seller-label', max: 60, windowMs: 10 * 60_000 },
-  ({ req, user, params }) => handler(req, user, { id: String(params.id) }),
+  ({ req, user, params, supaUtente }) => handler(req, user, { id: String(params.id) }, supaUtente),
 );

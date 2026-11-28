@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { getServerSupabase } from '@/lib/supabase/server';
 import { createConnectLoginLink, isStripeConfigured } from '@/lib/stripe/client';
 import { logger } from '@/lib/logger';
 import { withSellerAuthRateLimit } from '@/lib/api/middleware';
@@ -18,11 +17,11 @@ export const runtime = 'nodejs';
  * components/seller/StripeDashboardButton).
  */
 // Rate limit: 20 / ora per seller (login link monouso, generati a ogni click)
-export const POST = withSellerAuthRateLimit({ name: 'stripe-login', max: 20, windowMs: 60 * 60_000 }, async ({ user }): Promise<NextResponse> => {
+export const POST = withSellerAuthRateLimit({ name: 'stripe-login', max: 20, windowMs: 60 * 60_000 }, async ({ user, supaUtente }): Promise<NextResponse> => {
   if (!isStripeConfigured()) return ApiErrors.unavailable('Stripe non configurato');
 
-  const supa = await getServerSupabase();
-  const { data: profile, error: pErr } = await supa
+  // onda3 R17-009 — Il client di chi ha chiamato, gettone o cookie che sia (lib/api/middleware.ts).
+  const { data: profile, error: pErr } = await supaUtente
     .from('profiles')
     .select('stripe_account_id')
     .eq('id', user.id)

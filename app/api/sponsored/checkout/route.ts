@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getServerSupabase } from '@/lib/supabase/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/client';
 import { env } from '@/lib/env';
 import { logger } from '@/lib/logger';
@@ -29,7 +28,7 @@ const Body = z.object({
 
 export const POST = withAuthRateLimit(
   { name: 'sponsored-checkout', max: 15, windowMs: 10 * 60_000 },
-  async ({ user, req }): Promise<NextResponse> => {
+  async ({ user, req, supaUtente }): Promise<NextResponse> => {
     // 31/10/2026 — L'abbonamento e le sponsorizzate sono sospesi al lancio
     // (ABBONAMENTO_NEGOZI_ACCESO): niente pagamenti chiesti al negozio, anche con
     // le chiavi Stripe presenti.
@@ -44,8 +43,8 @@ export const POST = withAuthRateLimit(
     }
 
     // Il prodotto deve essere del venditore corrente e in vendita.
-    const supa = await getServerSupabase();
-    const { data: product } = await supa
+    // onda3 R17-009 — Il client di chi ha chiamato, gettone o cookie che sia (lib/api/middleware.ts).
+    const { data: product } = await supaUtente
       .from('products')
       .select('id, name, seller_id, status')
       .eq('id', body.productId)

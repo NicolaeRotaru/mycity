@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { getServerSupabase } from '@/lib/supabase/server';
 import { createConnectOnboardingLink, isStripeConfigured } from '@/lib/stripe/client';
 import { env } from '@/lib/env';
 import { logger } from '@/lib/logger';
@@ -22,12 +21,12 @@ export const runtime = 'nodejs';
  * (approval_status = 'approved').
  */
 // Rate limit: 10 / ora per seller (anti-abuse Stripe onboarding)
-export const POST = withSellerAuthRateLimit({ name: 'stripe-onboarding', max: 10, windowMs: 60 * 60_000 }, async ({ user }): Promise<NextResponse> => {
+export const POST = withSellerAuthRateLimit({ name: 'stripe-onboarding', max: 10, windowMs: 60 * 60_000 }, async ({ user, supaUtente }): Promise<NextResponse> => {
   if (!isStripeConfigured()) return ApiErrors.unavailable('Stripe non configurato');
   if (!user.email) return ApiErrors.unauthorized();
 
-  const supa = await getServerSupabase();
-  const { data: profile, error: pErr } = await supa
+  // onda3 R17-009 — Il client di chi ha chiamato, gettone o cookie che sia (lib/api/middleware.ts).
+  const { data: profile, error: pErr } = await supaUtente
     .from('profiles')
     .select('approval_status, stripe_account_id, store_name')
     .eq('id', user.id)
