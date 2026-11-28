@@ -1057,25 +1057,37 @@ export async function reverseOrderTransfer(
   if (reverseCents <= 0) return { reversalId: null, reversedCents: 0 };
 
   const stripe = getStripe();
-  const reversal = await stripe.transfers.createReversal(
-    order.stripe_transfer_id,
-    { amount: reverseCents, metadata: { order_id: order.id } },
-    // La chiave contiene il TOTALE stornato dopo questa operazione, non
-    // l'importo della singola chiamata. Con l'importo singolo due rimborsi
-    // parziali dello stesso valore — 20 euro e poi altri 20 — producevano la
-    // stessa chiave: Stripe restituiva il primo storno e il secondo non
-    // avveniva, lasciando al venditore soldi che andavano recuperati.
-    { idempotencyKey: `reversal_${order.id}_tot_${(order.seller_payout_reversed_cents ?? 0) + reverseCents}` },
-  );
+  // La chiave contiene il TOTALE stornato dopo questa operazione, non
+  // l'importo della singola chiamata. Con l'importo singolo due rimborsi
+  // parziali dello stesso valore — 20 euro e poi altri 20 — producevano la
+  // stessa chiave: Stripe restituiva il primo storno e il secondo non
+  // avveniva, lasciando al venditore soldi che andavano recuperati.
+  const chiave = `reversal_${order.id}_tot_${(order.seller_payout_reversed_cents ?? 0) + reverseCents}`;
+  let reversalId: string;
+  let stornati = reverseCents;
+  try {
+    const reversal = await stripe.transfers.createReversal(
+      order.stripe_transfer_id,
+      { amount: reverseCents, metadata: { order_id: order.id } },
+      { idempotencyKey: chiave },
+    );
+    reversalId = reversal.id;
+  } catch (err) {
+    // Onda 3, R14-007 — il bonifico di partenza non ha più tanto da stornare: il resto sta su un altro.
+    const suPiuBonifici = await stornoSuPiuBonifici(order, order.stripe_transfer_id, reverseCents, chiave);
+    if (!suPiuBonifici) throw err;
+    reversalId = suPiuBonifici.reversalId;
+    stornati = suPiuBonifici.stornati;
+  }
 
   const admin = getAdminSupabase();
-  const isFull = reverseCents >= maxCents;
+  const isFull = stornati >= maxCents;
   const { error: errAggiorna } = await admin
     .from('orders')
     .update({
-      stripe_reversal_id: reversal.id,
+      stripe_reversal_id: reversalId,
       // Si accumula il recuperato; il netto dell'ordine non si tocca.
-      seller_payout_reversed_cents: (order.seller_payout_reversed_cents ?? 0) + reverseCents,
+      seller_payout_reversed_cents: (order.seller_payout_reversed_cents ?? 0) + stornati,
       ...(isFull ? { payout_status: 'REVERSED' } : {}),
     })
     .eq('id', order.id);
@@ -1083,11 +1095,85 @@ export async function reverseOrderTransfer(
     // Lo storno su Stripe e' avvenuto: se il database non lo registra, il
     // prossimo giro rischia di stornare due volte. Va visto, non ingoiato.
     logger.error('[stripe] storno registrato su Stripe ma non nel database', {
-      orderId: order.id, reversalId: reversal.id, message: errAggiorna.message,
+      orderId: order.id, reversalId, message: errAggiorna.message,
     });
   }
 
-  return { reversalId: reversal.id, reversedCents: reverseCents };
+  return { reversalId, reversedCents: stornati };
+}
+
+/**
+ * 28/11/2026 (onda 3, R14-007) — LA QUOTA RIDATA AL NEGOZIO STA SU UN ALTRO BONIFICO.
+ *
+ * Dopo una contestazione parziale vinta (lib/stripe/webhook/contestazione-parziale-vinta.ts) la quota
+ * stornata all'apertura torna al negozio con un bonifico NUOVO, e sul sito lo stornato scende. Ma su
+ * Stripe il bonifico di partenza (`stripe_transfer_id`) resta stornato per quella quota: il residuo del
+ * sito (netto meno stornato) è più grande di quello che quel bonifico può ancora restituire. Uno storno
+ * pieno successivo (un rimborso pieno, una contestazione persa) chiedeva tutto al bonifico di partenza,
+ * Stripe lo rifiutava, e l'ordine finiva REVERSAL_FAILED da sistemare a mano.
+ *
+ * Quando lo storno viene rifiutato e il bonifico di partenza ha davvero meno del richiesto, si storna
+ * quello che gli resta e il resto dagli altri bonifici dello stesso ordine allo stesso negozio (lo stesso
+ * gruppo, non il compenso del fattorino). Ogni pezzo ha la sua chiave, ricavata da quella dello storno:
+ * un ritentativo sullo stesso stato rifà le stesse richieste. Se neanche così basta, si storna quello
+ * che c'è, si registra quello, e si dice agli amministratori cosa manca. `null` se il rifiuto non era
+ * per l'importo (lo si rilancia com'era).
+ */
+async function stornoSuPiuBonifici(
+  order: ReversibleOrder,
+  transferId: string,
+  quantoCents: number,
+  chiave: string,
+): Promise<{ reversalId: string; stornati: number } | null> {
+  const stripe = getStripe();
+  let partenza: Stripe.Transfer;
+  try {
+    partenza = await stripe.transfers.retrieve(transferId);
+  } catch {
+    return null;
+  }
+  const restaSu = (t: Stripe.Transfer) => Math.max(0, (t.amount ?? 0) - (t.amount_reversed ?? 0));
+  if (!partenza || restaSu(partenza) >= quantoCents) return null;
+  const destinazione = typeof partenza.destination === 'string' ? partenza.destination : partenza.destination?.id ?? null;
+  let altri: Stripe.Transfer[] = [];
+  if (partenza.transfer_group) {
+    try {
+      const elenco = await stripe.transfers.list({ transfer_group: partenza.transfer_group, limit: 100 });
+      altri = (elenco.data ?? []).filter((t) => {
+        const dest = typeof t.destination === 'string' ? t.destination : t.destination?.id ?? null;
+        return t.id !== partenza.id && dest === destinazione && t.metadata?.order_id === order.id && t.metadata?.kind !== 'rider_fee' && restaSu(t) > 0;
+      });
+    } catch (e) {
+      logger.warn('[stripe] storno su più bonifici: elenco del gruppo non letto, si storna solo dal bonifico di partenza', { orderId: order.id, e });
+    }
+  }
+  let mancano = quantoCents;
+  let ultimo: string | null = null;
+  for (const t of [partenza, ...altri]) {
+    const pezzo = Math.min(restaSu(t), mancano);
+    if (pezzo <= 0) continue;
+    const storno = await stripe.transfers.createReversal(
+      t.id,
+      { amount: pezzo, metadata: { order_id: order.id } },
+      { idempotencyKey: `${chiave}_${t.id}` },
+    );
+    ultimo = storno.id;
+    mancano -= pezzo;
+    if (mancano <= 0) break;
+  }
+  if (!ultimo) return null;
+  const stornati = quantoCents - mancano;
+  logger.warn('[stripe] storno diviso su più bonifici dello stesso ordine', { orderId: order.id, richiesti: quantoCents, stornati });
+  if (mancano > 0) {
+    await notifyAdmins(
+      '⚠️ Quota del negozio da recuperare a mano',
+      `Sull'ordine ${order.id} andavano ripresi al negozio ${formatPriceFromCents(quantoCents)}: sui suoi bonifici Stripe ce n'erano solo ` +
+        `${formatPriceFromCents(stornati)}, ripresi. Mancano ${formatPriceFromCents(mancano)}: guarda su Stripe (Connect → i bonifici dell'ordine → Storni).`,
+      '/admin/orders',
+      { unaVoltaPer: `storno-diviso:${chiave}` },
+    ).catch(() => undefined);
+  }
+  return { reversalId: ultimo, stornati };
 }
 
 /** Campi necessari per recuperare il compenso versato al fattorino. */
