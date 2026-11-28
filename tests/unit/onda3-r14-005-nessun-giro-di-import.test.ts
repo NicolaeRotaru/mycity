@@ -29,18 +29,8 @@ const ESTENSIONI = ['.ts', '.tsx'];
  * (referto di R14, `serve_file_altrui`). Si tolgono da qui quando vengono chiusi.
  */
 const GIRI_NOTI: ReadonlyArray<{ giro: string[]; perche: string }> = [
-  {
-    giro: ['lib/analytics/events.ts', 'lib/analytics/posthog.tsx'],
-    perche: 'non tra i file di R14: events importa `track` da posthog e posthog importa `ga` da events; va spostato uno dei due in un file a sé',
-  },
-  {
-    giro: ['lib/agenzia/rapporto.ts', 'lib/agenzia/scheda-cliente.ts'],
-    perche: 'non tra i file di R14: rapporto importa `senzaPrezzo` da scheda-cliente e scheda-cliente `analisiDaSalvare`/`campiDaSalvare` da rapporto',
-  },
-  {
-    giro: ['lib/stripe/webhook/comune.ts', 'lib/stripe/webhook/posta-non-partita.ts'],
-    perche: 'non tra i file di R14: comune importa `avvisaSeLaPostaNonParte`, posta-non-partita importa `notifyAdmins` da comune',
-  },
+  // 28/11/2026 (CUC-R14-005): chiusi tutti e tre (analytics/ga.ts, agenzia/senza-prezzo.ts,
+  // posta-non-partita.ts che prende comune.ts quando serve). L'elenco resta vuoto.
 ];
 
 function fileDelSito(cartella: string, fuori: string[] = []): string[] {
@@ -94,7 +84,11 @@ function importVeri(file: string): string[] {
 /** I giri (componenti fortemente connesse con più di un file, o un file che importa se stesso). */
 function giri(): string[][] {
   const files = CARTELLE.flatMap((c) => fileDelSito(c));
-  const archi = new Map(files.map((f) => [f, importVeri(f)]));
+  return giriDi(new Map(files.map((f) => [f, importVeri(f)])));
+}
+
+function giriDi(archi: Map<string, string[]>): string[][] {
+  const files = [...archi.keys()];
   let indice = 0;
   const idx = new Map<string, number>();
   const basso = new Map<string, number>();
@@ -149,6 +143,9 @@ describe('onda 3 · R14-005 — nessun giro di import fra i moduli del sito', ()
 
   it('la prova misura davvero: legge centinaia di file e riconosce un giro quando c è', () => {
     expect(CARTELLE.flatMap((c) => fileDelSito(c)).length).toBeGreaterThan(300);
+    // Con GIRI_NOTI vuoto, la ricerca deve comunque riconoscere un giro (anche lungo) quando c'è.
+    expect(giriDi(new Map([['a.ts', ['b.ts']], ['b.ts', ['c.ts']], ['c.ts', ['a.ts']], ['d.ts', ['a.ts']]]))).toEqual([['a.ts', 'b.ts', 'c.ts']]);
+    expect(importVeri('lib/stripe/webhook/posta-non-partita.ts'), 'l import dinamico non conta, ma la prova legge il file').not.toContain('lib/stripe/webhook/comune.ts');
     // Il giro noto (fuori da R14) c'è ancora: se sparisce, va tolto dall'elenco.
     for (const n of GIRI_NOTI) expect(trovati.some((g) => n.giro.every((f) => g.includes(f))), `giro noto chiuso: toglilo da GIRI_NOTI (${n.giro.join(' ↔ ')})`).toBe(true);
   });

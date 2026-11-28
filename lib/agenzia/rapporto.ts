@@ -1,5 +1,6 @@
 import type { Abbonamento } from './preventivo';
-import { senzaPrezzo, type SchedaCliente } from './scheda-cliente';
+import type { SchedaCliente } from './scheda-cliente';
+import { senzaPrezzo } from './senza-prezzo';
 import { haUnNomeDiPersona } from './nomi-di-persona';
 import type { AnalisiCanali, RisultatoSito } from './analisi';
 
