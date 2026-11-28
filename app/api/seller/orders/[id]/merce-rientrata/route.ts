@@ -27,7 +27,7 @@ export const runtime = 'nodejs';
  * (lib/ordini/annulla.ts `riportaInVitaDopoIlRimborsoCaduto`, e il giro degli ordini scaduti): un tocco
  * in quella finestra rimetteva in vendita la merce di un ordine di nuovo in viaggio, col segno già
  * messo, e la consegna lasciava un pezzo fantasma. Adesso decide una scrittura sola nel database
- * (migrazione onda3_R18_1): ordine di questo negozio, CANCELED, merce non ancora tornata, annullo
+ * (migrazione 999zg): ordine di questo negozio, CANCELED, merce non ancora tornata, annullo
  * chiuso (con la carta: rimborso riuscito). Senza la funzione non si rimette niente: la somma di prima
  * non guarda lo stato, e un pezzo fantasma lo scopre un cliente che ha già pagato.
  *

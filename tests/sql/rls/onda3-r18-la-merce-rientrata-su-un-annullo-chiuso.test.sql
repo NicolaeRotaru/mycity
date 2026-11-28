@@ -8,7 +8,7 @@
 -- (160), che non guarda lo stato. Con la carta l'annullo scrive CANCELED PRIMA del rimborso e, se il
 -- rimborso cade, riporta l'ordine vivo: il tocco del negozio in quella finestra lasciava la torta in
 -- vendita su un ordine di nuovo in consegna, col segno già messo (e ancora in vendita dopo la consegna).
--- Qui le scritture vere, nello stesso ordine, con la funzione nuova (migrazione onda3_R18_1) e la
+-- Qui le scritture vere, nello stesso ordine, con la funzione nuova (migrazione 999zg) e la
 -- guardia nuova del ritorno in vita (lib/ordini/annulla.ts: anche stock_restored_at IS NULL).
 --
 -- Diventa rossa se la funzione rivendica senza guardare lo stato, il negozio o il rimborso ancora

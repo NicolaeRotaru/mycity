@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * Correzione del collaudo 3: la rotta leggeva CANCELED e poi chiamava `restore_stock_for_order`, che non
  * guarda lo stato. Con la carta l'annullo scrive CANCELED prima del rimborso e, se il rimborso cade,
  * riporta l'ordine vivo: un tocco in quella finestra lasciava un pezzo fantasma. Adesso decide una
- * scrittura sola nel database (`rimetti_merce_rientrata`, migrazione onda3_R18_1, provata in SQL da
+ * scrittura sola nel database (`rimetti_merce_rientrata`, migrazione 999zg, provata in SQL da
  * tests/sql/rls/onda3-r18-la-merce-rientrata-su-un-annullo-chiuso.test.sql): qui il database finto
  * risponde con le stesse condizioni, e `restore_stock_for_order` somma come quella vera, senza guardare
  * lo stato. E l'annullo che torna indietro non riporta in vita un ordine la cui merce è già in vendita.
@@ -78,7 +78,7 @@ const admin = {
       if (!o.stock_restored_at) { o.stock_restored_at = '2026-11-28T12:30:00Z'; db.torte += 1; }
       return { data: null, error: null };
     }
-    // onda3_R18_1: tutte le condizioni nella stessa scrittura (le stesse della migrazione).
+    // 999zg: tutte le condizioni nella stessa scrittura (le stesse della migrazione).
     if (nome === 'rimetti_merce_rientrata') {
       if (db.senzaFunzione) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
       const chiuso = o.payment_method !== 'card' || o.payment_status == null || !['PAID', 'PARTIALLY_REFUNDED'].includes(String(o.payment_status));
