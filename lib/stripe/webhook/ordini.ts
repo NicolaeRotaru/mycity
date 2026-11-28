@@ -189,7 +189,7 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
   // `nuovo` distingue gli ordini creati adesso da quelli ripescati perche'
   // gia' esistevano da un tentativo precedente (#164): solo i primi meritano
   // email e campanella.
-  const createdOrderIds: Array<{ orderId: string; sellerId: string; totalCents: number; itemsCount: number; nuovo: boolean; fascia: string | null; ritiro: boolean }> = [];
+  const createdOrderIds: Array<{ orderId: string; sellerId: string; totalCents: number; itemsCount: number; nuovo: boolean; fascia: string | null; ritiro: boolean; creatoIl: string }> = [];
 
   // Crea N ordini, uno per gruppo
   for (const g of groups) {
@@ -259,7 +259,7 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
         // Idempotenza retry webhook: ordine già creato in un tentativo precedente.
         const { data: existing } = await admin
           .from('orders')
-          .select('id')
+          .select('id, created_at')
           .eq('stripe_session_id', session.id)
           .eq('seller_id', g.sellerId)
           .maybeSingle();
@@ -275,6 +275,8 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
             totalCents: g.totalCents,
             itemsCount: g.items.reduce((s, it) => s + it.quantity, 0),
             nuovo: completato, fascia: fasciaDellOrdine, ritiro: pickupInStore, // R31-025: per la campanella
+            // R13-009 — Nato in un tentativo precedente (magari prima di mezzanotte): conta quel giorno.
+            creatoIl: typeof existing.created_at === 'string' ? existing.created_at : new Date().toISOString(),
           });
           continue;
         }
@@ -325,6 +327,7 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
       totalCents: g.totalCents,
       itemsCount: g.items.reduce((s, it) => s + it.quantity, 0),
       nuovo: true, fascia: fasciaDellOrdine, ritiro: pickupInStore, // R31-025: per la campanella
+      creatoIl: new Date().toISOString(),
     });
   }
 
@@ -409,6 +412,7 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
           total: created.totalCents / 100,
           storeName,
           deliverySlot: fasciaDellOrdine, pickupInStore, paymentMethod: 'card', // R28-010: quando arriva e come si è pagato
+          createdAt: new Date(created.creatoIl), // R13-009: il giorno della fascia da quando è nato l'ordine
         });
         await provaAMandare('conferma al cliente', { orderId: created.orderId }, () =>
           sendEmail({ to: buyerEmail, subject: t.subject, html: t.html, text: t.text, rimandaA: buyerEmail.toLowerCase() === session.customer_email?.toLowerCase() ? buyerId : null })); // R03-002: in coda solo all'indirizzo dell'account (customer_email = user.email al checkout)
@@ -442,7 +446,7 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
           // 30/10/2026 — La fascia e la nascita dell'ordine (nato adesso, in questo webhook): senza,
           // l'email diceva sempre «appena puoi» invece della scadenza vera.
           deliverySlot: fasciaDellOrdine,
-          createdAt: new Date(),
+          createdAt: new Date(created.creatoIl),
           storeHours: orari,
         });
         return sendEmail({ to: sellerEmail, subject: t.subject, html: t.html, text: t.text, rimandaA: created.sellerId }); // R03-002: se non parte, la coda la rimanda

@@ -2022,6 +2022,9 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
               deliverySlot: body.pickupInStore ? null : (body.deliverySlot ?? null),
               pickupInStore: body.pickupInStore,
               paymentMethod: 'cod',
+              // 28/11/2026 (R13-009) — Il giorno della fascia si conta da quando è nato l'ordine (come
+              // nell'email al negozio qui sopra), non da quando parte l'email.
+              createdAt: c.creatoIl ? new Date(c.creatoIl) : new Date(),
             });
             // R24 — avviso di servizio: senza il tasto «annulla l'iscrizione».
             // R03-002 — emailCliente è l'indirizzo dell'account (user.email): se Resend la rifiuta, la coda la rimanda.
