@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { LegalLayout, LegalSection } from '@/components/ui/LegalLayout';
-import { stradaDeiDiritti, titolare } from '@/lib/legal/titolare';
+import { altriCanaliDelTitolare, stradaDeiDiritti, titolare } from '@/lib/legal/titolare';
 import { GIORNI_DOCUMENTI_ISCRIZIONE_A_META, MESI_DEI_MESSAGGI_DEI_CONTATTI } from '@/lib/privacy/potature-ritenzione';
 import {
   DOVE_CHIEDIAMO_L_IBAN,
@@ -48,6 +48,8 @@ export default function PrivacyPage() {
   // legge davvero, che promettere una risposta che non arrivera' mai.
   // 27/11/2026 — E il modulo solo se arriva: tutte le sezioni leggono `stradaDeiDiritti`.
   const strada = stradaDeiDiritti(ownerData);
+  // 28/11/2026 (onda 3, R02-005) — PEC e posta, quando ci sono, sono canali veri accanto al modulo.
+  const altri = altriCanaliDelTitolare(ownerData);
   return (
     <LegalLayout
       title="Informativa sulla privacy"
@@ -75,7 +77,7 @@ export default function PrivacyPage() {
               sezione 5 (`stradaDeiDiritti`): il modulo solo se arriva, se no lo si dice. */}
           {strada.recapito ? (
             <a href={strada.recapito.href} className="text-primary-700 underline">{strada.recapito.testo}</a>
-          ) : ownerData.pec ? null : (
+          ) : altri.pec || altri.posta ? null : (
             <>
               in questo momento non abbiamo un canale attivo per scriverci: è un guasto nostro, non
               tuo. Resta il reclamo al Garante (sezione 5).
@@ -88,6 +90,12 @@ export default function PrivacyPage() {
               <br />
               <strong>PEC:</strong>{' '}
               <a href={`mailto:${ownerData.pec}`} className="text-primary-700 underline">{ownerData.pec}</a>
+            </>
+          ) : null}
+          {altri.posta ? (
+            <>
+              <br />
+              <strong>Per posta:</strong> {altri.posta}
             </>
           ) : null}
           {ownerData.emailDpo ? (
@@ -381,7 +389,7 @@ export default function PrivacyPage() {
                 )}
                 : ti rispondiamo entro un mese, come prevede la legge.
               </>
-            ) : (
+            ) : altri.pec || altri.posta ? null : (
               <>
                 Non abbiamo ancora una casella email attiva per le richieste sulla privacy: è un guasto
                 nostro, non tuo. Resta il diritto di reclamo al Garante, qui sotto.
@@ -389,6 +397,22 @@ export default function PrivacyPage() {
             )}
           </p>
         )}
+        {/* 28/11/2026 (onda 3, R02-005) — Il secondo canale: la PEC e la posta alla sede, solo se
+            esistono (lib/legal/titolare.ts, `altriCanaliDelTitolare`). */}
+        {altri.pec || altri.posta ? (
+          <p data-diritti="altri-canali">
+            Puoi fare la richiesta anche
+            {altri.pec ? (
+              <>
+                {' '}scrivendo alla PEC{' '}
+                <a href={`mailto:${altri.pec}`} className="text-primary-700 underline">{altri.pec}</a>
+              </>
+            ) : null}
+            {altri.pec && altri.posta ? ' oppure' : null}
+            {altri.posta ? <> per posta a {altri.posta}</> : null}: ti rispondiamo entro un mese, come
+            prevede la legge.
+          </p>
+        ) : null}
         <p>
           Hai diritto di presentare reclamo al{' '}
           <a href="https://www.garanteprivacy.it/" target="_blank" rel="noopener noreferrer" className="text-primary-700 underline">
@@ -443,6 +467,8 @@ export default function PrivacyPage() {
               Le versioni precedenti restano consultabili su richiesta scrivendo alla PEC{' '}
               <a href={`mailto:${ownerData.pec}`} className="text-primary-700 underline">{ownerData.pec}</a>.
             </>
+          ) : altri.posta ? (
+            <>Le versioni precedenti restano consultabili su richiesta scrivendo per posta a {altri.posta}.</>
           ) : (
             <>
               Le versioni precedenti restano consultabili su richiesta, ma in questo momento non

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { openConsentBanner } from '@/components/CookieBanner';
 import { Cookie } from 'lucide-react';
 import { LegalLayout, LegalSection } from '@/components/ui/LegalLayout';
-import { titolare, recapitoPrivacy } from '@/lib/legal/titolare';
+import { altriCanaliDelTitolare, titolare, recapitoPrivacy } from '@/lib/legal/titolare';
 import { SHOPPING_MODE_MAX_AGE } from '@/lib/shopping-access';
 
 /** 5/11/2026 — La durata della modalità negozio letta dalla costante del middleware (era «Sessione»). */
@@ -26,6 +26,8 @@ export default function CookiesPage() {
   // 27/10/2026 — Come la pagina privacy: la casella vera se c'è, il modulo dei
   // contatti se no. Mai il ripiego scritto nel codice, che forse nessuno legge.
   const recapito = recapitoPrivacy(chiSiamo);
+  // 28/11/2026 (onda 3, R02-005) — PEC e posta alla sede, quando ci sono: un secondo canale vero.
+  const altri = altriCanaliDelTitolare(chiSiamo);
 
   return (
     <LegalLayout
@@ -187,6 +189,13 @@ export default function CookiesPage() {
               <Link href="/privacy#modifiche" className="text-primary-700 underline">Informativa sulla privacy</Link>
             </>
           )}
+          {altri.pec ? (
+            <>
+              , oppure alla PEC{' '}
+              <a href={`mailto:${altri.pec}`} className="text-primary-700 underline">{altri.pec}</a>
+            </>
+          ) : null}
+          {altri.posta ? <>, oppure per posta a {altri.posta}</> : null}
           {chiSiamo.referentePrivacy ? <> (referente: {chiSiamo.referentePrivacy})</> : null}.
         </p>
         <p className="text-sm">

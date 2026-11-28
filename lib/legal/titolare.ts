@@ -345,6 +345,22 @@ export function recapitoPrivacy(t: Titolare = titolare()): {
 }
 
 /**
+ * 28/11/2026 (onda 3, R02-005) — UN SECONDO CANALE, QUANDO C'È.
+ *
+ * Senza la casella della privacy (NEXT_PUBLIC_TITOLARE_EMAIL_PRIVACY) l'unico recapito che
+ * informativa e cookie policy davano era il modulo web. Le linee guida sulla trasparenza (WP260,
+ * art. 13.1.a GDPR) chiedono di preferenza piu' canali. La posta e la PEC sono canali veri appena
+ * la sede e la PEC ci sono: qui si dicono, sempre dallo stesso posto, e solo se esistono. Senza
+ * sede la posta non c'e' e non si inventa un indirizzo.
+ */
+export function altriCanaliDelTitolare(t: Titolare = titolare()): { pec: string | null; posta: string | null } {
+  return {
+    pec: t.pec,
+    posta: t.indirizzo ? `${nomePubblico(t)}, ${t.indirizzo}` : null,
+  };
+}
+
+/**
  * 27/10/2026 — IL RECAPITO DENTRO UNA FRASE.
  *
  * `recapitoPrivacy().testo`, senza una casella vera, è «il modulo dei
