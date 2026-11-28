@@ -458,10 +458,33 @@ function AdminUsersPageInner() {
     onError: (err: unknown) => toast.error(friendlyError(err)),
   });
 
+  /**
+   * 28/11/2026 (onda3 R15-010) — IL RUOLO SI SALVA SOLO SE È ANCORA QUELLO CHE AVEVI DAVANTI.
+   *
+   * Il modulo manda sempre anche il ruolo, e la scrittura guardava solo l'id: con due amministratori
+   * sullo stesso utente vinceva l'ultimo salvataggio, senza avviso. Chi correggeva un telefono su un
+   * negozio rimetteva «Venditore» sopra la promozione ad amministratore appena fatta dall'altro. Ora
+   * la scrittura è condizionata al ruolo di partenza (`.eq('role', …)`, nel database, non letto prima):
+   * se nel frattempo è cambiato non si scrive niente e la pagina lo dice. Ogni cambio di ruolo resta
+   * nel registro delle azioni (audit_logs): lo scrive il database, nella stessa scrittura (migrazione
+   * onda3_R15_1), anche per un cambio fatto fuori da questa pagina.
+   */
   const saveUser = useMutation({
-    mutationFn: async (vars: { id: string; patch: Partial<Profile> }) => {
-      const { error } = await supabase.from('profiles').update(vars.patch).eq('id', vars.id);
+    mutationFn: async (vars: { id: string; ruoloDiPartenza: string; patch: Partial<Profile> }) => {
+      const { data, error } = await supabase
+        .from('profiles')
+        .update(vars.patch)
+        .eq('id', vars.id)
+        .eq('role', vars.ruoloDiPartenza)
+        .select('id');
       if (error) throw error;
+      if (!Array.isArray(data) || data.length === 0) {
+        // Sotto i 200 caratteri e senza parentesi: `friendlyError` la lascia passare com'è.
+        throw new Error(
+          'Non ho salvato: il ruolo di questo utente è cambiato nel frattempo, forse da un altro amministratore. ' +
+            'Ricarica la pagina e rifai la modifica.',
+        );
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.users() });
@@ -1014,7 +1037,7 @@ function AdminUsersPageInner() {
               });
               if (!ok) return;
             }
-            saveUser.mutate({ id: editUser.id, patch });
+            saveUser.mutate({ id: editUser.id, ruoloDiPartenza: editUser.role, patch });
           }}
         />
       )}
