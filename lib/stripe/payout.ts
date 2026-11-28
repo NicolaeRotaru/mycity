@@ -455,31 +455,60 @@ async function stornaIlBonificoDellOrdineRimborsato(
   let reversalId: string | null = null;
   let motivo: string | null = null;
   let quanto = importoCents ?? 0;
+  /**
+   * 28/11/2026 (onda 3, R14-009) — LA CIFRA LA DICE STRIPE, E LA CHIAVE PORTA QUELLO CHE STRIPE HA DETTO.
+   *
+   * La chiave era una sola per bonifico (`reversal_<ordine>_bonifico_<bonifico>`), ma la cifra no: il
+   * giro passava l'importo che credeva di aver versato, `refundOrder` chiedeva a Stripe quello che
+   * restava. Due chiamate con la stessa chiave e due importi diversi: Stripe rifiuta la seconda, e
+   * agli amministratori arrivava «storno non riuscito» su un bonifico già ripreso tutto. Adesso:
+   *  · la cifra è sempre quello che resta del bonifico su Stripe (importo meno già stornato); solo se
+   *    Stripe non risponde si usa quella di chi chiama;
+   *  · la chiave porta il già stornato letto: chi legge lo stesso stato fa la stessa richiesta (Stripe
+   *    la fa una volta), chi legge dopo trova zero da stornare;
+   *  · uno storno che non riesce si ricontrolla su Stripe: se il bonifico è già ripreso tutto (da
+   *    un'altra chiamata, o con la risposta persa) non è un guasto, e non parte nessun avviso.
+   */
+  const restaDelBonifico = async (): Promise<{ resta: number; giaStornato: number } | null> => {
+    try {
+      const t = await getStripe().transfers.retrieve(transferId);
+      if (!t || typeof t.amount !== 'number') return null;
+      const giaStornato = typeof t.amount_reversed === 'number' ? t.amount_reversed : 0;
+      return { resta: Math.max(0, t.amount - giaStornato), giaStornato };
+    } catch {
+      return null;
+    }
+  };
   try {
     const stripe = getStripe();
-    if (importoCents === null) {
-      const t = await stripe.transfers.retrieve(transferId);
-      quanto = Math.max(0, (t.amount ?? 0) - (t.amount_reversed ?? 0));
-    }
+    const suStripe = await restaDelBonifico();
+    if (suStripe) quanto = suStripe.resta;
+    else if (importoCents === null) throw new Error('bonifico non letto su Stripe');
     if (quanto <= 0) return 'niente';
     const reversal = await stripe.transfers.createReversal(
       transferId,
       { amount: quanto, metadata: { order_id: orderId } },
-      { idempotencyKey: `reversal_${orderId}_bonifico_${transferId}` },
+      { idempotencyKey: `reversal_${orderId}_bonifico_${transferId}_r${suStripe?.giaStornato ?? 0}` },
     );
     reversalId = reversal.id;
   } catch (e) {
     motivo = e instanceof Error ? e.message : 'errore sconosciuto';
+    const dopo = await restaDelBonifico();
+    if (dopo && dopo.resta <= 0) {
+      logger.warn('[stripe] storno del bonifico di un ordine rimborsato: Stripe lo dà già ripreso tutto', { orderId, transferId, motivo });
+      motivo = null;
+      reversalId = '';
+    }
   }
   const { data: ora } = await admin.from('orders').select('seller_payout_cents').eq('id', orderId).single();
   const netto = (ora as { seller_payout_cents?: number | null } | null)?.seller_payout_cents ?? 0;
   const { error } = await admin
     .from('orders')
     .update(
-      reversalId
+      reversalId !== null
         ? {
             stripe_transfer_id: transferId,
-            stripe_reversal_id: reversalId,
+            ...(reversalId ? { stripe_reversal_id: reversalId } : {}),
             payout_status: 'REVERSED',
             payout_at: new Date().toISOString(),
             seller_payout_reversed_cents: netto,
@@ -491,8 +520,8 @@ async function stornaIlBonificoDellOrdineRimborsato(
   if (error) {
     logger.error('[stripe] bonifico di un ordine rimborsato: esito dello storno non scritto', { orderId, transferId, reversalId, message: error.message });
   }
-  if (reversalId) {
-    logger.spesa('[stripe] rimborso pieno arrivato mentre partiva il bonifico: bonifico stornato', { orderId, transferId, centesimi: quanto });
+  if (reversalId !== null) {
+    if (reversalId) logger.spesa('[stripe] rimborso pieno arrivato mentre partiva il bonifico: bonifico stornato', { orderId, transferId, centesimi: quanto });
     return 'stornato';
   }
   logger.error('[stripe] bonifico partito su un ordine rimborsato per intero: storno non riuscito', { orderId, transferId, motivo });
