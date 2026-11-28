@@ -13,9 +13,25 @@ import { creaLibro, ordineConCarta, type Libro } from './aiuti/riparazione-r17-l
  */
 
 type Bonifico = { id: string; amount: number; amount_reversed: number; destination: string; transfer_group: string; metadata: Record<string, string> };
-const stato: { libro: Libro; bonifici: Bonifico[]; storni: Array<{ transfer: string; amount: number }>; avvisi: string[]; contoChiuso: boolean } = {
-  libro: creaLibro({}), bonifici: [], storni: [], avvisi: [], contoChiuso: false,
-};
+type Storno = { id: string; transfer: string; amount: number; metadata: Record<string, string>; chiave: string };
+const stato: {
+  libro: Libro;
+  bonifici: Bonifico[];
+  storni: Storno[];
+  avvisi: string[];
+  contoChiuso: boolean;
+  /** Il prossimo storno lo fa Stripe, ma la risposta si perde (il tetto dei 10 secondi, un 5xx). */
+  rispostaPersa: boolean;
+  /** Stripe non sa elencare gli storni di un bonifico (come certi client vecchi). */
+  senzaElencoDegliStorni: boolean;
+} = { libro: creaLibro({}), bonifici: [], storni: [], avvisi: [], contoChiuso: false, rispostaPersa: false, senzaElencoDegliStorni: false };
+
+/** Il rifiuto di Stripe sulla cifra, com'è davvero: richiesta non valida sul parametro `amount`. */
+function rifiutoDellImporto(chiesti: number, resta: number): Error {
+  return Object.assign(new Error(`The amount you requested to reverse (${chiesti}) is greater than the amount remaining on this transfer (${resta}).`), {
+    type: 'StripeInvalidRequestError', rawType: 'invalid_request_error', param: 'amount', statusCode: 400,
+  });
+}
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), spesa: vi.fn() } }));
 vi.mock('@/lib/email/client', () => ({ sendEmail: vi.fn(async () => ({ ok: true })) }));
@@ -37,13 +53,25 @@ vi.mock('@/lib/stripe/client', () => ({
     transfers: {
       retrieve: async (id: string) => ({ ...stato.bonifici.find((b) => b.id === id)! }),
       list: async (q: { transfer_group: string }) => ({ data: stato.bonifici.filter((b) => b.transfer_group === q.transfer_group).map((b) => ({ ...b })) }),
-      createReversal: async (id: string, p: { amount: number }) => {
+      createReversal: async (id: string, p: { amount: number; metadata?: Record<string, string> }, o: { idempotencyKey: string }) => {
         if (stato.contoChiuso) throw new Error('This account cannot receive reversals');
+        // Stessa chiave entro 24 ore: lo storno di prima, senza rifarlo.
+        const gia = stato.storni.find((x) => x.chiave === o.idempotencyKey);
+        if (gia) return { id: gia.id, amount: gia.amount };
         const b = stato.bonifici.find((x) => x.id === id)!;
-        if (p.amount > b.amount - b.amount_reversed) throw new Error(`Amount ${p.amount} exceeds the unreversed amount of the transfer`);
+        if (p.amount > b.amount - b.amount_reversed) throw rifiutoDellImporto(p.amount, b.amount - b.amount_reversed);
         b.amount_reversed += p.amount;
-        stato.storni.push({ transfer: id, amount: p.amount });
-        return { id: `trr_${stato.storni.length}` };
+        const nuovo = { id: `trr_${stato.storni.length + 1}`, transfer: id, amount: p.amount, metadata: { ...(p.metadata ?? {}) }, chiave: o.idempotencyKey };
+        stato.storni.push(nuovo);
+        if (stato.rispostaPersa) {
+          stato.rispostaPersa = false;
+          throw new Error('Request timed out (connection reset)');
+        }
+        return { id: nuovo.id, amount: nuovo.amount };
+      },
+      get listReversals() {
+        if (stato.senzaElencoDegliStorni) return undefined;
+        return async (id: string) => ({ data: stato.storni.filter((x) => x.transfer === id).map((x) => ({ id: x.id, amount: x.amount, metadata: { ...x.metadata } })) });
       },
     },
   }),
@@ -58,6 +86,8 @@ beforeEach(() => {
   stato.storni = [];
   stato.avvisi = [];
   stato.contoChiuso = false;
+  stato.rispostaPersa = false;
+  stato.senzaElencoDegliStorni = false;
   stato.bonifici = [
     // Il bonifico di partenza: 9 € stornati all'apertura della contestazione, mai «restituiti» su questo.
     { id: 'tr_1', amount: 2700, amount_reversed: 900, destination: 'acct_forno', transfer_group: 'order_o1', metadata: { order_id: 'o1', tentativo: '0' } },
@@ -78,7 +108,7 @@ describe('onda 3 · R14-007 — lo storno pieno dopo una contestazione parziale 
     await refundOrder({ orderId: 'o1', amountCents: 3000, reason: 'reso', idempotencyKey: 'return_r1' });
 
     expect(ripresoAlForno(), 'Stripe rifiuta lo storno e i 27 € restano al forno').toBe(2700);
-    expect(stato.storni).toEqual([{ transfer: 'tr_1', amount: 1800 }, { transfer: 'tr_restituzione', amount: 900 }]);
+    expect(stato.storni.map((x) => ({ transfer: x.transfer, amount: x.amount }))).toEqual([{ transfer: 'tr_1', amount: 1800 }, { transfer: 'tr_restituzione', amount: 900 }]);
     expect(ordine().payout_status).toBe('REVERSED');
     expect(ordine().seller_payout_reversed_cents).toBe(2700);
     expect(stato.avvisi).toEqual([]);
@@ -99,5 +129,53 @@ describe('onda 3 · R14-007 — lo storno pieno dopo una contestazione parziale 
     stato.contoChiuso = true;
     await expect(reverseOrderTransfer(ordine() as never, 2700)).rejects.toThrow();
     expect(ordine().payout_status).toBe('TRANSFERRED');
+  });
+});
+
+describe('onda 3 · R14-007 (collaudo) — lo storno eseguito su Stripe con la risposta persa non si rifà', () => {
+  it('IL CASO DEL COLLAUDO (a) — contestazione vinta, quota di 15 €: Stripe la storna da tr_1, la risposta si perde → 15 € e basta, registrati', async () => {
+    stato.rispostaPersa = true;
+    const esito = await reverseOrderTransfer(ordine() as never, 1500);
+
+    expect(ripresoAlForno(), `al negozio si toglie due volte: ${JSON.stringify(stato.storni.map((x) => [x.transfer, x.amount]))}`).toBe(1500);
+    expect(esito.reversedCents).toBe(1500);
+    expect(ordine().seller_payout_reversed_cents, 'lo storno avvenuto non è registrato').toBe(1500);
+    expect(ordine().payout_status).toBe('TRANSFERRED');
+  });
+
+  it('IL CASO DEL COLLAUDO (b) — un solo bonifico da 27 €, quota di 18 € con la risposta persa → 18 €, registrati', async () => {
+    stato.bonifici = [{ id: 'tr_1', amount: 2700, amount_reversed: 0, destination: 'acct_forno', transfer_group: 'order_o1', metadata: { order_id: 'o1', tentativo: '0' } }];
+    stato.rispostaPersa = true;
+    const esito = await reverseOrderTransfer(ordine() as never, 1800);
+
+    expect(ripresoAlForno(), `al negozio si toglie due volte: ${JSON.stringify(stato.storni.map((x) => [x.transfer, x.amount]))}`).toBe(1800);
+    expect(esito.reversedCents).toBe(1800);
+    expect(ordine().seller_payout_reversed_cents).toBe(1800);
+    expect(ordine().payout_status).toBe('TRANSFERRED');
+  });
+
+  it('senza l elenco degli storni: la risposta persa non fa dividere (non è un rifiuto per l importo), l errore risale e niente si rifà', async () => {
+    stato.senzaElencoDegliStorni = true;
+    stato.rispostaPersa = true;
+    await expect(reverseOrderTransfer(ordine() as never, 1500)).rejects.toThrow(/timed out/);
+    expect(ripresoAlForno()).toBe(1500);
+    // Il ritentativo (entro 24 ore, stessa chiave perché il totale sul sito non è cambiato) ritrova lo stesso storno.
+    const ripreso = await reverseOrderTransfer(ordine() as never, 1500);
+    expect(ripreso.reversedCents).toBe(1500);
+    expect(ripresoAlForno(), 'il ritentativo ha stornato una seconda volta').toBe(1500);
+    expect(ordine().seller_payout_reversed_cents).toBe(1500);
+  });
+
+  it('un pezzo della divisione con la risposta persa si ritrova fra gli storni del suo bonifico: niente doppioni', async () => {
+    // Reso pieno: 27 € chiesti a tr_1, che ne ha 18 → rifiuto per l'importo (niente storno); poi il pezzo
+    // da 18 € su tr_1 lo fa Stripe ma la risposta si perde; il pezzo da 9 € sulla restituzione va.
+    stato.rispostaPersa = true;
+
+    const esito = await reverseOrderTransfer(ordine() as never, 2700);
+
+    expect(stato.storni.map((x) => [x.transfer, x.amount])).toEqual([['tr_1', 1800], ['tr_restituzione', 900]]);
+    expect(esito.reversedCents).toBe(2700);
+    expect(ordine().payout_status).toBe('REVERSED');
+    expect(stato.avvisi).toEqual([]);
   });
 });
