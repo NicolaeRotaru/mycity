@@ -1100,7 +1100,51 @@ async function annotaIlContoCollegato(
     return { ok: false, errore: `il codice del conto Stripe collegato non è stato annotato (${error.message})` };
   }
   logger.warn('[cancellazione] conto Stripe collegato da chiudere a mano', { userId, conto });
+  await avvisaDelContoDaChiudere(admin, userId, conto);
   return { ok: true };
+}
+
+/**
+ * 28/11/2026 (onda3 R17-003) — IL CONTO DA CHIUDERE A MANO, MA NESSUNO LO SAPEVA.
+ *
+ * Il codice del conto collegato finiva nel registro delle azioni e basta: nessuna pagina lo mostrava,
+ * nessuno riceveva niente, e il conto del fornaio che se n'era andato restava aperto e collegato alla
+ * piattaforma (con un eventuale saldo senza più un proprietario visibile da noi). Adesso ogni
+ * amministratore riceve un avviso nella campanella con il codice e cosa fare. Uno per conto e per
+ * amministratore: l'identificativo viene dalla chiave, una cancellazione ripetuta non ne scrive un
+ * altro. Non ferma la cancellazione: il registro delle azioni (qui sopra) resta la traccia che conta;
+ * un avviso non scritto si dice nei log.
+ */
+async function avvisaDelContoDaChiudere(admin: Admin, userId: string, conto: string): Promise<void> {
+  try {
+    const { data: amministratori, error } = await admin.from('profiles').select('id').eq('role', 'admin').limit(10);
+    if (error) throw new Error(error.message);
+    const righe = ((amministratori ?? []) as Array<{ id?: string | null }>)
+      .filter((a): a is { id: string } => typeof a.id === 'string' && a.id.length > 0)
+      .map((a) => ({
+        id: identificativoDaChiave(`conto-stripe-da-chiudere:avviso:${userId}:${conto}:${a.id}`),
+        user_id: a.id,
+        category: 'system',
+        title: 'Conto Stripe collegato da chiudere',
+        body:
+          `Un account di negozio o di fattorino è stato cancellato (${userId.slice(0, 8)}), ma il suo conto ` +
+          `Stripe collegato ${conto} resta aperto: da qui non si chiude. Quando i suoi pagamenti sono tutti ` +
+          'rilasciati e il saldo è a zero, chiudilo dalla dashboard di Stripe, nella sezione Connect.',
+        link: '/admin/payouts',
+      }));
+    if (righe.length === 0) {
+      logger.error('[cancellazione] nessun amministratore a cui dire del conto Stripe da chiudere', { userId, conto });
+      return;
+    }
+    const { error: erroreAvviso } = await (admin.from('notifications') as unknown as {
+      insert(r: Record<string, unknown>[]): PromiseLike<{ error: { message: string } | null }>;
+    }).insert(righe);
+    if (erroreAvviso && !eUnDoppione(erroreAvviso.message)) throw new Error(erroreAvviso.message);
+  } catch (e) {
+    logger.error('[cancellazione] avviso del conto Stripe da chiudere non scritto: resta il registro delle azioni', {
+      userId, conto, err: e instanceof Error ? e.message : 'errore',
+    });
+  }
 }
 
 export type EsitoCancellazione = {
