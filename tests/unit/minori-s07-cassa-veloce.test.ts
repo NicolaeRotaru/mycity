@@ -8,7 +8,8 @@ const effetto = src.slice(src.indexOf('const haGruppi'), src.indexOf('const [use
 
 describe('S07 · la domanda sulla veloce in cassa', () => {
   it('un carrello senza negozio letto ha una risposta (no), non un’attesa senza fine', () => {
-    expect(effetto).toMatch(/if \(!negoziDelCarrello\) \{\s*if \(haGruppi\) setEsitoVeloce\(\{ negozi: '', possibile: false \}\);\s*return;/);
+    // Onda 3, R18-017 — anche col carrello letto senza nessun gruppo (lettura caduta): onda3-r18-017-adesso-col-carrello-non-letto.
+    expect(effetto).toMatch(/if \(!negoziDelCarrello\) \{\s*if \(haGruppi \|\| cassaLettaSenzaNegozi\) setEsitoVeloce\(\{ negozi: '', possibile: false \}\);\s*return;/);
   });
   it('la richiesta ha un tempo massimo: appesa diventa un no', () => {
     expect(effetto).toMatch(/AbortSignal\.timeout\(15_000\)/);
@@ -17,7 +18,7 @@ describe('S07 · la domanda sulla veloce in cassa', () => {
   it('dopo un no della rotta con «Adesso» si richiede subito, con i contanti e con la carta', () => {
     const richieste = src.match(/if \(deliverySlot === ETICHETTA_ADESSO\) setRichiediVeloce\(\(n\) => n \+ 1\);/g) ?? [];
     expect(richieste).toHaveLength(2);
-    expect(effetto).toMatch(/\}, \[negoziDelCarrello, haGruppi, richiediVeloce\]\);/);
+    expect(effetto).toMatch(/\}, \[negoziDelCarrello, haGruppi, cassaLettaSenzaNegozi, richiediVeloce\]\);/);
   });
   it('il riepilogo non ripete la frase del selettore, e dice che si può scegliere un’altra fascia', () => {
     expect(src).not.toMatch(/RIGA_VELOCE_IN_ATTESA/);
