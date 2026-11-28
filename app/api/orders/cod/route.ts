@@ -55,6 +55,22 @@ import { MOTIVO_SOPRA_IL_TETTO_DEI_CONTANTI, sopraIlTettoDeiContanti } from '@/l
 
 export const runtime = 'nodejs';
 
+/**
+ * 28/11/2026 (onda 3, R19-005) — IL TEMPO DELLA ROTTA, SCRITTO.
+ *
+ * Le email del nuovo ordine partono dopo la risposta, ma dentro questa stessa funzione
+ * (`dopoLaRisposta`), una alla volta: per ogni negozio una al negozio e una al cliente, ognuna con
+ * fino a 10 s di attesa del servizio di posta. Con il carrello più grande (10 negozi) e la posta
+ * lenta sono circa 200 s; senza una durata dichiarata valeva quella del piano, e la funzione poteva
+ * essere spenta a metà fila. 300 s coprono il caso peggiore con margine.
+ *
+ * Cosa cambia in produzione: con Fluid compute (oggi l'impostazione di Vercel) 300 s sono già la
+ * durata di partenza, quindi niente; senza Fluid il tetto sale dai 10-15 s del piano a 300 s. Il
+ * piano li accetta già: i lavori periodici hanno 300 s in vercel.json. Si paga il tempo usato,
+ * non il tetto.
+ */
+export const maxDuration = 300;
+
 const ItemSchema = z.object({
   productId: z.string().uuid(),
   quantity: z.number().int().positive().max(99),
