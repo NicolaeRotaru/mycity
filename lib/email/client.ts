@@ -1,6 +1,6 @@
 import { Resend } from 'resend';
 import { env } from '@/lib/env';
-import { linkDisiscrizione } from '@/lib/email/unsubscribe';
+import { linkDisiscrizione, type AmbitoDisiscrizione } from '@/lib/email/unsubscribe';
 import { logger } from '@/lib/logger';
 
 let _resend: Resend | null = null;
@@ -48,6 +48,17 @@ export type SendEmailInput = {
    * scritte apposta: chi ne scrive una sa di scriverla.
    */
   tipo?: TipoEmail;
+  /**
+   * 28/11/2026 (onda 3, R14-014) — DA COSA TOGLIE IL LINK «ANNULLA L'ISCRIZIONE» (solo `marketing`).
+   *
+   * Il link era firmato sempre con l'ambito 'marketing', e la funzione del database `disiscrivi`
+   * (migrazione 118) con 'marketing' spegne solo le preferenze di un ACCOUNT: chi è iscritto alla
+   * newsletter senza account cliccava, restava in lista e finiva su «non trovato». Il ripiego adesso è
+   * 'newsletter', che toglie l'indirizzo dalla lista E spegne le promozioni dell'account se c'è: chi
+   * chiede di smettere smette, da qualunque email commerciale arrivi. 'marketing' resta per chi vuole
+   * spegnere solo le preferenze dell'account (oggi nessuno).
+   */
+  ambitoDisiscrizione?: AmbitoDisiscrizione;
   /**
    * 13/11/2026 (R22-001, R22-011) — LO STESSO MESSAGGIO PORTA SEMPRE LA STESSA CHIAVE.
    *
@@ -150,7 +161,8 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   let linkStop: string | null = null;
   if (destinatario) {
     try {
-      linkStop = linkDisiscrizione(destinatario, 'marketing');
+      // Onda 3, R14-014 — 'newsletter' toglie dalla lista anche chi non ha un account (vedi `ambitoDisiscrizione`).
+      linkStop = linkDisiscrizione(destinatario, input.ambitoDisiscrizione ?? 'newsletter');
     } catch (err) {
       logger.error('[email] link di disiscrizione non firmabile: controllare UNSUBSCRIBE_SECRET', {
         subject: input.subject,
@@ -213,13 +225,21 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
         lastErr = 'risposta senza id di invio';
         break;
       }
-      // 13/11/2026 (R22-001, R22-011) — Il 409 «stessa chiave, corpo diverso» vuol dire che Resend
-      // ha già accettato il messaggio di questa chiave (sulle promozioni il link di disiscrizione
-      // cambia a ogni giro): è già spedita, non un errore. Il 409 delle richieste concorrenti resta
-      // un errore e la coda lo ritenta più tardi.
+      // 13/11/2026 (R22-001, R22-011) — Il 409 «stessa chiave, corpo diverso» si contava come
+      // spedita: sulle promozioni il link di disiscrizione cambiava a ogni giro.
+      // 28/11/2026 (onda 3, R14-002) — NON SI SA SE È PARTITA: NON È UNA SPEDIZIONE.
+      // Il 409 dice solo che sotto questa chiave Resend conserva una richiesta di prima con un altro
+      // corpo, non com'era andata: se aveva conservato una risposta d'errore (un 5xx, un 422), la
+      // promozione mai partita risultava spedita. Il link adesso è lo stesso a ogni giro
+      // (lib/email/unsubscribe.ts): lo stesso messaggio porta lo stesso corpo, e Resend risponde
+      // quello che aveva risposto la prima volta (l'id se è partita, l'errore se no). Un 409 qui
+      // vuol dire che il messaggio è cambiato davvero fra due tentativi: esito ignoto, non si rimette
+      // in coda (una chiave nuova potrebbe spedirlo due volte) e non si dice «spedita».
       if (opzioni && String(error.name) === 'invalid_idempotent_request') {
-        logger.warn('[email] Resend ha già accettato questo messaggio con la stessa chiave: non si rispedisce');
-        return { ok: true, id: '' };
+        logger.warn('[email] Resend conserva sotto questa chiave un messaggio diverso: esito del primo invio ignoto, non si conta come spedita');
+        lastErr = 'stessa chiave di un messaggio diverso: esito del primo invio ignoto';
+        esitoIgnoto = true;
+        break;
       }
       lastErr = error.message ?? 'resend error';
       ritentabile = ['rate_limit_exceeded', 'internal_server_error', 'application_error'].includes(String(error.name));

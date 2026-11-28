@@ -4,7 +4,7 @@ import {
   MINUTI_PRIMA_DELLA_FINE,
   fasciaAmmessa,
   finestraDellaFascia,
-} from './quando-arriva';
+} from './fasce-orarie';
 import { RITIRO_IN_NEGOZIO_ATTIVO } from './ritiro-in-negozio';
 
 export type HoursInterval = [string, string];

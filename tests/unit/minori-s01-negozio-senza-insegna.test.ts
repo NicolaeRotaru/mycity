@@ -135,7 +135,9 @@ describe('S01 / 2144 — il negozio senza insegna si ripesca dal profilo', () =>
     state.sellers = { data: [], error: null };
   });
   const negozio = (extra: Record<string, unknown>) => ({
-    id: S1, store_name: null, store_lat: NEGOZIO.lat, store_lng: NEGOZIO.lng, store_hours: null, role: 'seller', is_approved: true, ...extra,
+    // Onda 3, R14-006 — col conto Stripe verificato: la carta si paga solo a lui.
+    id: S1, store_name: null, store_lat: NEGOZIO.lat, store_lng: NEGOZIO.lng, store_hours: null, role: 'seller', is_approved: true,
+    stripe_account_id: 'acct_s1', stripe_payouts_enabled: true, ...extra,
   });
   it('ripescaggio riuscito (negozio approvato): il pagamento si apre', async () => {
     profilo.risposta = { data: [negozio({})], error: null };

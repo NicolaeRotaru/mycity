@@ -37,6 +37,8 @@ const ASPETTANO_IL_GIRO2 = new Set([
   'lib/stripe/webhook/dispute.ts',
   'lib/stripe/webhook/fascia-al-pagamento.ts',
   'lib/stripe/webhook/ordini.ts',
+  // R13-003 ha spostato qui i rami «pagamento senza ordine» di ordini.ts: stesse faccine, stessa attesa.
+  'lib/stripe/webhook/pagamento-senza-ordine.ts',
   'lib/stripe/webhook/quadratura.ts',
   'lib/stripe/webhook/rimborsi-da-fuori.ts',
   'lib/stripe/webhook/rimborsi.ts',
