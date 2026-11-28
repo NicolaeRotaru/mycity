@@ -13,7 +13,7 @@
  */
 
 import { formatPriceFromCents } from '@/lib/format';
-import { recessoAperto } from '@/lib/ordini/termine-del-recesso';
+import { recessoAperto, ultimoGiornoDelRecesso } from '@/lib/ordini/termine-del-recesso';
 
 /**
  * Come torna il rimborso al cliente. «misto» e' l'ordine in contanti pagato in
@@ -367,6 +367,21 @@ function inizioDeiGiorni(reso: ResoDaValutare): number | null {
     .map((d) => Date.parse(d ?? ''))
     .filter((t) => Number.isFinite(t));
   return date.length > 0 ? Math.max(...date) : null;
+}
+
+/**
+ * 28/11/2026 (onda 3, R14-016) — L'ULTIMO GIORNO PER RISPEDIRE, DETTO AL CLIENTE.
+ *
+ * Il giorno `AAAA-MM-GG` (a Piacenza) fino al quale il cliente può rispedire la merce di un recesso
+ * approvato: lo stesso conto che usa `percheIlRecessoNonSiChiude` per lasciar chiudere il negozio
+ * (14 giorni di calendario dal più tardi fra richiesta e approvazione, spostati al primo giorno
+ * lavorativo). L'email dell'approvazione lo scrive: il cliente non deve scoprirlo dalla chiusura.
+ * `null` se il reso non è un recesso o non ha date leggibili.
+ */
+export function ultimoGiornoPerRispedire(reso: ResoDaValutare): string | null {
+  if (!eUnRecesso(reso)) return null;
+  const inizio = inizioDeiGiorni(reso);
+  return inizio === null ? null : ultimoGiornoDelRecesso(inizio);
 }
 
 /**

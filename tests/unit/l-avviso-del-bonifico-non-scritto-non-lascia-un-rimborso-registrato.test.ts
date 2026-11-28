@@ -591,7 +591,10 @@ async function chiudiIlReclamo(corpo: Record<string, unknown>) {
 }
 
 describe('la funzione muore fra il segno e l avviso: il passaggio dopo finisce il rimborso', () => {
-  const alCliente = () => vi.mocked(sendEmail).mock.calls.filter(([m]) => m.to === 'giulia@esempio.it');
+  // Onda 3, R14-016 — l'approvazione senza rimborso subito manda anche «Reso approvato: cosa fare adesso»:
+  // qui si contano le email del rimborso.
+  const alCliente = () =>
+    vi.mocked(sendEmail).mock.calls.filter(([m]) => m.to === 'giulia@esempio.it' && !String(m.subject).startsWith('Reso approvato'));
   const allaCasella = () => vi.mocked(sendEmail).mock.calls.filter(([m]) => m.to === indirizzoContatto('info'));
   const prenotazioni = () => finto.db.rpc.filter((c) => c.nome === 'accumula_rimborso');
   beforeEach(() => vi.mocked(sendEmail).mockClear());
@@ -871,7 +874,10 @@ describe('tornare indietro mentre un altro rimborso va a termine', () => {
  *  · Il reclamo si riprende solo con la stessa cifra, e se e' finito non si riscrive niente.
  */
 describe('la ripresa fa solo quello che manca', () => {
-  const alCliente = () => vi.mocked(sendEmail).mock.calls.filter(([m]) => m.to === 'giulia@esempio.it');
+  // Onda 3, R14-016 — l'approvazione senza rimborso subito manda anche «Reso approvato: cosa fare adesso»:
+  // qui si contano le email del rimborso.
+  const alCliente = () =>
+    vi.mocked(sendEmail).mock.calls.filter(([m]) => m.to === 'giulia@esempio.it' && !String(m.subject).startsWith('Reso approvato'));
   const allaCasella = () => vi.mocked(sendEmail).mock.calls.filter(([m]) => m.to === indirizzoContatto('info'));
   const prenotazioni = () => finto.db.rpc.filter((c) => c.nome === 'accumula_rimborso');
   const scaffale = () => finto.db.rpc.filter((c) => c.nome === 'restore_stock_for_order').length;
@@ -1101,7 +1107,10 @@ describe('la ripresa fa solo quello che manca', () => {
  *  · «Non so se l'avviso c'e'» non e' «non c'e'», anche quando a non rispondere sono le notifiche.
  */
 describe('la ripresa, nelle varianti scomode', () => {
-  const alCliente = () => vi.mocked(sendEmail).mock.calls.filter(([m]) => m.to === 'giulia@esempio.it');
+  // Onda 3, R14-016 — l'approvazione senza rimborso subito manda anche «Reso approvato: cosa fare adesso»:
+  // qui si contano le email del rimborso.
+  const alCliente = () =>
+    vi.mocked(sendEmail).mock.calls.filter(([m]) => m.to === 'giulia@esempio.it' && !String(m.subject).startsWith('Reso approvato'));
   const allaCasella = () => vi.mocked(sendEmail).mock.calls.filter(([m]) => m.to === indirizzoContatto('info'));
   const prenotazioni = () => finto.db.rpc.filter((c) => c.nome === 'accumula_rimborso');
   const accrediti = () => finto.db.rpc.filter((c) => c.nome === 'wallet_credit');
