@@ -1,6 +1,18 @@
 import { logger } from '@/lib/logger';
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 import { giornoPiacenza } from '@/lib/tempo-piacenza';
+import { indirizzoContatto } from '@/lib/contatti-pubblici';
+
+/**
+ * Onda 3, R03-011 — Quello che legge chi trova il link fermo. Il tetto per link vale per chiunque abbia il
+ * link: chi lo consuma ferma anche il titolare vero, che prima leggeva solo «Troppe richieste. Riprova tra
+ * 86400s.». Adesso legge che il link si riapre domani e a chi scrivere se gli serve prima (e Nicola ha già
+ * l'avviso). Come riaprirlo prima, o un tetto per email, lo decide Nicola.
+ */
+export function messaggioDelLinkFermo(tetto: TettoDelLink): string {
+  const perche = tetto === 'codici' ? 'sono stati chiesti troppi codici' : 'ci sono stati troppi tentativi di conferma';
+  return `Per oggi su questo link ${perche}: si riapre domani. Se sei il titolare e ti serve prima, scrivici a ${indirizzoContatto('info')}.`;
+}
 
 /**
  * 28/11/2026 (onda 3, R03-010 · R03-011) — IL LINK DEL PREVENTIVO FERMO PER OGGI LO SA NICOLA.
