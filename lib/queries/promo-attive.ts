@@ -10,14 +10,22 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  *
  * Basta chiedere una riga sola: se torna, ce n'è almeno una.
  */
-export async function ciSonoPromoAttive(supabase: SupabaseClient, adesso = new Date()): Promise<boolean> {
+export async function ciSonoPromoAttive(
+  supabase: SupabaseClient,
+  adesso = new Date(),
+  opzioni: { severa?: boolean } = {},
+): Promise<boolean> {
   const oraIso = adesso.toISOString();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('seller_promotions')
     .select('id')
     .eq('status', 'active')
     .lte('starts_at', oraIso)
     .gte('ends_at', oraIso)
     .limit(1);
+  // 28/11/2026 (onda 3, R16-003) — La rotta in cache (app/api/catalogo/vetrina) non deve mettere in
+  // cache per tutti un «no» che è solo una lettura caduta: con `severa` l'errore sale e la rotta
+  // risponde «non riuscita», senza cache. La striscia nel browser resta com'era: un guasto è un «no».
+  if (error && opzioni.severa) throw error;
   return (data?.length ?? 0) > 0;
 }

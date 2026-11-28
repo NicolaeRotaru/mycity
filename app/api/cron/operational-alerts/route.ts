@@ -259,12 +259,17 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   // PENDING finché una persona non decide: nessuna parte del sistema la chiude da sola (il webhook
   // del fornitore non esiste). Il fattorino leggeva «verifica in corso» per sempre e nessuno lo
   // sapeva: adesso dopo 48 ore l'amministratore è avvisato anche per lui.
+  // 28/11/2026 (onda 3, R16-006) — Solo chi aspetta ancora la decisione dello staff (in attesa, o vuoto
+  // per le righe nate prima della colonna). Un profilo già approvato, rifiutato o sospeso restava fra
+  // le «verifiche ferme» per sempre: l'approvazione non chiudeva lo stato della verifica (ora lo chiude
+  // per la revisione manuale, R16-004), e le righe già decise prima di oggi restano PENDING.
   const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString();
   const { data: kycPending, error: err_kycPending } = await admin
     .from('profiles')
     .select('id, role, store_name, full_name, kyc_provider_checked_at')
     .in('role', ['seller', 'rider'])
     .eq('kyc_provider_status', 'PENDING')
+    .or('approval_status.is.null,approval_status.eq.pending')
     .lt('kyc_provider_checked_at', twoDaysAgo)
     // Le più vecchie prima: con più di 20 verifiche ferme, senza un ordine le stesse 20 terrebbero
     // sempre il posto e le altre non avviserebbero mai.
@@ -865,6 +870,10 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   if (process.env.VERCEL_ENV === 'production') {
     const dsnDelBrowser = process.env.NEXT_PUBLIC_SENTRY_DSN?.trim();
     const registratoreServer = !!dsnDelBrowser || !!process.env.SENTRY_DSN?.trim();
+    // 28/11/2026 (onda 3, R16-001) — Col registratore spento, l'unico che vede gli errori del server
+    // è il conto dell'allarme 14 (ERRORI_DEL_SITO), che vive in Upstash: senza le sue due variabili
+    // non conta niente. Si dice quale dei due casi è, invece della stessa frase per tutti e due.
+    const contoDegliErrori = !!process.env.UPSTASH_REDIS_REST_URL?.trim() && !!process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
     if (!registratoreServer || !dsnDelBrowser) {
       alerts.push({
         // Chiave stabile, una per caso (spento del tutto / spento nel browser), e l'attesa di un giorno.
@@ -873,7 +882,9 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
         key: `REGISTRATORE_ERRORI_SPENTO|${!registratoreServer ? 'ovunque' : 'browser'}`,
         type: 'REGISTRATORE_ERRORI_SPENTO',
         detail: !registratoreServer
-          ? 'Il registratore degli errori (Sentry) è spento: un errore del sito non lo vede nessuno. Metti su Vercel NEXT_PUBLIC_SENTRY_DSN e rifai il deploy (runbook, «Registratore degli errori»).'
+          ? contoDegliErrori
+            ? 'Il registratore degli errori (Sentry) è spento: gli errori del server li conto io e li dico con l\'allarme ERRORI_DEL_SITO, i dettagli restano nei log di Vercel. Per averli tutti: metti su Vercel NEXT_PUBLIC_SENTRY_DSN e rifai il deploy (runbook, «Registratore degli errori»).'
+            : 'Il registratore degli errori (Sentry) è spento e nessuno conta gli errori del server: manca anche Upstash, quindi l\'allarme ERRORI_DEL_SITO non può suonare. Un errore del sito non lo vede nessuno. Metti su Vercel NEXT_PUBLIC_SENTRY_DSN, oppure UPSTASH_REDIS_REST_URL e UPSTASH_REDIS_REST_TOKEN, e rifai il deploy (runbook, «Registratore degli errori»).'
           : 'Il registratore degli errori (Sentry) è acceso solo sul server: gli errori nelle pagine dei clienti non arrivano. Metti su Vercel NEXT_PUBLIC_SENTRY_DSN (lo stesso valore di SENTRY_DSN) e rifai il deploy.',
         url: '/admin/today',
         unaVoltaAlGiorno: true,
