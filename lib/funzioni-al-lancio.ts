@@ -42,7 +42,11 @@
 
 /** Vendita dei buoni regalo. Per riaccendere: parere legale e IVA sul buono
  *  multiuso, regole nei Termini (chi lo emette, validità, rimborso), fondi non
- *  trattenuti dalla piattaforma. Il riscatto e il credito restano accesi. */
+ *  trattenuti dalla piattaforma; e la riattivazione automatica del buono
+ *  annullato per contestazione quando MyCity vince (funzione del database
+ *  chiamata da lib/stripe/webhook/dispute.ts alla chiusura vinta; oggi lo fa un
+ *  admin, avvisato da lib/stripe/webhook/contestazione-buoni.ts). Il riscatto e
+ *  il credito restano accesi. */
 export const BUONI_REGALO_IN_VENDITA: boolean = false;
 
 /** Classifica mensile degli inviti. Per riaccendere coi premi: è un concorso a
