@@ -60,6 +60,20 @@ export const MESI_DEI_MESSAGGI_DEI_CONTATTI = 24;
 const MESI_DELLE_SEGNALAZIONI_DECISE = 12;
 
 /**
+ * 28/11/2026 (onda 3, R02-006) — QUANTO RESTA IL REGISTRO DELLE AZIONI (`audit_logs`).
+ *
+ * Il registro di chi ha fatto cosa (approvazioni, sospensioni, documenti caricati, rimborsi) non
+ * aveva una riga nell'informativa: nessuno sapeva quanto restano indirizzo IP e dettagli, e i nomi
+ * di sedici account cancellati erano ancora lì. Dopo questi mesi la notte azzera indirizzo IP,
+ * programma di navigazione e dettagli (`metadata`); la copia nel registro di sorveglianza
+ * (`activity_events`, categoria «moderation», scritta da lib/audit.ts) perde i dettagli dopo
+ * `MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA`. L'informativa (app/privacy/page.tsx) legge questi due
+ * numeri: la prova `onda3-r02-006-registro-delle-azioni` li confronta con la potatura.
+ */
+export const MESI_DEL_REGISTRO_DELLE_AZIONI = 12;
+export const MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA = 14;
+
+/**
  * 13/11/2026 (R21-012) — Quanti mesi resta un prodotto fra gli «Ultimi visti» dall'ultima volta
  * che lo si è guardato. Gli «Ultimi visti» si scrivono solo col consenso ai cookie statistici:
  * sono un dato di analitica, e per l'analitica l'informativa promette 14 mesi (gli stessi delle
@@ -303,7 +317,7 @@ export function potatureDiRitenzione(adessoMs: number): Potatura[] {
       fai: (admin) => esigi(admin
         .from('audit_logs')
         .update({ ip: null, user_agent: null })
-        .lt('created_at', mesi(12))
+        .lt('created_at', mesi(MESI_DEL_REGISTRO_DELLE_AZIONI))
         .not('ip', 'is', null)),
     },
     // `metadata` e `summary` sono i campi che contengono i valori vecchi e nuovi
@@ -320,7 +334,7 @@ export function potatureDiRitenzione(adessoMs: number): Potatura[] {
       fai: (admin) => esigi(admin
         .from('activity_events')
         .update({ metadata: null, summary: null })
-        .lt('created_at', mesi(14))
+        .lt('created_at', mesi(MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA))
         .or('metadata.not.is.null,summary.not.is.null')),
     },
     {
@@ -328,7 +342,7 @@ export function potatureDiRitenzione(adessoMs: number): Potatura[] {
       fai: (admin) => esigi(admin
         .from('audit_logs')
         .update({ metadata: null })
-        .lt('created_at', mesi(12))
+        .lt('created_at', mesi(MESI_DEL_REGISTRO_DELLE_AZIONI))
         .not('metadata', 'is', null)),
     },
     // 098 — `product_views` cresceva senza fine: una riga per ogni visita a una

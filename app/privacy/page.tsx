@@ -1,7 +1,12 @@
 import Link from 'next/link';
 import { LegalLayout, LegalSection } from '@/components/ui/LegalLayout';
 import { altriCanaliDelTitolare, stradaDeiDiritti, titolare } from '@/lib/legal/titolare';
-import { GIORNI_DOCUMENTI_ISCRIZIONE_A_META, MESI_DEI_MESSAGGI_DEI_CONTATTI } from '@/lib/privacy/potature-ritenzione';
+import {
+  GIORNI_DOCUMENTI_ISCRIZIONE_A_META,
+  MESI_DEI_MESSAGGI_DEI_CONTATTI,
+  MESI_DEL_REGISTRO_DELLE_AZIONI,
+  MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA,
+} from '@/lib/privacy/potature-ritenzione';
 import {
   DOVE_CHIEDIAMO_L_IBAN,
   L_AVVISO_A_CHI_PAGA,
@@ -191,6 +196,12 @@ export default function PrivacyPage() {
                   qui c'è scritto anche cosa succede alla scadenza: non basta
                   togliere l'indirizzo IP, la riga di accesso se ne va. */}
               <tr><td className="border px-3 py-2">Sicurezza, anti-frode</td><td className="border px-3 py-2">Legittimo interesse (art. 6.1.f)</td><td className="border px-3 py-2">12 mesi: dopo, i log di accesso vengono cancellati e l&apos;indirizzo IP azzerato</td></tr>
+              {/* 28/11/2026 (onda 3, R02-006) — Il registro delle azioni (audit_logs) non aveva una riga:
+                  nessun tempo dichiarato, e i nomi di account cancellati restavano lì. I mesi sono quelli
+                  della potatura notturna (MESI_DEL_REGISTRO_DELLE_AZIONI e MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA
+                  in lib/privacy/potature-ritenzione.ts). Finalità e base giuridica sono una bozza da far
+                  validare a un legale abilitato, come le altre righe. */}
+              <tr><td className="border px-3 py-2">Registro delle azioni sul sito (chi ha fatto cosa e quando: approvazioni, sospensioni, documenti caricati, rimborsi)</td><td className="border px-3 py-2">Legittimo interesse a poter rendere conto delle decisioni prese e alla sicurezza della piattaforma (art. 6.1.f)</td><td className="border px-3 py-2">Chi, cosa e quando restano; indirizzo IP, programma di navigazione e dettagli dell&apos;azione vengono azzerati dopo {MESI_DEL_REGISTRO_DELLE_AZIONI} mesi (nella copia di sorveglianza i dettagli dopo {MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA} mesi)</td></tr>
               <tr><td className="border px-3 py-2">Newsletter e marketing</td><td className="border px-3 py-2">Consenso (art. 6.1.a)</td><td className="border px-3 py-2">Fino a revoca consenso</td></tr>
               <tr><td className="border px-3 py-2">Analytics aggregati</td><td className="border px-3 py-2">Consenso (cookie)</td><td className="border px-3 py-2">14 mesi</td></tr>
               {/* 13/11/2026 (R21-012) — Gli «Ultimi visti» restavano per sempre e anche dopo la revoca.
