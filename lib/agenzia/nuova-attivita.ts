@@ -127,7 +127,10 @@ export async function attivitaGiaIscritta(admin: SupabaseClient, a: Pick<NuovaAt
   return { id: trovato.utente.id, indirizzo: (profilo.data as { store_address?: string | null } | null)?.store_address ?? null };
 }
 
-/** Quanti utenti si guardano al massimo cercando un'email (10 pagine da 1000): il caso è raro, il tetto c'è. */
+/**
+ * Quanti utenti si guardano al massimo cercando un'email (10 pagine da 1000): il caso è raro, il tetto c'è.
+ * Dal 28/11 (R11-006) si scorre solo se la funzione del database non c'è ancora (`utenteDalDatabase`).
+ */
 const PAGINE_UTENTI = 10;
 const PER_PAGINA = 1000;
 
@@ -164,7 +167,48 @@ type UtenteTrovato = { id: string; bloccato: boolean; delSito: boolean };
  */
 type RicercaUtente = { utente: UtenteTrovato | null; cercato: boolean; errore?: string };
 
+/**
+ * 28/11/2026 (onda 3, R11-006) — LA RICERCA LA FA IL DATABASE.
+ *
+ * Scorrere gli utenti a pagine ha un tetto (10 pagine da 1000): oltre i 10.000 utenti la ricerca non arriva in
+ * fondo, e ogni nuova iscrizione di un negozio rispondeva «Riprova fra poco». La funzione della migrazione
+ * onda3_R11_1 (`utente_dell_attivita_di_sistema`, solo il server, solo email di sistema) risponde in una lettura
+ * sola, con qualunque numero di utenti. Restituisce `null` quando non si può usare: la funzione non c'è ancora
+ * (migrazione non applicata, PGRST202) o il client non la sa chiamare. Allora si scorre come prima.
+ */
+const FUNZIONE_DI_RICERCA = 'utente_dell_attivita_di_sistema';
+
+type RigaDellaRicerca = { id: string; email: string | null; banned_until: string | null; segno: string | null };
+
+async function utenteDalDatabase(admin: SupabaseClient, email: string): Promise<RicercaUtente | null> {
+  let risposta: { data: unknown; error: { code?: string; message?: string } | null };
+  try {
+    risposta = await admin.rpc(FUNZIONE_DI_RICERCA, { p_email: email });
+  } catch {
+    // Un client che non sa chiamare le funzioni (o una risposta illeggibile): resta la ricerca di sempre.
+    return null;
+  }
+  const { data, error } = risposta;
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return null;
+    // Il database c'è ma non risponde: «non c'è» non sarebbe sicuro, e un negozio non nasce alla cieca.
+    return { utente: null, cercato: false, errore: `utente non cercato: ${error.message ?? 'errore del database'}` };
+  }
+  const righe = (Array.isArray(data) ? data : []) as RigaDellaRicerca[];
+  for (const r of righe) {
+    const come = comeLoRiconosce({ email: r.email, app_metadata: r.segno ? { [SEGNO]: r.segno } : null }, email);
+    if (!come) continue;
+    const finoA = r.banned_until ? Date.parse(r.banned_until) : NaN;
+    const bloccato = Number.isFinite(finoA) && finoA > Date.now();
+    return { utente: { id: r.id, bloccato, delSito: bloccato || come === 'segno' }, cercato: true };
+  }
+  return { utente: null, cercato: true };
+}
+
 async function utenteDallEmail(admin: SupabaseClient, email: string): Promise<RicercaUtente> {
+  // R11-006 — Prima il database, in una lettura; solo se la funzione non c'è, gli utenti a pagine.
+  const dalDatabase = await utenteDalDatabase(admin, email);
+  if (dalDatabase) return dalDatabase;
   for (let page = 1; page <= PAGINE_UTENTI; page += 1) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: PER_PAGINA });
     if (error || !data) return { utente: null, cercato: false, errore: `utenti non letti: ${error?.message ?? 'risposta vuota'}` };
