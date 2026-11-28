@@ -32,7 +32,7 @@ import {
   RIMBORSO_PARTITO_MA_NON_REGISTRATO,
   titoloDelResoRimborsato,
 } from '@/lib/rimborsi/bonifici-da-fare';
-import { bonificoDellaChiave } from '@/lib/stripe/elenco-dei-rimborsi';
+import { bonificoDellaChiave, rimborsiGiaScritti } from '@/lib/stripe/elenco-dei-rimborsi';
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 import { scriviCampanella } from '@/lib/ordini/campanella';
 import { formatPriceFromCents } from '@/lib/format';
@@ -251,6 +251,17 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
    * cliente senza soldi: allora «rimborsato» li finisce (vedi `manca`, piu' sotto).
    */
   let giaSullOrdine: { segno: string; centesimi: number } | null = null;
+  /**
+   * 28/11/2026 (onda 3, R03-004) — IL RIMBORSO IN CREDITO DI QUESTO RESO E' GIA' FINITO.
+   *
+   * Sui contanti pagati col credito MyCity il rimborso finito lascia sull'ordine il segno
+   * `wallet:return_<id>` (lib/stripe/payout.ts). Se poi cadeva la scrittura sul reso, coi passi normali:
+   *  · «rimborsato» su un rimborso PIENO trovava il residuo a zero e rispondeva «già rimborsato per
+   *    intero»: il reso non si chiudeva mai «rimborsato» (sulla carta lo fa `ilRimborsoDelResoGiaSullaCarta`);
+   *  · «chiudi senza rimborso» passava, e al cliente arrivava «chiuso senza rimborso» col credito in tasca.
+   * Adesso «rimborsato» lo registra (`refundOrder` riconosce il segno e non rifà niente), e «chiudi» non passa.
+   */
+  let giaColCredito = false;
 
   if (body.stato === 'REFUNDED' || body.stato === 'CANCELED') {
     const { data, error: errOrdine } = await conRipiegoSchema(
@@ -266,6 +277,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
         : ApiErrors.notFound('Ordine del reso non trovato');
     }
     giaSullOrdine = bonificoDellaChiave(ordine as { stripe_refund_id?: string | null }, `return_${ret.id}`);
+    giaColCredito = rimborsiGiaScritti(ordine as { stripe_refund_id?: string | null }).has(`wallet:return_${ret.id}`);
   }
 
   /**
@@ -280,7 +292,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     return ApiErrors.conflict(`Un reso in ${ret.status} non può passare a ${body.stato}.`);
   }
 
-  if (body.stato === 'CANCELED' && giaSullOrdine) {
+  if (body.stato === 'CANCELED' && (giaSullOrdine || giaColCredito)) {
     return ApiErrors.conflict(
       'Il rimborso di questo reso è già partito: non si può chiudere «senza rimborso». ' +
         'Segna la merce come ricevuta e poi il reso come rimborsato: il rimborso non si ripete, si registra.',
@@ -319,10 +331,13 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     // 26/11/2026 (R04-012) — Ma non in silenzio: se il negozio aveva chiesto un'altra cifra, lo sa (campanella qui sotto).
     if (giaSullaCarta && giaSullaCarta.centesimi !== importoRimborso) cifraChiesta = importoRimborso;
     if (giaSullaCarta) importoRimborso = giaSullaCarta.centesimi;
-    if (!giaSullaCarta && rimborsabile.perche !== 'ok') {
+    // Onda 3, R03-004 — Oppure e' il rimborso in credito di questo reso, gia' finito (vedi `giaColCredito`):
+    // `refundOrder` lo riconosce dal segno e lo restituisce senza rifarlo (o dice la cifra gia' uscita).
+    const giaUscito = !!giaSullaCarta || giaColCredito;
+    if (!giaUscito && rimborsabile.perche !== 'ok') {
       return ApiErrors.conflict(motivoNienteDaRestituire(rimborsabile.perche));
     }
-    if (!giaSullaCarta && importoRimborso > residuoCent) {
+    if (!giaUscito && importoRimborso > residuoCent) {
       return ApiErrors.invalidRequest(
         `Il rimborso non può superare quello che resta dell ordine: al massimo ${formatPriceFromCents(residuoCent)}.`,
       );
@@ -334,7 +349,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
      * il motivo (merce rovinata o usata oltre la prova), che arriva al cliente.
      * Vale anche per l'amministratore.
      */
-    if (!giaSullaCarta && eUnRecesso(ret)) {
+    if (!giaUscito && eUnRecesso(ret)) {
       let righe: RigaDellOrdine[] | null = null;
       if (ret.order_item_id) {
         const { data: lette, error: errRighe } = await admin
