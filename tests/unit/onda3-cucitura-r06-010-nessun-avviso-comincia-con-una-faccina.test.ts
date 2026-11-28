@@ -24,24 +24,16 @@ import ts from 'typescript';
 
 const FACCINA_IN_TESTA = /^\s*[\p{Extended_Pictographic}✀-➿️]/u;
 
-/** Faccine nei titoli di file del giro 2: la correzione è scritta nel referto (cosa_resta). */
+/**
+ * Faccine nei titoli di file che le sessioni del giro 3 (R18, R19) stanno lavorando adesso: la
+ * correzione è scritta nel referto della cucitura D (EMOJI-GIRO2, cosa_resta). 28/11/2026 — gli altri
+ * file del giro 2 sono sistemati (cucitura D) e non stanno più qui.
+ */
 const ASPETTANO_IL_GIRO2 = new Set([
-  'app/api/admin/users/[id]/moderate/route.ts',
-  'app/api/orders/cod/route.ts',
-  'app/api/returns/[id]/avanza/route.ts',
-  'app/api/returns/[id]/decide/route.ts',
   'app/api/returns/create/route.ts',
   'lib/stripe/payout.ts',
-  'lib/stripe/webhook/abbonamenti.ts',
-  'lib/stripe/webhook/contestazione-parziale-vinta.ts',
-  'lib/stripe/webhook/dispute.ts',
   'lib/stripe/webhook/fascia-al-pagamento.ts',
   'lib/stripe/webhook/ordini.ts',
-  // R13-003 ha spostato qui i rami «pagamento senza ordine» di ordini.ts: stesse faccine, stessa attesa.
-  'lib/stripe/webhook/pagamento-senza-ordine.ts',
-  'lib/stripe/webhook/quadratura.ts',
-  'lib/stripe/webhook/rimborsi-da-fuori.ts',
-  'lib/stripe/webhook/rimborsi.ts',
 ]);
 
 const RADICE = process.cwd();

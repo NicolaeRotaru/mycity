@@ -43,21 +43,21 @@ type Action = z.infer<typeof Body>['action'];
  */
 const TESTI_PER_RUOLO = {
   rider: {
-    approve:    { titolo: '✅ Profilo approvato',   corpo: 'Il tuo profilo fattorino è stato approvato! Ora puoi vedere le consegne disponibili e accettarle.', link: '/rider' },
-    reject:     { titolo: '❌ Richiesta non approvata', corpo: 'La tua richiesta come fattorino non è stata approvata.', link: '/contact' },
-    reactivate: { titolo: '✅ Profilo riattivato',  corpo: 'Il tuo profilo fattorino è di nuovo attivo. Puoi tornare a fare consegne.', link: '/rider' },
-    suspend:    { titolo: '⏸️ Profilo sospeso',     corpo: 'Il tuo profilo fattorino è stato temporaneamente sospeso da un amministratore. Contatta il supporto per chiarimenti.', link: '/contact' },
+    approve:    { titolo: 'Profilo approvato',   corpo: 'Il tuo profilo fattorino è stato approvato! Ora puoi vedere le consegne disponibili e accettarle.', link: '/rider' },
+    reject:     { titolo: 'Richiesta non approvata', corpo: 'La tua richiesta come fattorino non è stata approvata.', link: '/contact' },
+    reactivate: { titolo: 'Profilo riattivato',  corpo: 'Il tuo profilo fattorino è di nuovo attivo. Puoi tornare a fare consegne.', link: '/rider' },
+    suspend:    { titolo: 'Profilo sospeso',     corpo: 'Il tuo profilo fattorino è stato temporaneamente sospeso da un amministratore. Contatta il supporto per chiarimenti.', link: '/contact' },
   },
   seller: {
-    approve:    { titolo: '✅ Negozio approvato',   corpo: 'Il tuo negozio è stato approvato! Ora puoi accedere alla dashboard e pubblicare prodotti.', link: '/seller/dashboard' },
-    reject:     { titolo: '❌ Richiesta non approvata', corpo: 'La tua richiesta non è stata approvata.', link: '/sell' },
-    reactivate: { titolo: '✅ Negozio riattivato',  corpo: 'Il tuo negozio è di nuovo operativo. Puoi tornare a vendere su MyCity.', link: '/seller/dashboard' },
-    suspend:    { titolo: '⏸️ Negozio sospeso',     corpo: 'Il tuo negozio è stato temporaneamente sospeso da un amministratore. Contatta il supporto per chiarimenti.', link: '/contact' },
+    approve:    { titolo: 'Negozio approvato',   corpo: 'Il tuo negozio è stato approvato! Ora puoi accedere alla dashboard e pubblicare prodotti.', link: '/seller/dashboard' },
+    reject:     { titolo: 'Richiesta non approvata', corpo: 'La tua richiesta non è stata approvata.', link: '/sell' },
+    reactivate: { titolo: 'Negozio riattivato',  corpo: 'Il tuo negozio è di nuovo operativo. Puoi tornare a vendere su MyCity.', link: '/seller/dashboard' },
+    suspend:    { titolo: 'Negozio sospeso',     corpo: 'Il tuo negozio è stato temporaneamente sospeso da un amministratore. Contatta il supporto per chiarimenti.', link: '/contact' },
   },
   // 17/11/2026 (R30-024) — Il cliente si sospende e si riattiva, non si approva né si rifiuta.
   buyer: {
-    reactivate: { titolo: '✅ Account riattivato',  corpo: 'Il tuo account è di nuovo attivo: puoi tornare a fare ordini e a scrivere ai negozi.', link: '/' },
-    suspend:    { titolo: '⏸️ Account sospeso',     corpo: 'Il tuo account è stato temporaneamente sospeso da un amministratore: finché non viene riattivato non puoi fare ordini né scrivere ai negozi. Contatta il supporto per chiarimenti.', link: '/contact' },
+    reactivate: { titolo: 'Account riattivato',  corpo: 'Il tuo account è di nuovo attivo: puoi tornare a fare ordini e a scrivere ai negozi.', link: '/' },
+    suspend:    { titolo: 'Account sospeso',     corpo: 'Il tuo account è stato temporaneamente sospeso da un amministratore: finché non viene riattivato non puoi fare ordini né scrivere ai negozi. Contatta il supporto per chiarimenti.', link: '/contact' },
   },
 } as const;
 

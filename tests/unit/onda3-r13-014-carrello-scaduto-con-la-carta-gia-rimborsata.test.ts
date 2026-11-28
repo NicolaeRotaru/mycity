@@ -46,7 +46,7 @@ const sessione = {
   amount_total: 2300, payment_intent: 'pi_scaduto', customer_email: 'cliente@example.com', metadata: {},
 } as never;
 
-const avvisi = () => stato.db.tabelle.notifications!.filter((n) => n.title === '⚠️ Pagamento su carrello scaduto');
+const avvisi = () => stato.db.tabelle.notifications!.filter((n) => n.title === 'Pagamento su carrello scaduto');
 
 beforeEach(() => {
   stato.rimborsi = [];

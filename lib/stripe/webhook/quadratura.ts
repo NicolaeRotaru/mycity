@@ -105,7 +105,7 @@ export async function chiudiIlCarrelloPerQuadratura(
       // Il carrello è già chiuso: né l'avviso ripetuto né il giro lo riprendono.
       logger.error('[stripe] quadratura fallita: merce non rimessa in vendita', { pendingCheckoutId, message: errScaffale.message });
       await notifyAdmins(
-        '⚠️ Merce non rimessa in vendita',
+        'Merce non rimessa in vendita',
         `Il carrello ${pendingCheckoutId} è stato rimborsato perché l'incasso non tornava col preventivo, ma la sua merce (${merce.length} articolo/i) non è tornata in vendita: la giacenza va sistemata a mano.`,
         '/admin/orders',
       );

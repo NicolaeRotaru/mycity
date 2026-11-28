@@ -91,7 +91,7 @@ describe('onda 3 · R14-007 — lo storno pieno dopo una contestazione parziale 
     expect(stato.storni.map((s) => s.transfer)).toEqual(['tr_1']);
     expect(ordine().seller_payout_reversed_cents).toBe(1800);
     expect(ordine().payout_status, 'non è stato ripreso tutto').toBe('TRANSFERRED');
-    expect(stato.avvisi).toContain('⚠️ Quota del negozio da recuperare a mano');
+    expect(stato.avvisi).toContain('Quota del negozio da recuperare a mano');
   });
 
   it('controprova: un rifiuto di Stripe che non dipende dall importo si rilancia com era', async () => {

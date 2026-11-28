@@ -245,7 +245,7 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
     if (errPatch) {
       logger.error(errPatch, { context: 'stripe-refund-patch', orderId: o.id });
       await notifyAdmins(
-        '⚠️ Rimborso registrato a metà',
+        'Rimborso registrato a metà',
         `Il rimborso ${refundId} è uscito da Stripe ma l'ordine ${o.id} non è stato aggiornato: va sistemato a mano prima che qualcuno lo veda come ancora da pagare.`,
         '/admin/orders',
       );
@@ -323,7 +323,7 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
     const daRiprendere = Math.max(0, Number(o.seller_payout_cents ?? 0) - Number(o.seller_payout_reversed_cents ?? 0));
     if (daRiprendere <= 0) continue;
     await notifyAdmins(
-      '⚠️ Quota del negozio da recuperare a mano',
+      'Quota del negozio da recuperare a mano',
       `L'ordine ${o.id} è stato rimborsato per intero dal cruscotto Stripe. Il bonifico al negozio era già partito e uno storno ` +
         `precedente non è riuscito: al negozio vanno ripresi in tutto ${formatPriceFromCents(daRiprendere)} (il netto meno quanto è ` +
         "già rientrato). Prima di stornarli a mano, guarda su Stripe (Connect → il bonifico → Storni) quanto è già rientrato.",
@@ -334,7 +334,7 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
 
   if (stornoFallito.length > 0) {
     await notifyAdmins(
-      '⚠️ Storno al venditore non riuscito',
+      'Storno al venditore non riuscito',
       `Rimborso eseguito ma i soldi non risultano rientrati dal venditore su ${stornoFallito.length} ordine/i: ${idFalliti.map((i) => i.slice(0, 8)).join(', ')}. ` +
         "Prima di recuperarli a mano, guarda su Stripe (Connect → il bonifico dell'ordine → Storni): la risposta di Stripe può essersi persa e lo storno può esserci già. Se c'è, non va rifatto.",
       '/admin/orders',
@@ -361,7 +361,7 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
   }
   if (scaffaleNonRiuscito.length > 0) {
     await notifyAdmins(
-      '⚠️ Merce non rimessa in vendita',
+      'Merce non rimessa in vendita',
       `Rimborso pieno registrato, ma la merce di ${scaffaleNonRiuscito.length} ordine/i (${scaffaleNonRiuscito.map((i) => i.slice(0, 8)).join(', ')}) non è tornata in vendita: la giacenza va sistemata a mano.`,
       '/admin/orders',
     );

@@ -99,7 +99,7 @@ export async function pagatoSuCarrelloScaduto(
       pendingCheckoutId, ordini: ordiniGiaNati.length,
     });
     await notifyAdmins(
-      '⚠️ Carrello scaduto con ordini gia creati',
+      'Carrello scaduto con ordini gia creati',
       `Il carrello ${pendingCheckoutId} risulta scaduto ma ha gia' ${ordiniGiaNati.length} ordine/i in corso. Non e' stato rimborsato niente: va guardato a mano prima di decidere.`,
       '/admin/orders',
     );
@@ -123,7 +123,7 @@ export async function pagatoSuCarrelloScaduto(
   }
   // Una volta sola: una riconsegna (o un avviso che lancia dopo il rimborso) non lo ripete.
   await notifyAdmins(
-    '⚠️ Pagamento su carrello scaduto',
+    'Pagamento su carrello scaduto',
     `Un pagamento è arrivato dopo la scadenza della riserva merce (${pendingCheckoutId}). ${comeEAndato(esito)}`,
     '/admin/orders',
     { unaVoltaPer: `riserva-scaduta:${pendingCheckoutId}` },
@@ -259,7 +259,7 @@ export async function incassoDiversoDalPreventivo(
     }
   }
   await notifyAdmins(
-    '⚠️ Incasso diverso dal preventivo',
+    'Incasso diverso dal preventivo',
     `Sul carrello ${pendingCheckoutId} Stripe ha incassato ${formatPriceFromCents(incassatoCents)} ma il preventivo era ${formatPriceFromCents(attesoCents)}. Nessun ordine creato: va guardato a mano. ${comeEAndato(esito)}`,
     '/admin/orders',
     { unaVoltaPer: `quadratura:${pendingCheckoutId}` },
@@ -302,9 +302,9 @@ export async function cartaGiaTornata(
     const { error } = await admin.rpc('restore_stock', { p_items: merceDelCarrello(groups.filter((g) => !natiDa.has(g.sellerId))) });
     if (error) logger.error('[stripe] carta già tornata: merce dei negozi non nati non rimessa in vendita', { pendingCheckoutId, message: error.message });
   }
-  await notifyAdmins('⚠️ Pagamento senza ordine: carta già tornata', `Sul carrello ${pendingCheckoutId} la carta risulta ${carta.disputed ? 'contestata in banca (se è solo una richiesta di informazioni i soldi ci sono ancora: il cliente va rimborsato a mano)' : tutta ? 'rimborsata per intero' : 'rimborsata in parte (il resto è stato rimborsato adesso)'}${natiDa.size ? `, con ${natiDa.size} ordine/i già nati: il resto non nasce` : ''}. Nessun ordine nuovo creato: guarda su Stripe.`, '/admin/orders', { unaVoltaPer: `carta-tornata:${pendingCheckoutId}` });
+  await notifyAdmins('Pagamento senza ordine: carta già tornata', `Sul carrello ${pendingCheckoutId} la carta risulta ${carta.disputed ? 'contestata in banca (se è solo una richiesta di informazioni i soldi ci sono ancora: il cliente va rimborsato a mano)' : tutta ? 'rimborsata per intero' : 'rimborsata in parte (il resto è stato rimborsato adesso)'}${natiDa.size ? `, con ${natiDa.size} ordine/i già nati: il resto non nasce` : ''}. Nessun ordine nuovo creato: guarda su Stripe.`, '/admin/orders', { unaVoltaPer: `carta-tornata:${pendingCheckoutId}` });
   if (!tutta) await avvisaIlClienteDelRimborsoAutomatico(admin, session, { chiave: `carta-tornata-cliente:${pendingCheckoutId}`, buyerId, traccia: { pendingCheckoutId },
     frase: "Una parte del pagamento ti era già stata rimborsata prima che l'ordine nascesse: ti abbiamo rimborsato anche il resto e nessun ordine è stato creato.",
-    invito: "Puoi rifare l'ordine dal carrello.", oggetto: '💶 Pagamento rimborsato: il tuo ordine non è stato creato', motivo: 'il pagamento era già stato rimborsato in parte.' });
+    invito: "Puoi rifare l'ordine dal carrello.", oggetto: 'Pagamento rimborsato: il tuo ordine non è stato creato', motivo: 'il pagamento era già stato rimborsato in parte.' });
   return true;
 }

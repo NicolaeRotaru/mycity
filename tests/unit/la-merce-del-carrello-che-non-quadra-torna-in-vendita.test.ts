@@ -145,7 +145,7 @@ describe('il carrello che non quadra col preventivo', () => {
     await handleCheckoutCompleted(sessione);
 
     const titoli = stato.db.tabelle.notifications!.map((n) => n.title);
-    expect(titoli).toContain('⚠️ Merce non rimessa in vendita');
+    expect(titoli).toContain('Merce non rimessa in vendita');
   });
 });
 

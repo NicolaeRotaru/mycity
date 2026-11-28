@@ -114,7 +114,7 @@ const ordini = () => stato.db.tabelle.orders ?? [];
 const titoliAgliAmministratori = () => (stato.db.tabelle.notifications ?? []).filter((n) => n.user_id === 'admin1').map((n) => String(n.title));
 const avvisiAllaCliente = () => (stato.db.tabelle.notifications ?? []).filter((n) => n.user_id === 'cliente');
 const merceRimessa = () => stato.db.rpc.filter((r) => r.nome === 'restore_stock').map((r) => r.argomenti.p_items);
-const AVVISO_CARTA_TORNATA = '⚠️ Pagamento senza ordine: carta già tornata';
+const AVVISO_CARTA_TORNATA = 'Pagamento senza ordine: carta già tornata';
 
 beforeEach(() => {
   stato.carica = 'ch_1';
