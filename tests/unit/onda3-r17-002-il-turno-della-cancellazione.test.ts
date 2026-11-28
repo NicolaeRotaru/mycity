@@ -70,7 +70,12 @@ import { POST as notte } from '@/app/api/cron/process-deletions/route';
 import { DELETE as annulla } from '@/app/api/account/delete/route';
 import { cancellaAccount } from '@/lib/account/cancellazione';
 
-const giorniFa = (g: number) => new Date(Date.now() - g * 86_400_000).toISOString();
+// Un istante solo per tutta la prova: la richiesta nel profilo e quella che restituisce il giro devono
+// essere la stessa data, come in produzione (la funzione del database rende proprio deletion_requested_at).
+// Con due Date.now() sotto carico cadevano in due millisecondi diversi e il turno (R17-002) le leggeva
+// come una richiesta annullata e rifatta.
+const ORA_DELLA_PROVA = Date.now();
+const giorniFa = (g: number) => new Date(ORA_DELLA_PROVA - g * 86_400_000).toISOString();
 const ANNA = 'a1700000-0000-4000-8000-00000000000a';
 const BRUNO = 'b1700000-0000-4000-8000-00000000000b';
 const QUINDICI_MINUTI = 15 * 60_000;
