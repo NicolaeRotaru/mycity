@@ -66,7 +66,10 @@ export default function AdminBrandingPage() {
       setDraft(saved);
       setDirty(false);
       qc.invalidateQueries({ queryKey: queryKeys.admin.branding });
-      qc.invalidateQueries({ queryKey: queryKeys.branding.public });
+      // CUC-R16-003 — Il marchio pubblico passa dalla rotta in cache /api/catalogo/vetrina (60 s):
+      // rileggerlo da lì mostrava a chi ha appena salvato la testata di prima per un minuto. Si mette
+      // subito quello salvato, ripulito come lo legge il sito (normalizeBranding).
+      qc.setQueryData(queryKeys.branding.public, normalizeBranding(saved));
       toast.success('Branding salvato! Le modifiche sono pubbliche.');
     },
     onError: (e: unknown) => toast.error(friendlyError(e)),

@@ -34,7 +34,7 @@ import { Textarea } from '@/components/ui/Field';
 import { StepIndicator, CHECKOUT_STEPS } from '@/components/checkout/StepIndicator';
 import { StepCard } from '@/components/checkout/StepCard';
 import { ScheletroCassa } from '@/components/checkout/ScheletroCassa';
-import { ShippingAddressForm, useCoordinateDellaZona } from '@/components/checkout/ShippingAddressForm';
+import { ShippingAddressForm, useZonaDellIndirizzo } from '@/components/checkout/ShippingAddressForm';
 import { PaymentMethodSelector, raccogliMetodoScelto } from '@/components/checkout/PaymentMethodSelector';
 import { DeliverySlotPicker } from '@/components/checkout/DeliverySlotPicker';
 
@@ -56,6 +56,7 @@ import {
   fasciaDaRimettere,
   giornoDaRimettere,
   metodoDaRimettere,
+  type Bozza,
 } from '@/lib/bozza-checkout';
 import { OrderSummary, vaiAlPrimoBlocco } from '@/components/checkout/OrderSummary';
 import { CartGroupsList } from '@/components/checkout/CartGroupsList';
@@ -71,6 +72,8 @@ import { queryKeys } from '@/lib/queries/keys';
  * nel frattempo si può scegliere una fascia.
  */
 const MOTIVO_VELOCE_IN_ATTESA = 'Aspetto la risposta sulla consegna veloce: se non vuoi aspettare, scegli Oggi o Domani.';
+/** R18-018 — Il motivo del blocco mentre la cassa cerca dove sta l'indirizzo scritto a mano. */
+const MOTIVO_ZONA_IN_RICERCA = 'Sto controllando che l’indirizzo sia nella zona di consegna: un attimo.';
 
 type AddressForm = {
   fullName: string;
@@ -517,6 +520,8 @@ export default function CheckoutPage() {
   // (salvato in handleSubmit), così non va perso dopo l'accesso.
   // R19-004 — L'indirizzo che la bozza ha rimesso nel modulo (vedi `mattonellaDellaBozza`).
   const [indirizzoDellaBozza, setIndirizzoDellaBozza] = useState<Partial<typeof form> | null>(null);
+  // R18-007 — La bozza letta al montaggio, finché giorno e fasce non sono rimessi con gli orari veri.
+  const fasceDellaBozza = useRef<Bozza | null>(null);
   useEffect(() => {
     try {
       // #112 — La bozza dell'ordine stava nella memoria della SCHEDA
@@ -542,20 +547,39 @@ export default function CheckoutPage() {
       // 31/10/2026 — Con i codici sconto spenti (CODICI_SCONTO_IN_CASSA) non si rimette nemmeno quello salvato.
       if (CODICI_SCONTO_IN_CASSA && bozza.couponCode) setCouponCode(bozza.couponCode);
 
-      // 30/10/2026 (ondata 18) — L'ora di Roma, come la vetrina e le rotte: non quella del telefono.
-      // 30/10/2026 (ondata 22) — La Date intera, coi minuti, e gli orari dei negozi: la stessa
-      // regola della cassa e delle rotte. Con l'ora sola, alle 19:15 si rimetteva una fascia finita.
-      const adesso = romeNow();
       const metodo = metodoDaRimettere(bozza.metodoPagamento, stripeAvailable);
       if (metodo) setPaymentMethod(metodo);
-      const giorno = giornoDaRimettere(bozza.giorno, adesso, orariNegozi);
-      if (giorno) setSlotDay(giorno);
-      const oggi = fasciaDaRimettere('today', bozza.fasciaOggi, adesso, orariNegozi);
-      if (oggi) setSlotTodayTime(oggi);
-      const domani = fasciaDaRimettere('tomorrow', bozza.fasciaDomani, adesso, orariNegozi);
-      if (domani) setSlotTomorrowTime(domani);
+      // 28/11/2026 (onda 3, R18-007) — Giorno e fasce aspettano gli orari dei negozi (effetto qui sotto).
+      fasceDellaBozza.current = bozza;
     } catch { /* noop */ }
   }, []);
+
+  /**
+   * 28/11/2026 (onda 3, R18-007) — LA BOZZA RIMETTE LE FASCE QUANDO GLI ORARI DEI NEGOZI SONO ARRIVATI.
+   *
+   * L'effetto qui sopra gira una volta, al montaggio, e gli orari dei negozi (`orariNegozi`) nascono
+   * dalla lettura del carrello, che arriva dopo: la regola unica riceveva un elenco vuoto, cioè «nessun
+   * orario», e giovedì alle 14:00 rimetteva «Oggi · 16:30–18:00» di un negozio chiuso il pomeriggio
+   * (poi la correggeva il selettore). Adesso il giorno e le fasce si rimettono appena la lettura del
+   * carrello è finita, con gli orari veri; se non arriva (carrello vuoto, lettura caduta) si rimettono
+   * con quello che c'è, come prima. Una volta sola: dopo, le scelte sono del cliente.
+   * 30/10/2026 (ondata 18) — L'ora di Roma, come la vetrina e le rotte: non quella del telefono.
+   * 30/10/2026 (ondata 22) — La Date intera, coi minuti, e gli orari dei negozi: la stessa regola
+   * della cassa e delle rotte. Con l'ora sola, alle 19:15 si rimetteva una fascia finita.
+   */
+  const orariDeiNegoziLetti = cartData !== undefined || (carrelloLetto && (cart.length === 0 || !loadingGroups));
+  useEffect(() => {
+    const bozza = fasceDellaBozza.current;
+    if (!bozza || !orariDeiNegoziLetti) return;
+    fasceDellaBozza.current = null;
+    const adesso = romeNow();
+    const giorno = giornoDaRimettere(bozza.giorno, adesso, orariNegozi);
+    if (giorno) setSlotDay(giorno);
+    const oggi = fasciaDaRimettere('today', bozza.fasciaOggi, adesso, orariNegozi);
+    if (oggi) setSlotTodayTime(oggi);
+    const domani = fasciaDaRimettere('tomorrow', bozza.fasciaDomani, adesso, orariNegozi);
+    if (domani) setSlotTomorrowTime(domani);
+  }, [orariDeiNegoziLetti, orariNegozi]);
 
   /**
    * 13/11/2026 (R19-004, giro di correzione) — LA BOZZA TORNAVA IN UN MODULO NASCOSTO.
@@ -680,11 +704,17 @@ export default function CheckoutPage() {
   // battito del minuto: il selettore sposta la scelta e lo dice, come quando il no arriva col battito.
   const [richiediVeloce, setRichiediVeloce] = useState(0);
   const haGruppi = groups.length > 0;
+  // 28/11/2026 (onda 3, R18-017) — La lettura del carrello è finita (riuscita senza negozi, o caduta).
+  // Finché è in corso «non so» resta un'attesa: chi torna dall'accesso con «Adesso» nella bozza non se
+  // la vede togliere prima della domanda (30/10, ondata 18).
+  const cassaLettaSenzaNegozi = carrelloLetto && cart.length > 0 && !loadingGroups && !haGruppi;
   useEffect(() => {
     // 5/11/2026 — Un carrello senza negozio letto non può avere la veloce: prima la domanda non
     // partiva mai e la tessera «Adesso» diceva «Sto controllando…» per sempre.
+    // R18-017 — Anche quando il carrello non si è letto per niente (lettura caduta, nessun gruppo):
+    // «Sto controllando…» restava per sempre, perché qui si rispondeva solo con dei gruppi senza negozio.
     if (!negoziDelCarrello) {
-      if (haGruppi) setEsitoVeloce({ negozi: '', possibile: false });
+      if (haGruppi || cassaLettaSenzaNegozi) setEsitoVeloce({ negozi: '', possibile: false });
       return;
     }
     let vivo = true;
@@ -714,7 +744,7 @@ export default function CheckoutPage() {
       vivo = false;
       clearInterval(battito);
     };
-  }, [negoziDelCarrello, haGruppi, richiediVeloce]);
+  }, [negoziDelCarrello, haGruppi, cassaLettaSenzaNegozi, richiediVeloce]);
 
   // Usa il credito MyCity (opt-in, default sì): applicato solo agli ordini COD.
   const [useCredit, setUseCredit] = useState(true);
@@ -809,8 +839,22 @@ export default function CheckoutPage() {
   // 26/11/2026 (R26-005) — Gli ingressi del conto nascono dallo stato della cassa passato così
   // com'è, coi suoi nomi: il passaggio (sottototali, codice, credito) sta in `ingressiDellaCassa`,
   // dove una prova lo esegue. Qui nessun valore si riscrive a mano: c'è solo la regola del credito.
+  /**
+   * 28/11/2026 (onda 3, R18-006) — LA RIGA ESAURITA NON STA NEL CONTO.
+   * Il prodotto nascosto dal negozio esce dal carrello con l'avviso (gli «orfani», qui sopra); quello
+   * esaurito restava nel totale: 13,00 € a schermo per un ordine che non può partire, quando il conto
+   * vero (quello che il carrello adesso scrive) era 9,00 €. Il conto si fa sulle righe che si possono
+   * ordinare; la riga esaurita resta in elenco col suo riquadro, e «Ordina» resta fermo finché c'è
+   * (ordineBloccato). Senza righe esaurite i gruppi del conto sono i gruppi della cassa, gli stessi
+   * che l'invio manda al server.
+   */
+  const esaurita = (it: { id: string; variantId?: string | null }) =>
+    stockIssues.some((p) => p.id === it.id && (p.variantId ?? null) === (it.variantId ?? null) && p.available <= 0);
+  const groupsDelConto = stockIssues.some((p) => p.available <= 0)
+    ? groups.map((g) => ({ ...g, items: g.items.filter((it) => !esaurita(it)) })).filter((g) => g.items.length > 0)
+    : groups;
   const ingressiDelConto = ingressiDellaCassa({
-    groups,
+    groups: groupsDelConto,
     form,
     pickupInStore,
     appliedCoupon,
@@ -1245,7 +1289,8 @@ export default function CheckoutPage() {
    */
   // Con l'indirizzo scritto a mano le coordinate del modulo sono vuote: la zona
   // le cerca come le cerchera' il server, solo per avvisare (non per il prezzo).
-  const coordZona = useCoordinateDellaZona(form, pickupInStore);
+  // R18-018 — e se la ricerca sta ancora girando: finché non risponde, «Ordina» aspetta (`zonaInRicerca`).
+  const { coordinate: coordZona, inRicerca: zonaInRicerca } = useZonaDellIndirizzo(form, pickupInStore);
   const gruppoFuoriZona = groups.find((g) => fuoriZonaDiConsegna({
     storeLat: g.storeLat,
     storeLng: g.storeLng,
@@ -1256,7 +1301,7 @@ export default function CheckoutPage() {
   const fuoriZona = gruppoFuoriZona !== undefined;
 
   const ordineBloccato =
-    groups.length === 0 || stockIssues.length > 0 || variantIssues.length > 0 || fuoriZona || !consegnaConfermabile || veloceDaAspettare || contantiFuoriLegge;
+    groups.length === 0 || stockIssues.length > 0 || variantIssues.length > 0 || fuoriZona || zonaInRicerca || !consegnaConfermabile || veloceDaAspettare || contantiFuoriLegge;
 
   /*
    * 6/9/2026 — E LA FRASE CHE SPIEGA IL BLOCCO, MOTIVO PER MOTIVO.
@@ -1284,6 +1329,8 @@ export default function CheckoutPage() {
           ? 'Scegli le opzioni (taglia/colore) degli articoli segnalati qui sopra.'
           : fuoriZona
             ? motivoFuoriZona(gruppoFuoriZona?.storeName)
+            : zonaInRicerca
+              ? MOTIVO_ZONA_IN_RICERCA
             : !consegnaConfermabile
               ? rigaQuandoArriva(consegna)
               : veloceDaAspettare

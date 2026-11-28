@@ -111,7 +111,7 @@ describe('un avviso dell abbonamento riprovato dopo uno più nuovo', () => {
 
       expect(await consegna(fatturaRifiutata(fattura))).toBe(200);
       expect(profilo().subscription_status).toBe('active');
-      expect(avvisiAlNegozio('⚠️ Pagamento abbonamento non riuscito'), 'al negozio che ha pagato: «aggiorna il metodo di pagamento»').toEqual([]);
+      expect(avvisiAlNegozio('Pagamento abbonamento non riuscito'), 'al negozio che ha pagato: «aggiorna il metodo di pagamento»').toEqual([]);
     });
   }
 
@@ -131,7 +131,7 @@ describe('un avviso dell abbonamento riprovato dopo uno più nuovo', () => {
 
     expect(await consegna(pagato)).toBe(200);
     expect(profilo().subscription_status, 'abbonamento cancellato su Stripe, «attivo» qui').toBe('canceled');
-    expect(avvisiAlNegozio('✅ Abbonamento attivo')).toEqual([]);
+    expect(avvisiAlNegozio('Abbonamento attivo')).toEqual([]);
   });
 });
 
@@ -140,7 +140,7 @@ describe('quando l avviso dice il vero, si scrive come prima', () => {
     stato.suStripe = { id: 'sub_1', status: 'past_due', current_period_end: 1_800_000_000 };
     expect(await consegna({ id: 'evt_f', type: 'invoice.payment_failed', data: { object: { id: 'in_1', customer: 'cus_1', subscription: 'sub_1' } } })).toBe(200);
     expect(profilo().subscription_status).toBe('past_due');
-    expect(avvisiAlNegozio('⚠️ Pagamento abbonamento non riuscito')).toHaveLength(1);
+    expect(avvisiAlNegozio('Pagamento abbonamento non riuscito')).toHaveLength(1);
   });
 
   it('il primo pagamento: attivo, col grazie', async () => {
@@ -149,7 +149,7 @@ describe('quando l avviso dice il vero, si scrive come prima', () => {
       data: { object: { id: 'cs_1', payment_status: 'paid', customer: 'cus_1', subscription: 'sub_1', metadata: { kind: 'seller_subscription', seller_id: 's1' } } },
     })).toBe(200);
     expect(profilo().subscription_status).toBe('active');
-    expect(avvisiAlNegozio('✅ Abbonamento attivo')).toHaveLength(1);
+    expect(avvisiAlNegozio('Abbonamento attivo')).toHaveLength(1);
   });
 
   it('Stripe non risponde quando si rilegge l abbonamento: si riprova, non si scrive uno stato inventato', async () => {

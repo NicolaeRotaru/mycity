@@ -123,7 +123,8 @@ export async function POST(request: Request) {
     });
     if (error) {
       // Il gettone rifiutato da Supabase si dice come nella rotta di accesso.
-      if (error.code === 'captcha_failed') return ApiErrors.invalidRequest('CAPTCHA non valido');
+      // CUC-R16-010 — Il gettone mancante non è un gettone «non valido» da rigenerare (vedi la rotta di accesso).
+      if (error.code === 'captcha_failed') return ApiErrors.invalidRequest(captchaToken ? 'CAPTCHA non valido' : 'CAPTCHA mancante');
       if (ePasswordRifiutata(error)) return ApiErrors.invalidRequest(fraseDellaPasswordRifiutata(error));
       return ApiErrors.invalidRequest('Registrazione non riuscita. Controlla i dati e riprova.');
     }

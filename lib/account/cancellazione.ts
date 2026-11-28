@@ -4,6 +4,7 @@ import { getStripe, isStripeConfigured } from '@/lib/stripe/client';
 import { logger } from '@/lib/logger';
 import { getKycProvider } from '@/lib/kyc/providers';
 import { fermaInContanti } from '@/lib/agenzia/abbonamento-contanti';
+import { AZIONE_CONTO_STRIPE_DA_CHIUDERE } from '@/lib/privacy/potature-ritenzione';
 
 type Admin = ReturnType<typeof getAdminSupabase>;
 
@@ -631,6 +632,75 @@ export async function anonimizzaTestoLibero(admin: Admin, userId: string): Promi
 }
 
 /**
+ * 28/11/2026 (onda 3, CUC-R02-006) — I NOMI NEL REGISTRO DELLE AZIONI SE NE VANNO CON L'ACCOUNT.
+ *
+ * La moderazione scriveva nel registro (`audit_logs`, e la copia in `activity_events`) il nome della
+ * persona (`metadata.name`, fino al giro 1) e scrive ancora il motivo libero dell'amministratore
+ * (`metadata.reason`, «sospeso: Mario Rossi ha insultato il fornaio»). La riga resta dopo la
+ * cancellazione (`target_id` è testo, non una chiave esterna), e con lei il nome: sedici account
+ * cancellati erano ancora leggibili per nome nel registro. Qui si tolgono le due chiavi dalle righe
+ * che riguardano questa persona; tutto il resto della riga (chi, cosa, quando, il ruolo) resta.
+ *
+ * Una scrittura per riga, e solo se la riga è ancora quella letta (`metadata` uguale): niente
+ * scritture sopra una riga cambiata nel frattempo. Non ferma la cancellazione: la riga continua a
+ * portare l'identificativo della persona anche dopo, quindi si può ripulire in qualunque momento
+ * (la stessa istruzione del giro 1 per le righe vecchie). Un guasto finisce nei log col suo nome.
+ */
+export const CHIAVI_PERSONALI_DEL_REGISTRO = ['name', 'reason'] as const;
+const REGISTRI_DELLE_AZIONI = ['audit_logs', 'activity_events'] as const;
+
+type RigaDelRegistro = { id: string; metadata: unknown };
+type ClientDelRegistro = {
+  from(tabella: string): {
+    select(colonne: string): {
+      eq(c: string, v: string): { eq(c: string, v: string): PromiseLike<{ data: RigaDelRegistro[] | null; error: { message: string } | null }> };
+    };
+    update(valori: Record<string, unknown>): {
+      eq(c: string, v: string): { eq(c: string, v: string): { select(colonne: string): PromiseLike<{ data: unknown[] | null; error: { message: string } | null }> } };
+    };
+  };
+};
+
+export async function togliINomiDalRegistro(admin: Admin, userId: string): Promise<{ ripulite: number; guasti: string[] }> {
+  const db = admin as unknown as ClientDelRegistro;
+  let ripulite = 0;
+  const guasti: string[] = [];
+  for (const tabella of REGISTRI_DELLE_AZIONI) {
+    try {
+      const { data, error } = await db.from(tabella).select('id, metadata').eq('target_table', 'profiles').eq('target_id', userId);
+      if (error) {
+        guasti.push(`${tabella}: ${error.message}`);
+        continue;
+      }
+      for (const riga of data ?? []) {
+        const m = riga.metadata;
+        if (!m || typeof m !== 'object' || Array.isArray(m)) continue;
+        const prima = m as Record<string, unknown>;
+        if (!CHIAVI_PERSONALI_DEL_REGISTRO.some((k) => k in prima)) continue;
+        const dopo = Object.fromEntries(
+          Object.entries(prima).filter(([k]) => !(CHIAVI_PERSONALI_DEL_REGISTRO as readonly string[]).includes(k)),
+        );
+        const { data: scritte, error: errScrittura } = await db
+          .from(tabella)
+          .update({ metadata: dopo })
+          .eq('id', riga.id)
+          .eq('metadata', JSON.stringify(prima))
+          .select('id');
+        if (errScrittura) guasti.push(`${tabella} ${riga.id}: ${errScrittura.message}`);
+        else if (scritte && scritte.length > 0) ripulite += 1;
+        else guasti.push(`${tabella} ${riga.id}: la riga è cambiata nel frattempo`);
+      }
+    } catch (e) {
+      guasti.push(`${tabella}: ${e instanceof Error ? e.message : 'errore'}`);
+    }
+  }
+  if (guasti.length > 0) {
+    logger.warn('[cancellazione] nomi e motivi non tolti dal registro delle azioni', { userId, guasti });
+  }
+  return { ripulite, guasti };
+}
+
+/**
  * Toglie l'iscrizione alla newsletter, che vive per indirizzo email e non per
  * profilo. L'email va letta PRIMA di cancellare l'utente: dopo non esiste più.
  *
@@ -1090,7 +1160,8 @@ async function annotaIlContoCollegato(
   }).insert([{
     id: identificativoDaChiave(`conto-stripe-da-chiudere:${userId}:${conto}`),
     actor_id: null,
-    action: 'account.cancellazione.conto_stripe_da_chiudere',
+    // CUC-R17-003 — Lo stesso nome che la potatura notturna lascia stare (i dettagli col codice restano).
+    action: AZIONE_CONTO_STRIPE_DA_CHIUDERE,
     target_table: 'profiles',
     target_id: userId,
     metadata: { conto },
@@ -1273,6 +1344,8 @@ export async function cancellaAccount(
   // R24-015 — Una newsletter non ripulita ferma la cancellazione al ②bis, come le righe che sopravvivono.
   const newsletter = await togliDallaNewsletter(admin, userId);
   if (newsletter) puliziaFallita.push(newsletter);
+  // CUC-R02-006 — Nome e motivo libero tolti dal registro delle azioni (non ferma niente: vedi lì).
+  await togliINomiDalRegistro(admin, userId);
 
   if ((fermo = fuoriTempo())) return fermo;
   const file = await cancellaFilePersonali(admin, userId);

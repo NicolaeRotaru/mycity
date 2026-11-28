@@ -43,6 +43,7 @@ import {
 import { dilloDopoIlPatch } from '@/components/seller/dilloDopoIlPatch';
 import { colonneDelPatchAi } from '@/lib/products/salvataggio-tracciato';
 import { categoriaAlimentare } from '@/lib/ordini/recesso';
+import { SCEGLI_LA_SOTTOCATEGORIA } from '@/lib/ordini/recesso-per-categoria';
 import { useFormAutosave } from '@/lib/hooks/useFormAutosave';
 import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
 import {
@@ -411,9 +412,16 @@ export default function ProductForm({
    * dalla sottocategoria (Panificio, Salumeria, Latticini…: app/api/returns/create/route.ts),
    * quindi in creazione la si sceglie. In modifica resta facoltativa: un prodotto già in vendita
    * non si blocca per un campo che prima non c'era.
+   *
+   * 28/11/2026 (onda 3, CUC-R04-001) — LA BOZZA CHE VA IN VENDITA LA SCEGLIE ANCHE LEI.
+   * Il caricamento da file e le proposte dell'assistente creano bozze, anche sulla sola radice: il
+   * buco restava alla pubblicazione della bozza dal modulo in modifica. Quando lo stato passa da
+   * bozza a pubblicato la sottocategoria è obbligatoria come in creazione (la porta del server,
+   * lib/products/salvataggio-tracciato.ts, ripete la regola per «Attiva» dall'elenco).
    */
+  const bozzaCheSiPubblica = mode !== 'create' && (initialValues?.status ?? 'available') === 'draft' && status !== 'draft';
   const sottocategoriaObbligatoria =
-    mode === 'create' &&
+    (mode === 'create' || bozzaCheSiPubblica) &&
     categories.find((c) => c.id === currentTopId)?.slug === 'alimentari' &&
     subcategories.length > 0;
   const mancaSottocategoria = sottocategoriaObbligatoria && currentCategoryId === currentTopId;
@@ -901,7 +909,7 @@ export default function ProductForm({
         return;
       }
       if (mancaSottocategoria) {
-        const messaggio = 'Scegli la sottocategoria: dice se il prodotto è fresco ed escluso dal recesso.';
+        const messaggio = SCEGLI_LA_SOTTOCATEGORIA;
         setErroreSottocategoria(messaggio);
         toast.error(messaggio);
         document.getElementById('sottocategoria-prodotto')?.scrollIntoView({ block: 'center', behavior: 'smooth' });

@@ -129,7 +129,15 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     }
     // 27/8/2026 (R131) — Il secondo annullo sovrapposto non trova righe da
     // prendere: e' gia' annullato, e i soldi non si toccano una seconda volta.
-    if (esito.motivo === 'GIA_ANNULLATO') return ApiErrors.conflict('Ordine già annullato');
+    // 28/11/2026 (onda 3, R18-011) — Se invece lo stato è solo cambiato nel frattempo (il negozio ha
+    // accettato, il fattorino l'ha ritirato) l'ordine è vivo: niente «già annullato».
+    if (esito.motivo === 'GIA_ANNULLATO') {
+      return ApiErrors.conflict(
+        esito.statoAdesso
+          ? 'L’ordine è cambiato mentre lo annullavi e non è annullato: ricarica la pagina e, se va ancora annullato, riprova.'
+          : 'Ordine già annullato',
+      );
+    }
     if (esito.motivo === 'STRIPE_NON_CONFIGURATO') return ApiErrors.unavailable('Stripe non configurato');
     if (esito.motivo === 'RIMBORSO_FALLITO') {
       return ApiErrors.badGateway('Rimborso Stripe fallito: ' + (esito.dettaglio ?? 'unknown'));

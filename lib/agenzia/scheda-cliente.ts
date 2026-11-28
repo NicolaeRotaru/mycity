@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { analisiDaSalvare, campiDaSalvare } from './rapporto';
+import { senzaPrezzo, senzaValuta } from './senza-prezzo';
 
 /**
  * LA SCHEDA DEL CLIENTE CHE MANDA N8N — 24/11/2026.
@@ -88,26 +89,8 @@ export function datoDi(scheda: SchedaCliente | null | undefined, campo: string):
   return { valore, confermato: valoreConfermato(scheda, campo) !== null };
 }
 
-/**
- * I PREZZI NON ENTRANO MAI (li scrive il negoziante). Due collaudi del 24/11 hanno trovato forme
- * che passavano («1,5», «Brioche 2», «EUR 2», «euro 3», «Brioche:2», «2.-», «4 E»): la regola ora
- * è larga apposta, e scartare una frase buona costa meno che pubblicarne una con un prezzo.
- *  · VALUTA: il simbolo o la parola della moneta, in qualunque posizione;
- *  · NUMERO_DA_PREZZO: un numero coi decimali o col trattino («1,50», «3.5», «2.-») o seguito da «E».
- * Nelle righe del MENU basta una cifra qualsiasi per scartare la riga (vedi prodottiTipici).
- */
-const VALUTA = /€|\b(eur|euro|euri|chf)\b|\beur\d/i;
-const NUMERO_DA_PREZZO = /\d+[.,]\d{1,2}\b|\d+[.,]-|\d\s?E\b/;
-
-/** Vero se il testo non nomina una moneta: si usa sugli orari, che hanno cifre e punti per forza. */
-export function senzaValuta(testo: string): boolean {
-  return !VALUTA.test(testo);
-}
-
-/** Vero se il testo non dice un prezzo: solo così entra in un post, nel sito o nel profilo. */
-export function senzaPrezzo(testo: string): boolean {
-  return !VALUTA.test(testo) && !NUMERO_DA_PREZZO.test(testo);
-}
+// I prezzi non entrano mai: la regola sta in senza-prezzo.ts (CUC-R14-005, niente giro con rapporto.ts).
+export { senzaPrezzo, senzaValuta };
 
 /** Le voci dell'analisi (punti di forza, idee) ripulite: niente vuoti, niente prezzi. */
 export function vociSenzaPrezzo(voci: readonly string[] | undefined, quante: number, lunghezzaMassima = 140): string[] {
@@ -140,7 +123,7 @@ export function prodottiTipici(scheda: SchedaCliente | null | undefined, quanti 
     // Si guarda la riga com'è arrivata, prima di ripulirla: ripulendo, «1,50 Brioche» diventava «,50 Brioche».
     // Il numero d'elenco in testa («1. Brioche», «- Brioche») non conta; qualunque altra cifra sì.
     const senzaElenco = riga.replace(/^\s*(\d{1,2}[.)]\s+|[-–—•·*]\s*)/, '');
-    if (/\d/.test(senzaElenco) || VALUTA.test(senzaElenco)) continue;
+    if (/\d/.test(senzaElenco) || !senzaValuta(senzaElenco)) continue;
     const voce = senzaElenco.replace(/\s+/g, ' ').trim();
     if (voce.length < 3 || voce.length > 80 || /^[,.:;]/.test(voce)) continue;
     const chiave = voce.toLowerCase();

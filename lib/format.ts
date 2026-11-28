@@ -66,6 +66,23 @@ export const formatDate = (date: string | Date) =>
  * Pluralizzatore italiano semplice (singolare/plurale).
  * Per casi più complessi (zero, due, molti) usa Intl.PluralRules.
  */
-export function pluralize(n: number, singular: string, plural: string): string {
-  return `${n} ${n === 1 ? singular : plural}`;
+export function pluralize(
+  n: number,
+  singular: string,
+  plural: string,
+  /** 28/11/2026 (onda 3, R18-019) — Come scrivere il numero (es. i punti col punto delle migliaia). */
+  scriviIlNumero: (n: number) => string = String,
+): string {
+  return `${scriviIlNumero(n)} ${n === 1 ? singular : plural}`;
+}
+
+/**
+ * 28/11/2026 (onda 3, R18-019) — «1 giorni fa» non si scrive: con uno è «ieri», con zero «oggi».
+ * Giorni interi (arrotondati per difetto), mai negativi.
+ */
+export function giorniFa(giorni: number): string {
+  const n = Math.max(0, Math.floor(Number.isFinite(giorni) ? giorni : 0));
+  if (n === 0) return 'oggi';
+  if (n === 1) return 'ieri';
+  return `${n} giorni fa`;
 }

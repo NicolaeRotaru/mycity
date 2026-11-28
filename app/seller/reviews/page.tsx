@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, MessageCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
-import { formatDate } from '@/lib/format';
+import { formatDate, pluralize } from '@/lib/format';
 import { toast } from 'sonner';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -120,7 +120,7 @@ export default function SellerReviewsPage() {
             <div className="text-center">
               <div className="text-6xl font-extrabold font-serif text-ink-900">{stats.avg.toFixed(1).replace('.', ',')}</div>
               <Stars rating={stats.avg} />
-              <p className="text-sm text-ink-500 mt-1">{stats.count} recensioni</p>
+              <p className="text-sm text-ink-500 mt-1">{pluralize(stats.count, 'recensione', 'recensioni')}</p>
             </div>
             <div className="space-y-1.5" role="group" aria-label="Filtra le recensioni per stelle">
               {stats.distribution.map((count, i) => {

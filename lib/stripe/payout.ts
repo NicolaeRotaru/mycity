@@ -1,5 +1,6 @@
 import type Stripe from 'stripe';
 import { getStripe } from './client';
+import { eChiaveDiProva } from './conto-di-prova';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
 import { sendEmail } from '@/lib/email/client';
@@ -77,6 +78,58 @@ export async function applyConnectAccountStatus(
     .eq('stripe_account_id', acct.id)
     .select('id');
   return { error, righe: error ? null : Array.isArray(data) ? data.length : null };
+}
+
+/**
+ * 28/11/2026 (onda 3, R18-001) — UN CONTO CHE STRIPE NON CONOSCE PIÙ NON RESTA «COLLEGATO».
+ *
+ * Il caso: un collaudo con le chiavi di prova lascia sul profilo di Pane Quotidiano un conto di prova
+ * con i versamenti attivi; con le chiavi vere quel conto non esiste. Il bonifico guardava solo
+ * `stripe_payouts_enabled` sul profilo, Stripe rispondeva «No such destination», l'ordine tornava
+ * HELD e il giro ci riprovava ogni 15 minuti, senza fine; «Aggiorna stato» rispondeva «Errore Stripe»
+ * e il tasto «Collega Stripe» (l'unica strada che rifà il conto, lib/stripe/client.ts) il negozio coi
+ * flag accesi non lo vedeva. Adesso, quando Stripe dice che il conto non c'è (o non è più nostro),
+ * i flag del profilo si spengono: il bonifico aspetta in PENDING_SELLER_ONBOARDING e il negozio rivede
+ * «Collega Stripe». L'id del conto resta sul profilo: con le chiavi vere il collegamento lo riconosce
+ * sconosciuto e ne crea uno nuovo (client.ts), e nessun dato si perde.
+ *
+ * MAI CON UNA CHIAVE DI PROVA (lo stesso freno di R05-009, lib/stripe/conto-di-prova.ts): una chiave
+ * di prova non conosce i conti veri, e da un'anteprima collegata al database vero spegnerebbe i
+ * versamenti di un negozio vero. Lì non si tocca niente. Ritorna quante righe ha spento (0 se saltato).
+ */
+export async function spegniIlContoNonValido(accountId: string | null | undefined): Promise<number> {
+  if (!accountId || eChiaveDiProva()) return 0;
+  try {
+    const { data, error } = await getAdminSupabase()
+      .from('profiles')
+      .update({ stripe_charges_enabled: false, stripe_payouts_enabled: false, stripe_details_submitted: false })
+      .eq('stripe_account_id', accountId)
+      .select('id');
+    if (error) {
+      logger.error('[stripe] conto non valido: flag del profilo non spenti', { accountId, message: error.message });
+      return 0;
+    }
+    const righe = Array.isArray(data) ? data.length : 0;
+    logger.warn('[stripe] conto Connect sconosciuto a queste chiavi: flag del profilo spenti, il negozio deve ricollegarsi', { accountId, righe });
+    return righe;
+  } catch (err) {
+    logger.error('[stripe] conto non valido: flag del profilo non spenti', { accountId, err });
+    return 0;
+  }
+}
+
+/**
+ * Il bonifico è stato rifiutato perché il conto di destinazione non esiste per queste chiavi, o non
+ * è più collegato alla piattaforma. Un errore permanente: ritentarlo non serve finché il negozio non
+ * si ricollega. «No such …» su altro (per esempio l'addebito di `source_transaction`) non lo è.
+ */
+export function destinazioneNonValida(err: unknown): boolean {
+  const e = (err ?? {}) as { code?: string; param?: string; message?: string; raw?: { code?: string; param?: string; message?: string } };
+  const codice = e.code ?? e.raw?.code;
+  const campo = e.param ?? e.raw?.param;
+  const testo = String(e.message ?? e.raw?.message ?? '');
+  if (codice === 'account_invalid') return true;
+  return codice === 'resource_missing' && (campo === 'destination' || /no such destination/i.test(testo));
 }
 
 export type PayoutResult =
@@ -414,6 +467,16 @@ export async function releaseOrderPayout(orderId: string): Promise<PayoutResult>
     return await registraIlBonificoAlNegozio(order.id, transfer.id, daVersare);
   } catch (err) {
     logger.error('[stripe] transfer failed', err);
+    // 28/11/2026 (onda 3, R18-001) — Il conto di destinazione non esiste (o non è più nostro): non è
+    // un guasto da ritentare ogni 15 minuti. L'ordine aspetta il nuovo collegamento come chi non l'ha
+    // mai fatto (PENDING_SELLER_ONBOARDING), e con le chiavi vere i flag del profilo si spengono, così
+    // il negozio rivede «Collega Stripe» e il giro non ci riprova finché non si ricollega. Nessun soldo
+    // è uscito: il bonifico è stato rifiutato.
+    if (destinazioneNonValida(err)) {
+      await admin.from('orders').update({ payout_status: 'PENDING_SELLER_ONBOARDING' }).eq('id', order.id).eq('payout_status', 'PROCESSING');
+      await spegniIlContoNonValido(seller.stripe_account_id);
+      return { ok: false, code: 'SELLER_NOT_READY', reason: 'Il conto Stripe del negozio non esiste più per queste chiavi: va ricollegato' };
+    }
     // Ripristina HELD: il prossimo cron ritenterà con lo stesso idempotencyKey (safe).
     // R17-025 — solo se il turno è ancora nostro: un rimborso pieno arrivato nel frattempo ha chiuso
     // il bonifico (REFUNDED), e rimetterlo HELD lo farebbe pagare al giro dopo.
@@ -546,7 +609,7 @@ async function stornaIlBonificoDellOrdineRimborsato(
   }
   logger.error('[stripe] bonifico partito su un ordine rimborsato per intero: storno non riuscito', { orderId, transferId, motivo });
   await notifyAdmins(
-    '⚠️ Bonifico partito su un ordine rimborsato per intero',
+    'Bonifico partito su un ordine rimborsato per intero',
     `Il bonifico ${transferId} al negozio dell'ordine ${orderId} è partito mentre l'ordine veniva rimborsato per intero, ` +
       `e lo storno non è riuscito (${motivo}). Prima di riprenderlo a mano guarda su Stripe (Connect → il bonifico → Storni) se lo storno c'è già.`,
     '/admin/orders',
@@ -608,7 +671,7 @@ async function riprendiLaQuotaArrivataDuranteIlBonifico(
       .eq('payout_status', 'TRANSFERRED');
     if (error) logger.error('[stripe] storno mancato non scritto sull ordine', { orderId, message: error.message });
     await notifyAdmins(
-      '⚠️ Quota del negozio da recuperare a mano',
+      'Quota del negozio da recuperare a mano',
       `Il bonifico ${transferId} al negozio dell'ordine ${orderId} è partito mentre un rimborso gli toglieva ${formatPriceFromCents(inPiu)}: ` +
         `lo storno di quella quota non è riuscito (${motivo}). Prima di riprenderla a mano guarda su Stripe (Connect → il bonifico → Storni) se c'è già.`,
       '/admin/orders',
@@ -674,7 +737,7 @@ async function registraIlBonificoAlNegozio(orderId: string, transferId: string, 
   } catch (e) {
     logger.error('[stripe] bonifico partito ma ordine cambiato nel frattempo', { orderId, transferId, e });
     await notifyAdmins(
-      '⚠️ Bonifico partito su un ordine cambiato',
+      'Bonifico partito su un ordine cambiato',
       `Il bonifico ${transferId} di ${formatPriceFromCents(importoCents)} al negozio dell'ordine ${orderId} è partito, ma l'ordine è cambiato mentre partiva ` +
         `(${e instanceof Error ? e.message : 'errore'}): controlla a mano stato del bonifico e quota del negozio.`,
       '/admin/orders',
@@ -938,7 +1001,7 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
       } catch (e) {
         logger.error('[stripe] compenso del fattorino partito ma ordine cambiato nel frattempo', { orderId: order.id, transferId, e });
         await notifyAdmins(
-          '⚠️ Compenso del fattorino partito su un ordine cambiato',
+          'Compenso del fattorino partito su un ordine cambiato',
           `Il bonifico ${transferId} al fattorino dell'ordine ${order.id} è partito, ma l'ordine è cambiato mentre partiva ` +
             `(${e instanceof Error ? e.message : 'errore'}): controlla a mano lo stato del compenso.`,
           '/admin/orders',
@@ -955,7 +1018,7 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
       const motivo = e instanceof Error ? e.message : 'errore sconosciuto';
       logger.error('[stripe] compenso partito su un ordine rimborsato per intero: storno non riuscito', { orderId: order.id, transferId, motivo });
       await notifyAdmins(
-        '⚠️ Compenso del fattorino da riprendere a mano',
+        'Compenso del fattorino da riprendere a mano',
         `Il bonifico ${transferId} al fattorino dell'ordine ${order.id} è partito mentre l'ordine veniva rimborsato per intero, ` +
           `e lo storno non è riuscito (${motivo}). Prima di riprenderlo a mano guarda su Stripe (Connect → il bonifico → Storni) se c'è già.`,
         '/admin/orders',
@@ -1269,7 +1332,7 @@ async function stornoSuPiuBonifici(
   logger.warn('[stripe] storno diviso su più bonifici dello stesso ordine', { orderId: order.id, richiesti: quantoCents, stornati });
   if (mancano > 0) {
     await notifyAdmins(
-      '⚠️ Quota del negozio da recuperare a mano',
+      'Quota del negozio da recuperare a mano',
       `Sull'ordine ${order.id} andavano ripresi al negozio ${formatPriceFromCents(quantoCents)}: sui suoi bonifici Stripe ce n'erano solo ` +
         `${formatPriceFromCents(stornati)}, ripresi. Mancano ${formatPriceFromCents(mancano)}: guarda su Stripe (Connect → i bonifici dell'ordine → Storni).`,
       '/admin/orders',
@@ -2429,8 +2492,8 @@ async function avvisaDellaQuotaDaTrattenere(
    * può vedere: l'ordine pagato a mano senza segnarlo «Bonifico fatto».
    */
   const titolo = bonificoSegnatoFatto
-    ? `💶 Riprendi ${cifra} da ${negozio}: il bonifico a mano era già partito`
-    : `💶 Rimborso su un contante da versare a ${negozio}: ${cifra} già tolti da «Da versare»`;
+    ? `Riprendi ${cifra} da ${negozio}: il bonifico a mano era già partito`
+    : `Rimborso su un contante da versare a ${negozio}: ${cifra} già tolti da «Da versare»`;
   const testo = bonificoSegnatoFatto
     ? `Sull'ordine in contanti #${orderId.slice(0, 8)} il bonifico a ${negozio} è già segnato «Bonifico fatto», e adesso è partito un ` +
       `rimborso: la parte del negozio è ${cifra}. Va ripresa dal negozio: la trovi anche in «Da recuperare dal negozio» nella pagina dei bonifici.`
@@ -2536,7 +2599,7 @@ async function prenotazioneConRispostaPersa(
   }
   try {
     await notifyAdmins(
-      '⚠️ Rimborso forse segnato senza soldi usciti',
+      'Rimborso forse segnato senza soldi usciti',
       `Sull'ordine #${orderId.slice(0, 8)} la prenotazione di un rimborso da ${formatPriceFromCents(deltaCents)} non ha risposto, ` +
         'e non sono riuscito a toglierla. Nessun soldo è uscito: controlla il totale rimborsato dell ordine prima di riprovare.',
       '/admin/orders',
@@ -2664,7 +2727,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
         if (!giaNellElenco || registrato < totaleDellOrdineCents) {
           try {
             await notifyAdmins(
-              '⚠️ Rimborso ripreso: controlla i conti dell ordine',
+              'Rimborso ripreso: controlla i conti dell ordine',
               `Il rimborso ${uscito.id} da ${formatPriceFromCents(uscito.amount ?? 0)} sull'ordine #${order.id.slice(0, 8)} era già uscito. ` +
                 'Non l ho rifatto: controlla il totale rimborsato e la quota ripresa al negozio.',
               '/admin/orders',
@@ -3098,7 +3161,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   if (cifraDelCreditoNonVerificata) {
     try {
       await notifyAdmins(
-        '⚠️ Rimborso col credito da controllare',
+        'Rimborso col credito da controllare',
         `Il rimborso sull'ordine #${order.id.slice(0, 8)} è registrato: ${formatPriceFromCents(ripartoVero.creditoCents)} di credito MyCity al cliente. ` +
           'Il diario del credito in quel momento non ha risposto, quindi la cifra uscita non è stata verificata. ' +
           `Apri il controllo: legge la riga del diario con riferimento ${chiave} e ti dice se dice ${formatPriceFromCents(ripartoVero.creditoCents)}.`,
@@ -3201,7 +3264,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
     const daRiprendere = isFull ? Math.max(0, sellerNet - Number(order.seller_payout_reversed_cents ?? 0)) : sellerShare;
     try {
       await notifyAdmins(
-        '⚠️ Quota del negozio da recuperare a mano',
+        'Quota del negozio da recuperare a mano',
         `Il rimborso di ${formatPriceFromCents(safeAmountCents)} sull'ordine ${order.id} è uscito. Il bonifico al negozio era già partito e uno storno ` +
           `precedente su questo ordine non è riuscito: ` +
           (isFull
@@ -3315,7 +3378,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
     // nessuno, e l'ordine resta «pagato» (o vivo) con un rimborso fatto.
     try {
       await notifyAdmins(
-        '⚠️ Rimborso uscito ma stato dell ordine non aggiornato',
+        'Rimborso uscito ma stato dell ordine non aggiornato',
         `Il rimborso sull'ordine #${order.id.slice(0, 8)} è uscito, ma non sono riuscito a scrivere sull'ordine ` +
           `${Object.keys(statoDaScrivere).join(', ')}: controlla stato e pagamento dell'ordine prima di toccarlo. Non rifare il rimborso.`,
         '/admin/orders',
@@ -3371,7 +3434,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
     }
     try {
       await notifyAdmins(
-        '⚠️ Storno al venditore non riuscito',
+        'Storno al venditore non riuscito',
         `Il rimborso sull'ordine ${order.id} è uscito, ma i ${formatPriceFromCents(sellerShare)} di quota del negozio non sono rientrati (${recuperoNonRiuscito}). Vanno recuperati a mano.`,
         '/admin/orders',
       );
@@ -3437,7 +3500,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   if (emailAlCliente === 'non-partita' && ripartoVero.bonificoCents > 0) {
     try {
       await notifyAdmins(
-        '⚠️ Email al cliente per l IBAN non partita',
+        'Email al cliente per l IBAN non partita',
         `L'email che chiede l'IBAN al cliente dell'ordine #${order.id.slice(0, 8)} NON è partita: scrivigli tu per il bonifico di ` +
           `${formatPriceFromCents(ripartoVero.bonificoCents)} (non aspettare la sua risposta).`,
         '/admin/orders',

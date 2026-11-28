@@ -9,6 +9,7 @@ import { esciEVaiAllAccesso } from '@/lib/auth/uscita';
 import { toast } from 'sonner';
 import PushNotificationOptIn from '@/components/PushNotificationOptIn';
 import PublicProfileToggle from '@/components/PublicProfileToggle';
+import Turnstile, { type ManopolaAntiBot } from '@/components/Turnstile';
 import {
   User, Lock, Bell, Shield, AlertTriangle, Smartphone,
   Download, FileText, Mail, Hourglass, Undo2, Trash2, Settings,
@@ -30,6 +31,8 @@ import { Toggle } from '@/components/ui/Toggle';
 import { pezziDelMotivo } from '@/lib/testo/pezzi-del-motivo';
 
 type Tab = 'account' | 'password' | 'notifications' | 'privacy' | 'danger';
+
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: 'account',       label: 'Account',          icon: User },
@@ -167,6 +170,17 @@ export default function SettingsPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPwd, setChangingPwd] = useState(false);
+  /**
+   * 28/11/2026 (onda 3, CUC-R08-011) — IL CAMBIO PASSWORD PORTA IL GETTONE ANTI-ROBOT.
+   *
+   * La rotta prova la password attuale con un accesso vero (signInWithPassword): col CAPTCHA acceso
+   * su Supabase quell'accesso vuole il gettone, e questa pagina non lo mandava. Ogni cambio sarebbe
+   * stato rifiutato. Come nell'accesso e nel reinvio della conferma: il riquadro c'è solo se c'è la
+   * chiave, il gettone vale una volta e dopo ogni tentativo se ne chiede uno nuovo.
+   */
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaRotto, setCaptchaRotto] = useState<string | null>(null);
+  const antiBot = useRef<ManopolaAntiBot>(null);
 
   // New email
   const [newEmail, setNewEmail] = useState('');
@@ -288,6 +302,20 @@ export default function SettingsPage() {
       toast.error(motivo);
       return;
     }
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      toast.error(
+        captchaRotto
+          ? 'Il controllo anti-robot non si è caricato: ricarica la pagina e riprova.'
+          : 'Completa il controllo anti-robot qui sopra, poi premi di nuovo.',
+      );
+      return;
+    }
+    // Il gettone vale una volta: si prende adesso e se ne chiede subito uno nuovo per il prossimo tentativo.
+    const gettone = captchaToken || undefined;
+    if (gettone) {
+      setCaptchaToken('');
+      antiBot.current?.reset();
+    }
     setChangingPwd(true);
     /**
      * LA PASSWORD ATTUALE SI CONTROLLA SUL SERVER.
@@ -312,7 +340,7 @@ export default function SettingsPage() {
           'content-type': 'application/json',
           ...(session?.access_token ? { authorization: `Bearer ${session.access_token}` } : {}),
         },
-        body: JSON.stringify({ passwordAttuale: currentPassword, nuovaPassword: newPassword }),
+        body: JSON.stringify({ passwordAttuale: currentPassword, nuovaPassword: newPassword, captchaToken: gettone }),
       });
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
@@ -635,6 +663,15 @@ export default function SettingsPage() {
                   autoComplete="new-password"
                   minLength={8}
                 />
+                {TURNSTILE_SITE_KEY && (
+                  <Turnstile
+                    ref={antiBot}
+                    siteKey={TURNSTILE_SITE_KEY}
+                    onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(null); }}
+                    onExpire={() => setCaptchaToken('')}
+                    onError={(m) => setCaptchaRotto(m)}
+                  />
+                )}
                 <Button
                   type="submit"
                   loading={changingPwd}

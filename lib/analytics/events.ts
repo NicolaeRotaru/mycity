@@ -14,7 +14,7 @@
  *   standard GA4 (view_item, add_to_cart, begin_checkout, purchase, ...).
  *
  * Consenso: PostHog è gated in posthog.tsx (readConsent().analytics). Per GA4
- * il cancello è dentro `ga()` qui sotto, e legge lo stesso consenso.
+ * il cancello è dentro `ga()` (ga.ts, riesportata da qui), e legge lo stesso consenso.
  *
  * #223 — Prima qui c'era scritto che il cancello di GA4 era «gtag non è
  * presente». Non era vero: components/GoogleAnalytics.tsx definisce
@@ -26,21 +26,11 @@
 
 import { track } from './posthog';
 import { inizioDiSequenza, sostituisciTutti } from '@/lib/testo/scansioni-lineari';
-import { readConsent } from '@/lib/consent';
 import { registraAccessoNelRegistro } from './registro-accessi';
+import { ga } from './ga';
 
-/**
- * Sink GA4: fan-out parallelo a PostHog per gli eventi e-commerce.
- * No-op se gtag non è caricato (= nessun consenso analytics).
- */
-export function ga(name: string, params: Record<string, unknown> = {}) {
-  if (typeof window === 'undefined' || !window.gtag) return;
-  // #223 — Il cancello vero: lo stesso consenso che governa PostHog.
-  if (!readConsent()?.analytics) return;
-  try {
-    window.gtag('event', name, params);
-  } catch { /* noop */ }
-}
+// CUC-R14-005: `ga` vive in ga.ts (posthog.tsx la usa senza importare questo file); qui resta col suo nome.
+export { ga };
 
 /** centesimi → euro con 2 decimali (per il campo `value` di GA4). */
 const eur = (cents: number) => Number((cents / 100).toFixed(2));

@@ -106,10 +106,13 @@ describe('R05-009 — il freno del conto di prova non vale solo nell anteprima',
     expect(st.salvati).toEqual(['acct_di_prova_nuovo']);
   });
 
-  it('controprova: con la chiave vera «Aggiorna stato» su un conto sconosciuto resta un guasto (500)', async () => {
+  // Onda 3, R18-001 — con la chiave vera il conto sconosciuto non esiste davvero: non è più un guasto
+  // (500 «Errore Stripe»), è «non collegato», e i flag si spengono (prova: onda3-r18-001-conto-non-valido).
+  it('controprova: con la chiave vera «Aggiorna stato» su un conto sconosciuto dice «non collegato», non 500', async () => {
     vi.stubEnv('VERCEL_ENV', undefined);
     vi.stubEnv('STRIPE_SECRET_KEY', 'sk_live_finta');
     const r = await chiama(aggiornaStato);
-    expect(r.status).toBe(500);
+    expect(r.status).toBe(200);
+    expect(r.corpo).toMatchObject({ connected: false, payouts_enabled: false, conto_non_valido: true });
   });
 });

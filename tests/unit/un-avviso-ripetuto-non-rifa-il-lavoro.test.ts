@@ -250,7 +250,7 @@ describe('① contestazione PARZIALE ripetuta: al negozio si toglie una volta so
     );
     // Collaudo giro 2: non solo nei log. Senza registrazione, a contestazione
     // vinta il negozio non verrebbe ripagato: l'amministratore deve saperlo.
-    const avviso = avvisi('⚠️ Storno al negozio da controllare');
+    const avviso = avvisi('Storno al negozio da controllare');
     expect(avviso).toHaveLength(1);
     expect(String(avviso[0].body)).toMatch(/16,20\s€.*trr_perso.*Non va rifatto/);
   });
@@ -265,8 +265,8 @@ describe('① contestazione PARZIALE ripetuta: al negozio si toglie una volta so
     expect(stato.storni.map((s) => s.amount)).toEqual([1620]);
     expect(ordine().seller_payout_reversed_cents).toBe(1620);
     expect(ordine().dispute_seller_reversed_cents).toBe(1620);
-    expect(avvisi('⚠️ Storno al negozio da controllare')).toHaveLength(0);
-    expect(avvisi('⚠️ Chargeback aperto')).toHaveLength(1);
+    expect(avvisi('Storno al negozio da controllare')).toHaveLength(0);
+    expect(avvisi('Chargeback aperto')).toHaveLength(1);
   });
 
   it('la risposta si perde e lo storno non si ritrova (elenco degli storni muto): gli amministratori sanno di guardare PRIMA di rifarlo', async () => {
@@ -277,10 +277,10 @@ describe('① contestazione PARZIALE ripetuta: al negozio si toglie una volta so
     expect((await consegna()).status).toBe(200);
 
     expect(stato.storni.map((s) => s.amount)).toEqual([1620]);
-    const avviso = avvisi('⚠️ Storno al negozio da controllare');
+    const avviso = avvisi('Storno al negozio da controllare');
     expect(avviso, 'l errore restava solo nei log').toHaveLength(1);
     expect(String(avviso[0].body)).toMatch(/guarda su Stripe.*può esserci già/);
-    expect(avvisi('⚠️ Chargeback aperto')).toHaveLength(1);
+    expect(avvisi('Chargeback aperto')).toHaveLength(1);
   });
 
   it('un doppione non cancella il promemoria del primo passaggio, che alla vittoria serve a ripagare il negozio', async () => {
@@ -350,7 +350,7 @@ describe('③ quadratura fallita sul database di oggi, senza la migrazione 126',
 
     expect(stati, 'la quadratura fallita gira in tondo con risposte 500').toEqual([200]);
     expect(stato.db.tabelle.pending_checkouts![0].status).toBe('CANCELED');
-    expect(avvisi('⚠️ Incasso diverso dal preventivo')).toHaveLength(1);
+    expect(avvisi('Incasso diverso dal preventivo')).toHaveLength(1);
     expect(stato.rimborsi.map((r) => r.chiave)).toEqual(['refund_quadratura_pc_1']);
   });
 
@@ -359,7 +359,7 @@ describe('③ quadratura fallita sul database di oggi, senza la migrazione 126',
 
     expect((await consegna()).status).toBe(200);
 
-    expect(avvisi('⚠️ Incasso diverso dal preventivo')).toHaveLength(1);
+    expect(avvisi('Incasso diverso dal preventivo')).toHaveLength(1);
     expect(stato.rimborsi).toHaveLength(1);
     // Resta PENDING: il giro `expire-checkouts` lo chiude alla scadenza.
     expect(stato.db.tabelle.pending_checkouts![0].status).toBe('PENDING');
@@ -398,7 +398,7 @@ describe('④ le altre forme trovate dal collaudo: letture cadute e merce che no
     stato.db.rispostaRpc = (nome) => (nome === 'restore_stock_for_order' ? { data: null, error: TIMEOUT } : { data: null, error: null });
 
     expect((await consegna()).status).toBe(200);
-    expect(avvisi('⚠️ Merce non rimessa in vendita'), 'merce tolta dalla vendita per sempre, senza che nessuno lo sappia').toHaveLength(1);
+    expect(avvisi('Merce non rimessa in vendita'), 'merce tolta dalla vendita per sempre, senza che nessuno lo sappia').toHaveLength(1);
   });
 
   it('carrello abbandonato con la merce che non torna in vendita: gli amministratori lo sanno', async () => {

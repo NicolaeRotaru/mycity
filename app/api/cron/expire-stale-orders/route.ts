@@ -31,6 +31,21 @@ function rimborsoSenzaRitorno(e: unknown): boolean {
   return typeof e === 'object' && e !== null && (e as { ritentabile?: unknown }).ritentabile === false;
 }
 
+/**
+ * onda3 R18-005 (collaudo 3) — L'ordine che non è tornato in coda è ancora annullato con la merce già in
+ * vendita? Allora resta annullato. Nel dubbio (lettura caduta) no: si risponde come prima.
+ */
+async function merceDellAnnulloGiaInVendita(admin: ReturnType<typeof getAdminSupabase>, orderId: string): Promise<boolean> {
+  try {
+    const { data, error } = await admin.from('orders').select('delivery_status, stock_restored_at').eq('id', orderId).maybeSingle();
+    if (error || !data) return false;
+    const riga = data as { delivery_status?: string | null; stock_restored_at?: string | null };
+    return riga.delivery_status === 'CANCELED' && Boolean(riga.stock_restored_at);
+  } catch {
+    return false;
+  }
+}
+
 export const runtime = 'nodejs';
 
 /**
@@ -373,12 +388,37 @@ const postSenzaFila = withCronAuth(async (req): Promise<NextResponse> => {
 
           // Rimetti l'ordine in coda: il prossimo giro riprovera'. Senza questo
           // resterebbe annullato e non rimborsato per sempre.
-          const { error: errRipristino } = await admin
+          //
+          // 28/11/2026 (onda 3, R18-005, collaudo 3) — MA NON SE LA SUA MERCE È GIÀ TORNATA IN VENDITA.
+          // Un ordine rimesso in coda con la merce già sugli scaffali (rimessa da `refundOrder` prima di
+          // cadere, o da un'altra strada mentre Stripe rispondeva) lo accetterebbe il negozio e lo
+          // consegnerebbe il fattorino, e in vetrina resterebbe un pezzo fantasma: il prossimo annullo trova
+          // il segno e non toglie niente. La condizione sta nella stessa scrittura; se la merce è già
+          // tornata, l'ordine resta annullato e gli amministratori lo sanno, come in lib/ordini/annulla.ts.
+          const { data: rimessoInCoda, error: errRipristino } = await admin
             .from('orders')
             .update({ delivery_status: 'NEW', canceled_at: null })
             .eq('id', o.id)
-            .eq('delivery_status', 'CANCELED');
-          if (errRipristino) {
+            .eq('delivery_status', 'CANCELED')
+            .is('stock_restored_at', null)
+            .select('id');
+          const merceGiaInVendita = !errRipristino && Array.isArray(rimessoInCoda) && rimessoInCoda.length === 0
+            && (await merceDellAnnulloGiaInVendita(admin, o.id));
+          if (merceGiaInVendita) {
+            logger.error('[cron] expire-stale-orders: rimborso fallito e merce già in vendita, ordine lasciato annullato', { id: o.id });
+            await notifyAdmins(
+              'Ordine annullato e NON rimborsato',
+              `L'ordine #${o.id.slice(0, 6).toUpperCase()} è stato annullato perché il negozio non lo ha accettato e il rimborso non è riuscito, ` +
+                'ma la sua merce è già tornata in vendita, quindi non l’ho rimesso in coda (si venderebbe due volte). ' +
+                'Controlla su Stripe se il cliente ha avuto i suoi soldi e, se no, rimborsalo a mano.',
+              '/admin/orders',
+            ).catch((errAvviso) =>
+              logger.error('[cron] expire-stale-orders: avviso agli amministratori non partito', {
+                id: o.id, message: errAvviso instanceof Error ? errAvviso.message : String(errAvviso),
+              }),
+            );
+            daChiudereAMano++;
+          } else if (errRipristino) {
             logger.error('[cron] expire-stale-orders: ordine annullato e NON rimborsato, fuori dalla coda', {
               id: o.id, message: errRipristino.message,
             });

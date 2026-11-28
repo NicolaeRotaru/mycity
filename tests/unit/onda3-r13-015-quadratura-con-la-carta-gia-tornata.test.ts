@@ -46,7 +46,7 @@ const sessione = {
   amount_total: 2500, payment_intent: 'pi_q', customer_email: 'cliente@example.com', metadata: {},
 } as never;
 
-const avvisi = () => stato.db.tabelle.notifications!.filter((n) => n.title === '⚠️ Incasso diverso dal preventivo');
+const avvisi = () => stato.db.tabelle.notifications!.filter((n) => n.title === 'Incasso diverso dal preventivo');
 const carrello = () => stato.db.tabelle.pending_checkouts![0];
 
 beforeEach(() => {

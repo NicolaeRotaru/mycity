@@ -43,7 +43,9 @@ describe('le strade verso Google Analytics', () => {
     // La scorciatoia che diceva «no-op senza consenso» e faceva passare tutto.
     expect(ga).not.toMatch(/export function trackEvent\s*\(/);
     // Quella vera controlla il consenso, non la presenza di window.gtag.
-    expect(leggi('lib/analytics/events.ts')).toContain('readConsent');
+    // CUC-R14-005: `ga()` sta in ga.ts (events.ts la riesporta), per non importarsi a giro con posthog.tsx.
+    expect(leggi('lib/analytics/ga.ts')).toMatch(/if \(!readConsent\(\)\?\.analytics\) return;/);
+    expect(leggi('lib/analytics/events.ts')).toMatch(/import \{ ga \} from '\.\/ga';/);
   });
 });
 

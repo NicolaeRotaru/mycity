@@ -40,6 +40,7 @@
 import { COLONNE_DEL_SERVIZIO, DOVE_SI_FA, MESSAGGIO_SERVIZI_NON_ANCORA_ATTIVI, mancanoLeColonneDelServizio } from '@/lib/products/servizio';
 import type { AuditAction } from '@/lib/audit';
 import { categoriaAlimentare, ESCLUSIONE_SOLO_PER_GLI_ALIMENTI, type CategoriaDelRecesso } from '@/lib/ordini/recesso';
+import { SCEGLI_LA_SOTTOCATEGORIA, soloSullaRadiceDegliAlimentari, type CategoriaPerIlRecesso } from '@/lib/ordini/recesso-per-categoria';
 import type { CategoryRow } from '@/lib/products/aiPatch';
 import {
   cosaMancaPerVendere,
@@ -416,6 +417,14 @@ async function controllaCheSiPossaVendere(
 
   const { data: categorie, error } = await db.from('categories').select('id, name, slug, parent_id');
   if (error) throw error;
+
+  // 28/11/2026 (onda 3, CUC-R04-001) — Una bozza nata sulla sola radice «Alimentari» (caricamento
+  // da file, proposte dell'assistente) non va in vendita così, e un prodotto in vendita non ci si
+  // sposta: la sottocategoria dice se è fresco ed escluso dal recesso. Stessa regola del modulo.
+  const categoriaDopo = 'category_id' in daScrivere ? daScrivere.category_id : prima.category_id;
+  if (soloSullaRadiceDegliAlimentari((categorie ?? []) as unknown as CategoriaPerIlRecesso[], categoriaDopo)) {
+    throw new DaCompletare(SCEGLI_LA_SOTTOCATEGORIA, ['sottocategoria']);
+  }
 
   const { mancanti, categoriaNuova } = daCompletareDopoLaModifica({
     prima: {

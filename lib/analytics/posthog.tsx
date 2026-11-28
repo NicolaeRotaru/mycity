@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { readConsent } from '@/lib/consent';
-import { ga } from '@/lib/analytics/events';
+import { ga } from '@/lib/analytics/ga';
 import { POSTHOG_ACCESO } from '@/lib/funzioni-al-lancio';
 import type { CaptureResult } from 'posthog-js';
 import {

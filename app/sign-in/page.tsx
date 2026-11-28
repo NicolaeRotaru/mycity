@@ -314,6 +314,12 @@ const SignInForm = () => {
       toast.error('Inserisci la tua email per ricevere il link di reset');
       return;
     }
+    // CUC-R16-010 — Senza gettone anche la richiesta del link non può riuscire: si dice prima cosa fare,
+    // come per «Accedi», invece di mandarla e leggere un errore sul gettone.
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      toast.error(captchaRotto ? 'Il controllo anti-robot non si è caricato: ricarica la pagina e riprova.' : 'Completa il controllo anti-bot');
+      return;
+    }
     setSendingReset(true);
     // R23-013 — Col CAPTCHA acceso su Supabase anche la richiesta del link vuole il gettone; vale una
     // volta sola, quindi dopo averlo mandato se ne chiede uno nuovo per l'accesso.

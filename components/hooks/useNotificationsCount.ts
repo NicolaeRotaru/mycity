@@ -12,10 +12,11 @@ import { useUtente, CHIAVE_UTENTE } from '@/components/hooks/useUtente';
  * (`vuole_notifica`), e il campanello non le deve contare. Prima le contava, e il
  * pallino si accendeva per un avviso che la persona aveva chiesto di non avere.
  * Lo stesso per i gruppi (`notif_groups`). Gli aggiornamenti d'ordine (`notif_order_updates`)
- * invece no: nella categoria 'order' finiscono anche avvisi che non sono aggiornamenti d'ordine
- * (il pagamento dell'abbonamento non riuscito, l'abbonamento attivo, la sponsorizzazione, il premio
- * invito, l'SOS del fattorino agli amministratori, l'ordine pronto per il ritiro al fattorino), e
- * spegnendo gli aggiornamenti d'ordine il campanello li nasconderebbe.
+ * invece no: nella categoria 'order' finivano anche avvisi che non sono aggiornamenti d'ordine, e
+ * spegnendo gli aggiornamenti d'ordine il campanello li avrebbe nascosti. Dal 28/11/2026 (onda 3,
+ * R17-006 e CUC-R17-006) abbonamento, sponsorizzazione, premio invito, traguardi e SOS del fattorino
+ * sono 'system'; se togliere anche 'order' dal conto per chi spegne gli aggiornamenti d'ordine resta
+ * una scelta di prodotto (in 'order' c'è ancora, per esempio, l'ordine pronto per il ritiro al fattorino).
  * Se la preferenza non si legge si conta senza promozioni e newsletter, come il
  * campanello del negozio (SellerShell): un guasto sulla preferenza non deve spegnere
  * il pallino degli ordini.

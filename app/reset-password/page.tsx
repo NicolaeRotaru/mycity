@@ -18,6 +18,7 @@ import {
   type MotivoResetSenzaSessione,
 } from '@/lib/auth/link-email';
 import { chiediLinkDiRecupero } from '@/lib/auth/chiedi-link-di-recupero';
+import { ANTI_ROBOT_NON_COMPLETATO } from '@/lib/auth/errori-anti-robot';
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
@@ -157,6 +158,8 @@ function ResetPasswordInner() {
   const [linkOvunque, setLinkOvunque] = useState(true);
   // R23-013 — Il gettone anti-robot per la richiesta del link (col CAPTCHA acceso su Supabase).
   const [captchaToken, setCaptchaToken] = useState('');
+  // CUC-R16-010 — Il riquadro non si è caricato (rete che blocca Cloudflare): lo si dice, non si manda.
+  const [captchaRotto, setCaptchaRotto] = useState(false);
   const antiBot = useRef<ManopolaAntiBot>(null);
   // Perche' il link aperto non ha dato una sessione: si dice, non si tace.
   const [motivo, setMotivo] = useState<MotivoResetSenzaSessione | null>(null);
@@ -261,6 +264,13 @@ function ResetPasswordInner() {
       toast.error('Inserisci la tua email per ricevere il link di reset');
       return;
     }
+    // CUC-R16-010 — Senza gettone la richiesta non può riuscire (il server o Supabase la rifiutano) e
+    // l'errore che tornava parlava di un gettone «rigenerato» che non c'era: si dice prima cosa fare,
+    // come nella pagina di accesso.
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      toast.error(captchaRotto ? ANTI_ROBOT_NON_COMPLETATO : 'Completa il controllo anti-bot');
+      return;
+    }
     setSendingLink(true);
     // Il gettone vale una volta sola: dopo averlo mandato se ne chiede uno nuovo.
     const gettone = captchaToken || undefined;
@@ -362,8 +372,9 @@ function ResetPasswordInner() {
               <Turnstile
                 ref={antiBot}
                 siteKey={TURNSTILE_SITE_KEY}
-                onVerify={(t) => setCaptchaToken(t)}
+                onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(false); }}
                 onExpire={() => setCaptchaToken('')}
+                onError={() => { setCaptchaToken(''); setCaptchaRotto(true); }}
               />
             </div>
           )}

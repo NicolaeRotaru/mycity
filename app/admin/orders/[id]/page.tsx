@@ -31,6 +31,7 @@ import { ChiudiConsegna, consegnaDaChiudereAMano } from '@/components/admin/Chiu
 import { queryKeys } from '@/lib/queries/keys';
 import { vistaDaQuery } from '@/lib/vista-query';
 import type { Colonne, ColonneSalvo } from '@/lib/db-rows';
+import { STATI_DEL_RESO_APERTI } from '@/lib/ordini/un-altro-reso';
 
 type Dettaglio = ColonneSalvo<
   'orders',
@@ -47,6 +48,8 @@ type Dettaglio = ColonneSalvo<
   order_items: Colonne<'order_items', 'id' | 'quantity' | 'unit_price' | 'product_name'>[] | null;
   /** I reclami ancora aperti su questo ordine; `null` = la lettura non è riuscita. */
   reclamiAperti: Colonne<'disputes', 'id' | 'status' | 'created_at'>[] | null;
+  /** R18-016 — I resi ancora aperti su questo ordine; `null` = la lettura non è riuscita. */
+  resiAperti: Array<{ id: string; status: string }> | null;
 };
 
 /**
@@ -111,7 +114,16 @@ export default function AdminOrderDetailPage() {
         .eq('order_id', id)
         .in('status', STATI_RECLAMO_APERTO);
       const reclamiAperti = reclami.error ? null : ((reclami.data ?? []) as Dettaglio['reclamiAperti']);
-      return { ...(data as unknown as Omit<Dettaglio, 'reclamiAperti'>), reclamiAperti };
+      // 28/11/2026 (onda 3, R18-016) — Anche i resi aperti: il giro dei bonifici salta l'ordine con un
+      // reso in REQUESTED, APPROVED, SHIPPED_BACK o RECEIVED (app/api/cron/release-payouts,
+      // OPEN_RETURN_STATUSES), e la scheda diceva «trattenuto» senza nessun motivo scritto.
+      const resi = await supabase
+        .from('returns')
+        .select('id, status')
+        .eq('order_id', id)
+        .in('status', [...STATI_DEL_RESO_APERTI]);
+      const resiAperti = resi.error ? null : ((resi.data ?? []) as Dettaglio['resiAperti']);
+      return { ...(data as unknown as Omit<Dettaglio, 'reclamiAperti' | 'resiAperti'>), reclamiAperti, resiAperti };
     },
     refetchInterval: 60_000,
   });
@@ -178,6 +190,7 @@ export default function AdminOrderDetailPage() {
   // Perché il bonifico non parte, detto con le stesse ragioni per cui lo ferma il giro dei bonifici.
   const motiviDelFermo = [
     reclami === null ? 'reclami non letti' : reclami.length > 0 ? 'reclamo aperto' : null,
+    o.resiAperti === null ? 'resi non letti' : o.resiAperti.length > 0 ? 'reso aperto' : null,
     interna && interna !== 'RESOLVED' ? `contestazione interna (${etichettaContestazione(interna)})` : null,
     inBanca && inBanca.toLowerCase() !== 'won' ? 'contestazione in banca' : null,
   ].filter(Boolean);

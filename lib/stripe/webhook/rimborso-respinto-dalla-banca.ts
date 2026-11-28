@@ -153,10 +153,13 @@ export async function handleRefundUpdated(refund: Stripe.Refund) {
       : rimessiInCoda > 0
         ? "Il bonifico al negozio e' stato rimesso in coda."
         : "Il bonifico al negozio non era da rimettere in coda (non era stato chiuso dal rimborso).";
+  // onda 3 (CUC-R13-018) — Il piano sapeva già quanto ridare a mano a ciascun negozio col bonifico
+  // già partito (R31-014), ma la frase non arrivava mai nell'avviso: lo storno restava tolto e nessuno
+  // lo leggeva. Adesso l'avviso la porta in fondo, solo quando c'è qualcosa da ridare.
   const avvisaGliAmministratori = () =>
     notifyAdmins(
       'Rimborso rifiutato dalla banca',
-      `Il rimborso di ${formatPriceFromCents(tornatoIndietro)} su ${ordini.length === 1 ? `l'ordine ${ordini[0].id}` : `${ordini.length} ordini dello stesso pagamento`} non e' arrivato al cliente (${refund.status}). I soldi sono rientrati: va rimborsato in un altro modo. ${fraseDelBonifico} Se il rimborso era pieno e l'ordine non era ancora consegnato, la merce era stata rimessa a scaffale e la giacenza va ricontrollata a mano.`,
+      `Il rimborso di ${formatPriceFromCents(tornatoIndietro)} su ${ordini.length === 1 ? `l'ordine ${ordini[0].id}` : `${ordini.length} ordini dello stesso pagamento`} non e' arrivato al cliente (${refund.status}). I soldi sono rientrati: va rimborsato in un altro modo. ${fraseDelBonifico} Se il rimborso era pieno e l'ordine non era ancora consegnato, la merce era stata rimessa a scaffale e la giacenza va ricontrollata a mano.${piano.fraseDaRidareAMano ? ` ${piano.fraseDaRidareAMano}` : ''}`,
       '/admin/orders',
       refund.id ? { unaVoltaPer: `rimborso-respinto:${refund.id}` } : {},
     );

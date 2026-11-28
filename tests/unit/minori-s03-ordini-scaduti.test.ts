@@ -86,7 +86,10 @@ describe('giro degli ordini scaduti', () => {
       const q = from(t) as unknown as Record<string, (v: Record<string, unknown>) => unknown>;
       const update = q.update;
       q.update = (v: Record<string, unknown>) => {
-        if (v.delivery_status === 'NEW') return { eq: () => ({ eq: async () => ({ error: { message: 'timeout' } }) }) };
+        // Onda 3, R18-005 — la scrittura del ritorno in coda guarda anche stock_restored_at e rilegge l'id.
+        if (v.delivery_status === 'NEW') {
+          return { eq: () => ({ eq: () => ({ is: () => ({ select: async () => ({ data: null, error: { message: 'timeout' } }) }) }) }) };
+        }
         return update(v);
       };
       return q;
