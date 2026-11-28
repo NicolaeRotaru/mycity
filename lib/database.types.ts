@@ -2312,6 +2312,7 @@ export interface Database {
           durata_minuti: number | null;
           dove_servizio: string | null;
           tolto_dallo_staff_at: string | null;
+          external_sync_error_at: string | null;
         };
         Insert: {
           id?: string;
@@ -2342,6 +2343,7 @@ export interface Database {
           durata_minuti?: number | null;
           dove_servizio?: string | null;
           tolto_dallo_staff_at?: string | null;
+          external_sync_error_at?: string | null;
         };
         Update: {
           id?: string;
@@ -2372,6 +2374,7 @@ export interface Database {
           durata_minuti?: number | null;
           dove_servizio?: string | null;
           tolto_dallo_staff_at?: string | null;
+          external_sync_error_at?: string | null;
         };
         Relationships: [];
       };
@@ -2467,6 +2470,7 @@ export interface Database {
           business_type: string | null;
           business_type_detail: string | null;
           visibile_senza_abbonamento: boolean;
+          kyc_id_doc_expires_on: string | null;
         };
         Insert: {
           id: string;
@@ -2559,6 +2563,7 @@ export interface Database {
           business_type?: string | null;
           business_type_detail?: string | null;
           visibile_senza_abbonamento?: boolean;
+          kyc_id_doc_expires_on?: string | null;
         };
         Update: {
           id?: string;
@@ -2651,6 +2656,7 @@ export interface Database {
           business_type?: string | null;
           business_type_detail?: string | null;
           visibile_senza_abbonamento?: boolean;
+          kyc_id_doc_expires_on?: string | null;
         };
         Relationships: [];
       };
@@ -3592,6 +3598,7 @@ export interface Database {
           delivery_slot: string | null;
           created_at: string | null;
           articoli: number | null;
+          carrello: string | null;
         };
         Relationships: [];
       };
