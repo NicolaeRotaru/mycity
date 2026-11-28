@@ -122,7 +122,7 @@ afterEach(() => {
 });
 
 describe('la scheda negozio della home (HeroStoreCard) non promette minuti', () => {
-  it('negozio aperto: «Consegna a casa, all’ora che scegli», niente «oggi, in 30-60 min»', async () => {
+  it('negozio aperto: «Consegna MyCity, all’ora che scegli», niente «oggi, in 30-60 min»', async () => {
     orologioA('2026-10-30T09:00:00Z'); // venerdì 30/10 alle 10:00 a Piacenza, forno aperto
     stato.query = {
       data: {
@@ -136,7 +136,8 @@ describe('la scheda negozio della home (HeroStoreCard) non promette minuti', () 
     const { default: HeroStoreCard } = await import('@/components/home/HeroStoreCard');
     const t = disegna(HeroStoreCard);
     expect(t, 'si deve vedere la scheda del negozio vero, non il segnaposto').toContain('Pane Quotidiano');
-    expect(t).toMatch(/Consegna a casa\s+all'ora che scegli/);
+    // 28/11/2026 (R05-009) — la voce porta il nome unico della consegna (VOCE_CONSEGNA).
+    expect(t).toMatch(/Consegna MyCity\s+all'ora che scegli/);
     expect(t).not.toMatch(MINUTI);
     expect(t).not.toMatch(/oggi,\s*in|entro le|in mezz'ora/i);
   });

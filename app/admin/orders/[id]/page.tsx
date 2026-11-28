@@ -20,6 +20,7 @@ import { supabase } from '@/lib/supabase/client';
 import { friendlyError } from '@/lib/errors';
 import { formatPrice, formatDate } from '@/lib/format';
 import { fasciaLeggibile } from '@/lib/ordini/fascia-leggibile';
+import { VOCE_CONSEGNA } from '@/lib/promesse-pubbliche';
 import { dataEOraPiacenza, etichettaMetodo, etichettaStatoPagamento, etichettaStatoBonifico, etichettaContestazione } from '@/lib/admin/etichette';
 import type { OrderStatus } from '@/lib/order-status';
 import { OrderStatusBadge } from '@/components/ui/OrderStatusBadge';
@@ -235,7 +236,7 @@ export default function AdminOrderDetailPage() {
         <section className="rounded-xl border bg-white p-4">
           <h2 className="mb-2 text-sm font-bold text-ink-800">Consegna</h2>
           <dl>
-            <Riga etichetta="Modo">{o.pickup_in_store ? 'Ritiro in negozio' : 'Consegna a domicilio'}</Riga>
+            <Riga etichetta="Modo">{o.pickup_in_store ? 'Ritiro in negozio' : VOCE_CONSEGNA}</Riga>
             <Riga etichetta="Indirizzo">
               {[o.delivery_address, o.delivery_zip, o.delivery_city].filter(Boolean).join(', ') || '—'}
             </Riga>
