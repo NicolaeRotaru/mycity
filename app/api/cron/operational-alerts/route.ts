@@ -870,6 +870,10 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   if (process.env.VERCEL_ENV === 'production') {
     const dsnDelBrowser = process.env.NEXT_PUBLIC_SENTRY_DSN?.trim();
     const registratoreServer = !!dsnDelBrowser || !!process.env.SENTRY_DSN?.trim();
+    // 28/11/2026 (onda 3, R16-001) — Col registratore spento, l'unico che vede gli errori del server
+    // è il conto dell'allarme 14 (ERRORI_DEL_SITO), che vive in Upstash: senza le sue due variabili
+    // non conta niente. Si dice quale dei due casi è, invece della stessa frase per tutti e due.
+    const contoDegliErrori = !!process.env.UPSTASH_REDIS_REST_URL?.trim() && !!process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
     if (!registratoreServer || !dsnDelBrowser) {
       alerts.push({
         // Chiave stabile, una per caso (spento del tutto / spento nel browser), e l'attesa di un giorno.
@@ -878,7 +882,9 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
         key: `REGISTRATORE_ERRORI_SPENTO|${!registratoreServer ? 'ovunque' : 'browser'}`,
         type: 'REGISTRATORE_ERRORI_SPENTO',
         detail: !registratoreServer
-          ? 'Il registratore degli errori (Sentry) è spento: un errore del sito non lo vede nessuno. Metti su Vercel NEXT_PUBLIC_SENTRY_DSN e rifai il deploy (runbook, «Registratore degli errori»).'
+          ? contoDegliErrori
+            ? 'Il registratore degli errori (Sentry) è spento: gli errori del server li conto io e li dico con l\'allarme ERRORI_DEL_SITO, i dettagli restano nei log di Vercel. Per averli tutti: metti su Vercel NEXT_PUBLIC_SENTRY_DSN e rifai il deploy (runbook, «Registratore degli errori»).'
+            : 'Il registratore degli errori (Sentry) è spento e nessuno conta gli errori del server: manca anche Upstash, quindi l\'allarme ERRORI_DEL_SITO non può suonare. Un errore del sito non lo vede nessuno. Metti su Vercel NEXT_PUBLIC_SENTRY_DSN, oppure UPSTASH_REDIS_REST_URL e UPSTASH_REDIS_REST_TOKEN, e rifai il deploy (runbook, «Registratore degli errori»).'
           : 'Il registratore degli errori (Sentry) è acceso solo sul server: gli errori nelle pagine dei clienti non arrivano. Metti su Vercel NEXT_PUBLIC_SENTRY_DSN (lo stesso valore di SENTRY_DSN) e rifai il deploy.',
         url: '/admin/today',
         unaVoltaAlGiorno: true,

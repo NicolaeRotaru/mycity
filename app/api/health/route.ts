@@ -383,6 +383,17 @@ export async function GET(request: Request) {
   const dsnDelBrowser = process.env.NEXT_PUBLIC_SENTRY_DSN?.trim();
   const registratoreServer = !!dsnDelBrowser || !!process.env.SENTRY_DSN?.trim();
   const registratoreErrori = !registratoreServer ? 'spento' : dsnDelBrowser ? 'acceso' : 'acceso solo sul server';
+  /**
+   * 28/11/2026 (onda 3, R16-001) — IL CONTO DEGLI ERRORI DIPENDE DA UN'ALTRA CHIAVE CHE PUÒ MANCARE.
+   *
+   * Col registratore spento il semaforo diceva «gli errori del server li conta il sorvegliante»: ma
+   * quel conto (lib/logger.ts, `contaErroreDelSito`) vive nello stesso Upstash del freno anti-abuso, e
+   * senza le sue due variabili non si conta niente e l'allarme ERRORI_DEL_SITO non può suonare. Era
+   * proprio il caso del registro: un errore che non vede nessuno, con un semaforo che rassicurava.
+   * Adesso lo dice. Solo nel dettaglio per chi ha il segreto: quali chiavi mancano non si dice a tutti.
+   */
+  const contoDegliErrori =
+    valorePresente(process.env.UPSTASH_REDIS_REST_URL) && valorePresente(process.env.UPSTASH_REDIS_REST_TOKEN);
   checks.registratore = {
     ok: registratoreErrori === 'acceso',
     stato: registratoreErrori,
@@ -391,7 +402,9 @@ export async function GET(request: Request) {
       : {
           error: registratoreErrori === 'spento'
             // R01-005 — Spento per scelta: si dice dove si vedono gli errori, non solo cosa manca.
-            ? 'registratore degli errori (Sentry) spento: gli errori del server li conta il sorvegliante e li dice con l\'allarme ERRORI_DEL_SITO, i dettagli sono nei log di Vercel. Per accenderlo: NEXT_PUBLIC_SENTRY_DSN su Vercel, poi va rifatto il deploy'
+            ? contoDegliErrori
+              ? 'registratore degli errori (Sentry) spento: gli errori del server li conta il sorvegliante e li dice con l\'allarme ERRORI_DEL_SITO, i dettagli sono nei log di Vercel. Per accenderlo: NEXT_PUBLIC_SENTRY_DSN su Vercel, poi va rifatto il deploy'
+              : 'registratore degli errori (Sentry) spento, e nessuno conta gli errori del server: il conto dell\'allarme ERRORI_DEL_SITO vive in Upstash, che manca (UPSTASH_REDIS_REST_URL e UPSTASH_REDIS_REST_TOKEN). Un errore del sito resta solo nei log di Vercel e non lo vede nessuno. Per vederli: NEXT_PUBLIC_SENTRY_DSN su Vercel, oppure le due variabili di Upstash, poi va rifatto il deploy'
             : 'gli errori nelle pagine dei clienti non arrivano: manca NEXT_PUBLIC_SENTRY_DSN su Vercel (poi va rifatto il deploy)',
         }),
   };
