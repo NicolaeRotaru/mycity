@@ -32,6 +32,12 @@
  * domani. Finché quella migrazione non è firmata, le quattro qui sopra sono la
  * difesa viva.
  *
+ * 28/11/2026 (R08-010, onda 3) — «Oggi» è lo stesso giorno da tutte e due le parti:
+ * qui `giornoPiacenza()`, nel vincolo `(now() AT TIME ZONE 'Europe/Rome')::date`
+ * (migrazione onda3_R08_1). Prima il vincolo usava CURRENT_DATE, cioè il giorno del
+ * fuso della sessione (UTC su Supabase): fra mezzanotte e l'una del diciottesimo
+ * compleanno il modulo diceva sì e il database rifiutava. Se cambia uno, cambia l'altro.
+ *
  * 🟢 Pura: nessuna rete, nessun database, nessun orologio nascosto — il giorno
  * di oggi si passa da fuori, così una prova può eseguirla su qualunque data.
  */

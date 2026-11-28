@@ -224,6 +224,10 @@ function traduciTestoDiZod(messaggio: string): { frase: string | null; tecnico: 
   return { frase: null, tecnico };
 }
 
+/** R08-010 — La frase del vincolo dei 18 anni: il motivo e cosa fare, come quella del modulo. */
+export const ETA_NON_SUFFICIENTE =
+  'Per consegnare o vendere con MyCity servono 18 anni compiuti (il giorno del compleanno conta): controlla la data di nascita.';
+
 /**
  * Trasforma errori Supabase/Stripe/fetch in messaggi user-friendly italiani.
  * Logga il messaggio originale per debugging via PostHog.
@@ -249,6 +253,12 @@ export function friendlyError(err: unknown, context?: { page?: string; action?: 
     if (e.code === '23514' && /nome del negozio/i.test(`${e.message ?? ''} ${e.details ?? ''}`)) {
       trackErrorShown(e.code, e.message ?? '', context?.page);
       return 'Il nome del negozio è troppo lungo: al massimo 80 caratteri. Accorcialo e riprova.';
+    }
+    // Onda 3 (R08-010) — Il vincolo dei 18 anni (profiles_maggiore_eta, migrazioni 156 e onda3_R08_1)
+    // ha una frase sua: col 23514 generico chi aveva sbagliato la data non sapeva cosa correggere.
+    if (e.code === '23514' && /profiles_maggiore_eta/.test(`${e.message ?? ''} ${e.details ?? ''}`)) {
+      trackErrorShown(e.code, e.message ?? '', context?.page);
+      return ETA_NON_SUFFICIENTE;
     }
     // Onda 2 (R06-002) — La guardia della posizione del negozio nel database (trigger
     // posizione_negozio_in_area) ha la frase del selettore (FRASE_NEGOZIO_FUORI_AREA), non il 23514 generico.

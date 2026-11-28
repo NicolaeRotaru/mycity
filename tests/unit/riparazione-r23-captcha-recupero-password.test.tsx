@@ -135,6 +135,11 @@ describe('R23-013 — il recupero della password porta il gettone anti-robot', (
     stato.trattieni = new Promise<void>((r) => { sciogli = r; });
     const accessi: Array<string | undefined> = [];
     vi.stubGlobal('fetch', async (_u: string, init?: { body?: string }) => {
+      // R08-001 (onda 3) — «Password dimenticata?» chiede prima il link al nostro server: qui la
+      // rotta risponde «chiedilo a Supabase» (senza spendere il gettone) e si resta sul caso di prima.
+      if (String(_u) === '/api/auth/recupero-password') {
+        return new Response(JSON.stringify({ ok: false, error: { code: 'RECUPERO_DA_SUPABASE', message: 'altra strada' } }), { status: 503 });
+      }
       accessi.push(JSON.parse(init?.body ?? '{}').captchaToken);
       return new Promise(() => {});
     });
