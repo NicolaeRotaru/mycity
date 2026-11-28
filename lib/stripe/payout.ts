@@ -751,7 +751,9 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
   // Ognuna delle due è una sola UPDATE: fra due giri in gara la vince uno solo.
   const valoriTurnoRider = { rider_payout_status: 'PROCESSING', rider_payout_claimed_at: new Date().toISOString() };
   // 13/11/2026 (R17-015) — Il turno restituisce anche i campi del compenso, come quello del negozio.
-  const COLONNE_DEL_TURNO_RIDER = 'id, rider_fee_cents, shipping_cost, total_price, pickup_in_store';
+  // Onda 3, R14-012 — e lo stato del pagamento: un rimborso pieno arrivato DURANTE il turno si riconosce
+  // confrontandolo con quello di quando il compenso si registra (`registraIlCompensoVersato`).
+  const COLONNE_DEL_TURNO_RIDER = 'id, rider_fee_cents, shipping_cost, total_price, pickup_in_store, payment_status';
   const prendiIlTurnoDelFattorino = async (valori: Partial<typeof valoriTurnoRider>) => {
     const libero = await admin
       .from('orders')
@@ -825,6 +827,93 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
     ? comeAlTurno.rider_fee_cents
     : Math.round(Number(comeAlTurno.shipping_cost ?? 0) * 100);
   const daVersareCents = inContanti ? compensoDalContante(comeAlTurno).residuoDovutoCents : feeDelTurno;
+  const rimborsatoGiaAlTurno = presoColTurnoRider.payment_status === 'REFUNDED';
+
+  /**
+   * 28/11/2026 (onda 3, R14-012) — IL COMPENSO PARTITO SI SCRIVE SOLO SUL TURNO DI QUESTO GIRO, E UN
+   * RIMBORSO PIENO ARRIVATO NEL FRATTEMPO SE LO RIPRENDE.
+   *
+   * R17-025 ha chiuso la gara per il negozio, non il gemello del fattorino. TRANSFERRED si scriveva
+   * filtrando solo per id; il rimborso pieno riprende il compenso solo se lo trova già TRANSFERRED
+   * (refundOrder, e il webhook del cruscotto). Ordine consegnato, il giro sta versando 3 € al
+   * fattorino, nello stesso secondo arriva il rimborso pieno: il rimborso trova PROCESSING e non
+   * storna, subito dopo il giro scrive TRANSFERRED, e il fattorino tiene il compenso di un ordine reso
+   * tutto al cliente.
+   *
+   * Adesso ognuno scrive il suo fatto e poi guarda quello dell'altro: il rimborso scrive «rimborsato» e
+   * POI rilegge il compenso (refundOrder); il giro scrive TRANSFERRED, con la stessa scrittura legge lo
+   * stato del pagamento, e se il rimborso pieno è arrivato durante il turno (al turno non c'era) storna
+   * il compenso. Le due scritture sulla stessa riga si mettono in fila nel database: almeno uno dei
+   * due vede l'altro, e se lo vedono tutti e due lo storno ha la stessa chiave (`reverseRiderTransfer`)
+   * e Stripe lo fa una volta sola. Un rimborso pieno di PRIMA del turno resta com'era (il giro paga la
+   * consegna fatta). TRANSFERRED si scrive solo sul turno di questo giro: se il giro dei bonifici l'ha
+   * rimesso in coda e nessuno l'ha ripreso, si registra; se un altro giro lo sta versando, col
+   * tentativo uguale trova questo bonifico su Stripe e lo registra lui; altro, lo si dice agli
+   * amministratori. Non lancia: il bonifico è già partito.
+   */
+  const COLONNE_DEL_COMPENSO = 'id, payment_status, rider_id, rider_transfer_id, rider_payout_status, rider_payout_reversed_cents, rider_fee_cents, shipping_cost';
+  const registraIlCompensoVersato = async (transferId: string): Promise<void> => {
+    const valori = { rider_transfer_id: transferId, rider_payout_status: 'TRANSFERRED', rider_payout_at: new Date().toISOString() };
+    let scrittura = admin.from('orders').update(valori).eq('id', order.id).eq('rider_payout_status', 'PROCESSING');
+    if (oraDelTurnoRider) scrittura = scrittura.eq('rider_payout_claimed_at', oraDelTurnoRider);
+    const { data: scritte, error: errFineRider } = await scrittura.select(COLONNE_DEL_COMPENSO);
+    if (errFineRider) {
+      logger.error('[stripe] compenso rider eseguito ma stato non aggiornato', {
+        orderId: order.id, transferId, message: errFineRider.message,
+      });
+      return;
+    }
+    let riga = (Array.isArray(scritte) ? scritte[0] : null) as (RiderReversibleOrder & { payment_status?: string | null }) | null;
+    if (!riga && Array.isArray(scritte)) {
+      try {
+        const { data: ora, error: errOra } = await admin.from('orders').select(COLONNE_DEL_COMPENSO).eq('id', order.id).single();
+        if (errOra || !ora) throw new Error(`ordine non riletto: ${errOra?.message ?? 'nessuna riga'}`);
+        const adesso = ora as RiderReversibleOrder & { payment_status?: string | null };
+        const statoOra = adesso.rider_payout_status ?? null;
+        if (statoOra === null || (STATI_RIDER_RITENTABILI as readonly string[]).includes(statoOra)) {
+          // Rimesso in coda dal giro e non ripreso: il compenso è partito, si registra.
+          let ripresa = admin.from('orders').update(valori).eq('id', order.id);
+          ripresa = statoOra === null ? ripresa.is('rider_payout_status', null) : ripresa.eq('rider_payout_status', statoOra);
+          const { data: registrate, error } = await ripresa.select(COLONNE_DEL_COMPENSO);
+          if (error) throw new Error(error.message);
+          riga = (Array.isArray(registrate) ? registrate[0] : null) as typeof riga;
+          if (!riga) throw new Error('lo stato del compenso è cambiato di nuovo');
+        } else if (statoOra === 'PROCESSING') {
+          logger.warn('[stripe] compenso del fattorino partito mentre un altro giro ha il turno: lo registra lui', { orderId: order.id, transferId });
+          return;
+        } else if (statoOra === 'TRANSFERRED' && adesso.rider_transfer_id === transferId) {
+          riga = adesso;
+        } else {
+          throw new Error(`stato del compenso cambiato in ${statoOra}`);
+        }
+      } catch (e) {
+        logger.error('[stripe] compenso del fattorino partito ma ordine cambiato nel frattempo', { orderId: order.id, transferId, e });
+        await notifyAdmins(
+          '⚠️ Compenso del fattorino partito su un ordine cambiato',
+          `Il bonifico ${transferId} al fattorino dell'ordine ${order.id} è partito, ma l'ordine è cambiato mentre partiva ` +
+            `(${e instanceof Error ? e.message : 'errore'}): controlla a mano lo stato del compenso.`,
+          '/admin/orders',
+          { unaVoltaPer: `compenso-cambiato:${transferId}` },
+        ).catch(() => undefined);
+        return;
+      }
+    }
+    if (!riga || rimborsatoGiaAlTurno || riga.payment_status !== 'REFUNDED') return;
+    try {
+      const { reversedCents } = await reverseRiderTransfer(riga);
+      logger.spesa('[stripe] rimborso pieno arrivato mentre partiva il compenso del fattorino: compenso stornato', { orderId: order.id, transferId, centesimi: reversedCents });
+    } catch (e) {
+      const motivo = e instanceof Error ? e.message : 'errore sconosciuto';
+      logger.error('[stripe] compenso partito su un ordine rimborsato per intero: storno non riuscito', { orderId: order.id, transferId, motivo });
+      await notifyAdmins(
+        '⚠️ Compenso del fattorino da riprendere a mano',
+        `Il bonifico ${transferId} al fattorino dell'ordine ${order.id} è partito mentre l'ordine veniva rimborsato per intero, ` +
+          `e lo storno non è riuscito (${motivo}). Prima di riprenderlo a mano guarda su Stripe (Connect → il bonifico → Storni) se c'è già.`,
+        '/admin/orders',
+        { unaVoltaPer: `compenso-da-riprendere:${transferId}` },
+      ).catch(() => undefined);
+    }
+  };
   if (daVersareCents <= 0) {
     // Niente da versare con i numeri di adesso: il turno si restituisce, nessun bonifico.
     await restituisciIlTurnoDelFattorino('compenso nullo sulla riga presa col turno');
@@ -846,11 +935,8 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
       logger.warn('[stripe] compenso del fattorino gia esistente: registrato invece di rifarlo', {
         orderId: order.id, transferId: giaVersato.id,
       });
-      const { error: errGiaRider } = await admin
-        .from('orders')
-        .update({ rider_transfer_id: giaVersato.id, rider_payout_status: 'TRANSFERRED', rider_payout_at: new Date().toISOString() })
-        .eq('id', order.id);
-      if (errGiaRider) logger.error('[stripe] compenso ritrovato ma stato non aggiornato', errGiaRider);
+      // Onda 3, R14-012 — come il compenso appena partito: sul turno di questo giro, e col rimborso pieno guardato.
+      await registraIlCompensoVersato(giaVersato.id);
       return { ok: true, transferId: giaVersato.id };
     }
     const transfer = await stripe.transfers.create(
@@ -870,15 +956,8 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
       { idempotencyKey: `payout_rider_${order.id}_t${tentativoRider}_c${daVersareCents}` },
     );
 
-    const { error: errFineRider } = await admin
-      .from('orders')
-      .update({ rider_transfer_id: transfer.id, rider_payout_status: 'TRANSFERRED', rider_payout_at: new Date().toISOString() })
-      .eq('id', order.id);
-    if (errFineRider) {
-      logger.error('[stripe] compenso rider eseguito ma stato non aggiornato', {
-        orderId: order.id, transferId: transfer.id, message: errFineRider.message,
-      });
-    }
+    // Onda 3, R14-012 — TRANSFERRED solo sul turno di questo giro, e un rimborso pieno arrivato nel frattempo storna.
+    await registraIlCompensoVersato(transfer.id);
 
     return { ok: true, transferId: transfer.id };
   } catch (err) {
@@ -2760,16 +2839,6 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
     }
   }
 
-  // Rimborso totale: si recupera anche il compenso del fattorino, altrimenti la
-  // piattaforma restituisce tutto al cliente e paga la consegna di tasca sua.
-  if (isFull) {
-    try {
-      await reverseRiderTransfer(order as unknown as RiderReversibleOrder);
-    } catch (err) {
-      logger.error('[stripe] recupero compenso rider fallito', { orderId: order.id, err });
-    }
-  }
-
   // 16/10 (riesame) — AGGIUNTO all'elenco, non al suo posto: l'elenco è la
   // memoria dei rimborsi dal cruscotto già registrati quando Stripe non ha
   // messo l'etichetta, e sostituirlo li faceva registrare una seconda volta.
@@ -2841,6 +2910,30 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
       );
     } catch (e) {
       logger.error('[refundOrder] avviso dello stato non scritto non inviato', { orderId: order.id, e });
+    }
+  }
+
+  // Rimborso totale: si recupera anche il compenso del fattorino, altrimenti la
+  // piattaforma restituisce tutto al cliente e paga la consegna di tasca sua.
+  // 28/11/2026 (onda 3, R14-012) — DOPO LO STATO «RIMBORSATO», COL COMPENSO RILETTO ADESSO.
+  // Si guardava il compenso letto all'inizio, prima dei soldi: se in quel momento il giro lo stava
+  // versando (PROCESSING), lo storno non partiva, il giro scriveva TRANSFERRED subito dopo e il
+  // fattorino teneva il compenso di un ordine reso tutto. Adesso prima si scrive «rimborsato» (qui
+  // sopra), poi si rilegge il compenso: se il giro l'ha già registrato lo si storna qui; se lo registra
+  // dopo, trova lui «rimborsato» e lo storna lui (`releaseRiderPayout`). La stessa chiave dello storno
+  // fa sì che, se lo vedono tutti e due, Stripe lo faccia una volta sola. Rilettura caduta: si usa
+  // l'ordine letto all'inizio, come prima.
+  if (isFull) {
+    try {
+      const { data: compensoOra, error: errCompenso } = await admin
+        .from('orders')
+        .select('id, rider_id, rider_transfer_id, rider_payout_status, rider_payout_reversed_cents, rider_fee_cents, shipping_cost')
+        .eq('id', order.id)
+        .single();
+      const compenso = (!errCompenso && compensoOra ? compensoOra : order) as unknown as RiderReversibleOrder;
+      await reverseRiderTransfer(compenso);
+    } catch (err) {
+      logger.error('[stripe] recupero compenso rider fallito', { orderId: order.id, err });
     }
   }
 
