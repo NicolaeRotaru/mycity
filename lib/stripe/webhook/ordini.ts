@@ -246,10 +246,11 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
       delivery_lng: delivery.lng,
     };
 
+    // R18-015 — anche `created_at`: la scadenza dell'email «Nuovo ordine» si conta da lì, come la pagina.
     const { data: order, error: orderErr } = await conRipiegoSchema(
       'orders.insert (carta)',
-      () => admin.from('orders').insert(rigaOrdine).select('id').single(),
-      () => admin.from('orders').insert(senzaCampi(rigaOrdine, CAMPI_124)).select('id').single(),
+      () => admin.from('orders').insert(rigaOrdine).select('id, created_at').single(),
+      () => admin.from('orders').insert(senzaCampi(rigaOrdine, CAMPI_124)).select('id, created_at').single(),
     );
 
     // Idempotenza order-level: unique (stripe_session_id, seller_id).
@@ -327,7 +328,12 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
       totalCents: g.totalCents,
       itemsCount: g.items.reduce((s, it) => s + it.quantity, 0),
       nuovo: true, fascia: fasciaDellOrdine, ritiro: pickupInStore, // R31-025: per la campanella
-      creatoIl: new Date().toISOString(),
+      // 28/11/2026 (onda 3, R18-015) — La nascita scritta dal database, non l'orologio di questo processo:
+      // la pagina dell'ordine e il giro contano la scadenza da `created_at`, e a cavallo del minuto
+      // l'email «Nuovo ordine» diceva un'ora diversa (la rotta dei contanti lo fa già, scheda 2398).
+      creatoIl: typeof (order as { created_at?: unknown }).created_at === 'string'
+        ? (order as { created_at: string }).created_at
+        : new Date().toISOString(),
     });
   }
 
