@@ -17,6 +17,7 @@ import {
   SPIEGAZIONE_RESET,
   type MotivoResetSenzaSessione,
 } from '@/lib/auth/link-email';
+import { chiediLinkDiRecupero } from '@/lib/auth/chiedi-link-di-recupero';
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
@@ -152,6 +153,8 @@ function ResetPasswordInner() {
   const [requestEmail, setRequestEmail] = useState('');
   const [sendingLink, setSendingLink] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
+  // R08-001 (onda 3) — Il link partito è il nostro (si apre ovunque) o quello di Supabase (solo qui)?
+  const [linkOvunque, setLinkOvunque] = useState(true);
   // R23-013 — Il gettone anti-robot per la richiesta del link (col CAPTCHA acceso su Supabase).
   const [captchaToken, setCaptchaToken] = useState('');
   const antiBot = useRef<ManopolaAntiBot>(null);
@@ -264,12 +267,18 @@ function ResetPasswordInner() {
     // Si toglie subito dallo stato: un secondo invio mentre la richiesta è in corso non lo rimanda.
     if (gettone) setCaptchaToken('');
     try {
-      const redirectTo = typeof window !== 'undefined'
-        ? `${window.location.origin}/reset-password`
-        : undefined;
-      const { error } = await supabase.auth.resetPasswordForEmail(requestEmail.trim(), { redirectTo, captchaToken: gettone });
-      if (error) throw error;
-      setLinkSent(true);
+      // R08-001 (onda 3) — Prima il link del nostro server (si apre da qualunque dispositivo), poi
+      // il ripiego su Supabase (lib/auth/chiedi-link-di-recupero.ts).
+      const esito = await chiediLinkDiRecupero(
+        { email: requestEmail.trim(), captchaToken: gettone, origine: typeof window !== 'undefined' ? window.location.origin : undefined },
+        { client: supabase },
+      );
+      if (esito.esito === 'rifiutato') {
+        toast.error(esito.messaggio);
+      } else {
+        setLinkOvunque(esito.ovunque);
+        setLinkSent(true);
+      }
     } catch (err) {
       toast.error(translateError(err));
     } finally {
@@ -303,6 +312,9 @@ function ResetPasswordInner() {
           </h1>
           <p className="mt-1.5 mb-7 text-base leading-relaxed text-ink-600">
             Ti abbiamo inviato un link per reimpostare la password. Controlla la posta (anche lo spam).
+            {linkOvunque
+              ? ' Il link si apre anche dal telefono.'
+              : ' Apri il link da questo dispositivo, con questo browser: da un altro non funziona.'}
           </p>
           <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-xl border border-olive-200 bg-olive-50 p-4">

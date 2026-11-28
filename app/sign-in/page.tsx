@@ -23,6 +23,7 @@ import {
   percorsoVerificaEmail,
   ricordaEmailDaConfermare,
 } from '@/lib/auth/conferma-email';
+import { chiediLinkDiRecupero, LINK_INVIATO_OVUNQUE, LINK_INVIATO_STESSO_BROWSER } from '@/lib/auth/chiedi-link-di-recupero';
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
@@ -320,12 +321,15 @@ const SignInForm = () => {
     // Si toglie subito dallo stato: un «Accedi» premuto mentre la richiesta è in corso non lo rimanda.
     if (gettone) setCaptchaToken('');
     try {
-      const redirectTo = typeof window !== 'undefined'
-        ? `${window.location.origin}/reset-password`
-        : undefined;
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo, captchaToken: gettone });
-      if (error) throw error;
-      toast.success('Ti abbiamo inviato un\'email per reimpostare la password');
+      // R08-001 (onda 3) — Il link lo prepara il nostro server e si apre da qualunque dispositivo;
+      // se quella strada non è pronta si ripiega sul link di Supabase, e lo si dice
+      // (lib/auth/chiedi-link-di-recupero.ts).
+      const esito = await chiediLinkDiRecupero(
+        { email: email.trim(), captchaToken: gettone, origine: typeof window !== 'undefined' ? window.location.origin : undefined },
+        { client: supabase },
+      );
+      if (esito.esito === 'rifiutato') toast.error(esito.messaggio);
+      else toast.success(esito.ovunque ? LINK_INVIATO_OVUNQUE : LINK_INVIATO_STESSO_BROWSER);
     } catch (err) {
       toast.error(translateAuthError(err instanceof Error ? err.message : ''));
     } finally {
