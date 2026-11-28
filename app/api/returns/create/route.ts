@@ -11,15 +11,17 @@ import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { fotoDiCasa } from '@/lib/storage/foto-di-casa';
 import {
   MOTIVO_RIPENSAMENTO,
+  esclusioniDaApplicare,
   notaDegliEsclusi,
   prodottiDelleRighe,
   rifiutoDelRecesso,
+  type CategoriaDelRecesso,
   type ProdottoPerIlRecesso,
   type RigaPerIlRecesso,
 } from '@/lib/ordini/recesso';
 import { scriviCampanella } from '@/lib/ordini/campanella';
 import { recessoAperto } from '@/lib/ordini/termine-del-recesso';
-import { segnaIDeperibili, type CategoriaPerIlRecesso } from '@/lib/ordini/recesso-per-categoria';
+import { segnaIDeperibili } from '@/lib/ordini/recesso-per-categoria';
 
 export const runtime = 'nodejs';
 
@@ -77,17 +79,21 @@ async function esitoDelRipensamento(supa: ClientDelCliente, orderId: string, ord
     return { errore: ApiErrors.internal('Non riesco a verificare se i prodotti sono esclusi dal recesso: riprova fra poco.') };
   }
   const elenco = (prodotti ?? []) as Array<ProdottoPerIlRecesso & { id?: string; category_id?: unknown; attributes?: unknown }>;
-  let categorie: CategoriaPerIlRecesso[] = [];
+  let categorie: CategoriaDelRecesso[] = [];
   if (elenco.some((p) => typeof p.category_id === 'string')) {
-    const { data, error: cErr } = await getAdminSupabase().from('categories').select('id, slug, parent_id');
+    // `*` e non i nomi: `richiede_dichiarazioni_alimentari` (migrazione 363) può non esserci ancora.
+    const { data, error: cErr } = await getAdminSupabase().from('categories').select('*');
     if (cErr) {
       logger.error(cErr, { context: 'returns-recesso-categorie' });
       return { errore: ApiErrors.internal('Non riesco a verificare se i prodotti sono esclusi dal recesso: riprova fra poco.') };
     }
-    categorie = (data ?? []) as CategoriaPerIlRecesso[];
+    categorie = (data ?? []) as CategoriaDelRecesso[];
   }
   // Un prodotto per riga: quella col prodotto tolto dal catalogo conta come recedibile.
-  const perRiga = prodottiDelleRighe(righeOrdine, segnaIDeperibili(elenco, categorie));
+  // R13-002 — La spunta del negozio conta solo su un alimento (`esclusioniDaApplicare`): su un maglione
+  // spuntato il reso nasce, e il rifiuto dice il motivo vero (fresco per il dato, o detto dal negozio).
+  const dalDato = segnaIDeperibili(elenco.map((p) => ({ ...p, non_recedibile: false })), categorie);
+  const perRiga = prodottiDelleRighe(righeOrdine, esclusioniDaApplicare(elenco, dalDato, categorie));
   return {
     rifiuto: rifiutoDelRecesso(MOTIVO_RIPENSAMENTO, perRiga),
     nota: notaDegliEsclusi(MOTIVO_RIPENSAMENTO, perRiga),

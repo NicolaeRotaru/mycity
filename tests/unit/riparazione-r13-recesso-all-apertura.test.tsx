@@ -16,10 +16,14 @@ import { monta, nomeAccessibile } from './aiuti/monta-componente';
 import { attendi, clicca } from './aiuti/schermo';
 
 type Riga = Record<string, unknown>;
-const CATEGORIE = [{ id: 'cat-1', name: 'Forno', slug: 'forno-di-prova', parent_id: null }];
+// 28/11/2026 (R13-002) — La spunta vale solo sugli alimenti: il forno di prova sta sotto Alimentari.
+const CATEGORIE = [
+  { id: 'cat-alimentari', name: 'Alimentari', slug: 'alimentari', parent_id: null },
+  { id: 'cat-1', name: 'Forno', slug: 'forno-di-prova', parent_id: 'cat-alimentari' },
+];
 const torta = (extra: Riga = {}): Riga => ({
   name: 'Torta di compleanno', description: 'Pan di spagna, crema e fragole fresche.', price: 24, stock: 3,
-  category_id: 'cat-1', images: ['https://mycity.test/torta.jpg'], attributes: {}, tags: [], status: 'available', ...extra,
+  category_id: 'cat-1', images: ['https://mycity.test/torta.jpg'], attributes: { allergeni: 'Glutine, uova, latte', ingredienti: 'Farina, uova, latte, zucchero' }, tags: [], status: 'available', ...extra,
 });
 
 let root: Root | null = null;

@@ -186,8 +186,16 @@ describe('2578 (revisore) — «Duplica» manda davvero l\'esclusione dal recess
     const root = createRoot(radice);
     await act(async () => {
       root.render(createElement(mod.default as ComponentType<Record<string, unknown>>, {
-        mode: 'create', categories: CATEGORIE, recessoSegnabile: true,
-        initialValues: { ...iniziali(), name: 'Focaccia (copia)', status: 'draft', nonRecedibile: true },
+        // 28/11/2026 (R13-002) — La spunta vale solo sugli alimenti: qui la focaccia sta sotto Alimentari.
+        mode: 'create', recessoSegnabile: true,
+        categories: [
+          { id: 'cat-alimentari', name: 'Alimentari', slug: 'alimentari', parent_id: null },
+          { ...CATEGORIE[0], parent_id: 'cat-alimentari' },
+        ],
+        initialValues: {
+          ...iniziali(), name: 'Focaccia (copia)', status: 'draft', nonRecedibile: true,
+          attributes: { allergeni: 'Glutine', ingredienti: 'Farina, acqua, olio, sale' },
+        },
         onSubmit: (p: Record<string, unknown>) => salvati.push(p),
         sellerOffersExpress: true, consegnaDelNegozioNonLetta: false,
       }));
