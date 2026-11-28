@@ -1935,20 +1935,31 @@ async function laParteDeiRimborsiSenzaOrdine(
  * amministratori con negozio, cifra e ordine: «togli 18,00 € dal prossimo bonifico». Una volta
  * per rimborso (`unaVoltaPer` sulla chiave). Un avviso che non parte non ferma il rimborso, già
  * uscito: resta nel log, col testo.
+ *
+ * 28/11/2026 (onda 3, R03-007) — E SOPRATTUTTO SUL BONIFICO SEGNATO «FATTO».
+ *
+ * Dalla migrazione 916 il bonifico del lunedì segnato con «Bonifico fatto» porta l'ordine a
+ * PAID_MANUALLY. L'avviso partiva solo sugli HELD: proprio sull'ordine di cui il sito SA che il negozio
+ * è già stato pagato, il rimborso non avvisava nessuno (l'unico avviso «da recuperare a mano» era quello
+ * di uno storno caduto, REVERSAL_FAILED). La quota resta scritta, e la pagina dei bonifici la conta in
+ * «Da recuperare dal negozio» (`contanti_da_recuperare`, 916), ma solo per chi ci passa. Adesso parte
+ * l'avviso «riprendi X € da …», una volta per rimborso, con la stessa rete dell'email se non arriva.
  */
 async function avvisaDellaQuotaDaTrattenere(
   admin: ReturnType<typeof getAdminSupabase>,
   orderId: string,
   quotaCents: number,
   chiave: string,
+  /** Onda 3, R03-007 — il bonifico a mano di questo ordine è segnato fatto (PAID_MANUALLY). */
+  bonificoSegnatoFatto = false,
 ): Promise<void> {
   let negozio = 'il negozio';
   try {
     const { data: o } = await admin.from('orders').select('seller_id, delivered_at').eq('id', orderId).maybeSingle();
     // Collaudo K04 — se i contanti di quell'ordine li paga Stripe (contantiPagabiliDaStripe), il
     // bonifico automatico scala già la quota scritta sull'ordine: l'avviso la farebbe togliere due
-    // volte. L'avviso serve solo al bonifico fatto a mano.
-    if (o && contantiPagabiliDaStripe((o as { delivered_at?: string | null }).delivered_at)) return;
+    // volte. L'avviso serve solo al bonifico fatto a mano (e un bonifico segnato fatto è a mano).
+    if (!bonificoSegnatoFatto && o && contantiPagabiliDaStripe((o as { delivered_at?: string | null }).delivered_at)) return;
     const sellerId = (o as { seller_id?: string | null } | null)?.seller_id ?? null;
     if (sellerId) {
       const { data: p } = await admin.from('profiles').select('store_name').eq('id', sellerId).maybeSingle();
@@ -1959,14 +1970,20 @@ async function avvisaDellaQuotaDaTrattenere(
     // Il nome del negozio è solo per leggere meglio: l'avviso parte lo stesso, con l'ordine.
   }
   const cifra = formatPriceFromCents(quotaCents);
-  const titolo = `💶 Togli ${cifra} dal prossimo bonifico a ${negozio}`;
-  const testo =
-    `Sull'ordine in contanti #${orderId.slice(0, 8)} è partito un rimborso: la parte del negozio è ${cifra}. ` +
-    `Se il bonifico di quell'ordine a ${negozio} è già partito, togli ${cifra} dal prossimo; ` +
-    'se non è ancora partito, versa solo il resto.';
+  const titolo = bonificoSegnatoFatto
+    ? `💶 Riprendi ${cifra} da ${negozio}: il bonifico a mano era già partito`
+    : `💶 Togli ${cifra} dal prossimo bonifico a ${negozio}`;
+  const testo = bonificoSegnatoFatto
+    ? `Sull'ordine in contanti #${orderId.slice(0, 8)} il bonifico a ${negozio} è già segnato «Bonifico fatto», e adesso è partito un ` +
+      `rimborso: la parte del negozio è ${cifra}. Va ripresa dal negozio: la trovi anche in «Da recuperare dal negozio» nella pagina dei bonifici.`
+    : `Sull'ordine in contanti #${orderId.slice(0, 8)} è partito un rimborso: la parte del negozio è ${cifra}. ` +
+      `Se il bonifico di quell'ordine a ${negozio} è già partito, togli ${cifra} dal prossimo; ` +
+      'se non è ancora partito, versa solo il resto.';
+  const link = bonificoSegnatoFatto ? '/admin/payouts' : '/admin/cod-remittance';
+  const unaVoltaPer = bonificoSegnatoFatto ? `quota-da-riprendere:${chiave}` : `quota-da-trattenere:${chiave}`;
   let arrivato = false;
   try {
-    arrivato = (await notifyAdmins(titolo, testo, '/admin/cod-remittance', { unaVoltaPer: `quota-da-trattenere:${chiave}` })) !== 'nessuno';
+    arrivato = (await notifyAdmins(titolo, testo, link, { unaVoltaPer })) !== 'nessuno';
   } catch (err) {
     logger.error('[refundOrder] avviso della quota da trattenere al negozio non partito', {
       orderId, quotaCents, titolo, err,
@@ -2678,6 +2695,10 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   }
   if (tipo === 'contanti' && order.payout_status === 'HELD' && sellerShare > 0) {
     await avvisaDellaQuotaDaTrattenere(admin, order.id, sellerShare, chiave);
+  }
+  // Onda 3, R03-007 — il bonifico a mano di questo ordine è già segnato fatto: la quota si riprende dal negozio.
+  if (tipo === 'contanti' && order.payout_status === 'PAID_MANUALLY' && sellerShare > 0) {
+    await avvisaDellaQuotaDaTrattenere(admin, order.id, sellerShare, chiave, true);
   }
   // R03-005 — il segno del rimborso in credito finito (vedi sopra, `wallet:<chiave>`): si scrive
   // dopo la quota del negozio, cosi' una ripresa che lo trova sa che non manca niente. Qui solo quando
