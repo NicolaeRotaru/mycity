@@ -11,6 +11,13 @@ export const runtime = 'nodejs';
 /** I link ai documenti valgono due minuti: bastano per aprirli, non per farli girare. */
 const SCADENZA_LINK_SECONDI = 120;
 
+/** Il database non ha ancora la colonna della scadenza del documento (migrazione onda3_R09_1 non applicata). */
+function mancaLaScadenzaDelDocumento(errore: unknown): boolean {
+  const e = errore as { code?: unknown; message?: unknown } | null;
+  if (!e || (e.code !== '42703' && e.code !== 'PGRST204')) return false;
+  return typeof e.message === 'string' && /\bkyc_id_doc_expires_on\b/.test(e.message);
+}
+
 /**
  * I documenti di UN fattorino, per l'amministratore che lo sta esaminando.
  *
@@ -30,11 +37,14 @@ async function handler(req: NextRequest, adminUser: { id: string }, targetId: st
   }
 
   const admin = getAdminSupabase();
-  const { data, error } = await admin
+  // Onda 3 (R09-010, cucitura B) — La scadenza del documento d'identità (profiles.kyc_id_doc_expires_on,
+  // migrazione onda3_R09_1) si mostra allo staff accanto a fronte e retro, come patente e polizza.
+  // Finché la migrazione non è applicata la colonna non c'è: si rilegge senza, e la scadenza resta vuota.
+  const conScadenza = await admin
     .from('profiles')
     .select(`
       id, role, legal_birth_date,
-      kyc_id_doc_front_url, kyc_id_doc_back_url, kyc_selfie_url,
+      kyc_id_doc_front_url, kyc_id_doc_back_url, kyc_selfie_url, kyc_id_doc_expires_on,
       rider_license_url, rider_license_expires_on,
       rider_insurance_url, rider_insurance_expires_on,
       rider_haccp_url, rider_haccp_expires_on,
@@ -42,6 +52,22 @@ async function handler(req: NextRequest, adminUser: { id: string }, targetId: st
     `)
     .eq('id', targetId)
     .maybeSingle();
+  const { data, error } = mancaLaScadenzaDelDocumento(conScadenza.error)
+    ? await admin
+        .from('profiles')
+        .select(`
+          id, role, legal_birth_date,
+          kyc_id_doc_front_url, kyc_id_doc_back_url, kyc_selfie_url,
+          rider_license_url, rider_license_expires_on,
+          rider_insurance_url, rider_insurance_expires_on,
+          rider_haccp_url, rider_haccp_expires_on,
+          rider_vehicle_type, rider_vehicle_plate
+        `)
+        .eq('id', targetId)
+        .maybeSingle()
+    : conScadenza;
+  const scadenzaDocumento =
+    data && 'kyc_id_doc_expires_on' in data ? ((data as { kyc_id_doc_expires_on?: string | null }).kyc_id_doc_expires_on ?? null) : null;
 
   if (error) return ApiErrors.internal('Lettura non riuscita.');
   if (!data) return ApiErrors.notFound('Utente non trovato.');
@@ -64,8 +90,8 @@ async function handler(req: NextRequest, adminUser: { id: string }, targetId: st
   ]);
 
   const documenti: DocumentoRider[] = [
-    { chiave: 'documento_fronte', etichetta: "Documento d'identità (fronte)", url: fronte, scade_il: null },
-    { chiave: 'documento_retro', etichetta: "Documento d'identità (retro)", url: retro, scade_il: null },
+    { chiave: 'documento_fronte', etichetta: "Documento d'identità (fronte)", url: fronte, scade_il: scadenzaDocumento },
+    { chiave: 'documento_retro', etichetta: "Documento d'identità (retro)", url: retro, scade_il: scadenzaDocumento },
     { chiave: 'selfie', etichetta: 'Selfie', url: selfie, scade_il: null },
     { chiave: 'patente', etichetta: 'Patente', url: patente, scade_il: data.rider_license_expires_on ?? null },
     { chiave: 'polizza', etichetta: 'Polizza RC', url: polizza, scade_il: data.rider_insurance_expires_on ?? null },
