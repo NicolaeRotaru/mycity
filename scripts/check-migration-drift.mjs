@@ -47,7 +47,8 @@ import { fileURLToPath } from 'node:url';
 
 const DB_URL = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
-const NAME_RE = /^(\d{3}[a-z]?)_([a-z0-9_]+)\.sql$/;
+// 28/11/2026 — Dopo 999z si prosegue con 999za, 999zb… (vedi tests/unit/migrations-integrity.test.ts).
+const NAME_RE = /^(\d{3}(?:z?[a-z])?)_([a-z0-9_]+)\.sql$/;
 
 /**
  * #46 — Si confronta il PREFISSO NUMERICO oltre al nome.

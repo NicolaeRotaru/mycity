@@ -36,7 +36,7 @@ case "$QUANTE" in
     ;;
 esac
 case "$ULTIMA" in
-  [0-9][0-9][0-9]|[0-9][0-9][0-9][a-z]) ;;
+  [0-9][0-9][0-9]|[0-9][0-9][0-9][a-z]|[0-9][0-9][0-9]z[a-z]) ;;
   *)
     echo "::error::In «ultima» va il numero dell'ultima migrazione attesa, tre cifre (il 19/10: 163). Non ho contato niente."
     exit 1

@@ -31,9 +31,9 @@ const CARTELLA = mkdtempSync(join(tmpdir(), 'onda2-r11-005-'));
 afterAll(() => rmSync(CARTELLA, { recursive: true, force: true }));
 
 // Tutti i file che apply.sh applica (byte per byte, come il suo `LC_ALL=C sort`), e quelli che lo script
-// dei nomi riconosce (il suo NAME_RE: numero di tre cifre, lettera facoltativa, nome).
+// dei nomi riconosce (il suo NAME_RE: numero di tre cifre, lettera facoltativa o «z» più una lettera, nome).
 const MIGRAZIONI = readdirSync(join(RADICE, 'migrations')).filter((f) => f.endsWith('.sql')).sort();
-const NUMERATE = MIGRAZIONI.filter((f) => /^(\d{3}[a-z]?)_([a-z0-9_]+)\.sql$/.test(f));
+const NUMERATE = MIGRAZIONI.filter((f) => /^(\d{3}(?:z?[a-z])?)_([a-z0-9_]+)\.sql$/.test(f));
 // Due che «la produzione non ha»: la 161 (il caso vero di cui parla il flusso) e l'ultima numerata.
 const NON_IN_PRODUZIONE = [NUMERATE.find((f) => f.startsWith('161_'))!, NUMERATE[NUMERATE.length - 1]];
 
