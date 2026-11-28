@@ -5,14 +5,17 @@ import type { StatoPianoCompleto } from './ordine-sdg';
 import type { PianoDelMese } from './piano-del-primo-mese';
 import type { BozzaSitoOrdine } from './sito-dell-ordine-ad';
 import type { AnalisiAvvioOrdine } from './analisi-dell-ordine-ad';
-import { leggiServiziScelti, type ServizioAgenzia } from './servizi-scelti';
+import { leggiServiziScelti, servizioScelto, type ServizioAgenzia } from './servizi-scelti';
+import { TIPI_ATTIVITA, type TipoAttivita } from './tipi-attivita';
+import { percorsoDelSito } from './sito-finito/indirizzo';
+import { env } from '@/lib/env';
 
 /**
  * IL LAVORO DELL'ORDINE, VISTO DAL TITOLARE — 28/11/2026.
  *
  * SOLO LATO SERVER (la rotta /api/seller/lavoro-consegnato). Il titolare vede nella zona «Servizi» quello che è nato
- * con il suo ordine: la bozza del sito, il piano editoriale, l'analisi all'avvio. Tutto come bozza, «la confermiamo
- * insieme alla visita».
+ * con il suo ordine: il sito (online dal 28/11, rotta app/sito), il piano editoriale, l'analisi all'avvio. Piano e
+ * analisi restano bozze, «le confermiamo insieme alla visita».
  *
  * La tabella ordini_sdg dal browser il titolare non la legge (RLS della 999c): qui legge il server, con la chiave di
  * servizio, e SOLO la riga del negozio che è entrato (`sellerId` viene dall'accesso, mai dalla richiesta). Escono
@@ -36,9 +39,49 @@ export type LavoroDellOrdine = {
   servizi: ServizioAgenzia[] | null;
   nomeAttivita: string;
   piano: { stato: StatoPerIlTitolare; piano: PianoDelMese };
-  sito: { stato: StatoPerIlTitolare; bozza: BozzaSitoOrdine | null };
+  /**
+   * 28/11/2026 (Nicola, 14:10: «deve essere già su Vercel») — `indirizzo` è il sito online, intero
+   * («https://www.mycity-marketplace.com/sito/raquel-cafe-ffb27af9»): c'è appena il sito è pronto ed è fra i servizi scelti.
+   */
+  sito: { stato: StatoPerIlTitolare; bozza: BozzaSitoOrdine | null; indirizzo: string | null };
   analisi: { stato: StatoPerIlTitolare; analisi: AnalisiAvvioOrdine | null };
+  /**
+   * 28/11/2026 — Quello che serve allo standard della Gestione social (lib/agenzia/social-standard.ts) per cucire il
+   * piano sul cliente: tipo, città, i profili pubblici trovati dall'analisi e la frase su misura del suo preventivo.
+   * Solo questi (e il sito trovato, per l'analisi standard): la nota dell'agente e il resto di dati_attivita restano a SDG.
+   */
+  perLoStandard?: DatiDelClientePerIlPiano;
 };
+
+export type DatiDelClientePerIlPiano = {
+  tipo: TipoAttivita | null;
+  citta: string | null;
+  canaliTrovati: { canale: string; fonte: string | null }[] | null;
+  suMisura: string | null;
+  /** Il sito trovato dall'analisi della scheda (per la presenza online dell'analisi standard). */
+  sito: string | null;
+};
+
+/** I quattro dati per lo standard, letti da dati_attivita con le stesse misure con cui li scrive l'ordine. */
+export function datiDelClientePerIlPiano(dati: unknown): DatiDelClientePerIlPiano {
+  const d = (dati && typeof dati === 'object' ? dati : {}) as { tipo?: unknown; citta?: unknown; dallaScheda?: unknown };
+  const scheda = (d.dallaScheda && typeof d.dallaScheda === 'object' ? d.dallaScheda : null) as { social?: unknown; servizi?: unknown; sito?: unknown } | null;
+  const testo = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+  const canali = scheda && Array.isArray(scheda.social)
+    ? scheda.social
+      .filter((c): c is { canale: string; fonte?: unknown } => !!c && typeof c === 'object' && typeof (c as { canale?: unknown }).canale === 'string')
+      .slice(0, 5)
+      .map((c) => ({ canale: c.canale.slice(0, 40), fonte: typeof c.fonte === 'string' && /^https:\/\/[^\s"'<>]+$/.test(c.fonte) ? c.fonte.slice(0, 300) : null }))
+    : null;
+  const servizi = scheda?.servizi && typeof scheda.servizi === 'object' ? (scheda.servizi as Record<string, unknown>) : null;
+  return {
+    tipo: typeof d.tipo === 'string' && (TIPI_ATTIVITA as readonly string[]).includes(d.tipo) ? (d.tipo as TipoAttivita) : null,
+    citta: testo(d.citta, 60),
+    canaliTrovati: canali,
+    suMisura: testo(servizi?.social, 360),
+    sito: typeof scheda?.sito === 'string' && /^https?:\/\/[^\s"'<>]+$/.test(scheda.sito) ? scheda.sito.slice(0, 300) : null,
+  };
+}
 
 type Riga = {
   seller_id: string;
@@ -70,16 +113,19 @@ export async function lavoroDallOrdine(sellerId: string): Promise<LavoroDellOrdi
     if (String(r.seller_id).toLowerCase() !== id) return null;
     const sitoPronto = r.sito_stato === 'pronto' && !!r.sito;
     const analisiPronta = r.analisi_stato === 'pronto' && !!r.analisi;
+    const servizi = leggiServiziScelti(r.dati_attivita?.servizi, null).servizi;
+    const percorso = sitoPronto && servizioScelto(servizi, 'sito_web') ? percorsoDelSito(id, r.nome_attivita) : null;
     return {
       fascia: r.fascia,
       // Solo l'elenco dei servizi: la nota dell'agente e il resto di dati_attivita restano a SDG.
-      servizi: leggiServiziScelti(r.dati_attivita?.servizi, null).servizi,
+      servizi,
       nomeAttivita: r.nome_attivita,
       // Collaudo 28/11/2026 — Le «note» del piano e della bozza sono righe dell'AD per il team (cosa preparare alla
       // visita, cosa manca): restano a SDG, al titolare non si mandano nemmeno nella risposta.
       piano: { stato: perIlTitolare(r.piano_completo_stato, true), piano: r.piano ? { ...r.piano, note: [] } : r.piano },
-      sito: { stato: perIlTitolare(r.sito_stato, sitoPronto), bozza: sitoPronto && r.sito ? { ...r.sito, note: [] } : null },
+      sito: { stato: perIlTitolare(r.sito_stato, sitoPronto), bozza: sitoPronto && r.sito ? { ...r.sito, note: [] } : null, indirizzo: percorso ? `${env.appUrl()}${percorso}` : null },
       analisi: { stato: perIlTitolare(r.analisi_stato, analisiPronta), analisi: analisiPronta ? (r.analisi ?? null) : null },
+      perLoStandard: datiDelClientePerIlPiano(r.dati_attivita),
     };
   } catch (e) {
     logger.warn('[lavoro-dell-ordine] lettura non riuscita', { errore: String(e) });
