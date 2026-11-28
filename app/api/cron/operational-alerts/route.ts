@@ -776,6 +776,42 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
         ),
       };
     }
+
+    // 28/11/2026 (onda 3, R06-011) — I CONTANTI ANCORA IN TASCA SI CONTANO ANCHE DAGLI ORDINI.
+    // La conferma della rimessa di UN ordine scriveva `remitted_at` su tutta la giornata, anche con un
+    // altro incasso dello stesso giorno ancora in attesa (la corregge onda3_R06_1, da applicare): per
+    // il registro quei contanti non c'erano più, la guardia della cancellazione (999n, dagli ordini)
+    // rinviava lo stesso, e qui suonava «nessuna ragione nostra». Come la guardia: gli ordini in
+    // contanti consegnati e non ancora rimessi, e quelli in strada con l'incasso già dichiarato.
+    if (cassa.letta) {
+      const { data: ancoraInTasca, error: errInTasca } = await admin
+        .from('orders')
+        .select('rider_id, cash_collected_cents, cash_confirmed_at, delivery_status, payout_status')
+        .in('rider_id', idsInSospeso)
+        .eq('payment_method', 'cod')
+        .in('delivery_status', ['DELIVERED', 'PICKED_UP', 'OUT_FOR_DELIVERY'])
+        // I consegnati solo se ancora da rimettere; quelli in strada tutti (pochi), l'incasso si guarda qui sotto.
+        .or('payout_status.eq.AWAITING_REMITTANCE,delivery_status.neq.DELIVERED')
+        .limit(500);
+      if (errInTasca) {
+        // Il registro letto resta: senza gli ordini si esclude di meno, cioè si avvisa di più.
+        controlliSaltati.push('contanti ancora da versare negli ordini di chi aspetta la cancellazione');
+      } else {
+        for (const o of (ancoraInTasca ?? []) as Array<Record<string, unknown>>) {
+          if (!o.rider_id) continue;
+          const daRimettere = o.delivery_status === 'DELIVERED' && o.payout_status === 'AWAITING_REMITTANCE';
+          const incassatoInStrada = o.delivery_status !== 'DELIVERED' && !!o.cash_confirmed_at;
+          if (!daRimettere && !incassatoInStrada) continue;
+          cassa.giornate.push({
+            riderId: String(o.rider_id),
+            remittedAt: null,
+            // Un incasso senza cifra scritta conta lo stesso: i contanti ci sono.
+            collectedCents: Math.max(1, Number(o.cash_collected_cents ?? 0) || 0),
+            status: null,
+          });
+        }
+      }
+    }
   }
 
   const sorveglianza = sorvegliaCancellazioni(inSospeso, cassa, Date.now());
