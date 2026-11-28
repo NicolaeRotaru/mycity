@@ -124,7 +124,16 @@ export default function NewReturnPage() {
   const chiaveRipensamento = order?.id ? `${order.id}|${articoloScelto ?? ''}` : null;
   const [esitiRipensamento, setEsitiRipensamento] = useState<Record<string, string | null>>({});
   const [ripensamentoChiestoPer, setRipensamentoChiestoPer] = useState<string | null>(null);
+  // 28/11/2026 (onda3 R04-001) — LA DOMANDA CADUTA SI DICE E SI RIFÀ. Prima, se la domanda non
+  // riusciva, quella riga restava «già chiesta» per sempre: «Ho cambiato idea» restava scelto senza
+  // una parola, e su un pane il cliente scopriva il rifiuto solo dopo aver compilato tutto. Ora la
+  // pagina dice che non ha potuto verificare e offre «Riprova la verifica». La scelta resta: senza
+  // risposta la pagina non decide al buio, e all'invio decide comunque il server.
+  const [domandeCadute, setDomandeCadute] = useState<Record<string, true>>({});
   const rifiutoRipensamento = chiaveRipensamento ? (esitiRipensamento[chiaveRipensamento] ?? null) : null;
+  const verificaCaduta =
+    !!chiaveRipensamento && reason === MOTIVO_RIPENSAMENTO && !!domandeCadute[chiaveRipensamento] &&
+    !(chiaveRipensamento in esitiRipensamento);
   useEffect(() => {
     if (!chiaveRipensamento || reason !== MOTIVO_RIPENSAMENTO || ripensamentoChiestoPer === chiaveRipensamento) return;
     if (chiaveRipensamento in esitiRipensamento) return;
@@ -132,15 +141,23 @@ export default function NewReturnPage() {
     const chiave = chiaveRipensamento;
     const domanda = new URLSearchParams({ orderId: String(order.id) });
     if (articoloScelto) domanda.set('orderItemId', articoloScelto);
+    const caduta = () => setDomandeCadute((prima) => ({ ...prima, [chiave]: true }));
+    setDomandeCadute((prima) => {
+      if (!prima[chiave]) return prima;
+      const resto = { ...prima };
+      delete resto[chiave];
+      return resto;
+    });
     (async () => {
       try {
         const r = await fetch(`/api/returns/create?${domanda.toString()}`);
-        if (!r.ok) return;
+        if (!r.ok) return caduta();
         const json = (await r.json()) as { rifiuto?: string | null };
         const rifiuto = typeof json.rifiuto === 'string' ? json.rifiuto : null;
         setEsitiRipensamento((prima) => ({ ...prima, [chiave]: rifiuto }));
       } catch {
-        /* domanda non riuscita: decide il server all'invio */
+        // Domanda non riuscita: la pagina lo dice e offre di riprovare; all'invio decide il server.
+        caduta();
       }
     })();
   }, [chiaveRipensamento, order?.id, articoloScelto, reason, ripensamentoChiestoPer, esitiRipensamento]);
@@ -458,6 +475,22 @@ export default function NewReturnPage() {
           })}
           {rifiutoRipensamento && (
             <p id="ripensamento-escluso" className="text-sm text-ink-600">{rifiutoRipensamento}</p>
+          )}
+          {verificaCaduta && (
+            <div role="status" className="rounded-lg bg-cream-100 p-3 text-sm text-ink-700">
+              <p>
+                Non sono riuscito a verificare se questo articolo ammette il ripensamento. Pane, dolci,
+                salumi, latticini, frutta e verdura e i prodotti su ordinazione ne sono esclusi: per
+                loro la richiesta verrebbe rifiutata all&apos;invio.
+              </p>
+              <button
+                type="button"
+                onClick={() => setRipensamentoChiestoPer(null)}
+                className="mt-2 font-semibold text-primary-700 hover:underline"
+              >
+                Riprova la verifica
+              </button>
+            </div>
           )}
         </div>
         </fieldset>
