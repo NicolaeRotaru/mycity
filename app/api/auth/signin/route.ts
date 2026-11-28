@@ -108,7 +108,10 @@ export async function POST(request: Request) {
     if (error) {
       // Il gettone rifiutato da Supabase si dice come lo dice il server, non
       // come una password sbagliata.
-      if (error.code === 'captcha_failed') return ApiErrors.invalidRequest('CAPTCHA non valido');
+      // CUC-R16-010 — Col CAPTCHA verificato da Supabase, il gettone MANCANTE torna anche lui come
+      // captcha_failed: «non valido» faceva dire alla pagina «è stato rigenerato, premi di nuovo», che non
+      // può riuscire. «mancante» dice di ricaricare la pagina (lib/auth/errori-anti-robot.ts).
+      if (error.code === 'captcha_failed') return ApiErrors.invalidRequest(captchaToken ? 'CAPTCHA non valido' : 'CAPTCHA mancante');
       /**
        * 15/10/2026 (R43) — «PASSWORD SBAGLIATA» A CHI AVEVA SOLO L'EMAIL DA CONFERMARE.
        *

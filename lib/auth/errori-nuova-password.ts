@@ -1,4 +1,5 @@
 import { logger } from '@/lib/logger';
+import { traduciErroreAntiRobot } from '@/lib/auth/errori-anti-robot';
 
 /**
  * 12/11/2026 (R10-016) — COSA SI DICE QUANDO LA NUOVA PASSWORD NON VA BENE.
@@ -26,6 +27,13 @@ export function traduciErroreNuovaPassword(errore: ErroreDiSupabase): string {
   const msg = typeof errore?.message === 'string' ? errore.message : '';
   const m = msg.toLowerCase();
   const motivi = Array.isArray(errore?.reasons) ? errore.reasons.map((r) => String(r)) : [];
+
+  // 28/11/2026 (onda 3, CUC-R16-010) — Il controllo anti-robot della richiesta del link, prima di
+  // tutto il resto: senza gettone Supabase risponde «no captcha response» e qui finiva in «Qualcosa
+  // non ha funzionato. Riprova», un riprova che non può riuscire; e «invalid captcha token» sarebbe
+  // diventato «Link di reset non valido». Le frasi sono le stesse dell'accesso (errori-anti-robot.ts).
+  const antiRobot = traduciErroreAntiRobot(msg);
+  if (antiRobot) return antiRobot;
 
   if (m.includes('same as') || m.includes('should be different'))
     return 'La nuova password deve essere diversa da quella precedente';
