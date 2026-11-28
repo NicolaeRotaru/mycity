@@ -8,7 +8,7 @@ import { escapeHtml } from '@/lib/html-escape';
 import { ORE_PER_ACCETTARE, entroQuandoAccettare, fineDellaFascia, scadenzaAccettazione } from '@/lib/ordini/scadenza-accettazione';
 import { ApiErrors } from '@/lib/api/responses';
 import { logger } from '@/lib/logger';
-import { lavoriFermi, type CronHeartbeat } from '@/lib/cron-health';
+import { lavoriFermi, lavoriInErrore, type CronHeartbeat } from '@/lib/cron-health';
 import { env } from '@/lib/env';
 import { dominioDeiContatti, mittenteFuoriDominio } from '@/lib/contatti-pubblici';
 import { allarmiTettoSpesaAiPerIlCron } from '@/lib/ai/tettoSpesa';
@@ -532,6 +532,22 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
         (process.env[VARIABILE_DEL_FERMO] !== VALORE_CHE_ACCENDE
           ? ` Attenzione: ${VARIABILE_DEL_FERMO} non è «${VALORE_CHE_ACCENDE}», i lavori a orario sono fermi di proposito e il battito vecchio è atteso.`
           : ''),
+      url: '/admin/today',
+    });
+  }
+
+  // 8a) 28/11/2026 (onda 3, R06-006) — IL LAVORO CHE GIRA MA NON RIESCE.
+  //     Il battito c'è (il lavoro passa), ma l'ultimo giro riuscito è più vecchio della soglia:
+  //     `riquadra-casse` che risponde 500 ogni notte, `release-payouts` che risponde 503 e non paga i
+  //     fattorini sui contanti. Prima lo vedeva solo il registro di Vercel. La regola sta in
+  //     `lavoriInErrore` (lib/cron-health.ts), coi battiti già letti qui sopra.
+  for (const c of lavoriInErrore(battiti, Date.now())) {
+    alerts.push({
+      key: `CRON_IN_ERRORE|${c.name}`,
+      type: 'CRON_IN_ERRORE',
+      detail:
+        `Cron "${c.name}" gira ma risponde con un errore da ${c.senzaRiuscireMin} min (soglia ${c.thresholdMin}): ` +
+        `nei log di Vercel cerca «il lavoro e passato ma ha risposto con un errore» con lavoro ${c.name}.`,
       url: '/admin/today',
     });
   }

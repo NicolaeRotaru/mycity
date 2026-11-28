@@ -163,10 +163,59 @@ export function lavoriFermi(
   soglie: Record<string, number> = CRON_MAX_STALENESS_MIN,
 ): StaleCron[] {
   const quando = battiti
+    // R06-006 (onda 3) — Le righe del giro riuscito non dicono da quando esiste il sistema.
+    .filter((h) => !eRigaDelGiroRiuscito(h.name))
     .map((h) => (h.last_run_at ? new Date(h.last_run_at).getTime() : NaN))
     .filter((t) => Number.isFinite(t));
   const installatoDaMs = quando.length > 0 ? Math.min(...quando) : undefined;
   return staleCrons(battiti, nowMs, soglie, installatoDaMs);
+}
+
+/**
+ * 28/11/2026 (onda 3, R06-006) — IL LAVORO CHE PASSA MA NON RIESCE.
+ *
+ * Il battito (`last_run_at`) si scrive anche quando il lavoro risponde con un errore (8/9/2026,
+ * lib/api/middleware.ts: un lavoro che fallisce non e' un lavoro fermo). Ma cosi' un lavoro che
+ * fallisce a ogni giro restava «vivo» per sempre: `riquadra-casse` che risponde 500 ogni notte, i
+ * bonifici dei fattorini sui contanti fermi perche' `release-payouts` risponde 503, e con Sentry
+ * spento la riga d'errore finiva solo nei log di Vercel.
+ *
+ * Il giro riuscito (risposta sotto 400) scrive anche la riga `<lavoro>:riuscito` nella stessa tabella;
+ * su un giro in errore quella riga nasce solo se manca (e' l'inizio dell'osservazione). Un lavoro e'
+ * «in errore» quando il battito e' recente (non e' fermo: per quello c'e' `lavoriFermi`) e l'ultimo
+ * giro riuscito e' piu' vecchio della sua soglia: per `release-payouts` due ore di errori, per un
+ * lavoro di una volta al giorno due notti. Senza la riga del riuscito non si dice niente.
+ */
+export const SUFFISSO_GIRO_RIUSCITO = ':riuscito';
+
+export function nomeDelGiroRiuscito(lavoro: string): string {
+  return `${lavoro}${SUFFISSO_GIRO_RIUSCITO}`;
+}
+
+export function eRigaDelGiroRiuscito(nome: string | null | undefined): boolean {
+  return typeof nome === 'string' && nome.endsWith(SUFFISSO_GIRO_RIUSCITO);
+}
+
+export type LavoroInErrore = { name: string; senzaRiuscireMin: number; thresholdMin: number };
+
+export function lavoriInErrore(
+  battiti: CronHeartbeat[],
+  nowMs: number,
+  soglie: Record<string, number> = CRON_MAX_STALENESS_MIN,
+): LavoroInErrore[] {
+  const ultimo = new Map(battiti.map((h) => [h.name, h.last_run_at ? new Date(h.last_run_at).getTime() : NaN]));
+  const out: LavoroInErrore[] = [];
+  for (const [name, thresholdMin] of Object.entries(soglie)) {
+    const passato = ultimo.get(name);
+    const riuscito = ultimo.get(nomeDelGiroRiuscito(name));
+    if (passato === undefined || riuscito === undefined || !Number.isFinite(passato) || !Number.isFinite(riuscito)) continue;
+    // Fermo: lo dice `lavoriFermi`, non due allarmi per la stessa cosa.
+    if ((nowMs - passato) / 60_000 > thresholdMin) continue;
+    if (riuscito >= passato) continue;
+    const senzaRiuscireMin = Math.floor((nowMs - riuscito) / 60_000);
+    if (senzaRiuscireMin > thresholdMin) out.push({ name, senzaRiuscireMin, thresholdMin });
+  }
+  return out;
 }
 
 /** Il conto di cosa questa lettura ha davvero potuto guardare. */
