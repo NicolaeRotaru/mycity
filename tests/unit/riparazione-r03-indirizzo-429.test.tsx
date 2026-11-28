@@ -135,7 +135,10 @@ describe('R03-014 — un 429 non salva senza coordinate', () => {
     expect(stato.toast.some((t) => t.tipo === 'error' && /riprova/i.test(t.testo))).toBe(true);
   });
 
-  it('stesso indirizzo con coordinate buone, cambia solo il telefono: non si cerca, il 429 non blocca', async () => {
+  // 28/11/2026 (onda 3, R19-004) — Con lo stesso testo la ricerca adesso si rifà (le coordinate salvate
+  // prima del 26/11 possono essere quelle della ricerca vecchia), ma resta vero quello che conta qui: il
+  // suo 429 non blocca il salvataggio, e le coordinate di prima restano.
+  it('stesso indirizzo con coordinate buone, cambia solo il telefono: il 429 della ricerca non blocca', async () => {
     const cercate: string[] = [];
     (globalThis as Record<string, unknown>).fetch = async (url: string) => {
       cercate.push(String(url));
@@ -146,7 +149,7 @@ describe('R03-014 — un 429 non salva senza coordinate', () => {
     expect(scritto.phone).toBe('333 1234567');
     expect(scritto.lat).toBe(VIA_ROMA.lat);
     expect(scritto.lng).toBe(VIA_ROMA.lng);
-    expect(cercate, 'la posizione è stata cercata anche se l\'indirizzo non è cambiato').toEqual([]);
+    expect(cercate.length, 'una ricerca al massimo, senza ritentare').toBeLessThanOrEqual(1);
     expect(stato.toast.some((t) => t.tipo === 'error')).toBe(false);
     expect(stato.toast.some((t) => t.tipo === 'success')).toBe(true);
   });

@@ -10,9 +10,8 @@ import { TETTO_PORTIERE_MS } from '@/lib/auth/decisione-portiere';
 import { ApiErrors, apiError, apiSuccess } from '@/lib/api/responses';
 import { rivendicaIlCodiceSconto } from '@/lib/ordini/rivendica-il-codice-sconto';
 import { RITIRO_IN_NEGOZIO_ATTIVO } from '@/lib/constants';
-import { coordinateDaIndirizziSalvati } from '@/lib/shipping-coordinate';
+import { coordinateDellaConsegna } from '@/lib/ordini/coordinate-della-consegna';
 import { fuoriZonaDiConsegna, motivoFuoriZona } from '@/lib/ordini/zona-di-consegna';
-import { coordinateDiUnIndirizzo } from '@/lib/geocodifica';
 import { romeNow } from '@/lib/store-hours';
 import { MOTIVO_FASCIA_PIENA, motivoFasciaRifiutata, motivoRitiroRifiutato } from '@/lib/quando-arriva';
 import { eLaFasciaPienaDelDatabase, rifiutoPerFasciaPiena } from '@/lib/ordini/giri-della-fascia';
@@ -1268,11 +1267,18 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
     // della consegna dipende dalla distanza, e finora quel numero lo scriveva il
     // client. Se l'indirizzo non è fra quelli salvati dalla persona, si resta
     // senza coordinate (la spedizione oggi vale zero comunque).
-    const coordConsegna = await coordinateDaIndirizziSalvati(admin, user.id, {
-      address: body.delivery.address,
-      city: body.delivery.city,
-      zip: body.delivery.zip,
-    });
+    //
+    // 28/11/2026 (onda 3, R19-004) — Le coordinate salvate valgono finché dicono «dentro la zona»:
+    // quelle scritte dalla ricerca di prima del 26/11 possono dire «fuori» per chi abita in centro, e
+    // allora decide la ricerca di oggi (lib/ordini/coordinate-della-consegna.ts), che corregge anche
+    // la rubrica. Le due letture di sotto (rubrica, poi ricerca) stanno ora lì dentro.
+    const { salvate: coordConsegna, perLaMappa: coordPerLaMappa } = await coordinateDellaConsegna(
+      admin,
+      user.id,
+      { address: body.delivery.address, city: body.delivery.city, zip: body.delivery.zip },
+      sellers ?? [],
+      body.pickupInStore,
+    );
 
     /**
      * 22/8/2026 — L'ORDINE NASCEVA SENZA DESTINAZIONE.
@@ -1291,14 +1297,8 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
      * ATTENZIONE, e' il punto: queste coordinate NON entrano nel prezzo. La
      * spedizione resta calcolata come oggi, sulle coordinate degli indirizzi
      * salvati (o senza coordinate). Servono a far vedere dove va la spesa.
+     * (Calcolate qui sopra, in `coordinateDellaConsegna`: la rubrica, se no la ricerca.)
      */
-    const coordPerLaMappa =
-      coordConsegna ?? (await coordinateDiUnIndirizzo({
-        address: body.delivery.address,
-        city: body.delivery.city,
-        zip: body.delivery.zip,
-      }));
-
     /**
      * 6/9/2026 — FIN DOVE ARRIVIAMO, DETTO PRIMA CHE L'ORDINE NASCA.
      *
