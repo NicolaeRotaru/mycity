@@ -2312,6 +2312,7 @@ export interface Database {
           durata_minuti: number | null;
           dove_servizio: string | null;
           tolto_dallo_staff_at: string | null;
+          external_sync_error_at: string | null;
         };
         Insert: {
           id?: string;
@@ -2342,6 +2343,7 @@ export interface Database {
           durata_minuti?: number | null;
           dove_servizio?: string | null;
           tolto_dallo_staff_at?: string | null;
+          external_sync_error_at?: string | null;
         };
         Update: {
           id?: string;
@@ -2372,6 +2374,7 @@ export interface Database {
           durata_minuti?: number | null;
           dove_servizio?: string | null;
           tolto_dallo_staff_at?: string | null;
+          external_sync_error_at?: string | null;
         };
         Relationships: [];
       };
