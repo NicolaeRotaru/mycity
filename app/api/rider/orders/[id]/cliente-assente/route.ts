@@ -78,7 +78,15 @@ async function handler(user: { id: string }, idGrezzo: string, profilo?: Profilo
   });
 
   if (!esito.ok) {
-    if (esito.motivo === 'GIA_ANNULLATO') return ApiErrors.conflict('Ordine già annullato');
+    // 28/11/2026 (onda 3, R18-011) — Zero righe non vuol dire sempre «annullato»: se lo stato è solo
+    // cambiato nel frattempo (consegnato da un altro telefono, per esempio) l'ordine è vivo.
+    if (esito.motivo === 'GIA_ANNULLATO') {
+      return ApiErrors.conflict(
+        esito.statoAdesso
+          ? 'L’ordine è cambiato nel frattempo e non è annullato: ricarica la pagina.'
+          : 'Ordine già annullato',
+      );
+    }
     if (esito.motivo === 'CONTANTI_INCASSATI') {
       return ApiErrors.conflict("Hai già registrato l'incasso in contanti: scrivi all'assistenza per annullare.");
     }

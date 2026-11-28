@@ -69,7 +69,41 @@ export type EsitoAnnullo =
         // dividere fra i negozi: quanto rendere si sa solo dopo la divisione.
         | 'RIMBORSO_DA_DIVIDERE';
       dettaglio?: string;
+      /**
+       * 28/11/2026 (onda 3, R18-010/011) — Solo con GIA_ANNULLATO: il turno l'ha perso chi chiama, ma
+       * l'ordine NON è annullato. Fra la lettura della rotta e la scrittura è passato a questo stato
+       * (NEW → ACCEPTED, il negozio che accetta mentre il cliente annulla) e resta vivo: chi risponde
+       * non deve dire «Ordine già annullato». Assente quando l'ordine è annullato davvero, o quando
+       * la rilettura non è riuscita (allora si risponde come prima).
+       */
+      statoAdesso?: string;
     };
+
+/**
+ * 28/11/2026 (onda 3, R18-010/011) — IL TURNO PERSO SI SPIEGA RILEGGENDO L'ORDINE.
+ *
+ * La scrittura che prende il turno tocca zero righe in due casi diversi, e prima rispondevano tutti
+ * GIA_ANNULLATO: ① un altro annullo è passato prima (annullato davvero); ② lo stato è cambiato fra
+ * la lettura della rotta e la scrittura (il negozio ha accettato mentre il cliente annullava: le
+ * rotte scrivevano «Ordine già annullato» su un ordine vivo). Non lancia: nel dubbio si risponde
+ * come prima.
+ */
+async function perchéIlTurnoÈPerso(admin: SupabaseClient, order: OrdineDaAnnullare): Promise<EsitoAnnullo> {
+  const comePrima: EsitoAnnullo = { ok: false, motivo: 'GIA_ANNULLATO' };
+  try {
+    const { data, error } = await admin
+      .from('orders')
+      .select('delivery_status')
+      .eq('id', order.id)
+      .maybeSingle();
+    if (error || !data) return comePrima;
+    const adesso = data as { delivery_status?: string | null };
+    if (!adesso.delivery_status || adesso.delivery_status === 'CANCELED') return comePrima;
+    return { ok: false, motivo: 'GIA_ANNULLATO', statoAdesso: adesso.delivery_status };
+  } catch {
+    return comePrima;
+  }
+}
 
 /**
  * I campi che servono per decidere cosa fare dei soldi.
@@ -407,7 +441,8 @@ export async function annullaERimborsa(
         .eq('delivery_status', statoLetto)
         .select('id');
       if (errTurno) return { ok: false, motivo: 'ANNULLAMENTO_FALLITO', dettaglio: errTurno.message };
-      if (!preso || preso.length === 0) return { ok: false, motivo: 'GIA_ANNULLATO' };
+      // R18-010/011 — Zero righe: annullato da un altro, o solo cambiato di stato (resta vivo).
+      if (!preso || preso.length === 0) return perchéIlTurnoÈPerso(admin, order);
     }
 
     let giro: GiroDelCarrello | null = null;
@@ -511,7 +546,7 @@ export async function annullaERimborsa(
    * da qualunque stato non annullato) — quello che cambia è che a passare è
    * uno solo. Il secondo trova zero righe e se ne va senza toccare i soldi.
    */
-  const { data: preso, error: updErr } = await admin
+  const turno = admin
     .from('orders')
     .update({
       delivery_status: 'CANCELED',
@@ -524,10 +559,10 @@ export async function annullaERimborsa(
     // controllato, non su «qualunque stato non annullato»: fra il controllo
     // della rotta e questa scrittura l'ordine puo' essere partito o consegnato.
     // Se e' cambiato, zero righe e nessun soldo toccato.
-    .eq('delivery_status', order.delivery_status ?? '')
-    .select('id');
+    .eq('delivery_status', order.delivery_status ?? '');
+  const { data: preso, error: updErr } = await turno.select('id');
   if (updErr) return { ok: false, motivo: 'ANNULLAMENTO_FALLITO', dettaglio: updErr.message };
-  if (!preso || preso.length === 0) return { ok: false, motivo: 'GIA_ANNULLATO' };
+  if (!preso || preso.length === 0) return perchéIlTurnoÈPerso(admin, order);
 
   // 5/11/2026 — La merce che non torna a scaffale non deve passare in silenzio:
   // l'ordine e' gia' annullato, un secondo annullo non ci riprova.

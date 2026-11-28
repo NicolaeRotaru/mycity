@@ -78,7 +78,11 @@ async function handler(_req: NextRequest, user: { id: string }, params: { id: st
     }
     // 27/8/2026 (R131) — Chi arriva secondo (doppio invio, ritentativo di rete)
     // trova il turno gia' preso: si dice che e' fatto, non si accredita di nuovo.
-    if (esito.motivo === 'GIA_ANNULLATO') return ApiErrors.conflict('Ordine già annullato');
+    // 28/11/2026 (onda 3, R18-011) — Ma se il negozio ha accettato fra la lettura e la scrittura
+    // l'ordine non è annullato: si dice il motivo vero del no, come se la rotta l'avesse letto prima.
+    if (esito.motivo === 'GIA_ANNULLATO') {
+      return ApiErrors.conflict(esito.statoAdesso ? percheNonSiAnnulla(esito.statoAdesso) : 'Ordine già annullato');
+    }
     if (esito.motivo === 'STRIPE_NON_CONFIGURATO') return ApiErrors.unavailable('Rimborsi non disponibili, riprova più tardi');
     if (esito.motivo === 'RIMBORSO_FALLITO') return ApiErrors.badGateway("Il rimborso non è partito: riprova o scrivi all'assistenza.");
     // 16/10/2026 — Sul pagamento c'è un rimborso ancora da sistemare fra i
