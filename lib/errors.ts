@@ -10,6 +10,7 @@
 
 import { trackErrorShown } from './analytics/events';
 import { PASSWORD_RUBATA, PASSWORD_SEMPLICE } from './auth/errori-nuova-password';
+import { traduciErroreAntiRobot } from './auth/errori-anti-robot';
 import { TIPI_IMMAGINE } from './storage/regole-secchi';
 import { formatiDaProporre } from './storage/carica-immagine';
 // 13/11/2026 (R24-007) — Le frasi italiane di Zod. R07-010: le frasi stanno in un file senza Zod
@@ -96,10 +97,10 @@ export function traduciErroreAuth(msg: string): string | null {
   // niente da premere.
   // 27/11/2026 — Senza gettone (il riquadro non si è caricato, o la pagina non ne ha uno)
   // non c'è niente di rigenerato da ripremere: lo si dice, e si dice cosa fare.
-  if (/no captcha response|captcha_token|captcha verification process failed|missing-input-response|captcha mancante/.test(m))
-    return 'Il controllo anti-robot non si è potuto completare, quindi la richiesta non è partita. Ricarica la pagina e riprova.';
-  if (m.includes('captcha') || m.includes('turnstile'))
-    return 'Il controllo anti-bot è scaduto: è stato rigenerato, premi di nuovo.';
+  // 28/11/2026 (onda 3, R16-010) — Le frasi e il riconoscimento stanno in lib/auth/errori-anti-robot.ts,
+  // che non importa niente: così li può usare anche la traduzione di /reset-password.
+  const antiRobot = traduciErroreAntiRobot(m);
+  if (antiRobot) return antiRobot;
   if (m.includes('invalid login credentials')) return 'Email o password non corrette';
   if (m.includes('email not confirmed'))
     return 'Email non confermata. Controlla la posta e clicca sul link che ti abbiamo inviato.';
