@@ -1082,7 +1082,7 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
           // #33 — categoria 'system': un allarme operativo non e' una promozione e
           // non si spegne con gli interruttori del marketing.
           category: 'system',
-          title: `⚠️ ${mie.length} alert operativi`,
+          title: `${mie.length} alert operativi`,
           body: mie.slice(0, 3).map((al) => al.detail).join('; '),
           link: '/admin/today',
         }));
@@ -1175,7 +1175,7 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   // E l'indirizzo del sito viene da env.appUrl(), come il resto della posta (non la variabile grezza).
   const sito = env.appUrl().replace(/\/$/, '');
   const body = `
-    <h2>⚠️ Alert operational MyCity</h2>
+    <h2>Alert operativi MyCity</h2>
     <p>Rilevate <strong>${daMandare.length}</strong> nuove anomalie:</p>
     <ul>
       ${daMandare.map((a) => `<li><strong>[${escapeHtml(a.type)}]</strong> ${escapeHtml(a.detail)}${a.url ? ` <a href="${escapeHtml(`${sito}${a.url}`)}">[apri]</a>` : ''}</li>`).join('\n')}
