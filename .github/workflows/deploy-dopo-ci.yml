@@ -31,24 +31,54 @@ name: Rilascio dopo CI verde
 # ha poi confermato di non usare piu' Render, e il pezzo e' stato tolto: una
 # strada morta lasciata nel file e' una trappola per chi legge di fretta.
 #
-# ⚠️ PERCHE' QUESTO NON E' ANCORA L'UNICA STRADA. Servono due cose, in QUESTO
-# ordine — al contrario il sito smette di aggiornarsi e basta:
+# ⚠️ PERCHE' QUESTO NON E' ANCORA L'UNICA STRADA. Oggi la produzione la pubblica
+# Vercel da solo a ogni unione su `main` ("main": true in vercel.json), senza
+# aspettare la CI e SENZA applicare le migrazioni: quelle si applicano a mano col
+# lavoro «Migrazioni a mano (produzione)», e la sentinella notturna «Deriva
+# migrazioni (produzione)» dice se ne manca qualcuna.
 #
-#   1. i segreti, su GitHub → Settings → Secrets and variables → Actions:
+# 28/11/2026 (R01-002, onda 3) — Questo lavoro diventa l'unica strada in cinque
+# passi, in QUESTO ordine — al contrario il sito smette di aggiornarsi e basta.
+# Fino al passo 4 la produzione non cambia: pubblica Vercel, come oggi.
+#
+#   1. i segreti, su GitHub → Settings → Secrets and variables → Actions → Secrets:
 #      · VERCEL_TOKEN       (Vercel → Account Settings → Tokens → Create)
 #      · VERCEL_ORG_ID      e  VERCEL_PROJECT_ID
 #        (Vercel → il progetto → Settings → General, in fondo)
+#      · VERCEL_AUTOMATION_BYPASS_SECRET, consigliato (piu' sotto, punto 3 della
+#        terza cosa)
+#      · SUPABASE_DB_URL lo usano gia' la copia notturna e la sentinella: deve
+#        essere la riga del «Session pooler» (IPv4), perche' la connessione
+#        diretta da qui non si raggiunge.
+#      Coi soli segreti non parte niente da solo: serve l'interruttore (passo 4).
 #
-#   2. SOLO DOPO, una parola in `vercel.json`:
+#   2. il database. Se alla produzione mancano piu' di 20 migrazioni (il 15/10
+#      erano 48, fino alla 161), questo lavoro si ferma al passo delle migrazioni
+#      senza toccarle e non pubblica: quel riallineamento si fa a mano, una
+#      volta, con docs/migrazioni-baseline-produzione.md. Quante ne mancano lo
+#      dice l'ultima corsa di «Deriva migrazioni (produzione)».
+#
+#   3. una prova a mano: Actions → «Rilascio dopo CI verde» → Run workflow su
+#      `main`. Applica le migrazioni che mancano, pubblica, bussa al sito: deve
+#      finire verde con «✅ Il sito risponde». Il pulsante a mano non guarda
+#      l'interruttore.
+#
+#   4. l'interruttore, nella stessa pagina → Variables:
+#      RILASCIO_DOPO_CI = 1   (solo «1» accende)
+#      Da li' ogni CI verde di `main` fa partire questo lavoro: migrazioni, poi
+#      pubblicazione. Finche' non fai il passo 5 pubblica ANCHE Vercel da solo,
+#      subito, senza migrazioni: due rilasci dello stesso commit, il secondo e'
+#      quello controllato.
+#
+#   5. SOLO DOPO, una parola in `vercel.json`:
 #      "main": true   diventa   "main": false
+#      Una riga, che puo' fare una sessione: la prova
+#      tests/unit/onda3-r01-002-rilascio-dietro-interruttore.test.ts controlla
+#      che a quel punto il rilascio aspetti la CI e applichi prima le migrazioni.
 #
-#   ⚠️ 15/10/2026 — E prima ancora il database. Se alla produzione mancano piu'
-#      di 20 migrazioni (il 15/10 erano 48, fino alla 161), questo lavoro si ferma al
-#      passo delle migrazioni senza toccarle e non pubblica: quel
-#      riallineamento si fa a mano, una volta, con
-#      docs/migrazioni-baseline-produzione.md. E serve SUPABASE_DB_URL con la
-#      riga del «Session pooler» (IPv4): la connessione diretta da qui non si
-#      raggiunge.
+#   PER TORNARE INDIETRO: "main" di nuovo a true in vercel.json, poi, se vuoi,
+#   RILASCIO_DOPO_CI a 0. Mai solo la variabile con "main": false: il sito non lo
+#   pubblicherebbe piu' nessuno. Se succede, il verdetto in fondo lo grida.
 #
 # 🧪 7/9/2026 — UNA STRADA PROVATA E BOCCIATA, scritta qui perche' nessuno la
 # ripercorra pensando che sia nuova.
@@ -75,8 +105,8 @@ name: Rilascio dopo CI verde
 #   A. la regola su GitHub che, PRIMA di poter unire, pretende il controllo
 #      «Main» verde. Non serve nessun segreto. Ferma le RICHIESTE rosse: una
 #      richiesta la cui CI e' rossa non si unisce.
-#   B. i tre segreti qui sopra, che accendono questo lavoro, e poi "main":
-#      false in vercel.json. Ferma un rosso che compare su main DOPO l'unione:
+#   B. i segreti e l'interruttore qui sopra, che accendono questo lavoro, e
+#      poi "main": false in vercel.json. Ferma un rosso che compare su main DOPO l'unione:
 #      si pubblica solo cio' che la CI di main ha promosso.
 #
 # A e' il primo passo perche' e' piu' economico e non dipende da Vercel. Da
@@ -168,7 +198,7 @@ name: Rilascio dopo CI verde
 #      niente e il lavoro finisce rosso dicendolo — mai verde, mai un ritorno
 #      indietro deciso al buio.
 #
-# Finche' i segreti mancano, questo lavoro non rilascia niente e non blocca
+# Finche' i segreti o l'interruttore mancano, questo lavoro non rilascia niente e non blocca
 # nessuna unione — ma dal 31/8/2026 finisce ROSSO invece che verde, perche' un
 # lavoro che non ha guardato niente non puo' mostrare la stessa spunta di uno
 # che e' andato a bussare al sito. Il verde di prima era una risposta a una
@@ -236,14 +266,44 @@ jobs:
       cancel-in-progress: false
     timeout-minutes: 15
     steps:
+      # 28/11/2026 (R01-002, onda 3) — L'INTERRUTTORE: COI SOLI SEGRETI NON PARTE NIENTE DA SOLO.
+      #
+      # Fino a qui bastava mettere i tre segreti di Vercel e la prima unione su `main` con la CI
+      # verde faceva partire tutto: le migrazioni (fino a 20) sul database di produzione e la
+      # pubblicazione, senza che nessuno l'avesse deciso in quel momento. Adesso il rilascio
+      # AUTOMATICO parte solo con la variabile del repository RILASCIO_DOPO_CI a `1`
+      # (Settings → Secrets and variables → Actions → Variables). Senza la variabile non cambia
+      # niente in produzione: pubblica Vercel da solo, come prima, e questo lavoro lo dice.
+      #
+      # Il pulsante a mano (workflow_dispatch) non guarda l'interruttore: premerlo e' gia' la
+      # scelta di una persona, ed e' la prova del passo 3 in cima, da fare PRIMA di accenderlo.
+      # Le altre guardie restano tutte: solo `main`, solo con la CI verde su quel commit.
+      #
+      # Solo `1` accende: «true», «si», «on» no. Una parola sbagliata lascia spento, mai acceso.
       - name: Verifica di avere le chiavi
         id: chiavi
         env:
           TOKEN: ${{ secrets.VERCEL_TOKEN }}
           ORG: ${{ secrets.VERCEL_ORG_ID }}
           PROGETTO: ${{ secrets.VERCEL_PROJECT_ID }}
+          INTERRUTTORE: ${{ vars.RILASCIO_DOPO_CI }}
+          EVENTO: ${{ github.event_name }}
         run: |
-          if [ -z "$TOKEN" ] || [ -z "$ORG" ] || [ -z "$PROGETTO" ]; then
+          CHIAVI=si
+          if [ -z "$TOKEN" ] || [ -z "$ORG" ] || [ -z "$PROGETTO" ]; then CHIAVI=no; fi
+          echo "chiavi=$CHIAVI" >> "$GITHUB_OUTPUT"
+
+          # I passi per accenderlo, uguali nei due cartelli qui sotto.
+          come_si_accende() {
+            echo "**Come si accende**, in quest'ordine (al contrario il sito smette di aggiornarsi):"
+            echo "1. i segreti in Settings → Secrets and variables → Actions → Secrets: \`VERCEL_TOKEN\`, \`VERCEL_ORG_ID\`, \`VERCEL_PROJECT_ID\` (consigliato anche \`VERCEL_AUTOMATION_BYPASS_SECRET\`), piu' \`SUPABASE_DB_URL\` con la riga del «Session pooler» (IPv4): senza, questo lavoro si ferma prima di pubblicare. Coi soli segreti non parte niente da solo;"
+            echo "2. se alla produzione mancano piu' di 20 migrazioni, il riallineamento a mano con \`docs/migrazioni-baseline-produzione.md\`: oltre 20 questo lavoro si ferma senza toccare il database;"
+            echo "3. una prova a mano: Actions → «Rilascio dopo CI verde» → Run workflow su \`main\`. Deve finire con «✅ Il sito risponde»;"
+            echo "4. l'interruttore: in Settings → Secrets and variables → Actions → Variables, \`RILASCIO_DOPO_CI\` = \`1\`. Da li' ogni CI verde di \`main\` applica le migrazioni e poi pubblica (finche' non fai il passo 5 pubblica anche Vercel da solo);"
+            echo "5. solo dopo, in vercel.json: la voce deploymentEnabled per main passa da true a false."
+          }
+
+          if [ "${INTERRUTTORE:-}" != "1" ] && [ "${EVENTO:-}" != "workflow_dispatch" ]; then
             # 28/8/2026 — L'AVVISO STAVA DOVE NON GUARDA NESSUNO.
             #
             # Radiografia del 27/8, quarto bloccante: questo lavoro si dichiara
@@ -252,7 +312,7 @@ jobs:
             # realta' Vercel sta pubblicando da solo a ogni unione, senza
             # aspettare la CI. Adesso sta scritto in cima al riepilogo, che e'
             # la prima cosa che si vede aprendo il lavoro.
-            echo "::warning::VERCEL_TOKEN / VERCEL_ORG_ID / VERCEL_PROJECT_ID non configurati: nessun rilascio da qui. Oggi Vercel pubblica da solo a ogni unione su main, SENZA aspettare la CI e SENZA applicare le migrazioni."
+            echo "::warning::Il rilascio dopo la CI e' SPENTO (la variabile RILASCIO_DOPO_CI non vale 1): nessun rilascio da qui. Oggi Vercel pubblica da solo a ogni unione su main, SENZA aspettare la CI e SENZA applicare le migrazioni."
             # 28/11/2026 (R01-001, onda 3) — IL CARTELLO TACEVA LE MIGRAZIONI. Diceva chi pubblica
             # ma non che su quella strada nessuno tocca il database: Vercel fa solo `next build`.
             # E nei passi per accenderlo mancavano la riga del database e il tetto delle 20
@@ -260,19 +320,33 @@ jobs:
             {
               echo "## ⚠️ Il cancello del rilascio e' SPENTO"
               echo ""
-              echo "Mancano \`VERCEL_TOKEN\`, \`VERCEL_ORG_ID\` o \`VERCEL_PROJECT_ID\` fra i segreti del repository."
+              if [ "$CHIAVI" = si ]; then
+                echo "Le chiavi di Vercel ci sono, ma la variabile del repository \`RILASCIO_DOPO_CI\` non vale \`1\`: da qui non si rilascia."
+              else
+                echo "La variabile del repository \`RILASCIO_DOPO_CI\` non vale \`1\`, e fra i segreti mancano anche \`VERCEL_TOKEN\`, \`VERCEL_ORG_ID\` o \`VERCEL_PROJECT_ID\`: da qui non si rilascia."
+              fi
               echo ""
               echo "**Cosa vuol dire adesso:** Vercel pubblica in produzione da solo a ogni unione su \`main\`, in parallelo ai controlli."
               echo "Un difetto che la CI avrebbe intercettato arriva ai clienti prima del referto. Il verde qui sopra non dice che il rilascio e' controllato: dice che questo lavoro non ha fatto niente."
               echo ""
               echo "**Le migrazioni, su quella strada, non le applica nessuno:** Vercel costruisce e pubblica il codice, il database resta com'e'. Se l'unione porta una migrazione, il codice nuovo arriva su un database vecchio finche' qualcuno non la applica a mano col lavoro «Migrazioni a mano (produzione)» — va fatto PRIMA di unire il codice che la usa. La sentinella notturna «Deriva migrazioni (produzione)» dice se ne manca qualcuna."
               echo ""
-              echo "**Come si accende**, in quest'ordine (al contrario il sito smette di aggiornarsi):"
-              echo "1. i tre segreti in Settings → Secrets and variables → Actions, piu' \`SUPABASE_DB_URL\` con la riga del «Session pooler» (IPv4): senza, questo lavoro si ferma prima di pubblicare;"
-              echo "2. se alla produzione mancano piu' di 20 migrazioni, il riallineamento a mano con \`docs/migrazioni-baseline-produzione.md\`: oltre 20 questo lavoro si ferma senza toccare il database;"
-              echo "3. una prova di rilascio da qui su un cambio innocuo;"
-              echo "4. solo dopo, in vercel.json: la voce deploymentEnabled per main passa da true a false."
+              come_si_accende
             } >> "$GITHUB_STEP_SUMMARY"
+            echo "spento=interruttore" >> "$GITHUB_OUTPUT"
+            echo "pronto=false" >> "$GITHUB_OUTPUT"
+          elif [ "$CHIAVI" = no ]; then
+            echo "::error::Il rilascio dopo la CI e' stato chiesto, ma VERCEL_TOKEN / VERCEL_ORG_ID / VERCEL_PROJECT_ID non sono configurati: da qui non pubblico niente."
+            {
+              echo "## ⛔ Il cancello del rilascio e' SPENTO: e' stato chiesto, ma mancano le chiavi"
+              echo ""
+              echo "Il rilascio e' stato chiesto (la variabile \`RILASCIO_DOPO_CI\` vale \`1\`, o il lavoro e' partito a mano), ma fra i segreti mancano \`VERCEL_TOKEN\`, \`VERCEL_ORG_ID\` o \`VERCEL_PROJECT_ID\`. Non ho toccato ne' il database ne' la produzione."
+              echo ""
+              echo "Se in vercel.json la voce deploymentEnabled per main e' ancora true, la produzione la pubblica Vercel da solo, senza le migrazioni. Se e' gia' false, in questo momento non la pubblica NESSUNO: il verdetto in fondo lo dice."
+              echo ""
+              come_si_accende
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "spento=chiavi" >> "$GITHUB_OUTPUT"
             echo "pronto=false" >> "$GITHUB_OUTPUT"
           else
             echo "pronto=true" >> "$GITHUB_OUTPUT"
@@ -449,7 +523,7 @@ jobs:
           if git merge-base --is-ancestor "$SCARICATO" "$PUNTA"; then
             echo "fidato=true" >> "$GITHUB_OUTPUT"
             if [ "${PRONTO:-}" != "true" ]; then
-              echo "Il commit $SCARICATO e' gia' in main, ma l'ultimo commit di main e' $PUNTA. Mancano le chiavi di Vercel: da qui non si pubblica niente."
+              echo "Il commit $SCARICATO e' gia' in main, ma l'ultimo commit di main e' $PUNTA. Il rilascio da qui e' spento (l'interruttore RILASCIO_DOPO_CI o le chiavi di Vercel): da qui non si pubblica niente."
               exit 1
             fi
             rifiuta "Non ho rilasciato: su main c'e' gia' un commit piu' nuovo" \
@@ -889,8 +963,62 @@ jobs:
           # fermata per il database rimasto indietro, dice anche questo.
           PASSO_RILASCIO: ${{ steps.rilascio.outcome }}
           FERMO: ${{ steps.migrazioni.outputs.fermo }}
+          # 28/11/2026 (R01-002, onda 3) — Perche' da qui non si e' rilasciato
+          # («interruttore» o «chiavi») e se le chiavi di Vercel ci sono.
+          SPENTO: ${{ steps.chiavi.outputs.spento }}
+          CHIAVI: ${{ steps.chiavi.outputs.chiavi }}
         run: |
           set -uo pipefail
+
+          # 28/11/2026 (R01-002, onda 3) — LA PRODUZIONE NON DEVE SMETTERE DI USCIRE IN SILENZIO.
+          #
+          # Quando questo lavoro diventa l'unica strada ("main": false in vercel.json), un
+          # interruttore rimesso a 0 o un gettone di Vercel scaduto vogliono dire che il codice
+          # unito in `main` non arriva piu' ai clienti, e nessuno lo pubblica. Qui lo si grida,
+          # in rosso, con le due strade per uscirne. Si legge vercel.json del commit scaricato:
+          # e' un dato, non si esegue niente di quel commit.
+          if [ "${PRONTO:-}" != "true" ]; then
+            AUTOMATICO="$(node -e 'try { const v = JSON.parse(require("fs").readFileSync("vercel.json", "utf8")); process.stdout.write(String(v && v.git && v.git.deploymentEnabled ? v.git.deploymentEnabled.main : "")); } catch { process.stdout.write("illeggibile"); }' 2>/dev/null || echo illeggibile)"
+            if [ "$AUTOMATICO" = "false" ]; then
+              if [ "${SPENTO:-}" = "interruttore" ]; then
+                PERCHE="la variabile del repository \`RILASCIO_DOPO_CI\` non vale \`1\`"
+              else
+                PERCHE="mancano le chiavi di Vercel (\`VERCEL_TOKEN\`, \`VERCEL_ORG_ID\`, \`VERCEL_PROJECT_ID\`)"
+              fi
+              echo "::error::NESSUNO PUBBLICA LA PRODUZIONE: in vercel.json il rilascio automatico di main e' spento, e da qui non si rilascia."
+              {
+                echo "## ⛔ La produzione non la pubblica nessuno"
+                echo ""
+                echo "In \`vercel.json\` la voce deploymentEnabled per \`main\` e' \`false\`, quindi Vercel non pubblica da solo. E questo lavoro non ha rilasciato: $PERCHE."
+                echo "Il codice unito in \`main\` NON arriva ai clienti finche' non sistemi una delle due strade:"
+                echo "- rimetti in ordine questa (le chiavi fra i segreti e \`RILASCIO_DOPO_CI\` = \`1\` fra le variabili), poi rilancia questo lavoro a mano su \`main\`;"
+                echo "- oppure torna alla strada di prima: \`\"main\": true\` in vercel.json (Vercel ripubblica da solo, senza migrazioni)."
+                echo ""
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+          # Con l'interruttore spento lo script direbbe «mancano le chiavi», che puo' essere falso:
+          # il verdetto di questo caso lo scrive il lavoro.
+          if [ "${SPENTO:-}" = "interruttore" ]; then
+            {
+              echo "## ⚪ Non ho provato niente"
+              echo ""
+              echo "Il rilascio automatico da qui e' spento: la variabile del repository RILASCIO_DOPO_CI non vale 1. Non ho applicato migrazioni, non ho pubblicato, non ho fatto la prova di fumo ne' il ritorno indietro."
+              if [ "${CHIAVI:-}" = "si" ]; then
+                echo "Le chiavi di Vercel ci sono: per accenderlo mancano la prova a mano e la variabile (i passi sono nel cartello in cima)."
+              else
+                echo "Mancano anche le chiavi di Vercel (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID): i passi per accenderlo sono nel cartello in cima."
+              fi
+              if [ "${AUTOMATICO:-}" = "true" ]; then
+                echo "Intanto la produzione la pubblica Vercel da solo a ogni unione (\"main\": true in vercel.json): su quella strada non ci sono ne' le migrazioni, ne' la prova di fumo, ne' il ritorno indietro."
+              fi
+              echo "Una spunta verde avrebbe voluto dire «il sito risponde». Io non lo so: e' una cosa diversa, e chiamarla verde sarebbe una bugia."
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "::error::Questo lavoro non ha verificato che il sito risponda: leggi il riepilogo qui sopra prima di fidarti della produzione."
+            exit 1
+          fi
+
           VERDETTO="$(mktemp)"
           set +e
           node scripts/prova-di-fumo.mjs --verdetto > "$VERDETTO"
