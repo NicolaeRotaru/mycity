@@ -156,11 +156,6 @@ export async function incassoDiversoDalPreventivo(
   const incassatoCents = session.amount_total ?? null;
   if (attesoCents === null || incassatoCents === null || Math.abs(incassatoCents - attesoCents) <= 1) return false;
   logger.error('[stripe] incasso diverso dal preventivo: ordini non creati', { pendingCheckoutId, attesoCents, incassatoCents });
-  await notifyAdmins(
-    '⚠️ Incasso diverso dal preventivo',
-    `Sul carrello ${pendingCheckoutId} Stripe ha incassato ${formatPriceFromCents(incassatoCents)} ma il preventivo era ${formatPriceFromCents(attesoCents)}. Nessun ordine creato: va guardato a mano.`,
-    '/admin/orders',
-  );
   // 22/8/2026 — UNO SCARTO DETERMINISTICO NON SI RITENTA: SI CHIUDE.
   //
   // Qui si lanciava, perche' Stripe riprovasse. Ma questo scarto nasce dal
@@ -175,16 +170,18 @@ export async function incassoDiversoDalPreventivo(
   // usata per la riserva scaduta, quindi un doppio arrivo non fa due
   // rimborsi), si avvisa una volta sola e si risponde bene, cosi' Stripe non
   // ritenta.
+  //
+  // 28/11/2026 (R13-015) — PRIMA IL RIMBORSO, POI L'AVVISO, UNA VOLTA SOLA. L'avviso partiva prima
+  // del rimborso: con la carta già rimborsata o contestata il rimborso falliva, si lanciava, Stripe
+  // ripeteva e l'avviso arrivava di nuovo a ogni ripetizione. Ora «già rimborsata» e «contestata»
+  // sono esiti (rimborsaQuelloCheResta), e l'avviso porta la chiave del carrello.
   const pagamento = typeof session.payment_intent === 'string' ? session.payment_intent : null;
+  let esito: EsitoDelRimborso = 'rimborsato';
   if (pagamento && incassatoCents > 0) {
     try {
-      await stripe.refunds.create(
-        {
-          payment_intent: pagamento,
-          metadata: { motivo: 'quadratura_fallita', pending_checkout_id: pendingCheckoutId },
-        },
-        { idempotencyKey: `refund_quadratura_${pendingCheckoutId}` },
-      );
+      esito = await rimborsaQuelloCheResta(stripe, pagamento, `refund_quadratura_${pendingCheckoutId}`, {
+        motivo: 'quadratura_fallita', pending_checkout_id: pendingCheckoutId,
+      });
     } catch (err) {
       // Qui il ritentativo ha senso: un rimborso fallito per un motivo
       // tecnico puo' riuscire al secondo colpo.
@@ -192,10 +189,16 @@ export async function incassoDiversoDalPreventivo(
       throw err;
     }
   }
+  await notifyAdmins(
+    '⚠️ Incasso diverso dal preventivo',
+    `Sul carrello ${pendingCheckoutId} Stripe ha incassato ${formatPriceFromCents(incassatoCents)} ma il preventivo era ${formatPriceFromCents(attesoCents)}. Nessun ordine creato: va guardato a mano. ${comeEAndato(esito)}`,
+    '/admin/orders',
+    { unaVoltaPer: `quadratura:${pendingCheckoutId}` },
+  );
   // Prima della migrazione 126 'MISMATCH' non è ammesso: si segna 'CANCELED'.
   // Se il segno non passa Stripe NON riprova: il perché in quadratura.ts (R81).
   await chiudiIlCarrelloPerQuadratura(admin, pendingCheckoutId);
-  if (pagamento && incassatoCents > 0) await diciAlClienteDelCarrelloRimborsato(admin, session, 'quadratura', pendingCheckoutId, pending.buyer_id, incassatoCents);
+  if (pagamento && incassatoCents > 0 && esito === 'rimborsato') await diciAlClienteDelCarrelloRimborsato(admin, session, 'quadratura', pendingCheckoutId, pending.buyer_id, incassatoCents);
   return true;
 }
 
