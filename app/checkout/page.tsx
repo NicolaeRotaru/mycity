@@ -1305,11 +1305,16 @@ export default function CheckoutPage() {
     return e;
   };
 
+  // Onda 3 R05-012 — Dove si scrive dipende da chi la scrive. «Ordina» da ospite: nella memoria del
+  // browser (localStorage), perché chi si registra conferma l'email in una scheda nuova (#112). Il link
+  // «Ho già un account»: solo nella memoria della scheda (sessionStorage). L'accesso con la password o
+  // con Google torna nella stessa scheda e ritrova il modulo; chi rinuncia e chiude la scheda non lascia
+  // nome, indirizzo e telefono sul computer, per chi apre la cassa dopo.
   // R19-004 — Un solo modo di salvare la bozza prima di andare all'accesso: lo usano «Ordina» da ospite
   // e il link «Ho già un account». Passa da `bozzaDaSalvare`, che segna quando e' stata scelta (`sceltaIl`): la bozza non ha una scadenza.
-  const salvaLaBozzaPerAccesso = () => {
+  const salvaLaBozzaPerAccesso = (memoria: 'browser' | 'scheda' = 'browser') => {
     try {
-      localStorage.setItem('mc_checkout_draft', JSON.stringify(bozzaDaSalvare({
+      const bozza = JSON.stringify(bozzaDaSalvare({
         form,
         couponCode: appliedCoupon?.coupon.code ?? couponCode,
         metodoPagamento: paymentMethod,
@@ -1317,7 +1322,15 @@ export default function CheckoutPage() {
         fasciaOggi: slotTodayTime,
         fasciaDomani: slotTomorrowTime,
         adesso: new Date(),
-      })));
+      }));
+      if (memoria === 'scheda') {
+        sessionStorage.setItem('mc_checkout_draft', bozza);
+        // Al ritorno si legge prima il browser: una bozza più vecchia lasciata lì da «Ordina» vincerebbe
+        // su questa, e resterebbe sul computer. Questa è più nuova: quella si toglie.
+        localStorage.removeItem('mc_checkout_draft');
+      } else {
+        localStorage.setItem('mc_checkout_draft', bozza);
+      }
     } catch { /* noop */ }
   };
 
@@ -1481,7 +1494,7 @@ export default function CheckoutPage() {
           <p className="text-sm text-olive-900">
             <strong>Compila pure il tuo indirizzo qui sotto.</strong> Ti chiederemo di accedere solo al momento di confermare l&apos;ordine — i dati che inserisci restano salvati.
           </p>
-          <Link href="/sign-in?returnTo=/checkout" onClick={salvaLaBozzaPerAccesso} className="text-sm font-semibold text-primary-700 hover:underline shrink-0">
+          <Link href="/sign-in?returnTo=/checkout" onClick={() => salvaLaBozzaPerAccesso('scheda')} className="text-sm font-semibold text-primary-700 hover:underline shrink-0">
             Ho già un account →
           </Link>
         </div>

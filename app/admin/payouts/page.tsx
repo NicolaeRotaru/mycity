@@ -258,15 +258,40 @@ const STATI_CHIUSI = ['TRANSFERRED', 'PAID_MANUALLY', 'REFUNDED', 'REVERSED', 'R
 /** R22-002 — Un ritiro al banco con la commissione ancora da regolare resta fra gli aperti. */
 const RITIRO_DA_REGOLARE = 'and(payout_status.eq.CASH_IN_STORE,payout_at.is.null)';
 /**
+ * Onda 3 R05-001 — I cancelli della 916 scritti sulla riga dell'ordine: contestazione in banca (solo
+ * vuota o vinta), reclamo sull'ordine (solo vuoto o chiuso). Il rimborso è diverso per contanti e ritiri.
+ */
+const SENZA_CONTESTAZIONI =
+  'or(dispute_status.is.null,dispute_status.eq.WON),or(internal_dispute_status.is.null,internal_dispute_status.eq.RESOLVED)';
+/** Un contante HELD che la 916 segna: nessun bonifico Stripe scritto, nessun rimborso pieno. */
+const CONTANTE_PAGABILE =
+  `and(payout_status.eq.HELD,payment_method.eq.cod,stripe_transfer_id.is.null,${SENZA_CONTESTAZIONI},or(payment_status.is.null,payment_status.not.eq.REFUNDED))`;
+/** Un ritiro al banco da regolare che la 916 segna: nessun rimborso, neanche parziale. */
+const RITIRO_PAGABILE =
+  `and(payout_status.eq.CASH_IN_STORE,payout_at.is.null,payment_method.eq.cod,${SENZA_CONTESTAZIONI},or(payment_status.is.null,payment_status.not.in.(REFUNDED,PARTIALLY_REFUNDED)))`;
+/**
  * R22-001 — Quello che il lunedì si paga: contanti HELD e ritiri al banco da regolare. Si leggono da
  * soli, col loro tetto, dal consegnato prima: le righe ferme (contanti dal fattorino, reclami, IBAN,
  * carte in attesa) non li spingono fuori, e se si tagliano restano fuori le consegne più recenti.
+ *
+ * Onda 3 R05-001 — Nella finestra entrano solo le righe che la 916 può segnare. Prima c'erano anche
+ * quelle che non lo diventano mai e crescono sempre (un ritiro rimborsato in parte, un contante con il
+ * reclamo perso o la contestazione persa): mille di queste, più vecchie, spingevano fuori dal tetto un
+ * contante da versare. Ora arrivano con gli aperti, «In sospeso», come le altre righe ferme. Restano
+ * nella finestra solo le righe ferme per poco: un reso o un reclamo aperto nelle loro tabelle (letti
+ * dopo) e i contanti che paga Stripe.
  */
-const PAGABILI = `and(payout_status.eq.HELD,payment_method.eq.cod),${RITIRO_DA_REGOLARE}`;
+const PAGABILI = `${CONTANTE_PAGABILE},${RITIRO_PAGABILE}`;
 
+// Come SQL: «is null» vuol dire nullo (o assente nella riga letta), non stringa vuota.
+const vuotaOppure = (v: string | null | undefined, ok: string) => v == null || v === ok;
 /** Lo stesso insieme di PAGABILI, sulla riga già letta. */
 const pagabile = (o: PayoutOrder) =>
-  (o.payout_status === 'HELD' && o.payment_method === 'cod') || (o.payout_status === 'CASH_IN_STORE' && !o.payout_at);
+  o.payment_method === 'cod' &&
+  vuotaOppure(o.dispute_status, 'WON') &&
+  vuotaOppure(o.internal_dispute_status, 'RESOLVED') &&
+  ((o.payout_status === 'HELD' && o.stripe_transfer_id == null && o.payment_status !== 'REFUNDED') ||
+    (o.payout_status === 'CASH_IN_STORE' && o.payout_at == null && o.payment_status !== 'REFUNDED' && o.payment_status !== 'PARTIALLY_REFUNDED'));
 
 type LettiPayout = PayoutOrder[] & {
   totale?: number;
