@@ -298,8 +298,9 @@ export const TABELLE_CON_DATI_PERSONALI: readonly TabellaConDatiPersonali[] = [
      * legge cosa succede: quella frase e questo elenco devono dire la stessa
      * cosa (app/profile/settings/page.tsx).
      *
-     * ⚠️ QUI NON VANNO `cash_photo_url`, `delivery_photo_url` e
-     * `cash_signature_url`. Quelle tre colonne sono l'unico filo che porta ai
+     * ⚠️ QUI NON VANNO le colonne delle prove di consegna
+     * (`COLONNE_DELLE_PROVE_DI_CONSEGNA`: le foto, la firma per ricevuta e la firma
+     * della consegna). Sono l'unico filo che porta ai
      * file nello storage, e le azzera `cancellaProveDiConsegna` DOPO aver
      * tolto i file. Azzerarle qui — che gira prima — vorrebbe dire lasciare la
      * fotografia dell'ingresso di casa nello storage per sempre (R058).
@@ -472,7 +473,22 @@ async function elencaCartella(
  * Qui si parte dai suoi ordini, che e' l'unico filo che porta a quei file.
  * Prima si tolgono i file, poi si azzerano le colonne: al peggio resta una
  * colonna che punta al vuoto, mai una riga che promette una prova sparita.
+ *
+ * 28/11/2026 (onda3 R17-004) — LE COLONNE SONO QUATTRO, NON TRE. `delivery_signature_url`
+ * (migrations/024) oggi non la scrive nessuno, ma un file scritto lì restava in cod-proof dopo la
+ * cancellazione dell'account. È lo stesso elenco del passo degli orfani (COLONNE_PROVE in
+ * lib/privacy/potature-ritenzione.ts) e della scadenza dei 90 giorni (`foto_consegna_da_cancellare`,
+ * migrazione onda3_R17_1): una prova li confronta.
  */
+export const COLONNE_DELLE_PROVE_DI_CONSEGNA = [
+  'cash_photo_url',
+  'delivery_photo_url',
+  'cash_signature_url',
+  'delivery_signature_url',
+] as const;
+
+type ColonnaProva = (typeof COLONNE_DELLE_PROVE_DI_CONSEGNA)[number];
+
 export async function cancellaProveDiConsegna(
   admin: Admin,
   userId: string,
@@ -482,17 +498,12 @@ export async function cancellaProveDiConsegna(
   try {
     const { data: ordini, error } = await admin
       .from('orders')
-      .select('id, cash_photo_url, delivery_photo_url, cash_signature_url')
+      .select(['id', ...COLONNE_DELLE_PROVE_DI_CONSEGNA].join(', '))
       .eq('user_id', userId);
     if (error) return { rimossi: 0, errori: [`orders: ${error.message}`] };
 
-    for (const ordine of (ordini ?? []) as Array<{
-      id: string;
-      cash_photo_url: string | null;
-      delivery_photo_url: string | null;
-      cash_signature_url: string | null;
-    }>) {
-      const percorsi = [ordine.cash_photo_url, ordine.delivery_photo_url, ordine.cash_signature_url]
+    for (const ordine of (ordini ?? []) as unknown as Array<{ id: string } & Partial<Record<ColonnaProva, string | null>>>) {
+      const percorsi = COLONNE_DELLE_PROVE_DI_CONSEGNA.map((c) => ordine[c])
         .filter((p): p is string => typeof p === 'string' && p.length > 0);
       if (percorsi.length === 0) continue;
 
@@ -504,7 +515,7 @@ export async function cancellaProveDiConsegna(
       rimossi += percorsi.length;
       await admin
         .from('orders')
-        .update({ cash_photo_url: null, delivery_photo_url: null, cash_signature_url: null })
+        .update(Object.fromEntries(COLONNE_DELLE_PROVE_DI_CONSEGNA.map((c) => [c, null])) as Record<ColonnaProva, null>)
         .eq('id', ordine.id);
     }
   } catch (e) {
