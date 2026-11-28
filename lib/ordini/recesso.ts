@@ -99,6 +99,31 @@ export function esclusoDalRecesso(prodotto: ProdottoPerIlRecesso | null | undefi
 }
 
 /**
+ * 28/11/2026 (R13-021, onda 3) — IL PRODOTTO COM'ERA QUANDO IL CLIENTE L'HA COMPRATO.
+ *
+ * La rotta leggeva l'esclusione com'è adesso: il negozio accendeva la spunta dopo qualche vendita
+ * (o spostava il prodotto fra i freschi, o lo segnava «Frigorifero»), e anche chi aveva comprato
+ * quando la scheda prometteva i 14 giorni si vedeva rifiutare il ripensamento. Il database segna
+ * quando è cambiato l'ultima volta ciò che decide il recesso (`recesso_cambiato_il`, migrazione
+ * onda3_R13_1): se è dopo la nascita dell'ordine, per quell'ordine il prodotto non ha esclusioni
+ * (né spunta, né categoria, né conservazione) e il reso lo decide il negozio. Senza la data (prima
+ * della migrazione) o senza la nascita dell'ordine il prodotto resta com'è.
+ */
+export function comeAllAcquisto<P extends ProdottoPerIlRecesso & { category_id?: unknown; attributes?: unknown; recesso_cambiato_il?: unknown }>(
+  prodotti: P[],
+  ordineNatoIl: string | null | undefined,
+): P[] {
+  const nato = typeof ordineNatoIl === 'string' ? Date.parse(ordineNatoIl) : NaN;
+  if (!Number.isFinite(nato)) return prodotti;
+  return prodotti.map((p) => {
+    const cambiato = typeof p.recesso_cambiato_il === 'string' ? Date.parse(p.recesso_cambiato_il) : NaN;
+    return Number.isFinite(cambiato) && cambiato > nato
+      ? { ...p, non_recedibile: false, category_id: null, attributes: null }
+      : p;
+  });
+}
+
+/**
  * Il messaggio con cui si rifiuta la richiesta, oppure `null` se si puo' fare.
  * Si rifiuta solo il ripensamento, e solo se TUTTI i prodotti della richiesta
  * sono esclusi: la richiesta su una riga sola (la torta) si rifiuta; quella su

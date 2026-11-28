@@ -107,3 +107,80 @@ UPDATE public.products p
    SET non_recedibile = false
  WHERE p.non_recedibile
    AND NOT public.categoria_alimentare_per_il_recesso(p.category_id);
+
+-- =============================================================================
+-- 28/11/2026 (R13-021, onda 3) — LA SCHEDA CAMBIATA DOPO LA VENDITA NON TOGLIE IL
+-- RECESSO A CHI AVEVA GIA' COMPRATO.
+--
+-- La rotta dei resi legge l'esclusione del prodotto com'e' ADESSO: il negozio
+-- spunta «escluso dal recesso» dopo qualche vendita (o sposta il prodotto in una
+-- categoria dei freschi, o lo segna «Frigorifero»), e anche chi aveva comprato
+-- prima, quando la scheda gli prometteva i 14 giorni, si vede rifiutare il
+-- ripensamento (art. 49 c.1 lett. m Cod. Cons.: l'esclusione va detta prima del
+-- contratto). Da qui il prodotto ricorda QUANDO e' cambiato l'ultima volta cio' che
+-- decide il recesso: la spunta che si accende, la categoria, la conservazione.
+-- La rotta (lib/ordini/recesso.ts, `comeAllAcquisto`) non applica nessuna
+-- esclusione di quel prodotto agli ordini nati PRIMA: il reso nasce e decide il
+-- negozio. Le spunte gia' accese oggi non sanno da quando lo sono: valgono dagli
+-- ordini nati dopo questa migrazione (gli ordini vecchi restano recedibili).
+-- Si annulla con:
+--   DROP TRIGGER IF EXISTS recesso_cambiato_il_si_segna ON public.products;
+--   DROP FUNCTION IF EXISTS public.recesso_cambiato_il_si_segna();
+--   ALTER TABLE public.products DROP COLUMN IF EXISTS recesso_cambiato_il;
+-- =============================================================================
+
+ALTER TABLE public.products
+  ADD COLUMN IF NOT EXISTS recesso_cambiato_il timestamptz;
+
+COMMENT ON COLUMN public.products.recesso_cambiato_il IS
+  'R13-021: quando e'' cambiato l''ultima volta cio'' che decide il recesso (spunta accesa, categoria, conservazione). Le esclusioni valgono solo per gli ordini nati dopo.';
+
+-- La conservazione come la scrive il modulo o il caricamento da file (chiave libera nelle maiuscole).
+CREATE OR REPLACE FUNCTION public.conservazione_del_prodotto(p_attributi jsonb)
+RETURNS text
+LANGUAGE sql IMMUTABLE
+SET search_path = public
+AS $$
+  SELECT string_agg(lower(btrim(value)), '|' ORDER BY value)
+    FROM jsonb_each_text(CASE WHEN jsonb_typeof(p_attributi) = 'object' THEN p_attributi ELSE '{}'::jsonb END)
+   WHERE lower(btrim(key)) = 'conservazione';
+$$;
+
+CREATE OR REPLACE FUNCTION public.recesso_cambiato_il_si_segna()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    NEW.recesso_cambiato_il := now();
+    RETURN NEW;
+  END IF;
+  IF (coalesce(NEW.non_recedibile, false) AND NOT coalesce(OLD.non_recedibile, false))
+     OR NEW.category_id IS DISTINCT FROM OLD.category_id
+     OR public.conservazione_del_prodotto(NEW.attributes) IS DISTINCT FROM public.conservazione_del_prodotto(OLD.attributes) THEN
+    NEW.recesso_cambiato_il := now();
+  ELSE
+    -- Nessuno lo sposta a mano: resta quello che era.
+    NEW.recesso_cambiato_il := OLD.recesso_cambiato_il;
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+REVOKE ALL ON FUNCTION public.recesso_cambiato_il_si_segna() FROM PUBLIC, anon, authenticated;
+
+-- Il nome viene dopo «il_recesso_si_toglie_solo_agli_alimenti» (i BEFORE girano in ordine
+-- alfabetico): la data si segna sulla spunta come l'ha lasciata il guardiano degli alimenti.
+-- Solo sulle colonne che contano (non a ogni scorta che scende), piu' la data stessa: chi la
+-- riscrive a mano dal browser se la vede rimettere com'era.
+DROP TRIGGER IF EXISTS recesso_cambiato_il_si_segna ON public.products;
+CREATE TRIGGER recesso_cambiato_il_si_segna
+  BEFORE INSERT OR UPDATE OF non_recedibile, category_id, attributes, recesso_cambiato_il ON public.products
+  FOR EACH ROW
+  EXECUTE FUNCTION public.recesso_cambiato_il_si_segna();
+
+-- Le spunte accese oggi non sanno da quando: valgono dagli ordini nati da adesso.
+UPDATE public.products
+   SET recesso_cambiato_il = now()
+ WHERE non_recedibile AND recesso_cambiato_il IS NULL;
