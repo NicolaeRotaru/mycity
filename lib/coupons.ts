@@ -2,6 +2,7 @@
 // che è la strada del browser e il singleton del browser lo vuole per davvero.
 // Quello che è sparito è il valore di ripiego su `validateCoupon`, dove il
 // singleton finiva dentro un processo server senza che nessuno lo chiedesse.
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from './supabase/client';
 import { formatPrice } from '@/lib/format';
 
@@ -9,10 +10,12 @@ import { formatPrice } from '@/lib/format';
  * Client Supabase minimale richiesto da validateCoupon. Sia il browser client
  * (`@/lib/supabase/client`) sia il server client (`getServerSupabase()`)
  * soddisfano questa forma, così la stessa validazione gira identica nei due lati.
+ *
+ * Onda 3 (R11-001, cucitura B) — Era `{ from: (table: string) => any }`: un tipo «qualunque» che
+ * lasciava passare anche un client che non sa fare `select`. Adesso è la parte del client vero che
+ * serve; le prove passano il loro finto con un cast, come già faceva coupons.test.ts.
  */
-type CouponDbClient = {
-  from: (table: string) => any;
-};
+type CouponDbClient = Pick<SupabaseClient, 'from'>;
 
 export type Coupon = {
   id: string;

@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 
 /**
@@ -29,9 +30,8 @@ import { logger } from '@/lib/logger';
  * `analyticsConsentita` qui accanto, così il tipo generato di Supabase non
  * entra in questo file.
  */
-type ClientAmministratore = {
-  from: (tabella: string) => any;
-};
+// Onda 3 (R11-001, cucitura B) — Era `{ from: (tabella: string) => any }`: adesso la parte del client vero.
+type ClientAmministratore = Pick<SupabaseClient, 'from'>;
 
 /**
  * Gli identificativi anonimi che questo browser porta con sé.

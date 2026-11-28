@@ -162,9 +162,11 @@ describe('onda3 R07-010 · la regola del codice e la cassa', () => {
         return c;
       },
     };
-    expect(await validateCoupon('VECCHIO150', 20, null, client)).toEqual({ ok: false, reason: 'Codice non valido' });
+    // Onda 3 (R11-001, cucitura B) — Il client ora ha il tipo vero (Pick<SupabaseClient, 'from'>): il finto ci passa col cast.
+    const finto = client as unknown as Parameters<typeof validateCoupon>[3];
+    expect(await validateCoupon('VECCHIO150', 20, null, finto)).toEqual({ ok: false, reason: 'Codice non valido' });
     coupon.value = '15.00';
-    const buono = await validateCoupon('VECCHIO150', 20, null, client);
+    const buono = await validateCoupon('VECCHIO150', 20, null, finto);
     expect(buono).toMatchObject({ ok: true, discount: 3 });
   });
 });

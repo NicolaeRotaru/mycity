@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/email/client';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { preparaEmailCicloDiVita, TEMPLATE_DI_SERVIZIO } from '@/lib/email/templates';
@@ -54,7 +55,9 @@ export const runtime = 'nodejs';
  * partire di nuovo — in silenzio.
  */
 async function annullaRiga(
-  supa: { from: (t: string) => any },
+  // Onda 3 (R11-001, cucitura B) — I client di questo file erano `any` o `{ from: (t) => any }`:
+  // adesso la parte del client di servizio che serve, coi tipi di Supabase.
+  supa: Pick<SupabaseClient, 'from'>,
   id: unknown,
   motivo?: string,
 ): Promise<void> {
@@ -180,24 +183,24 @@ const MOTIVO_SCADUTA = 'scaduta: non partita entro la scadenza (scade_at)';
  * `last_error`), nascita + ritardo previsto del modello + 3 giorni. Una riga che il giro riga per riga
  * terrebbe aperta qui non si chiude. Solo se cade anche questo si torna alla chiusura una per una.
  */
-async function chiudiLeScaduteInBlocco(supa: any): Promise<number> {
+async function chiudiLeScaduteInBlocco(supa: Pick<SupabaseClient, 'from'>): Promise<number> {
   const adesso = new Date();
   const prenotazioneScaduta = new Date(adesso.getTime() - 15 * 60_000).toISOString();
   const valori = { cancelled_at: adesso.toISOString(), claimed_at: null, last_error: MOTIVO_SCADUTA };
-  const libere = [
-    (q: any) => q.is('claimed_at', null),
-    (q: any) => q.lt('claimed_at', prenotazioneScaduta),
+  /** La chiusura in costruzione: le righe aperte (né spedite né annullate) della coda. */
+  const aperte = () => supa.from('email_queue').update(valori).is('sent_at', null).is('cancelled_at', null);
+  /** Un filtro aggiunto alla chiusura: i filtri di Supabase restituiscono la stessa richiesta. */
+  type Filtro = (q: ReturnType<typeof aperte>) => ReturnType<typeof aperte>;
+  const libere: Filtro[] = [
+    (q) => q.is('claimed_at', null),
+    (q) => q.lt('claimed_at', prenotazioneScaduta),
   ];
   let chiuse = 0;
   /** Chiude le righe aperte e libere che ognuna delle `scelte` riconosce scadute. Un errore cade a chi chiama. */
-  const chiudi = async (scelte: Array<(q: any) => any>): Promise<void> => {
+  const chiudi = async (scelte: Filtro[]): Promise<void> => {
     for (const scelta of scelte) {
       for (const libera of libere) {
-        const { data, error } = await scelta(libera(
-          supa.from('email_queue').update(valori)
-            .is('sent_at', null)
-            .is('cancelled_at', null),
-        )).select('id');
+        const { data, error } = await scelta(libera(aperte())).select('id');
         if (error) {
           throw Object.assign(new Error(String((error as { message?: unknown }).message ?? error)), {
             code: (error as { code?: unknown }).code,
@@ -224,12 +227,12 @@ async function chiudiLeScaduteInBlocco(supa: any): Promise<number> {
     new Date(adesso.getTime() - VALIDITA_MS - ritardoGiorni * GIORNO_MS).toISOString();
   const conRitardo = Object.keys(RITARDO_PREVISTO_GIORNI);
   // «Gia' rinviata» come in `processBatch`: `last_error` non vuoto. Nullo o vuoto vuol dire mai rinviata.
-  const rinviata = (q: any) => q.not('last_error', 'is', null).neq('last_error', '');
+  const rinviata: Filtro = (q) => q.not('last_error', 'is', null).neq('last_error', '');
   try {
     await chiudi([
       (q) => q.is('last_error', null).lte('send_at', natePrimaDi(0)),
       (q) => q.eq('last_error', '').lte('send_at', natePrimaDi(0)),
-      ...conRitardo.map((modello) => (q: any) =>
+      ...conRitardo.map((modello): Filtro => (q) =>
         rinviata(q).eq('template', modello).lte('created_at', natePrimaDi(RITARDO_PREVISTO_GIORNI[modello]))),
       (q) => rinviata(q).not('template', 'in', `(${conRitardo.join(',')})`).lte('created_at', natePrimaDi(0)),
     ]);
@@ -327,7 +330,7 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
   // lo dice ad alta voce (lib/email/sentinella-posta-ordini.ts) e non ferma mai il giro.
   const postaOrdini = await controllaPostaDegliOrdini(supa);
 
-  return await processBatch(supa, (batch ?? []) as any[], {
+  return await processBatch(supa, (batch ?? []) as RigaDellaCoda[], {
     postaOrdini: postaOrdini.stato,
     ...(scaduteInBlocco > 0 ? { scaduteInBlocco } : {}),
   });
@@ -336,27 +339,29 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
 export const GET = handler;
 export const POST = handler;
 
-// SupabaseClient<any> per evitare generic mismatch tra createClient (any-default)
-// e Database type (mai generato). Sicuro perche' processBatch fa solo query
-// validate al runtime.
-// Acceptable any: tipo Supabase troppo restrittivo senza Database type.
+/** Una riga della coda come la restituisce `claim_pending_emails`. */
+type RigaDellaCoda = {
+  id: string;
+  user_id: string;
+  template: string;
+  attempts?: number;
+  /**
+   * 30/8/2026 (R007) — I dati della riga: numero d'ordine, totale, indirizzo e
+   * codice di ritiro. La funzione del database non li restituiva (migrazione
+   * 150), quindi «ordine pronto» e «ordine consegnato» non avrebbero avuto
+   * niente da dire.
+   */
+  metadata?: Record<string, unknown> | null;
+  /** 31/10/2026 — Quando la riga smette di valere (migrazione 165). */
+  scade_at?: string | null;
+};
+
+// Onda 3 (R11-001, cucitura B) — Era `supa: any` («tipo Supabase troppo restrittivo senza Database
+// type»): il client di servizio è un SupabaseClient senza schema, e qui serve solo la sua parte che
+// legge le tabelle e gli utenti di Supabase Auth.
 async function processBatch(
-  supa: any,
-  batch: {
-    id: string;
-    user_id: string;
-    template: string;
-    attempts?: number;
-    /**
-     * 30/8/2026 (R007) — I dati della riga: numero d'ordine, totale, indirizzo e
-     * codice di ritiro. La funzione del database non li restituiva (migrazione
-     * 150), quindi «ordine pronto» e «ordine consegnato» non avrebbero avuto
-     * niente da dire.
-     */
-    metadata?: Record<string, unknown> | null;
-    /** 31/10/2026 — Quando la riga smette di valere (migrazione 165). */
-    scade_at?: string | null;
-  }[],
+  supa: Pick<SupabaseClient, 'from' | 'auth'>,
+  batch: RigaDellaCoda[],
   extra: Record<string, unknown> = {},
 ): Promise<NextResponse> {
   let sent = 0, skipped = 0, errors = 0, rinviate = 0, scadute = 0, tentativiNonScritti = 0;

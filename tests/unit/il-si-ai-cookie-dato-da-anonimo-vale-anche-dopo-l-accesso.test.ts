@@ -304,7 +304,9 @@ describe('la ricucitura dei consensi anonimi, da sola', () => {
   it('non tocca le righe che hanno gia un proprietario', async () => {
     const { collegaConsensiAnonimi } = await import('@/lib/analytics/riconcilia-consenso');
     consensi.push({ user_id: 'un-altro', anon_id: 'vid-9', categoria: 'analytics', valore: true, created_at: '2026-08-01T10:00:00Z' });
-    await collegaConsensiAnonimi({ from: (t: string) => (t === 'consent_log' ? tabellaConsensi() : risolvibile({ data: null, error: null })) }, 'cliente-1', ['vid-9']);
+    // Onda 3 (R11-001, cucitura B) — Il client ora ha il tipo vero (Pick<SupabaseClient, 'from'>): il finto ci passa col cast.
+    const admin = { from: (t: string) => (t === 'consent_log' ? tabellaConsensi() : risolvibile({ data: null, error: null })) };
+    await collegaConsensiAnonimi(admin as unknown as Parameters<typeof collegaConsensiAnonimi>[0], 'cliente-1', ['vid-9']);
     expect(consensi[0].user_id, 'ha rubato il consenso di un altro account').toBe('un-altro');
   });
 });

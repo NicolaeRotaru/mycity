@@ -35,8 +35,9 @@ describe('R05-001 il tipo qualunque (any) non passa piu in silenzio', () => {
     expect((await messaggi('app/api/nuova/route.ts'))[0]?.severity).toBe(2);
   });
 
+  // Onda 3 (R11-001, cucitura B) — lib/coupons.ts è tipizzato e uscito dall'elenco: il campione è un file rimasto.
   it('nei file che hanno ancora degli any resta un avviso (elenco da svuotare), non un errore', async () => {
-    const m = await messaggi('lib/coupons.ts');
+    const m = await messaggi('lib/analytics/server.ts');
     expect(m).toHaveLength(1);
     expect(m[0].severity).toBe(1);
   });

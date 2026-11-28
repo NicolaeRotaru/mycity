@@ -55,10 +55,12 @@ export function opzioniSentry() {
       'AbortError',
       'NetworkError when attempting to fetch resource',
     ],
-    beforeSendTransaction(event: any): any {
+    // Onda 3 (R11-001, cucitura B) — Erano `(event: any): any`. L'evento esce com'è entrato, ripulito:
+    // un metodo generico va bene sia per gli errori sia per le misure, coi tipi di Sentry.
+    beforeSendTransaction<E>(event: E): E {
       return ripulisciEvento(event);
     },
-    beforeSend(event: any): any {
+    beforeSend<E>(event: E): E {
       return ripulisciEvento(event);
     },
   };
@@ -69,13 +71,25 @@ export function opzioniSentry() {
  * prima valeva solo per gli errori (beforeSend), e le misure di velocità
  * mandavano l'indirizzo intero della pagina.
  */
-export function ripulisciEvento(event: any): any {
+/** Un pezzo dell'evento letto come oggetto, o `null` se non lo è. */
+type Campi = Record<string, unknown>;
+const campi = (v: unknown): Campi | null => (v && typeof v === 'object' ? (v as Campi) : null);
+
+/**
+ * Onda 3 (R11-001, cucitura B) — Era `(event: any): any`. L'evento esce com'è entrato (lo stesso
+ * oggetto, ripulito sul posto); dentro, ogni pezzo si legge come oggetto solo dopo averlo
+ * controllato (`campi`), invece di fidarsi di un tipo «qualunque». Le regole sono le stesse di prima.
+ */
+export function ripulisciEvento<E>(evento: E): E {
+  const event = campi(evento);
+  if (!event) return evento;
   // 🟡-11: scrub difensivo di PII — cookie, header (Authorization), body e
   // identità utente (teniamo solo l'id per correlare, mai email/ip).
-  if (event.request) {
-    delete event.request.cookies;
-    delete event.request.headers;
-    delete event.request.data;
+  const request = campi(event.request);
+  if (request) {
+    delete request.cookies;
+    delete request.headers;
+    delete request.data;
     /**
      * 27/8/2026 (R161) — L'INDIRIZZO DELLA PAGINA USCIVA INTERO.
      *
@@ -86,12 +100,12 @@ export function ripulisciEvento(event: any): any {
      * allegato all'errore e mandato fuori. Stessa cosa per
      * `query_string`, che è la stessa informazione nel campo accanto.
      */
-    if (typeof event.request.url === 'string') {
-      const pulito = indirizzoSenzaDatiPersonali(event.request.url);
-      if (pulito) event.request.url = pulito;
-      else delete event.request.url;
+    if (typeof request.url === 'string') {
+      const pulito = indirizzoSenzaDatiPersonali(request.url);
+      if (pulito) request.url = pulito;
+      else delete request.url;
     }
-    delete event.request.query_string;
+    delete request.query_string;
   }
   /**
    * 27/8/2026 (R161) — Le briciole raccontano da quale pagina a quale
@@ -100,11 +114,12 @@ export function ripulisciEvento(event: any): any {
    */
   if (Array.isArray(event.breadcrumbs)) {
     for (const briciola of event.breadcrumbs) {
-      const dati = briciola?.data;
-      if (!dati || typeof dati !== 'object') continue;
+      const dati = campi(campi(briciola)?.data);
+      if (!dati) continue;
       for (const campo of ['url', 'from', 'to'] as const) {
-        if (typeof dati[campo] !== 'string') continue;
-        const pulito = indirizzoSenzaDatiPersonali(dati[campo]);
+        const valore = dati[campo];
+        if (typeof valore !== 'string') continue;
+        const pulito = indirizzoSenzaDatiPersonali(valore);
         if (pulito) dati[campo] = pulito;
         else delete dati[campo];
       }
@@ -113,8 +128,9 @@ export function ripulisciEvento(event: any): any {
   // Revisione S10 — Le misure portano anche gli span (chiamate di rete della
   // pagina): descrizione e dati possono contenere l'indirizzo con la ricerca.
   if (Array.isArray(event.spans)) {
-    for (const span of event.spans) {
-      if (typeof span?.description === 'string' && /[/?]/.test(span.description)) {
+    for (const elemento of event.spans) {
+      const span = campi(elemento);
+      if (span && typeof span.description === 'string' && /[/?]/.test(span.description)) {
         const [metodo, ...resto] = span.description.split(' ');
         const indirizzo = resto.length ? resto.join(' ') : metodo;
         const pulito = indirizzoSenzaDatiPersonali(indirizzo);
@@ -131,16 +147,19 @@ export function ripulisciEvento(event: any): any {
    * `contexts.trace.data`, e sul server anche `http.target`, `http.url` e il `referer`.
    * Gli errori del server lo allegano in `contexts.nextjs.request_path`.
    */
-  ripulisciDatiDelloSpan(event.contexts?.trace?.data);
-  if (event.contexts?.nextjs && typeof event.contexts.nextjs.request_path === 'string') {
-    const pulito = indirizzoSenzaDatiPersonali(event.contexts.nextjs.request_path);
-    if (pulito) event.contexts.nextjs.request_path = pulito;
-    else delete event.contexts.nextjs.request_path;
+  const contexts = campi(event.contexts);
+  ripulisciDatiDelloSpan(campi(contexts?.trace)?.data);
+  const nextjs = campi(contexts?.nextjs);
+  if (nextjs && typeof nextjs.request_path === 'string') {
+    const pulito = indirizzoSenzaDatiPersonali(nextjs.request_path);
+    if (pulito) nextjs.request_path = pulito;
+    else delete nextjs.request_path;
   }
-  if (event.user) {
-    delete event.user.email;
-    delete event.user.ip_address;
-    delete event.user.username;
+  const user = campi(event.user);
+  if (user) {
+    delete user.email;
+    delete user.ip_address;
+    delete user.username;
   }
   /**
    * 28/11/2026 (R10-008, onda 2) — IL TESTO DELL'ERRORE USCIVA COM'ERA.
@@ -153,25 +172,31 @@ export function ripulisciEvento(event: any): any {
    * server, dell'edge e del browser): il testo dell'eccezione, il messaggio e le briciole della
    * console si ripuliscono con la stessa rete del filmato dello schermo.
    */
-  if (Array.isArray(event.exception?.values)) {
-    for (const ex of event.exception.values) {
-      if (typeof ex?.value === 'string') ex.value = testoSenzaRecapiti(ex.value);
+  const eccezioni = campi(event.exception)?.values;
+  if (Array.isArray(eccezioni)) {
+    for (const elemento of eccezioni) {
+      const ex = campi(elemento);
+      if (ex && typeof ex.value === 'string') ex.value = testoSenzaRecapiti(ex.value);
     }
   }
   if (typeof event.message === 'string') event.message = testoSenzaRecapiti(event.message);
-  if (typeof event.logentry?.message === 'string') event.logentry.message = testoSenzaRecapiti(event.logentry.message);
+  const logentry = campi(event.logentry);
+  if (logentry && typeof logentry.message === 'string') logentry.message = testoSenzaRecapiti(logentry.message);
   if (Array.isArray(event.breadcrumbs)) {
-    for (const briciola of event.breadcrumbs) {
-      if (typeof briciola?.message === 'string') briciola.message = testoSenzaRecapiti(briciola.message);
+    for (const elemento of event.breadcrumbs) {
+      const briciola = campi(elemento);
+      if (!briciola) continue;
+      if (typeof briciola.message === 'string') briciola.message = testoSenzaRecapiti(briciola.message);
       // R10-008 (collaudo) — La briciola della console porta anche gli argomenti com'erano
       // (`data.arguments`, integrazione console dell'SDK): il messaggio qui sopra è la loro copia
       // unita e oscurata, quindi gli argomenti grezzi non partono.
-      if (briciola?.data && typeof briciola.data === 'object' && 'arguments' in briciola.data) {
-        delete briciola.data.arguments;
+      const dati = campi(briciola.data);
+      if (dati && 'arguments' in dati) {
+        delete dati.arguments;
       }
     }
   }
-  return event;
+  return evento;
 }
 
 /**
