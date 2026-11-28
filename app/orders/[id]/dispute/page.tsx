@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/Field';
 import { useTranslations } from 'next-intl';
 import { conNegozioDellOrdine } from '@/lib/queries/negozio-dell-ordine';
 import { formatPrice } from '@/lib/format';
+import { reclamoApertoDalSito } from '@/lib/ordini/reclamo-aperto-dal-sito';
 
 const REASONS: Array<{ value: string; label: string; hint: string }> = [
   { value: 'not_received',      label: 'Non l\'ho ricevuto',          hint: 'L\'ordine risulta consegnato ma non l\'hai ricevuto.' },
@@ -28,7 +29,7 @@ const REASONS: Array<{ value: string; label: string; hint: string }> = [
  * se c'è, se no il più recente. I titoli sono quelli della campanella dell'esito
  * (app/api/admin/disputes/[id]/resolve), come nella pagina dell'ordine.
  */
-type RigaReclamo = { status: string; created_at: string | null; resolution_notes?: string | null; refund_cents?: number | null };
+type RigaReclamo = { status: string; created_at: string | null; resolution_notes?: string | null; refund_cents?: number | null; description?: string | null };
 const RECLAMO_TITOLO: Record<string, string> = {
   open: 'Reclamo aperto',
   under_review: 'Reclamo in esame',
@@ -111,7 +112,8 @@ export default function OpenDisputePage(props: { params: Promise<{ id: string }>
   const [letturaFallita, setLetturaFallita] = useState<false | 'ordine' | 'reclami'>(false);
   const [tentativo, setTentativo] = useState(0);
   // 5/11/2026 — Il database tiene un solo reclamo aperto per ordine: se c'è già, lo si dice.
-  const [reclamoAperto, setReclamoAperto] = useState<{ created_at: string; status: string } | null>(null);
+  // R06-004 (onda 3) — `dalSito`: il reclamo l'ha aperto il sito per restituire i contanti, non il cliente.
+  const [reclamoAperto, setReclamoAperto] = useState<{ created_at: string; status: string; dalSito: boolean } | null>(null);
   // Un reclamo già chiuso su questo ordine: si mostra l'esito, e sotto il modulo resta, perché il
   // server accetta un nuovo reclamo dopo la chiusura (ne rifiuta solo uno con un altro ancora aperto).
   const [reclamoChiuso, setReclamoChiuso] = useState<RigaReclamo | null>(null);
@@ -176,7 +178,7 @@ export default function OpenDisputePage(props: { params: Promise<{ id: string }>
       // aperto, e con uno già chiuso il cliente ne aprirebbe un altro senza averne visto l'esito.
       const { data: reclami, error: erroreReclami } = await supabase
         .from('disputes')
-        .select('created_at, status, resolution_notes, refund_cents')
+        .select('created_at, status, resolution_notes, refund_cents, description')
         .eq('order_id', params.id)
         .in('status', Object.keys(RECLAMO_TITOLO))
         .limit(50);
@@ -185,7 +187,9 @@ export default function OpenDisputePage(props: { params: Promise<{ id: string }>
         return;
       }
       const reclamo = reclamoDaMostrare(reclami as RigaReclamo[] | null);
-      setReclamoAperto(reclamo && reclamoAncoraAperto(reclamo) ? { created_at: reclamo.created_at ?? '', status: reclamo.status } : null);
+      setReclamoAperto(reclamo && reclamoAncoraAperto(reclamo)
+        ? { created_at: reclamo.created_at ?? '', status: reclamo.status, dalSito: reclamoApertoDalSito(reclamo.description) }
+        : null);
       setReclamoChiuso(reclamo && !reclamoAncoraAperto(reclamo) ? reclamo : null);
       setOrder(conNegozio as unknown as typeof order);
     })();
@@ -278,11 +282,22 @@ export default function OpenDisputePage(props: { params: Promise<{ id: string }>
           <ArrowLeft size={14} /> Torna all'ordine
         </Link>
         <div className="bg-accent-50 border border-accent-200 rounded-2xl p-5 mt-5 text-sm text-ink-700">
-          <p className="font-semibold mb-1">Hai già un reclamo aperto su questo ordine</p>
-          <p>
-            L&apos;hai aperto il {new Date(reclamoAperto.created_at).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' })} ·
-            stato: {reclamoAperto.status === 'under_review' ? 'in esame' : 'aperto'}. Ti scriviamo noi appena c&apos;è una decisione.
+          <p className="font-semibold mb-1">
+            {reclamoAperto.dalSito ? 'Il reclamo per restituirti i soldi è già aperto' : 'Hai già un reclamo aperto su questo ordine'}
           </p>
+          {reclamoAperto.dalSito ? (
+            // 28/11/2026 (onda 3, R06-004) — L'ordine era già pagato in contanti: il reclamo l'ha aperto il sito
+            // (lib/ordini/reclamo-dei-contanti.ts). Prima la pagina diceva «l'hai aperto» a chi non l'aveva aperto.
+            <p>
+              L&apos;ordine era già pagato in contanti, quindi il {new Date(reclamoAperto.created_at).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' })} l&apos;abbiamo
+              aperto noi · stato: {reclamoAperto.status === 'under_review' ? 'in esame' : 'aperto'}. Non devi fare niente: ti scriviamo noi per il bonifico.
+            </p>
+          ) : (
+            <p>
+              L&apos;hai aperto il {new Date(reclamoAperto.created_at).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' })} ·
+              stato: {reclamoAperto.status === 'under_review' ? 'in esame' : 'aperto'}. Ti scriviamo noi appena c&apos;è una decisione.
+            </p>
+          )}
         </div>
       </div>
     );

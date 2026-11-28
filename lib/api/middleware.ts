@@ -8,6 +8,7 @@ import { rateLimitAsync, getClientIp } from '@/lib/rate-limit';
 import { purchaseBlockReason } from '@/lib/shopping-access';
 import { arrivaDaUnAltroSito } from '@/lib/api/provenienza';
 import { giroNonFatto } from '@/lib/cron/fermo-dei-lavori';
+import { nomeDelGiroRiuscito } from '@/lib/cron-health';
 
 // 22/8/2026 — spostata in lib/api/segreti.ts: i chiamanti sono due, e la
 // rotta di stato — che aveva lo stesso bisogno — non potendola importare da
@@ -653,17 +654,35 @@ function nomeDelLavoro(req: NextRequest): string | null {
   }
 }
 
-async function recordCronHeartbeat(req: NextRequest): Promise<void> {
+async function recordCronHeartbeat(req: NextRequest, riuscito: boolean): Promise<void> {
   try {
     const name = nomeDelLavoro(req);
     if (!name) return;
     const { getAdminSupabase } = await import('@/lib/supabase/server');
+    const adesso = new Date().toISOString();
+    const tabella = getAdminSupabase().from('cron_heartbeats');
     // R01-010 (12/11/2026) — supabase-js NON lancia: una scrittura rifiutata (tabella, permessi,
     // database giu') torna come `{ error }`, e qui nessuno la leggeva. Il battito spariva senza una
     // riga, e l'allarme «lavoro fermo» che seguiva aveva la diagnosi sbagliata.
-    const { error } = await getAdminSupabase()
+    //
+    // 28/11/2026 (onda 3, R06-006) — IL GIRO RIUSCITO HA LA SUA RIGA. Il battito dice «sono passato»;
+    // la riga `<lavoro>:riuscito` (lib/cron-health.ts, `nomeDelGiroRiuscito`) dice «e' andato bene», ed
+    // e' scritta solo con una risposta sotto 400. Sulla stessa tabella, senza colonne nuove: una
+    // migrazione per una data in piu' non serviva. Su un giro in errore la riga si crea soltanto se
+    // manca (ON CONFLICT DO NOTHING): e' il «da quando lo guardo», cosi' un lavoro che fallisce gia'
+    // dal giorno del rilascio suona lo stesso dopo la sua soglia, invece di restare senza confronto.
+    const { error } = await tabella.upsert({ name, last_run_at: adesso }, { onConflict: 'name' });
+    const { error: errRiuscito } = await getAdminSupabase()
       .from('cron_heartbeats')
-      .upsert({ name, last_run_at: new Date().toISOString() }, { onConflict: 'name' });
+      .upsert(
+        { name: nomeDelGiroRiuscito(name), last_run_at: adesso },
+        riuscito ? { onConflict: 'name' } : { onConflict: 'name', ignoreDuplicates: true },
+      );
+    if (errRiuscito) {
+      logger.warn('[cron] riga del giro riuscito non registrata: il sorvegliante non vede se il lavoro riesce', {
+        lavoro: name, riuscito, message: errRiuscito.message,
+      });
+    }
     if (error) {
       logger.warn('[cron] battito non registrato: il sorvegliante lo vedra come fermo, ma il lavoro e\' partito', {
         lavoro: name,
@@ -748,11 +767,12 @@ export function withCronAuth(handler: (req: NextRequest) => Promise<NextResponse
     //    STATO in operational-alerts — l'unica forma che regge anche quando il
     //    lavoro non parte affatto.
     //
-    // Cosa NON e' coperto, detto chiaro: un cron che gira e fallisce ogni notte
-    // senza svegliare nessuno resta visibile solo nei log. Il segnale suo —
-    // `cron_heartbeats.last_success_at` piu' un controllo dedicato — vuole una
-    // migrazione e una modifica al sorvegliante, ed e' registrato come difetto
-    // a parte.
+    // Cosa NON era coperto: un cron che gira e fallisce ogni notte senza
+    // svegliare nessuno restava visibile solo nei log.
+    // 28/11/2026 (onda 3, R06-006) — Adesso e' coperto: il giro riuscito scrive
+    // anche la riga `<lavoro>:riuscito` (vedi `recordCronHeartbeat`), e il
+    // sorvegliante suona CRON_IN_ERRORE quando un lavoro passa ma non riesce da
+    // oltre la sua soglia (`lavoriInErrore`, lib/cron-health.ts).
     if (risposta.status >= 400) {
       logger.error('[cron] il lavoro e passato ma ha risposto con un errore', {
         lavoro: nomeDelLavoro(req), status: risposta.status,
@@ -781,7 +801,7 @@ export function withCronAuth(handler: (req: NextRequest) => Promise<NextResponse
     // Aspettarlo costa pochi millisecondi, su un lavoro periodico dove il
     // tempo di risposta non lo guarda nessuno. Gli errori restano innocui:
     // `recordCronHeartbeat` non rilancia, si limita a lamentarsi.
-    await recordCronHeartbeat(req); // dead-man's switch (🟠-25)
+    await recordCronHeartbeat(req, risposta.status < 400); // dead-man's switch (🟠-25)
     return risposta;
   };
 }

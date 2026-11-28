@@ -5,10 +5,10 @@ import { sendEmail } from '@/lib/email/client';
 import { withCronAuth } from '@/lib/api/middleware';
 import { chiamataDelCalendarioFerma, rispostaDelFermo, VARIABILE_DEL_FERMO, VALORE_CHE_ACCENDE } from '@/lib/cron/fermo-dei-lavori';
 import { escapeHtml } from '@/lib/html-escape';
-import { ORE_PER_ACCETTARE, fineDellaFascia, scadenzaAccettazione } from '@/lib/ordini/scadenza-accettazione';
+import { ORE_PER_ACCETTARE, entroQuandoAccettare, fineDellaFascia, scadenzaAccettazione } from '@/lib/ordini/scadenza-accettazione';
 import { ApiErrors } from '@/lib/api/responses';
 import { logger } from '@/lib/logger';
-import { lavoriFermi, type CronHeartbeat } from '@/lib/cron-health';
+import { lavoriFermi, lavoriInErrore, type CronHeartbeat } from '@/lib/cron-health';
 import { env } from '@/lib/env';
 import { dominioDeiContatti, mittenteFuoriDominio } from '@/lib/contatti-pubblici';
 import { allarmiTettoSpesaAiPerIlCron } from '@/lib/ai/tettoSpesa';
@@ -388,10 +388,16 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   //     accettati dopo) quelli con la fascia già finita, accettati prima, restavano fuori e non
   //     suonavano mai. Ora si scorrono le pagine (sempre dai più recenti, con l'id a spareggio) fino
   //     all'ultima o a PAGINE_ACCETTATI pagine, e decide la fascia riga per riga.
+  //     28/11/2026 (onda 3, R06-001) — ALL'ULTIMO RITIRO UTILE, NON ALLA FINE DELLA FASCIA. Con gli
+  //     orari del negozio la merce di una fascia si ritira solo finché il negozio è aperto (l'ultimo
+  //     ritiro che si può cominciare: `entroQuandoAccettare`, la stessa regola di cassa, rotte e giro
+  //     notturno). Il forno che accetta la «Oggi · 13:00–16:30» e chiude alle 13 senza segnare
+  //     «Pronto» ha perso il ritiro alle 12:45: l'allarme suonava alle 16:30, quasi quattro ore dopo,
+  //     quando il cliente aspettava già da un pezzo. Senza orari scritti resta la fine della fascia.
   const leggiAccettati = (da: number) => {
     const q = admin
       .from('orders')
-      .select('id, created_at, accepted_at, delivery_slot, profiles!orders_seller_id_fkey(store_name)')
+      .select('id, created_at, accepted_at, delivery_slot, profiles!orders_seller_id_fkey(store_name, store_hours)')
       .eq('delivery_status', 'ACCEPTED')
       .order('accepted_at', { ascending: false, nullsFirst: false })
       .order('id', { ascending: true });
@@ -410,8 +416,11 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   }
   if (err_accettatiFermi) controlliSaltati.push('ordini accettati e mai pronti');
   for (const o of accettatiFermi) {
-    const r = o as { id: string; created_at: string; accepted_at?: string | null; delivery_slot?: string | null; profiles?: { store_name?: string } | null };
-    const fine = fineDellaFascia(r);
+    const r = o as { id: string; created_at: string; accepted_at?: string | null; delivery_slot?: string | null; profiles?: { store_name?: string; store_hours?: unknown } | null };
+    const fineFascia = fineDellaFascia(r);
+    // Solo con una fascia leggibile: senza (la veloce, nessuna fascia) vale la regola delle 2 ore.
+    const fine = fineFascia ? (entroQuandoAccettare(r, r.profiles?.store_hours) ?? fineFascia) : null;
+    const primaDellaFine = !!fine && !!fineFascia && fine.getTime() < fineFascia.getTime();
     const daQuando = new Date(r.accepted_at ?? r.created_at).getTime();
     const oltre = fine ? Date.now() - fine.getTime() : Date.now() - daQuando - 2 * 60 * 60_000;
     if (!(oltre > 0)) continue;
@@ -420,7 +429,9 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
       key: `ACCETTATO_MAI_PRONTO|${r.id}`,
       type: 'ACCETTATO_MAI_PRONTO',
       detail: fine
-        ? `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato ma mai segnato «Pronto», e la fascia ${r.delivery_slot} è finita da ${Math.floor(oltre / 60_000)} min`
+        ? primaDellaFine
+          ? `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato ma mai segnato «Pronto», e l'ultimo ritiro utile per la fascia ${r.delivery_slot} è passato da ${Math.floor(oltre / 60_000)} min (il negozio è chiuso o chiude prima della fine della fascia)`
+          : `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato ma mai segnato «Pronto», e la fascia ${r.delivery_slot} è finita da ${Math.floor(oltre / 60_000)} min`
         : `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato da ${Math.floor((Date.now() - daQuando) / 60_000)} min e mai segnato «Pronto»`,
       url: `/admin/orders/${r.id}`,
     });
@@ -521,6 +532,22 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
         (process.env[VARIABILE_DEL_FERMO] !== VALORE_CHE_ACCENDE
           ? ` Attenzione: ${VARIABILE_DEL_FERMO} non è «${VALORE_CHE_ACCENDE}», i lavori a orario sono fermi di proposito e il battito vecchio è atteso.`
           : ''),
+      url: '/admin/today',
+    });
+  }
+
+  // 8a) 28/11/2026 (onda 3, R06-006) — IL LAVORO CHE GIRA MA NON RIESCE.
+  //     Il battito c'è (il lavoro passa), ma l'ultimo giro riuscito è più vecchio della soglia:
+  //     `riquadra-casse` che risponde 500 ogni notte, `release-payouts` che risponde 503 e non paga i
+  //     fattorini sui contanti. Prima lo vedeva solo il registro di Vercel. La regola sta in
+  //     `lavoriInErrore` (lib/cron-health.ts), coi battiti già letti qui sopra.
+  for (const c of lavoriInErrore(battiti, Date.now())) {
+    alerts.push({
+      key: `CRON_IN_ERRORE|${c.name}`,
+      type: 'CRON_IN_ERRORE',
+      detail:
+        `Cron "${c.name}" gira ma risponde con un errore da ${c.senzaRiuscireMin} min (soglia ${c.thresholdMin}): ` +
+        `nei log di Vercel cerca «il lavoro e passato ma ha risposto con un errore» con lavoro ${c.name}.`,
       url: '/admin/today',
     });
   }
@@ -748,6 +775,42 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
           }),
         ),
       };
+    }
+
+    // 28/11/2026 (onda 3, R06-011) — I CONTANTI ANCORA IN TASCA SI CONTANO ANCHE DAGLI ORDINI.
+    // La conferma della rimessa di UN ordine scriveva `remitted_at` su tutta la giornata, anche con un
+    // altro incasso dello stesso giorno ancora in attesa (la corregge onda3_R06_1, da applicare): per
+    // il registro quei contanti non c'erano più, la guardia della cancellazione (999n, dagli ordini)
+    // rinviava lo stesso, e qui suonava «nessuna ragione nostra». Come la guardia: gli ordini in
+    // contanti consegnati e non ancora rimessi, e quelli in strada con l'incasso già dichiarato.
+    if (cassa.letta) {
+      const { data: ancoraInTasca, error: errInTasca } = await admin
+        .from('orders')
+        .select('rider_id, cash_collected_cents, cash_confirmed_at, delivery_status, payout_status')
+        .in('rider_id', idsInSospeso)
+        .eq('payment_method', 'cod')
+        .in('delivery_status', ['DELIVERED', 'PICKED_UP', 'OUT_FOR_DELIVERY'])
+        // I consegnati solo se ancora da rimettere; quelli in strada tutti (pochi), l'incasso si guarda qui sotto.
+        .or('payout_status.eq.AWAITING_REMITTANCE,delivery_status.neq.DELIVERED')
+        .limit(500);
+      if (errInTasca) {
+        // Il registro letto resta: senza gli ordini si esclude di meno, cioè si avvisa di più.
+        controlliSaltati.push('contanti ancora da versare negli ordini di chi aspetta la cancellazione');
+      } else {
+        for (const o of (ancoraInTasca ?? []) as Array<Record<string, unknown>>) {
+          if (!o.rider_id) continue;
+          const daRimettere = o.delivery_status === 'DELIVERED' && o.payout_status === 'AWAITING_REMITTANCE';
+          const incassatoInStrada = o.delivery_status !== 'DELIVERED' && !!o.cash_confirmed_at;
+          if (!daRimettere && !incassatoInStrada) continue;
+          cassa.giornate.push({
+            riderId: String(o.rider_id),
+            remittedAt: null,
+            // Un incasso senza cifra scritta conta lo stesso: i contanti ci sono.
+            collectedCents: Math.max(1, Number(o.cash_collected_cents ?? 0) || 0),
+            status: null,
+          });
+        }
+      }
     }
   }
 
@@ -1019,7 +1082,7 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
           // #33 — categoria 'system': un allarme operativo non e' una promozione e
           // non si spegne con gli interruttori del marketing.
           category: 'system',
-          title: `⚠️ ${mie.length} alert operativi`,
+          title: `${mie.length} alert operativi`,
           body: mie.slice(0, 3).map((al) => al.detail).join('; '),
           link: '/admin/today',
         }));
@@ -1112,7 +1175,7 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   // E l'indirizzo del sito viene da env.appUrl(), come il resto della posta (non la variabile grezza).
   const sito = env.appUrl().replace(/\/$/, '');
   const body = `
-    <h2>⚠️ Alert operational MyCity</h2>
+    <h2>Alert operativi MyCity</h2>
     <p>Rilevate <strong>${daMandare.length}</strong> nuove anomalie:</p>
     <ul>
       ${daMandare.map((a) => `<li><strong>[${escapeHtml(a.type)}]</strong> ${escapeHtml(a.detail)}${a.url ? ` <a href="${escapeHtml(`${sito}${a.url}`)}">[apri]</a>` : ''}</li>`).join('\n')}
