@@ -23,7 +23,8 @@ function registro(riga: Record<string, unknown> | null) {
     select: () => b, eq: () => b, order: () => b, limit: () => b,
     maybeSingle: async () => ({ data: riga, error: null }),
   };
-  return { from: () => b };
+  // Onda 3 (CUC-R11-001): la funzione chiede il client vero ristretto a `from`; il finto lo imita.
+  return { from: () => b } as unknown as Parameters<typeof analyticsConsentita>[0];
 }
 
 describe('R13-024 — il sì alle statistiche vale sei mesi e per l informativa di oggi', () => {

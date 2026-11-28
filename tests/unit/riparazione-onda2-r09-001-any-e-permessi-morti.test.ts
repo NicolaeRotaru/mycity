@@ -28,9 +28,10 @@ const { ESLint } = createRequire(__filename)('eslint') as {
 
 const ROOT = join(__dirname, '..', '..');
 const REGOLA = '@typescript-eslint/no-explicit-any';
-// Onda 3 (R11-001, cucitura B) — da 22 a 2: tipizzati i sei file qui sotto (dopo lib/analytics/sentry.tsx);
-// restano la pagina del reso e lib/analytics/server.ts, di un'altra sessione in questo giro.
-const ANY_RIMASTI_AL_PIU = 2;
+// Onda 3 (R11-001, cucitura B) — da 22 a 2: tipizzati i sei file qui sotto (dopo lib/analytics/sentry.tsx).
+// Onda 3 (CUC-R11-001, cucitura C) — da 2 a 1: tipizzato lib/analytics/server.ts; resta la pagina del
+// reso (app/orders/[id]/return/page.tsx), di una sessione del giro 3.
+const ANY_RIMASTI_AL_PIU = 1;
 const RIPULITI = [
   'app/rider/orders/[id]/page.tsx',
   'app/seller/orders/[id]/page.tsx',
@@ -46,6 +47,7 @@ const RIPULITI = [
   'lib/coupons.ts',
   'lib/email/avviso-messaggio-negozio.ts',
   'lib/ordini/rivendica-il-codice-sconto.ts',
+  'lib/analytics/server.ts',
 ];
 
 function sorgenti(dir: string, out: string[] = []): string[] {

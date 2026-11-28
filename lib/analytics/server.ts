@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 
 /**
@@ -212,8 +213,10 @@ export function consensoAncoraValido(riga: RigaDelConsenso | null | undefined, a
   return adesso - quando <= CONSENT_MAX_AGE_DAYS * 86_400_000;
 }
 
+// Onda 3 (CUC-R11-001) — Il client era `{ from: (t: string) => any }`: qualunque oggetto passava
+// e la catena della lettura non era controllata. Adesso è il client vero, ristretto a `from`.
 export async function analyticsConsentita(
-  admin: { from: (t: string) => any },
+  admin: Pick<SupabaseClient, 'from'>,
   userId: string | null | undefined,
 ): Promise<boolean> {
   if (!userId) return false;

@@ -36,8 +36,9 @@ describe('R05-001 il tipo qualunque (any) non passa piu in silenzio', () => {
   });
 
   // Onda 3 (R11-001, cucitura B) — lib/coupons.ts è tipizzato e uscito dall'elenco: il campione è un file rimasto.
+  // Onda 3, cucitura C (CUC-R11-001) — anche lib/analytics/server.ts è uscito: il campione è l'ultimo rimasto.
   it('nei file che hanno ancora degli any resta un avviso (elenco da svuotare), non un errore', async () => {
-    const m = await messaggi('lib/analytics/server.ts');
+    const m = await messaggi('app/orders/[id]/return/page.tsx');
     expect(m).toHaveLength(1);
     expect(m[0].severity).toBe(1);
   });
