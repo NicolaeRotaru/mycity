@@ -120,7 +120,9 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   const scelti = { servizi: esito.data.servizi, nota: esito.data.nota };
   const serviziSegnati = await segnaIServiziScelti(admin, fatto.id, scelti);
   if (!serviziSegnati) logger.warn('[agente-aggiungi] servizi scelti non scritti sul preventivo: controlla la migrazione 999h', { id: fatto.id });
-  const sblocco = await sbloccaInContanti(admin, fatto.id, fascia);
+  // 28/11/2026 (onda 3, R11-004) — Al primo abbonamento di un'attività che c'era già, scheda e pagella si aprono
+  // come col primo pagamento online. Per un'attività che nasce adesso no: parte il flusso 16 (qui sotto).
+  const sblocco = await sbloccaInContanti(admin, fatto.id, fascia, { apriSchedaEPagella: !fatto.nuova, dopo: dopoLaRisposta });
   if (!sbloccoRiuscito(sblocco)) logger.error('[agente-aggiungi] pagina del negozio non sbloccata', { id: fatto.id, fascia, dettaglio: sblocco.dettaglio });
   logger.info('[agente-aggiungi] attività aggiunta', { id: fatto.id, nuova: fatto.nuova, conLink: Boolean(link), fascia, sblocco: sblocco.esito });
 
