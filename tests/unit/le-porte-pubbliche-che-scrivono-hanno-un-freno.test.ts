@@ -21,6 +21,8 @@ const scritture = { newsletter: 0, disiscrizioni: 0 };
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), spesa: vi.fn() } }));
 vi.mock('@/lib/env', () => ({ env: { appUrl: () => 'https://mycity.test' } }));
+// Onda 3 (R02-007): con la newsletter spenta la conferma non scrive affatto; il freno si prova accesa.
+vi.mock('@/lib/funzioni-al-lancio', async (o) => ({ ...((await o()) as Record<string, unknown>), NEWSLETTER_ACCESA: true }));
 vi.mock('@/lib/email/unsubscribe', () => ({
   verificaDisiscrizione: () => ({ email: 'mario@example.com', ambito: 'marketing' }),
 }));
@@ -45,7 +47,8 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }));
 
-import { GET as CONFERMA } from '@/app/api/newsletter/confirm/route';
+// Onda 3 (R02-007): la conferma che scrive è la POST del pulsante (la GET mostra solo la pagina).
+import { POST as CONFERMA } from '@/app/api/newsletter/confirm/route';
 // 5/11/2026 — La disiscrizione vera è la POST (la GET chiede la conferma): il freno sta lì.
 import { POST as DISISCRIVI } from '@/app/api/unsubscribe/route';
 import { __resetRateLimitBuckets } from '@/lib/rate-limit';
@@ -73,7 +76,7 @@ describe('la conferma della newsletter', () => {
       scritture.newsletter,
       'ogni richiesta anonima continua a costare una scrittura sul database',
     ).toBe(scrittePrima);
-    expect(res.status, 'chi ha cliccato davvero deve vedere una pagina, non un errore').toBe(307);
+    expect(res.status, 'chi ha cliccato davvero deve vedere una pagina, non un errore').toBe(303);
   });
 
   it('chi arriva da un altro indirizzo passa: il freno non è una porta chiusa', async () => {

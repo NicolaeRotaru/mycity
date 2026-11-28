@@ -58,7 +58,9 @@ export const DROP_DEL_GIORNO_ACCESO: boolean = false;
 
 /** Iscrizione alla newsletter. Per riaccendere: chiave di servizio Supabase e
  *  posta (Resend) in produzione; e nessun regalo promesso finché non esiste un
- *  buono vero legato all'iscrizione. Conferma e disiscrizione restano vive. */
+ *  buono vero legato all'iscrizione. Spenta, anche la conferma dal link non
+ *  scrive niente (app/api/newsletter/confirm, onda 3 R02-007): resta viva solo
+ *  la disiscrizione. */
 export const NEWSLETTER_ACCESA: boolean = false;
 
 /** Strumenti di intelligenza artificiale per i negozi. Per riaccendere:
