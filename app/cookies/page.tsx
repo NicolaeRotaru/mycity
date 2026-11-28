@@ -80,6 +80,9 @@ export default function CookiesPage() {
           // 5/11/2026 — mc_sid stava fra i cookie di analisi «che richiedono consenso», ma nasce
           // anche senza: serve al registro degli accessi (components/ActivityTracker.tsx).
           { name: 'mc_sid', purpose: 'Identificativo della singola visita, nell\'archivio della scheda: tiene insieme gli accessi e le uscite dal tuo account nel registro di sicurezza e, solo se accetti le statistiche, le pagine viste nella stessa visita. Si cancella chiudendo la scheda.', duration: 'Sessione', provider: 'Prima parte (archivio della scheda)' },
+          // 28/11/2026 (R05-012) — La bozza della cassa (app/checkout/page.tsx) tiene nome, indirizzo e
+          // telefono di chi va ad accedere, e non era dichiarata. Durata: quella che il codice fa oggi.
+          { name: 'mc_checkout_draft', purpose: 'Se compili la cassa senza account e vai ad accedere, tiene nome, indirizzo, telefono, note e le scelte della cassa (giorno e fascia, modo di pagamento, codice sconto) per rimetterli nel modulo al ritorno. Si cancella appena la cassa lo riprende e quando esci dall\'account. Dal link «Ho già un account» sta solo nella scheda e sparisce chiudendola.', duration: 'Finché la cassa non lo riprende (dal link «Ho già un account»: sessione)', provider: 'Prima parte (archivio locale o della scheda)' },
           // 1/11/2026 — Il segno del rientro col link di recupero (lib/auth/segno-recupero.ts).
           // 13/11/2026 (R19-008) — Il segno delle notifiche spente a fine sessione (components/Navbar.tsx).
           { name: 'mc_notifiche_spente_all_uscita', purpose: 'Se la tua sessione finisce e le notifiche di questo dispositivo si spengono, ricorda di chi erano (il tuo identificativo interno, un codice, non il nome né l\'email) per dirtelo quando rientri, e solo a te. Si cancella appena te lo diciamo; dopo 30 giorni non si usa più.', duration: '30 giorni', provider: 'Prima parte (archivio locale)' },
