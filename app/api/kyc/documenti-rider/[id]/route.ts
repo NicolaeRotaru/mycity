@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
 /** I link ai documenti valgono due minuti: bastano per aprirli, non per farli girare. */
 const SCADENZA_LINK_SECONDI = 120;
 
-/** Il database non ha ancora la colonna della scadenza del documento (migrazione onda3_R09_1 non applicata). */
+/** Il database non ha ancora la colonna della scadenza del documento (migrazione 999y non applicata). */
 function mancaLaScadenzaDelDocumento(errore: unknown): boolean {
   const e = errore as { code?: unknown; message?: unknown } | null;
   if (!e || (e.code !== '42703' && e.code !== 'PGRST204')) return false;
@@ -38,7 +38,7 @@ async function handler(req: NextRequest, adminUser: { id: string }, targetId: st
 
   const admin = getAdminSupabase();
   // Onda 3 (R09-010, cucitura B) — La scadenza del documento d'identità (profiles.kyc_id_doc_expires_on,
-  // migrazione onda3_R09_1) si mostra allo staff accanto a fronte e retro, come patente e polizza.
+  // migrazione 999y) si mostra allo staff accanto a fronte e retro, come patente e polizza.
   // Finché la migrazione non è applicata la colonna non c'è: si rilegge senza, e la scadenza resta vuota.
   const conScadenza = await admin
     .from('profiles')

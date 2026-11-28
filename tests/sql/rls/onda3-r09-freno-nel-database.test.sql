@@ -12,7 +12,7 @@
 --   ⑥ il permesso restituito (data svuotata solo se e' ancora quella scritta) torna disponibile;
 --   ⑦ un errore scritto dopo il permesso non si svuota restituendo il permesso;
 --   ⑧ passate sei ore il permesso torna.
--- Senza la migrazione onda3_R09_1 il file si ferma al ① (la colonna non c'e').
+-- Senza la migrazione 999y il file si ferma al ① (la colonna non c'e').
 -- =============================================================================
 
 BEGIN;

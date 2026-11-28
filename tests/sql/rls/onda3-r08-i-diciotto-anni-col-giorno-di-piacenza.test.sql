@@ -12,7 +12,7 @@
 --  ② chi li compie DOMANI a Piacenza è rifiutato (col vincolo vecchio, da una
 --    sessione col giorno avanti, passava);
 --  ③ il controllo vale qualunque sia il fuso: anche in UTC, come su Supabase.
--- Senza la migrazione onda3_R08_1 uno fra ① e ② è rosso. Tutto con ROLLBACK.
+-- Senza la migrazione 999x uno fra ① e ② è rosso. Tutto con ROLLBACK.
 -- =============================================================================
 
 BEGIN;

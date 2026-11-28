@@ -286,7 +286,7 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     // «annullata» e l'account spariva lo stesso. Adesso il giro prende il turno con una scrittura sola e
     // condizionata (lib/account/turno-della-cancellazione.ts): finché è suo il database non lascia
     // azzerare la richiesta, e se la cancellazione non va a termine il turno si lascia. Senza la
-    // migrazione onda3_R17_1 la colonna non c'è e si rilegge come prima.
+    // migrazione 999zd la colonna non c'è e si rilegge come prima.
     const turno = await entroLaScadenza(prendiIlTurno(admin, userId, riga.deleted_at), scadenzaDelCiclo);
     if (turno === null) {
       presiInCarico--;
@@ -821,7 +821,7 @@ async function segnalaLeCancellazioniRinviate(admin: Admin, prese: Set<string>):
 
 /**
  * Chi ha annullato la richiesta dopo la lettura della lista: la riga del profilo non la porta più.
- * Dall'onda3 R17-002 serve solo finché la colonna del turno non c'è (migrazione onda3_R17_1 da applicare).
+ * Dall'onda3 R17-002 serve solo finché la colonna del turno non c'è (migrazione 999zd da applicare).
  */
 async function haAnnullatoNelFrattempo(admin: Admin, userId: string): Promise<boolean> {
   try {

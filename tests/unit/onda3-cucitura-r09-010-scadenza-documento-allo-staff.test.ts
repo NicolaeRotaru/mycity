@@ -1,7 +1,7 @@
 /**
  * 28/11/2026 (onda3, cucitura B) — R09-010: LA SCADENZA DEL DOCUMENTO D'IDENTITÀ ARRIVA ALLO STAFF.
  *
- * R09 ha aggiunto profiles.kyc_id_doc_expires_on (migrazione onda3_R09_1): prima si poteva controllare
+ * R09 ha aggiunto profiles.kyc_id_doc_expires_on (migrazione 999y): prima si poteva controllare
  * solo la scadenza di patente e polizza. Ma la rotta che porta allo staff i documenti del fattorino
  * (pannello «Esamina») non la leggeva: fronte e retro arrivavano sempre con `scade_il: null`. Qui:
  *  · con la colonna, fronte e retro portano la scadenza (il pannello la mostra già: «scade il …»);

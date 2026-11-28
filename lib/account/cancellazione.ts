@@ -503,7 +503,7 @@ async function elencaCartella(
  * (migrations/024) oggi non la scrive nessuno, ma un file scritto lì restava in cod-proof dopo la
  * cancellazione dell'account. È lo stesso elenco del passo degli orfani (COLONNE_PROVE in
  * lib/privacy/potature-ritenzione.ts) e della scadenza dei 90 giorni (`foto_consegna_da_cancellare`,
- * migrazione onda3_R17_1): una prova li confronta.
+ * migrazione 999zd): una prova li confronta.
  */
 export const COLONNE_DELLE_PROVE_DI_CONSEGNA = [
   'cash_photo_url',
@@ -771,7 +771,7 @@ export async function togliLaSchedaDalFornitoreKyc(admin: Admin, userId: string)
  * degli ordini: lo stacco `user_id`/`seller_id`/`rider_id`/`cash_collected_by`
  * = NULL fatto dalla cascata di Auth non porta né token né spia, e veniva
  * respinto. Adesso i guardiani di ordini e profili lasciano passare quello
- * stacco, e solo quello (migrations/onda3_R04_1_lo_stacco_alla_cancellazione_
+ * stacco, e solo quello (migrations/999u_lo_stacco_alla_cancellazione_
  * passa_i_guardiani.sql, prova tests/sql/rls/onda3-r04-chi-ha-un-ordine-si-cancella).
  *
  * Nota: la riga del profilo punta a `auth.users` con ON DELETE CASCADE

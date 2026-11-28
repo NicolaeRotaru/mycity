@@ -34,7 +34,7 @@ export type Coupon = {
 /**
  * 28/11/2026 (onda3 R07-010, cucitura B: COLL-R07-010) — UNA REGOLA SOLA PER IL CARRELLO E LA CASSA.
  *
- * Il carrello (`check_coupon` nel database, migrazione onda3_R07_1) rifiuta un codice vecchio solo se
+ * Il carrello (`check_coupon` nel database, migrazione 999w) rifiuta un codice vecchio solo se
  * il VALORE non sta in piedi: una percentuale fuori da 1-100, uno sconto fisso a zero o sotto. La
  * cassa (`validateCoupon`) usava la regola intera del modulo dell'amministrazione, e rifiutava anche
  * una spesa minima negativa, un valore negativo su «spedizione gratuita» o gli usi massimi a zero:
@@ -55,7 +55,7 @@ export function erroreNelValoreDelCoupon(c: { type: string; value: number | stri
  * 28/11/2026 (onda3 R07-010) — UN CODICE CHE NON STA IN PIEDI NON VALE.
  *
  * Il database accettava un codice PERCENT a 150: un cliente con 20 € di spesa si vedeva 30 € di
- * sconto e pagava un centesimo. Adesso i paletti stanno nel database (migrazione onda3_R07_1,
+ * sconto e pagava un centesimo. Adesso i paletti stanno nel database (migrazione 999w,
  * sezione ②: una percentuale va da 1 a 100, uno sconto fisso sopra zero, spesa minima e usi
  * massimi sensati), ma valgono per le scritture nuove: un codice storto scritto prima resta nella
  * tabella. Questa regola, la stessa dei paletti, la usa il modulo dell'amministrazione prima di

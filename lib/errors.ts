@@ -255,7 +255,7 @@ export function friendlyError(err: unknown, context?: { page?: string; action?: 
       trackErrorShown(e.code, e.message ?? '', context?.page);
       return 'Il nome del negozio è troppo lungo: al massimo 80 caratteri. Accorcialo e riprova.';
     }
-    // Onda 3 (R08-010) — Il vincolo dei 18 anni (profiles_maggiore_eta, migrazioni 156 e onda3_R08_1)
+    // Onda 3 (R08-010) — Il vincolo dei 18 anni (profiles_maggiore_eta, migrazioni 156 e 999x)
     // ha una frase sua: col 23514 generico chi aveva sbagliato la data non sapeva cosa correggere.
     if (e.code === '23514' && /profiles_maggiore_eta/.test(`${e.message ?? ''} ${e.details ?? ''}`)) {
       trackErrorShown(e.code, e.message ?? '', context?.page);

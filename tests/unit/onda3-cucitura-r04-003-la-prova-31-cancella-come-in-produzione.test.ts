@@ -9,11 +9,11 @@ import { join } from 'node:path';
  * l'account, la riga dell'ordine resti senza l'indirizzo di casa. Ma la DELETE da auth.users girava
  * ancora col token service_role messo a mano dal blocco ①-② (un set_config locale resta fino a fine
  * transazione), e il guardiano degli ordini lo prendeva per la chiave di servizio: la prova era verde
- * anche senza onda3_R04_1, mentre in produzione la cancellazione di chiunque avesse un ordine tornava
+ * anche senza 999u, mentre in produzione la cancellazione di chiunque avesse un ordine tornava
  * indietro («orders: modifica di un campo protetto non consentita»). In produzione la riga la cancella
  * il servizio di accesso di Supabase, come `supabase_auth_admin` e senza token.
  *
- * Provato sul Postgres locale: col file nuovo, database senza onda3_R04_1 → ERROR del guardiano;
+ * Provato sul Postgres locale: col file nuovo, database senza 999u → ERROR del guardiano;
  * con tutte le migrazioni → 6 controlli verdi. Il file vecchio era verde in tutti e due i casi.
  * Qui si guarda che la DELETE resti fatta come in produzione.
  */

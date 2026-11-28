@@ -12,7 +12,7 @@
 --   ⑤ la chiave è un'impronta (32 caratteri esadecimali), non il gruppo di pagamento in chiaro;
 --   ⑥ un ordine senza nessuna chiave del carrello ha la colonna vuota;
 --   ⑦ due clienti con la stessa stringa di gruppo non finiscono nello stesso giro.
--- Senza la parte ④ della migrazione onda3_R09_1 il file si ferma (la vista non ha `carrello`).
+-- Senza la parte ④ della migrazione 999y il file si ferma (la vista non ha `carrello`).
 -- =============================================================================
 
 BEGIN;

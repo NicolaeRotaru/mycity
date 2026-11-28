@@ -6,7 +6,7 @@ import { fintoAdmin, nuovoDatabase, type DatabaseFinto } from './aiuti/onda3-r11
  *
  * `iscriviAttivita` cercava l'utente dell'attività leggendo gli utenti di Supabase Auth a pagine da 1000, al
  * massimo 10: oltre i 10.000 la ricerca non arrivava in fondo e ogni iscrizione rispondeva «guasto» (503,
- * «Riprova fra poco»). Ora chiede alla funzione del database della migrazione onda3_R11_1, in una lettura.
+ * «Riprova fra poco»). Ora chiede alla funzione del database della migrazione 999za, in una lettura.
  * Casi (dato → atteso):
  *  · 12.000 utenti, nessuno è quest'attività, la funzione c'è → il negozio nasce, nessuna pagina di utenti letta;
  *  · la funzione trova l'utente col segno (titolare che ha accettato) → «già con accesso», nessun doppione;

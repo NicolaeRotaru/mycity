@@ -172,7 +172,7 @@ type RicercaUtente = { utente: UtenteTrovato | null; cercato: boolean; errore?: 
  *
  * Scorrere gli utenti a pagine ha un tetto (10 pagine da 1000): oltre i 10.000 utenti la ricerca non arriva in
  * fondo, e ogni nuova iscrizione di un negozio rispondeva «Riprova fra poco». La funzione della migrazione
- * onda3_R11_1 (`utente_dell_attivita_di_sistema`, solo il server, solo email di sistema) risponde in una lettura
+ * 999za (`utente_dell_attivita_di_sistema`, solo il server, solo email di sistema) risponde in una lettura
  * sola, con qualunque numero di utenti. Restituisce `null` quando non si può usare: la funzione non c'è ancora
  * (migrazione non applicata, PGRST202) o il client non la sa chiamare. Allora si scorre come prima.
  */

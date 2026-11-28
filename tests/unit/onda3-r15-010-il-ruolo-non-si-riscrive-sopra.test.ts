@@ -9,7 +9,7 @@
  * Forno ad amministratore. Nicola salva: la sua scrittura rimetteva «seller» sopra la promozione, senza
  * avviso. Ora la scrittura vale solo se il ruolo è ancora quello che Nicola aveva davanti.
  *
- * La riga nel registro delle azioni la scrive il database (migrazione onda3_R15_1): la sua prova è
+ * La riga nel registro delle azioni la scrive il database (migrazione 999zc): la sua prova è
  * tests/sql/rls/onda3-r15-il-cambio-di-ruolo-nel-registro.test.sql.
  *
  * Gira la pagina vera; la scrittura (`mutationFn`) gira davvero contro un database finto.

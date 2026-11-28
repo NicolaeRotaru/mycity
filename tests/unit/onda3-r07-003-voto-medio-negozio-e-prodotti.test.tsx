@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 /**
  * 28/11/2026 (onda3 R07-003) — IL VOTO MEDIO IN ANALISI DICE COSA CONTA.
  *
- * Il database (`andamento_del_negozio`, migrazione onda3_R07_1 sezione ①) adesso conta le
+ * Il database (`andamento_del_negozio`, migrazione 999w sezione ①) adesso conta le
  * recensioni al negozio, quelle della pagina Recensioni, insieme a quelle ai prodotti. La
  * voce chiedeva, se si sommano, di dirlo sotto il numero: qui la pagina VERA si monta con un
  * database finto e si legge la riga sotto «Voto medio». Una recensione sola è «1 recensione».

@@ -9,7 +9,7 @@
 --   ⑤ con la chiave di servizio (il server), svuotata e riscritta: una voce sola;
 --   ⑥ la voce ha l'id fisso della domanda.
 --   (Chi risponde a una domanda sua, guardando auth.uid(), resta provato da riparazione-s01-05.)
--- Senza la parte ② della migrazione onda3_R09_1 ② e ⑤ sono ROSSI (4 voci invece di 1);
+-- Senza la parte ② della migrazione 999y ② e ⑤ sono ROSSI (4 voci invece di 1);
 -- con la funzione della 930 di R14 (senza il controllo sul negozio) ④.
 -- =============================================================================
 

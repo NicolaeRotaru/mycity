@@ -11,7 +11,7 @@
 --     con le varianti. Prima: colonna_non_ammessa;
 --   ④ il negozio NON svuota il segno dello staff (resta fuori dalla sua lista);
 --   ⑤ il negozio non cambia il proprietario del prodotto, come prima.
--- Senza la sezione R10-009 di migrations/onda3_R10_1_minori_r10_database.sql
+-- Senza la sezione R10-009 di migrations/999z_minori_r10_database.sql
 -- ①, ② e ③ sono rossi. Tutto in transazione, ROLLBACK.
 -- =============================================================================
 

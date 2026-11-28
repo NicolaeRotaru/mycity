@@ -8,7 +8,7 @@
 --   ⑤ la conservazione che diventa «Frigorifero» (chiave scritta come capita) la sposta,
 --     gli allergeni no;
 --   ⑥ il negozio non la riporta indietro a mano dal browser.
--- Senza la sezione R13-021 di migrations/onda3_R13_1_il_recesso_si_toglie_solo_agli_alimenti.sql
+-- Senza la sezione R13-021 di migrations/999zb_il_recesso_si_toglie_solo_agli_alimenti.sql
 -- la colonna non c'è e il file è rosso. Tutto in transazione, ROLLBACK.
 -- =============================================================================
 

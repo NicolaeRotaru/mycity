@@ -5,7 +5,7 @@
 -- permessi): le due campanelle che nascono, al cliente e al negozio, dicono
 -- «fattorino» e non «rider». Controprova: il ritiro riesce e l'ordine passa a
 -- PICKED_UP, come prima; la campanella «Ordine pronto» (832) dice «fattorino».
--- Senza la sezione R10-004 di migrations/onda3_R10_1_minori_r10_database.sql
+-- Senza la sezione R10-004 di migrations/999z_minori_r10_database.sql
 -- è rossa. Tutto in transazione, ROLLBACK.
 -- =============================================================================
 

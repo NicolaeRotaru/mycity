@@ -467,7 +467,7 @@ function AdminUsersPageInner() {
    * la scrittura è condizionata al ruolo di partenza (`.eq('role', …)`, nel database, non letto prima):
    * se nel frattempo è cambiato non si scrive niente e la pagina lo dice. Ogni cambio di ruolo resta
    * nel registro delle azioni (audit_logs): lo scrive il database, nella stessa scrittura (migrazione
-   * onda3_R15_1), anche per un cambio fatto fuori da questa pagina.
+   * 999zc), anche per un cambio fatto fuori da questa pagina.
    */
   const saveUser = useMutation({
     mutationFn: async (vars: { id: string; ruoloDiPartenza: string; patch: Partial<Profile> }) => {

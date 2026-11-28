@@ -294,7 +294,7 @@ export const RIPROVA_DOPO_ERRORE_MS = 6 * 60 * 60_000;
  *
  * Senza Upstash il contatore di rate-limit e' uno per copia accesa: ogni copia concedeva il suo
  * ritentativo e ripagava la chiamata AI. Adesso il permesso si prende con UNA scrittura
- * condizionata su `products.external_sync_error_at` (migrazione onda3_R09_1): la riga si aggiorna
+ * condizionata su `products.external_sync_error_at` (migrazione 999y): la riga si aggiorna
  * solo se quella data e' vuota o piu' vecchia di sei ore, e chi la trova vince. Due copie insieme:
  * una trova la riga, l'altra zero righe. Niente lettura-poi-scrittura.
  * La data la scrivono anche i due punti che segnano 'error' (il giro a orario e doRefresh di

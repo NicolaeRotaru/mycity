@@ -784,7 +784,7 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
 
     // 28/11/2026 (onda 3, R06-011) — I CONTANTI ANCORA IN TASCA SI CONTANO ANCHE DAGLI ORDINI.
     // La conferma della rimessa di UN ordine scriveva `remitted_at` su tutta la giornata, anche con un
-    // altro incasso dello stesso giorno ancora in attesa (la corregge onda3_R06_1, da applicare): per
+    // altro incasso dello stesso giorno ancora in attesa (la corregge 999v, da applicare): per
     // il registro quei contanti non c'erano più, la guardia della cancellazione (999n, dagli ordini)
     // rinviava lo stesso, e qui suonava «nessuna ragione nostra». Come la guardia: gli ordini in
     // contanti consegnati e non ancora rimessi, e quelli in strada con l'incasso già dichiarato.

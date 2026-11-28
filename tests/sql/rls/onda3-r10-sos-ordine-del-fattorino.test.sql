@@ -8,7 +8,7 @@
 --   ④ SOS con un ordine libero, di nessun fattorino: rifiutato;
 --   ⑤ SOS a nome di un altro fattorino: rifiutato, come prima;
 --   ⑥ la ripresa del pulsante (stessa riga senza ordine) dopo il rifiuto si scrive.
--- Senza la sezione R10-002 di migrations/onda3_R10_1_minori_r10_database.sql
+-- Senza la sezione R10-002 di migrations/999z_minori_r10_database.sql
 -- ③ e ④ diventano rossi. Tutto in transazione, ROLLBACK.
 -- =============================================================================
 

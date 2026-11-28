@@ -5,7 +5,7 @@
  * mele lunedì (scheda: «Reso entro 14 giorni»), mercoledì spunta «escluso dal recesso», giovedì
  * la cliente chiede il reso per «Cambio idea»: rifiutato, con una promessa che al momento
  * dell'acquisto diceva il contrario (art. 49 c.1 lett. m Cod. Cons.). Ora il prodotto ricorda
- * quando è cambiato ciò che decide il recesso (`recesso_cambiato_il`, migrazione onda3_R13_1) e
+ * quando è cambiato ciò che decide il recesso (`recesso_cambiato_il`, migrazione 999zb) e
  * per gli ordini nati prima vale com'era.
  *
  * La rotta è quella vera; la banca dati è finta e risponde secondo i filtri.

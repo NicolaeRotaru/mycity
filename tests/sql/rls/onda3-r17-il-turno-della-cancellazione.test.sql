@@ -8,7 +8,7 @@
 -- (chiave di servizio) né dal browser. Il turno lo prende una scrittura sola e condizionata, lo stesso
 -- UPDATE di lib/account/turno-della-cancellazione.ts.
 --
--- Diventa rossa senza migrations/onda3_R17_1_il_turno_della_cancellazione_e_la_quarta_prova.sql.
+-- Diventa rossa senza migrations/999zd_il_turno_della_cancellazione_e_la_quarta_prova.sql.
 -- =============================================================================
 
 BEGIN;

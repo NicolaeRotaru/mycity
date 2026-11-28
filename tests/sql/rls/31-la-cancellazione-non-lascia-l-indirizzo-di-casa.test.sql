@@ -107,7 +107,7 @@ END $$;
 -- Supabase (deleteUser), che parla al database come `supabase_auth_admin` e
 -- senza nessun token nella sessione. Lo stacco del legame (`user_id` = NULL,
 -- ON DELETE SET NULL) e' un UPDATE su `orders` che il guardiano deve lasciar
--- passare da solo (onda3_R04_1, il blocco «lo stacco»). Qui prima la DELETE
+-- passare da solo (999u, il blocco «lo stacco»). Qui prima la DELETE
 -- girava ancora col token service_role messo a mano nel blocco ①-② (un
 -- set_config locale resta fino a fine transazione): il guardiano lo vedeva e
 -- la prova restava verde anche quando in produzione la cancellazione tornava

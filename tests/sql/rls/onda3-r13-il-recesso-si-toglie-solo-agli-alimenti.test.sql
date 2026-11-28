@@ -11,7 +11,7 @@
 --   ⑥ una spunta rimasta da prima su un maglione non blocca il cambio di prezzo
 --     riscritto con la colonna (la spunta cade);
 --   ⑦ la migrazione toglie le spunte gia' messe fuori dagli alimenti.
--- Senza migrations/onda3_R13_1_il_recesso_si_toglie_solo_agli_alimenti.sql
+-- Senza migrations/999zb_il_recesso_si_toglie_solo_agli_alimenti.sql
 -- ①, ②, ④, ⑤ e ⑦ sono rossi. Tutto in transazione, ROLLBACK.
 -- =============================================================================
 

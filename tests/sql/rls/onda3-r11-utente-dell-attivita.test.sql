@@ -5,7 +5,7 @@
 --   tests/sql/harness/apply.sh mycity_test
 --   psql -d mycity_test -f tests/sql/rls/onda3-r11-utente-dell-attivita.test.sql
 --
--- La funzione della migrazione onda3_R11_1 sostituisce la lettura a pagine degli utenti di Supabase Auth
+-- La funzione della migrazione 999za sostituisce la lettura a pagine degli utenti di Supabase Auth
 -- (al massimo 10.000) in lib/agenzia/nuova-attivita.ts. Casi (dato → atteso):
 --   ① l'email finta di un utente → quell'utente (iscrizione rimasta a metà, o titolare non ancora entrato);
 --   ② il segno app_metadata.email_di_sistema di un utente con l'email vera → lui (titolare che ha accettato);

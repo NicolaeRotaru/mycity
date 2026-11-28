@@ -181,7 +181,7 @@ export default function RiderDashboardPage() {
           .in('delivery_status', STATI_DELLE_MIE_CONSEGNE_APERTE)
           .order('created_at', { ascending: true }),
       ]);
-      // Prima della migrazione onda3_R09_1 la vista non ha `carrello`: si rilegge senza, e ogni ordine
+      // Prima della migrazione 999y la vista non ha `carrello`: si rilegge senza, e ogni ordine
       // resta un giro a sé, come prima. Una lettura caduta per un altro motivo resta quella.
       const bacheca = bachecaColCarrello.error && mancaLaColonnaDelCarrello(bachecaColCarrello.error)
         ? await leggiBacheca(COLONNE_DELLA_BACHECA)

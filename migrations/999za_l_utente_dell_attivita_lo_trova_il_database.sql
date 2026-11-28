@@ -1,4 +1,4 @@
--- onda3_R11_1 — L'utente di un'attività iscritta dal sito lo trova il database (28/11/2026, onda 3 · R11-006).
+-- 999za — L'utente di un'attività iscritta dal sito lo trova il database (28/11/2026, onda 3 · R11-006).
 -- Nome provvisorio: il numero lo dà la regia.
 --
 -- IL DIFETTO. Prima di creare un negozio (modulo 12 di n8n, pulsante «Aggiungi attività» dell'agente),

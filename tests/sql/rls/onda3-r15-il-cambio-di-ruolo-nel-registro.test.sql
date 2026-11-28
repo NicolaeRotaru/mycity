@@ -5,7 +5,7 @@
 --
 -- Un amministratore, con la sua sessione (come il pannello Utenti dal browser):
 --  ① promuove un cliente a negozio: nasce UNA riga in audit_logs, con lui come
---    autore e i due ruoli (senza la migrazione onda3_R15_1 le righe sono zero:
+--    autore e i due ruoli (senza la migrazione 999zc le righe sono zero:
 --    è il difetto della voce);
 --  ② promuove il negozio ad amministratore: un'altra riga;
 --  ③ la scrittura col ruolo di partenza vecchio (la pagina del secondo

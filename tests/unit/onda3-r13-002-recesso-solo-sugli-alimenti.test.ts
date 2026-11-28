@@ -6,7 +6,7 @@
  * rifiutava scrivendo a nome di MyCity che il maglione «è fresco o fatto su ordinazione, e la legge
  * non permette il reso». Il fatto firmato `legale.recesso-esclusi` esclude solo i freschi e quello
  * che si prepara su ordinazione. Ora: la spunta vale solo su un alimento (porta del venditore,
- * rotta dei resi, database con la migrazione onda3_R13_1), e il rifiuto dice il motivo vero.
+ * rotta dei resi, database con la migrazione 999zb), e il rifiuto dice il motivo vero.
  *
  * La rotta e la porta sono quelle vere; la banca dati è finta e risponde secondo i filtri.
  */

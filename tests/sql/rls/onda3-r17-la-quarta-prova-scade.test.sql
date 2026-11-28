@@ -7,7 +7,7 @@
 -- delivery_signature_url: un file scritto lì restava in cod-proof oltre i 90 giorni. Le tre colonne di
 -- prima continuano a valere.
 --
--- Diventa rossa senza la parte ② di migrations/onda3_R17_1_il_turno_della_cancellazione_e_la_quarta_prova.sql.
+-- Diventa rossa senza la parte ② di migrations/999zd_il_turno_della_cancellazione_e_la_quarta_prova.sql.
 -- =============================================================================
 
 BEGIN;

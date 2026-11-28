@@ -435,7 +435,7 @@ async function controllaCheSiPossaVendere(
  * rifiutava il ripensamento come se la legge lo escludesse. Il fatto `legale.recesso-esclusi`
  * esclude solo i freschi e quello che si prepara su ordinazione: la spunta si scrive solo se il
  * prodotto (con la categoria nuova, se cambia) sta sotto Alimentari. Toglierla si può sempre. Il
- * database ripete la regola (migrazione onda3_R13_1) per chi scrive senza passare di qui.
+ * database ripete la regola (migrazione 999zb) per chi scrive senza passare di qui.
  */
 async function controllaLEsclusioneDalRecesso(
   db: ClientDelCatalogo,

@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
  *
  * L'amministratore che scriveva «150» invece di «15» salvava senza un messaggio, e la cassa
  * calcolava 30 € di sconto su 20 € di spesa. I paletti veri stanno nel database (migrazione
- * onda3_R07_1, sezione ②, provata da tests/sql/rls/onda3-r07-i-paletti-degli-sconti-e-dei-soldi.test.sql);
+ * 999w, sezione ②, provata da tests/sql/rls/onda3-r07-i-paletti-degli-sconti-e-dei-soldi.test.sql);
  * qui si prova la stessa regola nei due posti del sito:
  *  · il modulo dell'amministrazione (la pagina VERA, montata) non manda un codice al 150%;
  *  · la cassa (`validateCoupon`) non applica un codice storto rimasto da prima.

@@ -11,7 +11,7 @@
 --
 -- Diventa rossa se si toglie il blocco «lo stacco» da enforce_order_update_rules
 -- o da enforce_profile_update_rules
--- (migrations/onda3_R04_1_lo_stacco_alla_cancellazione_passa_i_guardiani.sql).
+-- (migrations/999u_lo_stacco_alla_cancellazione_passa_i_guardiani.sql).
 -- =============================================================================
 
 BEGIN;

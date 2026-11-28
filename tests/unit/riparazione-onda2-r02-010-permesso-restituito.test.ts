@@ -61,7 +61,7 @@ vi.mock('@/lib/supabase/server', () => {
       neq: () => q,
       or: () => { filtro = 'sani'; return q; },
       update: (v: Record<string, unknown>) => {
-        // Onda 3 (R09-003) — Qui il database e' quello di prima della migrazione onda3_R09_1: la
+        // Onda 3 (R09-003) — Qui il database e' quello di prima della migrazione 999y: la
         // colonna del freno non c'e' e PostgREST rifiuta la scrittura; il freno resta il contatore.
         // Il freno nel database lo prova tests/unit/onda3-r09-003-freno-nel-database.test.ts.
         if ('external_sync_error_at' in v) {

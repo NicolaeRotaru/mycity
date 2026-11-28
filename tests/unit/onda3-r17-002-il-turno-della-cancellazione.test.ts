@@ -6,7 +6,7 @@
  * spariva lo stesso. Adesso il giro prende il turno dell'account (una scrittura condizionata su
  * `deletion_processing_at`, lib/account/turno-della-cancellazione.ts) prima dei passi irreversibili;
  * finché il turno è suo il database non lascia azzerare la richiesta (il guardiano della migrazione
- * onda3_R17_1, provato in tests/sql/rls/onda3-r17-il-turno-della-cancellazione.test.sql: qui lo fa
+ * 999zd, provato in tests/sql/rls/onda3-r17-il-turno-della-cancellazione.test.sql: qui lo fa
  * il finto) e la rotta di annullo risponde 409. Se la cancellazione non va a termine il turno si lascia.
  *
  * Le rotte vere (il giro e l'annullo), il database finto in memoria; cancellaAccount è finta e dentro
@@ -75,7 +75,7 @@ const ANNA = 'a1700000-0000-4000-8000-00000000000a';
 const BRUNO = 'b1700000-0000-4000-8000-00000000000b';
 const QUINDICI_MINUTI = 15 * 60_000;
 
-/** Il database finto, col guardiano dell'annullo della migrazione onda3_R17_1. */
+/** Il database finto, col guardiano dell'annullo della migrazione 999zd. */
 function laNotte(lista: Array<{ user_id: string; deleted_at: string }>, profili: Array<Record<string, unknown>>) {
   const giro = fintoGiroNotturno({
     tabelle: {

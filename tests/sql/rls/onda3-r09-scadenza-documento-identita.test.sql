@@ -7,7 +7,7 @@
 --   ③ il fattorino non la scrive dal browser (la scrive solo il server);
 --   ④ il fattorino scrive ancora dal browser la scadenza della patente (niente di più stretto di prima);
 --   ⑤ la chiave di servizio la scrive.
--- Senza la parte ③ della migrazione onda3_R09_1 il file si ferma al ① (la colonna non c'è).
+-- Senza la parte ③ della migrazione 999y il file si ferma al ① (la colonna non c'è).
 -- =============================================================================
 
 BEGIN;

@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  * Un prodotto importato in errore si ritenta al massimo una volta ogni sei ore: la chiamata AI
  * costa. Il freno era solo il contatore di lib/rate-limit.ts: senza Upstash ogni copia del sito
  * ha il suo, e ogni copia ripagava la chiamata. Adesso il permesso si prende con una scrittura
- * condizionata su products.external_sync_error_at (migrazione onda3_R09_1), che vedono tutte.
+ * condizionata su products.external_sync_error_at (migrazione 999y), che vedono tutte.
  *
  * «Una copia del sito» qui e' un grafo di moduli nuovo (vi.resetModules): contatore in memoria
  * vuoto, come una funzione Vercel appena accesa. Il database finto e' uno solo per tutte, e fa

@@ -10,7 +10,7 @@
 -- L'amministratore apre la pagina delle rimesse quando c'è solo A, la conta e preme «Conferma»: A
 -- diventa pagabile, B resta in attesa. Prima la funzione scriveva lo stesso `remitted_at` sulla
 -- giornata: per il registro i contanti di B non c'erano più (la guardia della cancellazione e il
--- sorvegliante leggono lì). Con onda3_R06_1 la giornata resta aperta finché c'è B; la conferma di B
+-- sorvegliante leggono lì). Con 999v la giornata resta aperta finché c'è B; la conferma di B
 -- la chiude. Senza la migrazione la prova è ROSSA sul primo controllo della giornata.
 -- Tutto in transazione, ROLLBACK.
 -- =============================================================================

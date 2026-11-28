@@ -7,7 +7,7 @@ import type { NextRequest } from 'next/server';
  * giorno ancora in attesa. Il sorvegliante delle cancellazioni (operational-alerts, punto 11) legge
  * solo il registro: per lui quel fattorino non aveva più contanti in tasca e la sua cancellazione
  * rinviata (la guardia della 999n conta dagli ordini e la rinvia di proposito) suonava come «non
- * eseguita senza una ragione nostra». La funzione la corregge la migrazione onda3_R06_1 (prova SQL:
+ * eseguita senza una ragione nostra». La funzione la corregge la migrazione 999v (prova SQL:
  * tests/sql/rls/onda3-r06-la-rimessa-chiude-la-giornata-solo-se-non-resta-niente.test.sql); qui il
  * sorvegliante conta anche gli ordini, come la guardia.
  *

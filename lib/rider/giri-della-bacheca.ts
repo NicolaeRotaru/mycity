@@ -8,7 +8,7 @@
  * mostra insieme, come un giro solo, col compenso del giro e un solo «Accetta».
  *
  * La chiave del carrello arriva dalla vista `ordini_disponibili_rider` (colonna `carrello`,
- * migrazione onda3_R09_1): un'impronta (md5) del cliente e del carrello, mai l'id del pagamento.
+ * migrazione 999y): un'impronta (md5) del cliente e del carrello, mai l'id del pagamento.
  * Prima della migrazione la vista non ha la colonna: la bacheca si rilegge senza e ogni ordine
  * resta un giro a sé, come prima.
  */

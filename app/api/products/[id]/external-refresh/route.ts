@@ -115,7 +115,7 @@ async function doRefresh(
       .eq('id', id);
     // Onda 3 (R09-003) — L'ora dell'errore nel database: il freno di sei ore parte da qui, per ogni
     // copia del sito (ritentoDopoErroreConsentito). A parte e senza guardare l'esito: prima della
-    // migrazione onda3_R09_1 la colonna non c'e', e lo stato 'error' qui sopra si scrive lo stesso.
+    // migrazione 999y la colonna non c'e', e lo stato 'error' qui sopra si scrive lo stesso.
     await admin
       .from('products')
       .update({ external_sync_error_at: new Date().toISOString() })

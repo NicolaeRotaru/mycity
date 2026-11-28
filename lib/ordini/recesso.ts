@@ -42,7 +42,7 @@ export type ProdottoPerIlRecesso = {
  * Alimentari (o di una sua sottocategoria, o di una categoria con l'obbligo degli allergeni,
  * migrazione 363): una torta su ordinazione, una pasta fresca fuori dalle sottocategorie dei freschi.
  * Su ogni altro prodotto non si mette (modulo, porta del venditore, database: migrazione
- * onda3_R13_1) e, se c'è da prima, non toglie il recesso: il reso nasce e decide il negozio.
+ * 999zb) e, se c'è da prima, non toglie il recesso: il reso nasce e decide il negozio.
  */
 export const ESCLUSIONE_SOLO_PER_GLI_ALIMENTI =
   'Si può escludere dal recesso solo un alimento fresco o preparato su ordinazione (categoria Alimentari): per gli altri prodotti il cliente ha 14 giorni per ripensarci.';
@@ -105,7 +105,7 @@ export function esclusoDalRecesso(prodotto: ProdottoPerIlRecesso | null | undefi
  * (o spostava il prodotto fra i freschi, o lo segnava «Frigorifero»), e anche chi aveva comprato
  * quando la scheda prometteva i 14 giorni si vedeva rifiutare il ripensamento. Il database segna
  * quando è cambiato l'ultima volta ciò che decide il recesso (`recesso_cambiato_il`, migrazione
- * onda3_R13_1): se è dopo la nascita dell'ordine, per quell'ordine il prodotto non ha esclusioni
+ * 999zb): se è dopo la nascita dell'ordine, per quell'ordine il prodotto non ha esclusioni
  * (né spunta, né categoria, né conservazione) e il reso lo decide il negozio. Senza la data (prima
  * della migrazione) o senza la nascita dell'ordine il prodotto resta com'è.
  */

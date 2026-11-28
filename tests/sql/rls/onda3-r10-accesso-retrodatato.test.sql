@@ -11,7 +11,7 @@
 --     scritte in tutti e due gli ordini): una riga sola, il freno vale anche lì;
 --   ④ stessa scheda, 10 minuti PRIMA di un accesso già scritto: è la seconda copia;
 --   ⑤ la rotta (adesso, come sempre): un doppione di adesso si scarta ancora.
--- Senza la sezione R10-003 di migrations/onda3_R10_1_minori_r10_database.sql
+-- Senza la sezione R10-003 di migrations/999z_minori_r10_database.sql
 -- ① e ② sono rossi. Tutto in transazione, ROLLBACK.
 -- =============================================================================
 

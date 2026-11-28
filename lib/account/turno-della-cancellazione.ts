@@ -19,7 +19,7 @@ type Admin = ReturnType<typeof getAdminSupabase>;
  *    condizionata (`deletion_processing_at` = adesso, solo se sul profilo c'è ancora la richiesta
  *    letta nella lista e nessun altro giro ha un turno vivo). Se non torna la riga, l'account si salta;
  *  · l'annullo azzera la richiesta come prima, ma il guardiano del database
- *    (`la_cancellazione_in_corso_non_si_annulla`, migrazione onda3_R17_1) lo respinge finché il
+ *    (`la_cancellazione_in_corso_non_si_annulla`, migrazione 999zd) lo respinge finché il
  *    turno è vivo: la rotta risponde 409 con la frase giusta, mai «annullata» per un account che
  *    sta sparendo;
  *  · se la cancellazione non va a termine (un guasto, i contanti da versare) il giro LASCIA il
