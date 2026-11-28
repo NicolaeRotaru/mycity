@@ -1,5 +1,6 @@
 import type Stripe from 'stripe';
 import { getStripe } from './client';
+import { eChiaveDiProva } from './conto-di-prova';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
 import { sendEmail } from '@/lib/email/client';
@@ -77,6 +78,58 @@ export async function applyConnectAccountStatus(
     .eq('stripe_account_id', acct.id)
     .select('id');
   return { error, righe: error ? null : Array.isArray(data) ? data.length : null };
+}
+
+/**
+ * 28/11/2026 (onda 3, R18-001) — UN CONTO CHE STRIPE NON CONOSCE PIÙ NON RESTA «COLLEGATO».
+ *
+ * Il caso: un collaudo con le chiavi di prova lascia sul profilo di Pane Quotidiano un conto di prova
+ * con i versamenti attivi; con le chiavi vere quel conto non esiste. Il bonifico guardava solo
+ * `stripe_payouts_enabled` sul profilo, Stripe rispondeva «No such destination», l'ordine tornava
+ * HELD e il giro ci riprovava ogni 15 minuti, senza fine; «Aggiorna stato» rispondeva «Errore Stripe»
+ * e il tasto «Collega Stripe» (l'unica strada che rifà il conto, lib/stripe/client.ts) il negozio coi
+ * flag accesi non lo vedeva. Adesso, quando Stripe dice che il conto non c'è (o non è più nostro),
+ * i flag del profilo si spengono: il bonifico aspetta in PENDING_SELLER_ONBOARDING e il negozio rivede
+ * «Collega Stripe». L'id del conto resta sul profilo: con le chiavi vere il collegamento lo riconosce
+ * sconosciuto e ne crea uno nuovo (client.ts), e nessun dato si perde.
+ *
+ * MAI CON UNA CHIAVE DI PROVA (lo stesso freno di R05-009, lib/stripe/conto-di-prova.ts): una chiave
+ * di prova non conosce i conti veri, e da un'anteprima collegata al database vero spegnerebbe i
+ * versamenti di un negozio vero. Lì non si tocca niente. Ritorna quante righe ha spento (0 se saltato).
+ */
+export async function spegniIlContoNonValido(accountId: string | null | undefined): Promise<number> {
+  if (!accountId || eChiaveDiProva()) return 0;
+  try {
+    const { data, error } = await getAdminSupabase()
+      .from('profiles')
+      .update({ stripe_charges_enabled: false, stripe_payouts_enabled: false, stripe_details_submitted: false })
+      .eq('stripe_account_id', accountId)
+      .select('id');
+    if (error) {
+      logger.error('[stripe] conto non valido: flag del profilo non spenti', { accountId, message: error.message });
+      return 0;
+    }
+    const righe = Array.isArray(data) ? data.length : 0;
+    logger.warn('[stripe] conto Connect sconosciuto a queste chiavi: flag del profilo spenti, il negozio deve ricollegarsi', { accountId, righe });
+    return righe;
+  } catch (err) {
+    logger.error('[stripe] conto non valido: flag del profilo non spenti', { accountId, err });
+    return 0;
+  }
+}
+
+/**
+ * Il bonifico è stato rifiutato perché il conto di destinazione non esiste per queste chiavi, o non
+ * è più collegato alla piattaforma. Un errore permanente: ritentarlo non serve finché il negozio non
+ * si ricollega. «No such …» su altro (per esempio l'addebito di `source_transaction`) non lo è.
+ */
+export function destinazioneNonValida(err: unknown): boolean {
+  const e = (err ?? {}) as { code?: string; param?: string; message?: string; raw?: { code?: string; param?: string; message?: string } };
+  const codice = e.code ?? e.raw?.code;
+  const campo = e.param ?? e.raw?.param;
+  const testo = String(e.message ?? e.raw?.message ?? '');
+  if (codice === 'account_invalid') return true;
+  return codice === 'resource_missing' && (campo === 'destination' || /no such destination/i.test(testo));
 }
 
 export type PayoutResult =
@@ -414,6 +467,16 @@ export async function releaseOrderPayout(orderId: string): Promise<PayoutResult>
     return await registraIlBonificoAlNegozio(order.id, transfer.id, daVersare);
   } catch (err) {
     logger.error('[stripe] transfer failed', err);
+    // 28/11/2026 (onda 3, R18-001) — Il conto di destinazione non esiste (o non è più nostro): non è
+    // un guasto da ritentare ogni 15 minuti. L'ordine aspetta il nuovo collegamento come chi non l'ha
+    // mai fatto (PENDING_SELLER_ONBOARDING), e con le chiavi vere i flag del profilo si spengono, così
+    // il negozio rivede «Collega Stripe» e il giro non ci riprova finché non si ricollega. Nessun soldo
+    // è uscito: il bonifico è stato rifiutato.
+    if (destinazioneNonValida(err)) {
+      await admin.from('orders').update({ payout_status: 'PENDING_SELLER_ONBOARDING' }).eq('id', order.id).eq('payout_status', 'PROCESSING');
+      await spegniIlContoNonValido(seller.stripe_account_id);
+      return { ok: false, code: 'SELLER_NOT_READY', reason: 'Il conto Stripe del negozio non esiste più per queste chiavi: va ricollegato' };
+    }
     // Ripristina HELD: il prossimo cron ritenterà con lo stesso idempotencyKey (safe).
     // R17-025 — solo se il turno è ancora nostro: un rimborso pieno arrivato nel frattempo ha chiuso
     // il bonifico (REFUNDED), e rimetterlo HELD lo farebbe pagare al giro dopo.
