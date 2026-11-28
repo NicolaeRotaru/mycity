@@ -5,7 +5,6 @@ import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest
 import { act, type ComponentType } from 'react';
 import { monta, testoVisibile } from './aiuti/monta-componente';
 import { accendi } from './aiuti/schermo';
-import { indirizzoContatto } from '@/lib/contatti-pubblici';
 
 /**
  * R02-009 — CHI SCEGLIE «RIDER» NELL'ISCRIZIONE E POI PREME GOOGLE DIVENTA CLIENTE.
@@ -18,6 +17,13 @@ import { indirizzoContatto } from '@/lib/contatti-pubblici';
  * anti-robot rotto, con Rider scelto, non consigliano Google. Con Acquirente tutto resta com'è.
  *
  * Qui si monta la pagina VERA e si guarda quello che vede la persona.
+ *
+ * 28/11/2026 (onda3 R07-008, R07-009) — IL FATTORINO NON SI ISCRIVE PIÙ DAL SITO. Con la decisione 1
+ * del 26/10 il reclutamento pubblico è chiuso: la mattonella «Rider» non c'è più, e chi arriva da un
+ * vecchio link ?role=rider legge che i fattorini li cerchiamo di persona, col link alla pagina dei
+ * fattorini. Il difetto di R02-009 (la candidatura da fattorino persa passando da Google) non può più
+ * succedere: dal modulo non nasce nessun fattorino. Le prove con «Rider» scelto sono diventate le prove
+ * che «Rider» non si sceglie più; le controprove sul cliente restano com'erano.
  */
 
 const avvisi = vi.hoisted(() => ({ errori: [] as string[] }));
@@ -76,14 +82,6 @@ async function aspettaChe(vero: () => boolean, ms = 3000) {
     });
   }
 }
-function scrivi(campo: HTMLInputElement, valore: string) {
-  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
-  void act(() => {
-    setter.call(campo, valore);
-    campo.dispatchEvent(new window.Event('input', { bubbles: true }));
-  });
-}
-
 /** Il riquadro anti-robot: `rotto` = il riquadro non si apre (il componente vero chiama onError). */
 function antiRobot(rotto: boolean) {
   w.__turnstileLoaded = true;
@@ -124,11 +122,15 @@ function mattonella(radice: HTMLElement, titolo: string): HTMLButtonElement {
 }
 
 describe('R02-009 · con «Rider» scelto l’iscrizione non offre Google, che creerebbe un cliente', () => {
-  it('IL CASO CHE ROMPEVA — dal link /sign-up?role=rider: nessun pulsante Google e la riga che spiega', async () => {
+  it('onda3 R07-008 — dal vecchio link /sign-up?role=rider: niente mattonella «Rider», la frase «di persona» e il link alla pagina dei fattorini', async () => {
     const s = await apri('/sign-up?role=rider');
-    expect(mattonella(s.radice, 'Rider').getAttribute('aria-pressed'), 'controprova: il ruolo dal link è Rider').toBe('true');
-    expect(pulsanteGoogle(s.radice), 'con Rider scelto c’è ancora il pulsante Google: chi lo preme diventa cliente').toBeUndefined();
-    expect(testoVisibile(s.radice)).toContain(RIGA_FATTORINO);
+    const titoli = [...s.radice.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].map((b) => b.textContent ?? '');
+    expect(titoli.some((t) => /Rider/.test(t)), 'la mattonella «Rider» è ancora lì').toBe(false);
+    expect(mattonella(s.radice, 'Acquirente').getAttribute('aria-pressed'), 'dal vecchio link il ruolo resta cliente').toBe('true');
+    expect(testoVisibile(s.radice)).toContain('Per ora i fattorini li cerchiamo di persona');
+    const link = [...s.radice.querySelectorAll<HTMLAnchorElement>('a')].find((a) => /leggi come fare/.test(a.textContent ?? ''));
+    expect(link?.getAttribute('href')).toBe('/fattorini');
+    expect(testoVisibile(s.radice)).not.toContain(RIGA_FATTORINO);
   });
 
   it('col ruolo cliente (dal link o predefinito) il pulsante Google c’è, e la riga no', async () => {
@@ -141,52 +143,14 @@ describe('R02-009 · con «Rider» scelto l’iscrizione non offre Google, che c
     }
   });
 
-  it('scegliendo la mattonella «Rider» Google sparisce, tornando ad «Acquirente» ricompare', async () => {
+  it('onda3 R07-008 — le mattonelle sono due, «Acquirente» e «Venditore»: «Rider» non si sceglie più', async () => {
     const s = await apri('/sign-up');
-    expect(pulsanteGoogle(s.radice)).toBeDefined();
-    s.agisci(() => mattonella(s.radice, 'Rider').click());
-    expect(pulsanteGoogle(s.radice), 'scelto Rider con la mattonella, il pulsante Google è ancora lì').toBeUndefined();
-    expect(testoVisibile(s.radice)).toContain(RIGA_FATTORINO);
-    s.agisci(() => mattonella(s.radice, 'Acquirente').click());
-    expect(pulsanteGoogle(s.radice)).toBeDefined();
-    expect(testoVisibile(s.radice)).not.toContain(RIGA_FATTORINO);
+    const titoli = [...s.radice.querySelectorAll<HTMLButtonElement>('fieldset button[aria-pressed]')].map((b) => (b.textContent ?? '').trim());
+    expect(titoli).toHaveLength(2);
+    expect(titoli.some((t) => t.startsWith('Acquirente'))).toBe(true);
+    expect(titoli.some((t) => t.startsWith('Venditore'))).toBe(true);
+    expect(testoVisibile(s.radice), 'senza il vecchio link la frase sui fattorini non serve').not.toContain('li cerchiamo di persona');
   });
-
-  it('col riquadro anti-robot rotto e Rider scelto, né la riga né il messaggio a comparsa consigliano Google', async () => {
-    const iscrizioni: unknown[] = [];
-    g.__AUTH_FINTA__ = { signUp: (d) => (iscrizioni.push(d), { data: { user: null, session: null }, error: null }) };
-    vi.stubGlobal('fetch', async (dove: unknown) => {
-      iscrizioni.push(String(dove));
-      return { ok: false, status: 400, json: async () => ({ ok: false, error: { code: 'INVALID_REQUEST', message: 'CAPTCHA mancante' } }) };
-    });
-    g.__NAVIGAZIONI__ = [];
-    const s = await apri('/sign-up?role=rider', { antiRobotRotto: true });
-
-    const motivo = 'Il controllo anti-bot non si è aperto.';
-    await aspettaChe(() => testoVisibile(s.radice).includes(motivo));
-    const riquadro = s.radice.querySelector<HTMLElement>('p[role="alert"]');
-    expect(riquadro, 'il componente anti-robot non ha segnalato il guasto: la prova non guarda niente').not.toBeNull();
-    const testoRiquadro = testoVisibile(riquadro);
-    expect(testoRiquadro).toContain(motivo);
-    expect(testoRiquadro).toMatch(/non può partire/);
-    expect(testoRiquadro, 'col riquadro rotto si consiglia Google a chi ha scelto Rider').not.toMatch(/Google/);
-    expect(riquadro!.querySelector('a')?.getAttribute('href')).toBe(`mailto:${indirizzoContatto('info')}`);
-
-    scrivi(s.radice.querySelector<HTMLInputElement>('#signup-email')!, 'rider@esempio.it');
-    scrivi(s.radice.querySelector<HTMLInputElement>('#signup-password')!, 'una-password-lunga');
-    s.agisci(() => s.radice.querySelector<HTMLInputElement>('#signup-consenso')!.click());
-    void act(() => {
-      s.radice.querySelector('form')!.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    });
-    await aspettaChe(() => avvisi.errori.length > 0, 600);
-
-    expect(iscrizioni, 'senza gettone il modulo è partito lo stesso').toHaveLength(0);
-    const avviso = avvisi.errori.at(-1) ?? '';
-    expect(avviso, 'premuto «Registrati» col riquadro rotto non è comparso nessun messaggio').not.toBe('');
-    expect(avviso.startsWith(motivo)).toBe(true);
-    expect(avviso).toMatch(/non può partire/);
-    expect(avviso, `il messaggio a comparsa consiglia Google a chi ha scelto Rider: «${avviso}»`).not.toMatch(/Google/);
-  }, 30000);
 
   it('controprova: col riquadro rotto e Acquirente scelto la riga consiglia ancora Google, come prima', async () => {
     const s = await apri('/sign-up?role=buyer', { antiRobotRotto: true });

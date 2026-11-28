@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { mailtoContatto } from '@/lib/contatti-pubblici';
+import { FRASE_FATTORINI_DI_PERSONA, PAGINA_FATTORINI } from '@/lib/fattorini-di-persona';
 import {
   Briefcase, Store, Bike, Laptop, ArrowRight, MapPin, CalendarClock,
   TrendingUp, HeartHandshake, Clock, Mail,
@@ -32,9 +33,11 @@ const PATHS = [
   {
     Icon: Bike,
     title: 'Consegnare a Piacenza',
-    body: 'Se ti interessa consegnare a Piacenza, iscriviti e scrivici. Oggi non promettiamo né turni né un compenso fisso: ne parliamo insieme, caso per caso.',
-    href: '/sign-up?role=rider',
-    cta: 'Iscriviti come fattorino',
+    // 28/11/2026 (onda3 R07-008) — Diceva «iscriviti» e mandava a /sign-up?role=rider: un account che il
+    // portiere poi teneva fuori. Decisione 1 del 26/10: i fattorini li cerchiamo di persona.
+    body: `${FRASE_FATTORINI_DI_PERSONA} Se ti interessa, scrivici: oggi non promettiamo né turni né un compenso fisso, ne parliamo insieme, caso per caso.`,
+    href: PAGINA_FATTORINI,
+    cta: 'Come fare',
   },
   {
     Icon: Laptop,

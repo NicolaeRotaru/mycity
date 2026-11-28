@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { FRASE_RESO, frasePagamento } from '@/lib/promesse-pubbliche';
 import { CONSEGNA_ALL_ORA_CHE_SCEGLI } from '@/lib/promessa-consegna';
 import Link from 'next/link';
+import { PAGINA_FATTORINI } from '@/lib/fattorini-di-persona';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase/client';
 import { friendlyError } from '@/lib/errors';
@@ -212,7 +213,12 @@ export function AuthAlternatives({
   );
 }
 
-/** Blocco reclutamento venditore / rider. */
+/**
+ * Blocco reclutamento venditore / fattorino.
+ * 28/11/2026 (onda3 R07-008) — «Diventa rider · Consegna e guadagna» mandava a /sign-up?role=rider,
+ * un'iscrizione che il portiere poi teneva fuori. Decisione 1 del 26/10: i fattorini li cerchiamo di
+ * persona e «Diventa rider» porta a un contatto (lib/fattorini-di-persona.ts).
+ */
 export function SellerRiderRecruit() {
   return (
     <div className="mt-6 border-t border-cream-300 pt-5">
@@ -231,15 +237,15 @@ export function SellerRiderRecruit() {
           </span>
         </Link>
         <Link
-          href="/sign-up?role=rider"
+          href={PAGINA_FATTORINI}
           className="flex flex-1 items-center gap-2.5 rounded-xl border border-cream-300 bg-white p-3 transition-colors hover:border-primary-300 hover:bg-cream-50"
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-100">
             <Bike size={18} className="text-primary-700" aria-hidden />
           </span>
           <span className="min-w-0">
-            <span className="block text-[13.5px] font-bold text-ink-900">Diventa rider</span>
-            <span className="block text-xs text-ink-500">Consegna e guadagna</span>
+            <span className="block text-[13.5px] font-bold text-ink-900">Consegnare con noi</span>
+            <span className="block text-xs text-ink-500">Per ora di persona: scrivici</span>
           </span>
         </Link>
       </div>
