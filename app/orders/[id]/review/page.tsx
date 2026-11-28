@@ -270,8 +270,8 @@ export default function OrderReviewPage(props: { params: Promise<{ id: string }>
       {chiediFattorino && (
         <div className="bg-white border rounded-xl p-6 space-y-4">
           <div>
-            <p className="font-semibold text-ink-900 flex items-center gap-1.5"><Bike size={16} strokeWidth={2.2} aria-hidden /> {order.rider?.full_name ?? 'Il tuo rider'}</p>
-            <p className="text-xs text-ink-500 mb-3">Com'è stato il rider? Puntualità, gentilezza.</p>
+            <p className="font-semibold text-ink-900 flex items-center gap-1.5"><Bike size={16} strokeWidth={2.2} aria-hidden /> {order.rider?.full_name ?? 'Il tuo fattorino'}</p>
+            <p className="text-xs text-ink-500 mb-3">Com'è stato il fattorino? Puntualità, gentilezza.</p>
             <StarRating value={riderRating} onChange={setRiderRating} etichetta="Il tuo voto sul fattorino" />
             <Textarea
               value={riderComment}
