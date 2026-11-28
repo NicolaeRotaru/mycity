@@ -657,7 +657,7 @@ export function refundIssuedTemplate(args: {
     modo === 'credito' ? 'Rimborso in credito MyCity' : modo === 'bonifico' ? 'Rimborso con bonifico' : 'Rimborso in credito MyCity e con bonifico';
   const [bottoneUrl, bottone] = modo === 'credito' ? [creditoUrl, 'Vedi il tuo credito'] : [orderUrl, 'Vedi dettaglio'];
   const body = `
-    <h1 style="margin:0 0 16px;font-size:22px;font-weight:700;color:${COLORI.titolo}">💶 ${titolo}</h1>
+    <h1 style="margin:0 0 16px;font-size:22px;font-weight:700;color:${COLORI.titolo}">${titolo}</h1>
     ${righe[0]}
     ${rigaMotivo}
     ${righe.slice(1).join('\n    ')}
@@ -665,10 +665,10 @@ export function refundIssuedTemplate(args: {
   `;
   const oggetto =
     modo === 'credito'
-      ? `💶 Rimborso in credito MyCity per l'ordine ${ordine} — ${importo}`
+      ? `Rimborso in credito MyCity per l'ordine ${ordine} — ${importo}`
       : modo === 'bonifico'
-        ? `💶 Rimborso di ${importo} per l'ordine ${ordine}: rispondi con il tuo IBAN`
-        : `💶 Rimborso di ${importo} per l'ordine ${ordine}: credito MyCity e bonifico`;
+        ? `Rimborso di ${importo} per l'ordine ${ordine}: rispondi con il tuo IBAN`
+        : `Rimborso di ${importo} per l'ordine ${ordine}: credito MyCity e bonifico`;
   return {
     subject: oggetto,
     html: shell(titolo, body),

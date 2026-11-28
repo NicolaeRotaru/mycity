@@ -272,7 +272,7 @@ describe('dopo le rotte vere: la pagina dice il bonifico, con la cifra dei conta
     // rimborso a `refundOrder` con un «riprova» che non riuscirà mai.
     await reclamoChiuso(4000);
     expect(ordine().payment_status).toBe('REFUNDED');
-    const avvisiPrima = finto.db.tabelle.notifications.filter((n) => n.title === '💶 Bonifico di rimborso da fare').length;
+    const avvisiPrima = finto.db.tabelle.notifications.filter((n) => n.title === 'Bonifico di rimborso da fare').length;
     expect(avvisiPrima).toBe(1);
 
     finto.utente = 'giulia';
@@ -293,7 +293,7 @@ describe('dopo le rotte vere: la pagina dice il bonifico, con la cifra dei conta
     expect(JSON.stringify(await deciso.json())).toContain('già stato rimborsato per intero');
     expect(JSON.stringify(finto.db.tabelle.returns.find((r) => r.id === id)), 'il reso è cambiato: il negozio ha preso il turno').toBe(resoPrima);
     expect(finto.db.rpc.slice(rpcPrima).map((x) => x.nome)).not.toContain('accumula_rimborso');
-    expect(finto.db.tabelle.notifications.filter((n) => n.title === '💶 Bonifico di rimborso da fare')).toHaveLength(1);
+    expect(finto.db.tabelle.notifications.filter((n) => n.title === 'Bonifico di rimborso da fare')).toHaveLength(1);
 
     const testo = await cosaLeggeIlCliente(ordine());
     expect(testo).toContain('Rimborso di 40,00 € con un bonifico');

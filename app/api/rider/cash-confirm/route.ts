@@ -269,7 +269,7 @@ export const POST = withAuthRateLimit({ name: 'rider-cash-confirm', max: 60, win
       attesoCents: expectedCents,
     });
     await avvisaGliAmministratori(admin, {
-      title: '📷 Incasso senza foto',
+      title: 'Incasso senza foto',
       body: `Rider ${user.id.slice(0, 8)} · ordine ${body.orderId.slice(0, 8)}: dichiarati ${formatPriceFromCents(body.cashCollectedCents)} senza foto dei contanti. Motivo: «${prova.nota}»`,
       link: '/admin/orders',
     }, { riderId: user.id, orderId: body.orderId });
@@ -279,7 +279,7 @@ export const POST = withAuthRateLimit({ name: 'rider-cash-confirm', max: 60, win
   const delta = body.cashCollectedCents - expectedCents;
   if (Math.abs(delta) > MISMATCH_TOLERANCE_CENTS) {
     await avvisaGliAmministratori(admin, {
-      title: '⚠️ Incasso COD non quadra',
+      title: 'Incasso COD non quadra',
       body: `Rider ${user.id.slice(0, 8)} · ordine ${body.orderId.slice(0, 8)}: incassati ${formatPriceFromCents(body.cashCollectedCents)}, attesi ${formatPriceFromCents(expectedCents)} (Δ ${formatPriceFromCents(delta)}).`,
       link: '/admin/orders',
     }, { riderId: user.id, orderId: body.orderId, delta });

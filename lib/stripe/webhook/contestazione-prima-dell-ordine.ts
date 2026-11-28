@@ -46,7 +46,7 @@ export async function laContestazioneDiUnCarrelloSenzaOrdini(
   }
   logger.error('[stripe] contestazione su un carrello mai diventato ordine', { disputeId: dispute.id, carrello, stato, quando });
   await notifyAdmins(
-    quando === 'apertura' ? '⚠️ Contestazione su un pagamento senza ordine' : 'ℹ️ Chiusa la contestazione su un pagamento senza ordine',
+    quando === 'apertura' ? 'Contestazione su un pagamento senza ordine' : 'Chiusa la contestazione su un pagamento senza ordine',
     quando === 'apertura'
       ? `La banca contesta ${formatPriceFromCents(dispute.amount ?? 0)} (contestazione ${dispute.id}) su un pagamento il cui carrello ` +
         `non è mai diventato ordine (${stato ?? 'carrello non trovato'}). Controlla su Stripe se quel pagamento è già stato rimborsato: ` +

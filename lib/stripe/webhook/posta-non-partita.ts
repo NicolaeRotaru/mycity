@@ -37,7 +37,7 @@ export async function avvisaSeLaPostaNonParte(
   const riferimento = riferimentoDi(dati);
   try {
     await notifyAdmins(
-      '📭 Email non partita',
+      'Email non partita',
       `${cosa[0].toUpperCase()}${cosa.slice(1)} non è partita` +
         (dati.orderId ? ` (ordine #${String(dati.orderId).slice(0, 8)})` : '') +
         `: il servizio di posta ha risposto «${errore.slice(0, 120)}». Avvisa tu il destinatario.`,
@@ -61,7 +61,7 @@ async function avvisaSeLaPostaESpenta(cosa: string, dati: Record<string, unknown
   const Cosa = `${cosa[0].toUpperCase()}${cosa.slice(1)}`;
   try {
     await notifyAdmins(
-      '📭 Email non partita: la posta del sito è spenta',
+      'Email non partita: la posta del sito è spenta',
       ordine
         ? `L'ordine #${ordine.slice(0, 8)} è nato, ma la posta non è partita (${motivo}): ${cosa} non è arrivata. ` +
             'Avvisa tu il negozio e il cliente; la posta si riaccende mettendo la variabile su Vercel (Production).'

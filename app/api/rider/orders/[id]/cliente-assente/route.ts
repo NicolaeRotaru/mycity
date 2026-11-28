@@ -115,7 +115,7 @@ async function handler(user: { id: string }, idGrezzo: string, profilo?: Profilo
     {
       category: 'order',
       user_id: order.user_id,
-      title: '✕ Ordine annullato: non eri in casa',
+      title: 'Ordine annullato: non eri in casa',
       body: corpoCliente,
       link: `/orders/${order.id}`,
     },
@@ -123,7 +123,7 @@ async function handler(user: { id: string }, idGrezzo: string, profilo?: Profilo
       ? [{
           category: 'order',
           user_id: order.seller_id,
-          title: '↩️ Ordine annullato: cliente assente',
+          title: 'Ordine annullato: cliente assente',
           body: fraseAlNegozio,
           link: `/seller/orders/${order.id}`,
         }]

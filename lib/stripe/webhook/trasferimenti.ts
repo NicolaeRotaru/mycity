@@ -132,7 +132,7 @@ async function avvisaSeIlContoSiEBloccato(
     const { error } = await admin.from('notifications').insert({
       user_id: profilo.id,
       category: 'system',
-      title: '⚠️ Il tuo conto Stripe ha bisogno di te',
+      title: 'Il tuo conto Stripe ha bisogno di te',
       body: testo,
       link: eFattorino ? '/rider/earnings' : '/seller/earnings',
     });
@@ -141,7 +141,7 @@ async function avvisaSeIlContoSiEBloccato(
   const chi = eFattorino ? `il fattorino ${profilo.id.slice(0, 8)}` : profilo.store_name?.trim() || `il negozio ${profilo.id.slice(0, 8)}`;
   await provaAMandare('avviso di conto Stripe bloccato agli amministratori', { accountId: conto.id }, () =>
     notifyAdmins(
-      '⚠️ Conto Stripe bloccato',
+      'Conto Stripe bloccato',
       `Su ${chi} (conto ${conto.id}) ` +
         (cosa ? `Stripe ha sospeso ${cosa}. ` : '') +
         (scaduti.length > 0 ? `Dati scaduti: ${scaduti.slice(0, 5).join(', ')}. ` : '') +
@@ -214,7 +214,7 @@ export async function handlePayoutFailed(payout: Stripe.Payout, accountId?: stri
         // 'system': un avviso di servizio non si spegne dagli interruttori
         // delle notifiche, e questo è il tipo di cosa che si deve sapere.
         category: 'system',
-        title: '⚠️ Il bonifico non è arrivato in banca',
+        title: 'Il bonifico non è arrivato in banca',
         body: eFattorino
           ? `La tua banca ha rifiutato il bonifico dei tuoi compensi (${importo} €): ${motivo}. ` +
             'Controlla l\'IBAN nei tuoi dati di pagamento: appena è corretto Stripe riprova da solo.'
@@ -235,7 +235,7 @@ export async function handlePayoutFailed(payout: Stripe.Payout, accountId?: stri
       : 'un negozio non riconosciuto';
   await provaAMandare('avviso di bonifico rifiutato agli amministratori', { payoutId: payout.id }, () =>
     notifyAdmins(
-      eFattorino ? '⚠️ Bonifico al fattorino rifiutato dalla banca' : '⚠️ Bonifico al negozio rifiutato dalla banca',
+      eFattorino ? 'Bonifico al fattorino rifiutato dalla banca' : 'Bonifico al negozio rifiutato dalla banca',
       `Il versamento di ${importo} € a ${chi} è stato rifiutato: ${motivo}. Bonifico ${payout.id}.` +
         (negozio
           ? eFattorino

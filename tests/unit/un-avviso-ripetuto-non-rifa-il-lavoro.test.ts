@@ -394,7 +394,7 @@ describe('④ le altre forme trovate dal collaudo: letture cadute e merce che no
 
     expect((await consegna()).status).toBe(200);
     expect(stato.db.tabelle.pending_checkouts![0].status).toBe('EXPIRED');
-    expect(avvisi('⚠️ Merce non rimessa in vendita')).toHaveLength(1);
+    expect(avvisi('Merce non rimessa in vendita')).toHaveLength(1);
   });
 
   it('pagamento su una riserva scaduta con la lettura degli ordini caduta: niente rimborso alla cieca, Stripe riprova', async () => {

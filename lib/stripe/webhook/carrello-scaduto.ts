@@ -60,7 +60,7 @@ export async function handleCheckoutExpired(session: Stripe.Checkout.Session) {
     if (errScaffale) {
       logger.error('[stripe] carrello scaduto: merce non rimessa in vendita', { pid, message: errScaffale.message });
       await notifyAdmins(
-        '⚠️ Merce non rimessa in vendita',
+        'Merce non rimessa in vendita',
         `Il carrello ${pid} è scaduto ma la sua merce (${items.length} articolo/i) non è tornata in vendita: la giacenza va sistemata a mano.`,
         '/admin/orders',
       );
