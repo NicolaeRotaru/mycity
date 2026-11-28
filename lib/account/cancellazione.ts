@@ -4,6 +4,7 @@ import { getStripe, isStripeConfigured } from '@/lib/stripe/client';
 import { logger } from '@/lib/logger';
 import { getKycProvider } from '@/lib/kyc/providers';
 import { fermaInContanti } from '@/lib/agenzia/abbonamento-contanti';
+import { AZIONE_CONTO_STRIPE_DA_CHIUDERE } from '@/lib/privacy/potature-ritenzione';
 
 type Admin = ReturnType<typeof getAdminSupabase>;
 
@@ -1090,7 +1091,8 @@ async function annotaIlContoCollegato(
   }).insert([{
     id: identificativoDaChiave(`conto-stripe-da-chiudere:${userId}:${conto}`),
     actor_id: null,
-    action: 'account.cancellazione.conto_stripe_da_chiudere',
+    // CUC-R17-003 — Lo stesso nome che la potatura notturna lascia stare (i dettagli col codice restano).
+    action: AZIONE_CONTO_STRIPE_DA_CHIUDERE,
     target_table: 'profiles',
     target_id: userId,
     metadata: { conto },
