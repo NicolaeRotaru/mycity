@@ -103,10 +103,28 @@ export const SECCHI_CON_FILE_PERSONALI = ['kyc-docs', 'cod-proof', 'reviews'] as
  * era in nessun elenco, quindi dopo «cancella account» la foto restava
  * raggiungibile da chi aveva l'indirizzo, per sempre. Qui si svuota la sola
  * cartella dei resi di quella persona, a qualunque profondità.
+ *
+ * 28/11/2026 (onda3 R17-005) — NON SOLO I RESI: TUTTA LA CARTELLA DELLA PERSONA.
+ * Le regole dello storage (lib/storage/regole-secchi.ts, migrazioni 114 e 119)
+ * fanno caricare OGNI file nella cartella `<utente>/` di chi carica, anche nei
+ * secchi pubblici: in `products` il logo, la copertina e le foto della vetrina,
+ * le immagini del sito del negozio, le foto dei prodotti, l'avatar, le foto dei
+ * resi; in `stories` le storie del negozio. Si svuotava solo `returns`: il
+ * fornaio che cancellava l'account lasciava online il logo con la sua faccia e
+ * le foto del banco, all'indirizzo pubblico del secchio. Adesso si svuota tutta
+ * la cartella della persona (`cartella: ''`) in tutti e due i secchi pubblici;
+ * la cartella `home/` dello staff e quelle degli altri non si toccano. Una prova
+ * confronta questo elenco con le regole dei magazzini: un magazzino nuovo con
+ * la cartella per persona che resta fuori la fa diventare rossa.
+ *
+ * Restano qui e non in SECCHI_CON_FILE_PERSONALI perché quei secchi l'app non li
+ * svuota mai interi: è la regola che la copia notturna usa per accorgersi di una
+ * cancellazione di massa (scripts/backup-db.sh, SECCHI_SVUOTATI_DALL_APP).
  */
-export const CARTELLE_PERSONALI_NEI_SECCHI_PUBBLICI = [
-  { secchio: 'products', cartella: 'returns' },
-] as const;
+export const CARTELLE_PERSONALI_NEI_SECCHI_PUBBLICI: ReadonlyArray<{ secchio: string; cartella: string }> = [
+  { secchio: 'products', cartella: '' },
+  { secchio: 'stories', cartella: '' },
+];
 
 /**
  * L'ELENCO UNICO delle tabelle che tengono dati personali, e di cosa si azzera
@@ -362,7 +380,7 @@ export async function cancellaFilePersonali(
     ...SECCHI_CON_FILE_PERSONALI.map((secchio) => ({ secchio, cartella: userId })),
     ...CARTELLE_PERSONALI_NEI_SECCHI_PUBBLICI.map(({ secchio, cartella }) => ({
       secchio,
-      cartella: `${userId}/${cartella}`,
+      cartella: cartella ? `${userId}/${cartella}` : userId,
     })),
   ];
 
@@ -443,6 +461,13 @@ async function elencaCartella(
       offset: pagina * FILE_PER_PAGINA,
       sortBy: { column: 'name', order: 'asc' },
     });
+    // 28/11/2026 (onda3 R17-005) — Un magazzino che nel progetto non c'è (per esempio `stories` se la
+    // migrazione 035 non fosse applicata) non ha file da togliere: non è un guasto che ferma la
+    // cancellazione di tutti. Ogni altro errore resta un errore.
+    if (error && pagina === 0 && /bucket not found/i.test(String(error.message ?? ''))) {
+      logger.warn('[cancellazione] magazzino assente: niente da togliere', { secchio });
+      return { voci };
+    }
     if (error) return { voci, errore: `elenco di ${cartella} non letto: ${error.message}` };
     const lette = data ?? [];
     voci.push(...lette.map((v) => ({ name: v.name, id: v.id ?? null })));
