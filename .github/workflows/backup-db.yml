@@ -307,17 +307,24 @@ jobs:
       # (backup/mycity-foto_<data>.tar.gpg): il passo «Conserva la copia» le
       # prende insieme a lui. `kyc-docs` mai.
       #
-      # Serve il segreto SUPABASE_SERVICE_ROLE_KEY. Senza, questo passo e' ROSSO
-      # e suona l'allarme: «le foto non sono in copia» deve arrivare a qualcuno,
-      # non restare un avviso giallo. La copia del database si conserva lo
-      # stesso: e' gia' stata conservata nel passo prima.
+      # 28/11/2026 (R01-006, onda 3) — Il segreto SUPABASE_SERVICE_ROLE_KEY non
+      # serve piu' per forza (dal 2/11 mancava, e le foto non erano in nessuna
+      # copia). I secchi copiati sono solo quelli pubblici: senza la chiave lo
+      # script legge l'elenco dei file da storage.objects con SUPABASE_DB_URL (la
+      # stessa riga della copia del database) e scarica ogni file dal suo
+      # indirizzo pubblico. Con la chiave, elenco e file arrivano dall'API come
+      # prima. Se mancano tutte e due (uscita 3) o qualcosa va storto, questo
+      # passo e' ROSSO e suona l'allarme: «le foto non sono in copia» deve
+      # arrivare a qualcuno, non restare un avviso giallo. La copia del database
+      # si conserva lo stesso: e' gia' stata conservata nel passo prima.
       #
       # Ha un tempo massimo suo (15 minuti) e ogni richiesta al fornitore ne ha
       # uno (60 secondi): un fornitore che non risponde fa rosso questo passo,
       # non annulla tutto il lavoro.
       #
-      # `uscita` dice PERCHE' e' caduto: 3 = la chiave non c'e' (non
-      # configurata), altro = un guasto. L'allarme in fondo li distingue.
+      # `uscita` dice PERCHE' e' caduto: 3 = non configurata (mancano sia la
+      # chiave sia la riga del database), altro = un guasto. L'allarme in fondo
+      # li distingue.
       - name: Copia le foto accanto al database
         id: copia-foto
         if: ${{ !cancelled() && steps.verifica.outcome == 'success' }}
@@ -391,7 +398,7 @@ jobs:
           if [ "$SOLO_FOTO" = "si" ]; then
             TITOLO="$TITOLO_FOTO"
             if [ "${USCITA_FOTO:-}" = "3" ]; then
-              RIGA="Foto non copiate il $QUANDO: manca il segreto SUPABASE_SERVICE_ROLE_KEY. Il database e' copiato e conservato. $INDIRIZZO_CORSA"
+              RIGA="Foto non copiate il $QUANDO: copia delle foto non configurata (servono il segreto SUPABASE_SERVICE_ROLE_KEY oppure la riga SUPABASE_DB_URL, e l'indirizzo del progetto: la variabile SUPABASE_URL se non si ricava dalla riga; cosa manca lo dice la riga «esito-file-foto»). Il database e' copiato e conservato. $INDIRIZZO_CORSA"
             else
               RIGA="Foto non copiate il $QUANDO (il database e' copiato e conservato): $INDIRIZZO_CORSA"
             fi
