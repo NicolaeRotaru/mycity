@@ -513,11 +513,13 @@ jobs:
   # variabile, non un segreto: lì GitHub i segreti non li mostra. Finché la
   # variabile manca il lavoro risulta «saltato», e il cancello di main lo conta
   # come tale. Con la variabile accesa:
-  #  - le tre prove girano insieme, solo con Stripe di prova pronto: il segreto
+  #  - rimborso e bonifico girano solo con Stripe di prova pronto: il segreto
   #    STRIPE_TEST_SECRET_KEY (sk_test_…) e la variabile E2E_STRIPE_CONTO_NEGOZIO
-  #    (un conto collegato acct_… di PROVA). Se ne manca uno, lo spec ha un solo
-  #    salto, e le salta tutte e tre dicendo cosa manca; il riepilogo lo scrive.
+  #    (un conto collegato acct_… di PROVA). Se ne manca uno, il salto unico
+  #    dello spec le salta tutte e due dicendo cosa manca; il riepilogo lo scrive.
   #    Una chiave che non comincia con sk_test_ non arriva mai al sito.
+  #  - 28/11/2026 (CUC-R01-004) il contrassegno non usa Stripe: come la cassa
+  #    disegnata gli basta il Supabase locale, e gira anche senza le chiavi.
   # Il segreto del webhook e quello dei lavori a orario sono di questo giro e
   # basta: li conosce solo il sito acceso qui dentro, che le prove firmano.
   #
@@ -574,11 +576,11 @@ jobs:
             case "$CONTO_PROVA" in acct_*) bonifico=si ;; esac
           fi
           if [ -n "$STRIPE_PROVA" ] && [ "$carta" = no ]; then
-            echo "::warning::STRIPE_TEST_SECRET_KEY non comincia con sk_test_: le tre prove dell'acquisto vero NON partono (mai una chiave vera qui dentro)."
+            echo "::warning::STRIPE_TEST_SECRET_KEY non comincia con sk_test_: le prove con la carta (rimborso e bonifico) NON partono (mai una chiave vera qui dentro); il contrassegno gira col solo database."
           elif [ "$carta" = no ]; then
-            echo "::warning::Manca il segreto STRIPE_TEST_SECRET_KEY (sk_test_…): le tre prove dell'acquisto vero si saltano dicendolo."
+            echo "::warning::Manca il segreto STRIPE_TEST_SECRET_KEY (sk_test_…): le prove con la carta (rimborso e bonifico) si saltano dicendolo; il contrassegno gira col solo database."
           elif [ "$bonifico" = no ]; then
-            echo "::warning::Manca la variabile E2E_STRIPE_CONTO_NEGOZIO (acct_… di prova): le tre prove dell'acquisto vero si saltano dicendolo."
+            echo "::warning::Manca la variabile E2E_STRIPE_CONTO_NEGOZIO (acct_… di prova): le prove con la carta (rimborso e bonifico) si saltano dicendolo; il contrassegno gira col solo database."
           fi
           echo "carta=$carta" >> "$GITHUB_OUTPUT"
           echo "bonifico=$bonifico" >> "$GITHUB_OUTPUT"

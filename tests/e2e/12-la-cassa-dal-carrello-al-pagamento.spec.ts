@@ -196,11 +196,13 @@ test.describe('l\'ordine che nasce davvero', () => {
    */
 
   /*
-   * 16/11/2026 (R29-001) — UN SOLO SALTO, QUESTO, E COPRE ANCHE LE TRE PROVE DELL'ACQUISTO VERO.
+   * 16/11/2026 (R29-001) — UN SOLO SALTO, QUESTO, E COPRE ANCHE LE PROVE DELL'ACQUISTO VERO.
    * «Ambiente di prova pronto» vuol dire: l'interruttore E2E_DATI_DI_PROVA acceso, il database
    * LOCALE di prova e Stripe in modalita' prova pronto. Se manca anche una cosa sola si saltano
    * tutte, e il motivo dice quale: mai verdi a vuoto, e il lavoro della CI non diventa rosso
    * perche' manca un segreto. Le prove, dentro, non si spengono piu' una per una.
+   * (28/11/2026: la cassa disegnata e il contrassegno, che non usano Stripe, hanno il salto del
+   * solo database qui sotto; rimborso e bonifico restano qui.)
    *
    * Cosa serve:
    *  - il database: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY
@@ -272,16 +274,27 @@ test.describe('l\'ordine che nasce davvero', () => {
    * salto unico, che guarda tutto.
    */
   const LA_CASSA_DISEGNATA = 'la cassa disegna il modulo con la merce riletta dal database';
+  /*
+   * 28/11/2026 (CUC-R01-004, onda 3) — ANCHE IL CONTRASSEGNO HA BISOGNO DEL SOLO DATABASE.
+   * Il suo corpo semina negozio, prodotto e cliente, chiama /api/orders/cod e legge l'ordine e la
+   * campanella del negozio: nessuna chiamata a Stripe. Sotto il salto unico si saltava insieme alle
+   * due prove con la carta appena mancava la chiave sk_test_ o il conto acct_ di prova, e con la
+   * variabile accesa ma senza Stripe nessun ordine nasceva davvero. Adesso il suo salto guarda solo
+   * il database LOCALE; rimborso e bonifico restano sotto il salto unico.
+   */
+  const IL_CONTRASSEGNO = 'contrassegno: l\'ordine nasce e il negozio lo vede';
+  const SOLO_COL_DATABASE: ReadonlySet<string> = new Set([LA_CASSA_DISEGNATA, IL_CONTRASSEGNO]);
   const COSA_MANCA_AL_DATABASE = ACCESO ? cosaManca(['database']) : null;
   const SENZA_DATABASE_DI_PROVA = !ACCESO || COSA_MANCA_AL_DATABASE !== null;
   const PERCHE_SENZA_DATABASE = !ACCESO
     ? 'serve un database di prova LOCALE (tests/supabase-locale/avvia.sh) e la variabile E2E_DATI_DI_PROVA: ' +
-      'la cassa rilegge dal database ogni riga del carrello prima di disegnare il modulo.'
+      'la cassa rilegge dal database ogni riga del carrello prima di disegnare il modulo, e il contrassegno ' +
+      'fa nascere l\'ordine li\' (a loro Stripe non serve).'
     : `E2E_DATI_DI_PROVA e' accesa ma il database di prova non e' pronto: ${COSA_MANCA_AL_DATABASE}.`;
 
   // Playwright vuole il primo argomento destrutturato: `{}` sono le fixture, che qui non servono.
   test.beforeEach(({}, prova) => {
-    if (prova.title === LA_CASSA_DISEGNATA) test.skip(SENZA_DATABASE_DI_PROVA, PERCHE_SENZA_DATABASE);
+    if (SOLO_COL_DATABASE.has(prova.title)) test.skip(SENZA_DATABASE_DI_PROVA, PERCHE_SENZA_DATABASE);
     else test.skip(SENZA_AMBIENTE_DI_PROVA, PERCHE);
   });
 

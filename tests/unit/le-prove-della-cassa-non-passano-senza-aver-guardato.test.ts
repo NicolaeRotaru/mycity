@@ -30,8 +30,8 @@ import { describe, expect, it } from 'vitest';
  * Tre controprove: senza l'interruttore le tre prove restano saltate con il
  * motivo; con un database che non e' locale si saltano dicendolo e non scrivono
  * da nessuna parte (verso un indirizzo vero non si semina mai); senza la chiave
- * Stripe di prova (una sk_live_ non conta) il salto unico le ferma tutte e tre
- * dicendo cosa manca.
+ * Stripe di prova (una sk_live_ non conta) il salto unico ferma rimborso e
+ * bonifico dicendo cosa manca, e il contrassegno (che Stripe non lo usa) gira.
  */
 
 type TestJson = {
@@ -129,12 +129,19 @@ describe('le tre prove dell acquisto vero', () => {
     }
   }, 60_000);
 
-  it('con l interruttore acceso ma senza Stripe di prova si saltano tutte e tre dicendo cosa manca: mai verdi, mai rosse per un segreto', () => {
-    // Il salto e' uno solo e guarda l'ambiente intero: senza la chiave sk_test_ non si accende
-    // nemmeno il contrassegno, e il lavoro della CI non diventa rosso perche' manca un segreto.
+  it('con l interruttore acceso ma senza Stripe di prova le due con la carta si saltano dicendo cosa manca, il contrassegno guarda lo stesso', () => {
+    // Il salto unico guarda l'ambiente intero: senza la chiave sk_test_ rimborso e bonifico non si
+    // accendono, e il lavoro della CI non diventa rosso perche' manca un segreto.
+    // 28/11/2026 (CUC-R01-004) — Il contrassegno non usa Stripe: col database di prova pronto gira
+    // (qui, col database finto e irraggiungibile, prova a raggiungerlo e cade).
     const { STRIPE_SECRET_KEY: _senzaChiave, ...resto } = AMBIENTE_FINTO_E_IRRAGGIUNGIBILE;
     for (const s of giraLeTre({ ...resto, STRIPE_SECRET_KEY: 'sk_live_chiave_vera_mai_qui' })) {
       const prova = s.tests?.[0];
+      if (s.title === 'contrassegno: l\'ordine nasce e il negozio lo vede') {
+        expect(prova?.status, `«${s.title}» non usa Stripe: senza la chiave di prova deve girare lo stesso (${motivoDelSalto(prova)})`).toBe('unexpected');
+        expect(erroreDi(prova)).toMatch(/fetch failed|ECONNREFUSED/i);
+        continue;
+      }
       expect(prova?.status, `«${s.title}» senza la chiave Stripe di prova non deve girare`).toBe('skipped');
       expect(motivoDelSalto(prova), `«${s.title}» saltata senza dire che manca la chiave di prova`).toMatch(/STRIPE_SECRET_KEY sk_test_/);
     }
