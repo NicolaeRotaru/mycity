@@ -158,3 +158,62 @@ COMMENT ON COLUMN public.profiles.kyc_id_doc_expires_on IS
   'Data di scadenza del documento d''identita'' caricato (fronte e retro), come rider_license_expires_on per la patente. La scrive solo il server.';
 
 NOTIFY pgrst, 'reload schema';
+
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+-- ④ R09-007 — LA BACHECA DEL FATTORINO SA QUALI ORDINI SONO DELLO STESSO CARRELLO.
+--
+-- Dalla 999r prendi_ordine prende insieme gli ordini PRONTI dello stesso carrello, ma la bacheca
+-- (ordini_disponibili_rider) non portava nessuna chiave del carrello: mostrava gli ordini del forno e
+-- del fruttivendolo di Maria come due consegne qualunque, ognuna col suo «Accetta» e il suo compenso
+-- (3 euro e 1 euro). Qui la vista e' quella della 161, colonna per colonna, con UNA colonna in fondo:
+--   carrello = md5('mycity:carrello:' || cliente || ':' || chiave del carrello), oppure NULL.
+-- La chiave e' la stessa che usa prendi_ordine (999r): con la carta stripe_transfer_group o la
+-- sessione di pagamento; in contanti cod_cart_key (999p) o, per gli ordini nati prima, la chiave
+-- del tentativo di cassa che li elenca (cod_checkout_attempts). Sempre insieme al cliente: due
+-- clienti non finiscono mai nello stesso giro. Al fattorino arriva solo l'impronta: ne' l'id del
+-- pagamento ne' chi e' il cliente.
+-- La pagina (app/rider/page.tsx) raggruppa per questa colonna; prima che la migrazione sia
+-- applicata la rilegge senza e mostra un ordine per scheda, come prima.
+-- Gli ordini del carrello ancora in preparazione restano liberi (regola di Nicola da decidere,
+-- 999r): la scheda del giro dice solo che ci sono.
+-- Prova: tests/sql/rls/onda3-r09-carrello-nella-bacheca.test.sql.
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+
+CREATE OR REPLACE VIEW public.ordini_disponibili_rider
+  WITH (security_invoker = off, security_barrier = true) AS
+SELECT o.id,
+    o.seller_id,
+    s.store_name,
+    s.store_address,
+    s.store_lat,
+    s.store_lng,
+    o.delivery_city,
+    o.delivery_zip,
+    o.delivery_status,
+    o.payment_method,
+    o.total_price,
+    o.shipping_cost,
+    o.rider_fee_cents,
+    o.delivery_slot,
+    o.created_at,
+    ( SELECT count(*) AS count
+           FROM order_items oi
+          WHERE (oi.order_id = o.id)) AS articoli,
+    ( SELECT md5('mycity:carrello:' || o.user_id::text || ':' || k.chiave)
+        FROM (SELECT coalesce(
+                       o.stripe_transfer_group,
+                       o.stripe_session_id,
+                       o.cod_cart_key,
+                       ( SELECT a.chiave
+                           FROM cod_checkout_attempts a
+                          WHERE a.user_id = o.user_id
+                            AND a.order_ids @> jsonb_build_array(jsonb_build_object('id', o.id::text))
+                          ORDER BY a.created_at DESC
+                          LIMIT 1)
+                     ) AS chiave) k
+       WHERE k.chiave IS NOT NULL AND o.user_id IS NOT NULL) AS carrello
+   FROM (orders o
+     LEFT JOIN profiles s ON ((s.id = o.seller_id)))
+  WHERE ((o.rider_id IS NULL) AND (o.delivery_status = ANY (ARRAY['ACCEPTED'::text, 'READY'::text])) AND (COALESCE(o.pickup_in_store, false) = false) AND is_rider_approvato());
+
+NOTIFY pgrst, 'reload schema';

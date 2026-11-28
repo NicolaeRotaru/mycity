@@ -34,6 +34,7 @@ import {
   riquadroDegliIncassi,
 } from '@/lib/rider/incasso-alla-consegna';
 import type { IncassoDaDichiarare } from '@/lib/rider/leggi-incassi-da-dichiarare';
+import { COLONNE_DELLA_BACHECA, giriDellaBacheca, mancaLaColonnaDelCarrello } from '@/lib/rider/giri-della-bacheca';
 
 /**
  * Un ordine libero come lo vede il fattorino PRIMA di accettarlo: negozio,
@@ -54,6 +55,8 @@ type OrdineLibero = {
   delivery_slot: string | null;
   articoli: number;
   created_at: string;
+  /** Onda 3 (R09-007) — Impronta del carrello: gli ordini con la stessa sono un giro solo. Assente prima della migrazione. */
+  carrello?: string | null;
 };
 
 type AvailableOrder = {
@@ -159,11 +162,11 @@ export default function RiderDashboardPage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Non autenticato');
 
-      const [bacheca, miei] = await Promise.all([
-        supabase
-          .from('ordini_disponibili_rider')
-          .select('id, seller_id, store_name, store_address, delivery_city, delivery_zip, delivery_status, payment_method, total_price, shipping_cost, rider_fee_cents, delivery_slot, articoli, created_at')
-          .order('created_at', { ascending: true }),
+      const leggiBacheca = (colonne: string) =>
+        supabase.from('ordini_disponibili_rider').select(colonne).order('created_at', { ascending: true });
+      const [bachecaColCarrello, miei] = await Promise.all([
+        // Onda 3 (R09-007) — Con la chiave del carrello: gli ordini dello stesso cliente sono un giro solo.
+        leggiBacheca(`${COLONNE_DELLA_BACHECA}, carrello`),
         supabase
           .from('orders')
           .select(`
@@ -178,6 +181,11 @@ export default function RiderDashboardPage() {
           .in('delivery_status', STATI_DELLE_MIE_CONSEGNE_APERTE)
           .order('created_at', { ascending: true }),
       ]);
+      // Prima della migrazione onda3_R09_1 la vista non ha `carrello`: si rilegge senza, e ogni ordine
+      // resta un giro a sé, come prima. Una lettura caduta per un altro motivo resta quella.
+      const bacheca = bachecaColCarrello.error && mancaLaColonnaDelCarrello(bachecaColCarrello.error)
+        ? await leggiBacheca(COLONNE_DELLA_BACHECA)
+        : bachecaColCarrello;
       if (miei.error) throw miei.error;
       // 18/10/2026 — Il negozio delle consegne prese arriva dalla vetrina pubblica,
       // non da `profiles` (lib/queries/negozio-dell-ordine.ts): regge anche quando
@@ -355,6 +363,11 @@ export default function RiderDashboardPage() {
   const myActive   = orders.filter((o) => o.rider_id && o.delivery_status !== 'DELIVERED' && o.delivery_status !== 'CANCELED');
   const available  = liberi.filter((o) => o.delivery_status === 'READY').sort(byZone);
   const inPrep     = liberi.filter((o) => o.delivery_status === 'ACCEPTED').sort(byZone);
+  // Onda 3 (R09-007) — Gli ordini pronti dello stesso carrello sono un giro solo: una scheda, il
+  // compenso del giro e un «Accetta» (prendi_ordine, 999r, li prende insieme).
+  const giriPronti = giriDellaBacheca(available);
+  const inPrepDelCarrello = (carrello: string | null | undefined) =>
+    carrello ? inPrep.filter((o) => o.carrello === carrello).length : 0;
   const bachecaGuasta = letturaBacheca.data?.bachecaGuasta ?? false;
 
   const claim = useMutation({
@@ -707,7 +720,66 @@ export default function RiderDashboardPage() {
             </Card>
           ) : (
             <div className="flex flex-col gap-2.5">
-              {available.map((o) => (
+              {giriPronti.map((giro) => {
+                const o = giro[0];
+                if (giro.length > 1) {
+                  // Onda 3 (R09-007) — Più negozi dello stesso carrello: un giro, un compenso, un «Accetta».
+                  const compensoDelGiro = Math.round(giro.reduce((s, g) => s + compensoConsegnaEuro(g), 0) * 100) / 100;
+                  const ancoraInPreparazione = inPrepDelCarrello(o.carrello);
+                  return (
+                    <Card key={o.id} variant="surface" radius="xl" padding="none" className="p-3.5">
+                      <div className="mb-2 flex items-center justify-between">
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant="new" icon={Package}>Pronto</Badge>
+                          {giro.some((g) => g.payment_method === 'cod') && (
+                            <Badge variant="cod" icon={Banknote}>Contanti</Badge>
+                          )}
+                        </div>
+                        <span className="text-[11px] font-semibold text-ink-600">Un giro · {giro.length} negozi</span>
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        {giro.map((g) => (
+                          <div key={g.id} className="flex items-center gap-2.5">
+                            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-100 text-primary-700">
+                              <Store size={13} strokeWidth={2.2} aria-hidden />
+                            </span>
+                            <span className="text-sm font-semibold text-ink-900">{g.store_name ?? 'Negozio'}</span>
+                            <span className="font-mono text-[11px] text-ink-400">#{g.id.slice(0, 6).toUpperCase()}</span>
+                          </div>
+                        ))}
+                        <div className="flex items-center gap-2.5">
+                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-olive-100 text-olive-700">
+                            <MapPin size={13} strokeWidth={2.2} aria-hidden />
+                          </span>
+                          <span className="text-[13px] text-ink-600">{`${o.delivery_city ?? 'Piacenza'}${o.delivery_zip ? ' · ' + o.delivery_zip : ''}`}</span>
+                        </div>
+                      </div>
+                      <RigaFascia ordine={o} />
+                      {ancoraInPreparazione > 0 && (
+                        <p className="mt-2 text-[13px] text-ink-600">
+                          {ancoraInPreparazione === 1
+                            ? 'Un altro negozio dello stesso cliente sta ancora preparando: quell’ordine resta in bacheca finché non è pronto.'
+                            : `Altri ${ancoraInPreparazione} negozi dello stesso cliente stanno ancora preparando: quegli ordini restano in bacheca finché non sono pronti.`}
+                        </p>
+                      )}
+                      <div className="mt-3 flex items-center justify-between">
+                        <div>
+                          <p className="text-[11px] text-ink-400">Compenso del giro</p>
+                          <p className="font-serif text-lg font-extrabold text-olive-700">{formatPrice(compensoDelGiro)}</p>
+                        </div>
+                        <Button
+                          variant="accent"
+                          onClick={() => claim.mutate(o.id)}
+                          loading={claim.isPending && claim.variables === o.id}
+                          disabled={claim.isPending && claim.variables !== o.id}
+                        >
+                          Accetta il giro
+                        </Button>
+                      </div>
+                    </Card>
+                  );
+                }
+                return (
                 <Card key={o.id} variant="surface" radius="xl" padding="none" className="p-3.5">
                   <div className="mb-2 flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
@@ -743,7 +815,8 @@ export default function RiderDashboardPage() {
                     </Button>
                   </div>
                 </Card>
-              ))}
+                );
+              })}
             </div>
           )}
 

@@ -3598,6 +3598,7 @@ export interface Database {
           delivery_slot: string | null;
           created_at: string | null;
           articoli: number | null;
+          carrello: string | null;
         };
         Relationships: [];
       };
