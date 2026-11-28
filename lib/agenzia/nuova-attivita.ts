@@ -74,9 +74,24 @@ export function accorciaDettaglio(t: string | null | undefined): string | undefi
 /** Il codice del link: 256 bit casuali, come la migrazione 708. */
 export const nuovoCodice = (): string => randomBytes(32).toString('hex');
 
+/**
+ * Perché un'iscrizione non si fa:
+ *  · `gia-con-accesso` — il negozio c'è e non si riscrive (chi chiama risponde 409). Di solito il titolare ha
+ *    accettato il preventivo, o il negozio è già approvato: è già su MyCity;
+ *  · `guasto` — non si è riusciti a sapere o a scrivere: si riprova.
+ *
+ * 28/11/2026 (onda 3, R11-002) — `perche` dice quando il negozio NON è su MyCity anche se non si riscrive:
+ * `preventivo-chiuso`, il preventivo l'ha chiuso Nicola. Prima tutti e due i casi arrivavano come «ha già
+ * accettato il preventivo», e l'agente diceva al titolare che era già dentro. Il motivo resta `gia-con-accesso`
+ * apposta: chi legge solo quello (il modulo 12) continua a rispondere 409 e a non riscrivere, non un 503 che
+ * n8n ritenterebbe.
+ */
+export type PercheNonSiRiscrive = 'preventivo-chiuso';
+
 export type EsitoIscrizione =
   | { ok: true; id: string; nuova: boolean; sito: string | null }
-  | { ok: false; motivo: 'gia-con-accesso' | 'guasto'; dettaglio?: string };
+  | { ok: false; motivo: 'gia-con-accesso'; perche?: PercheNonSiRiscrive; dettaglio?: string }
+  | { ok: false; motivo: 'guasto'; dettaglio?: string };
 
 /** Cento anni: l'accesso resta chiuso finché il titolare non accetta il preventivo dal link. */
 const BLOCCO_ACCESSO = '876000h';
@@ -197,7 +212,8 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): 
     const link = colLink.data as { stato?: string | null } | null;
     if (link) {
       // Il titolare ha accettato (o Nicola ha chiuso il preventivo): il negozio non si riscrive e non ne nasce
-      // un altro. Proposta del collaudo del 27/11.
+      // un altro. Proposta del collaudo del 27/11. Chiuso e accettato si dicono diversi (onda 3, R11-002).
+      if (link.stato === 'chiuso') return { ok: false, motivo: 'gia-con-accesso', perche: 'preventivo-chiuso', dettaglio: 'preventivo chiuso da Nicola' };
       if ((link.stato ?? 'aperto') !== 'aperto') return { ok: false, motivo: 'gia-con-accesso' };
       // Col link l'iscrizione era finita. Un nome diverso con la stessa email vuol dire un'altra attività che
       // si scrive uguale («BAR SPORT» e «Bar Sport») o un negozio rinominato: come prima, non si tocca.
