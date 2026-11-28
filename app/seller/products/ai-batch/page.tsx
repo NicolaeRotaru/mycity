@@ -539,19 +539,30 @@ function CatalogTab() {
           riga, quindi non si promette «se parte lo vedi qui»: si dice di scartarla. */}
       {/* 21/11/2026 (R02-007) — E si puo' scartare (cancel/route.ts): prima
           «Scarta» c'era solo per un lavoro pronto, e il negozio restava fermo. */}
+      {/* 28/11/2026 (onda 3, R09-004) — Lo stesso invio senza risposta diceva «scartalo e avviane
+          un altro» a 3 minuti e «chiedi all'assistenza prima di avviarne un altro» a 24 ore
+          (status/route.ts): il rischio e' lo stesso (un lotto pagato due volte), il consiglio era
+          opposto. Adesso il riquadro dice quello che dice la riga delle 24 ore, e «Scarta» resta
+          per quando l'assistenza ha confermato che il lotto non e' partito. */}
       {job && job.status === 'submitting' && job.incerto && (
         <div role="status" className="space-y-3 rounded-xl border border-secondary-200 bg-secondary-50 p-4 text-sm text-ink-700">
           <p className="flex items-start gap-3">
             <AlertTriangle size={18} className="mt-0.5 shrink-0 text-secondary-600" aria-hidden />
             <span>
               L&apos;invio del lavoro su {job.total} prodotti non ha avuto risposta, e questo lavoro non partirà
-              più da solo. Scartalo e avviane un altro: se l&apos;invio era arrivato, i suoi risultati si
-              recuperano solo con l&apos;assistenza.
+              più da solo. Il lotto però potrebbe essere partito ed essere già pagato: chiedi all&apos;assistenza
+              prima di avviarne un altro, così non lo paghi due volte e, se è arrivato, ne recuperi i risultati.
+              Scartalo solo quando l&apos;assistenza ti conferma che non è partito.
             </span>
           </p>
-          <Button variant="secondary" loading={scartando} onClick={() => void scarta()}>
-            Scarta
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/contact" className="font-semibold text-primary-700 underline">
+              Scrivi all&apos;assistenza
+            </Link>
+            <Button variant="secondary" loading={scartando} onClick={() => void scarta()}>
+              Scarta
+            </Button>
+          </div>
         </div>
       )}
 
