@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase/client';
 import { useBranding } from './hooks/useBranding';
 import { wedgeIcon } from '@/lib/site-branding';
 import { ciSonoPromoAttive } from '@/lib/queries/promo-attive';
+import { chiediVetrinaDelSito } from '@/lib/queries/vetrina-del-sito';
 
 /**
  * Striscia in cima: la promessa di MyCity (il "wedge"), gestita dall'admin via
@@ -52,7 +53,12 @@ export default function PromoTicker() {
     staleTime: 5 * 60_000,
     // 27/8/2026 (R084) — la domanda è da sì/no, e si chiedeva col conteggio esatto di TUTTE le
     // promozioni, su ogni pagina del sito. Ora si chiede una riga sola: `lib/queries/promo-attive.ts`.
-    queryFn: () => ciSonoPromoAttive(supabase),
+    // 28/11/2026 (onda 3, R16-003) — E non la chiede più ogni visitatore al database: passa dalla rotta in
+    // cache /api/catalogo/vetrina, insieme al marchio (una richiesta sola). Se non risponde, come prima.
+    queryFn: async () => {
+      const vetrina = await chiediVetrinaDelSito();
+      return vetrina ? vetrina.ciSonoPromo : ciSonoPromoAttive(supabase);
+    },
   });
 
   const showPromo = hasPromo && branding.announcement.promoLinkEnabled;
