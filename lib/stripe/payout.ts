@@ -1970,15 +1970,25 @@ async function avvisaDellaQuotaDaTrattenere(
     // Il nome del negozio è solo per leggere meglio: l'avviso parte lo stesso, con l'ordine.
   }
   const cifra = formatPriceFromCents(quotaCents);
+  /**
+   * 28/11/2026 (onda 3, R03-006) — SULL'ORDINE NON ANCORA SEGNATO PAGATO LA QUOTA È GIÀ TOLTA.
+   *
+   * L'avviso diceva a tutti gli HELD «togli X dal prossimo bonifico». Ma dalla 916 un bonifico fatto si
+   * segna (PAID_MANUALLY, qui sopra), e un HELD è un contante ancora da versare: «Da versare lunedì»
+   * della pagina dei bonifici è il netto MENO le quote dei rimborsi, quindi questa quota l'ha già tolta.
+   * Chi seguiva l'avviso la toglieva una seconda volta, e il negozio perdeva 18 € suoi. Adesso l'avviso
+   * dice com'è: già tolta, si versa quello che c'è scritto. Resta la frase per il caso che il sito non
+   * può vedere: l'ordine pagato a mano senza segnarlo «Bonifico fatto».
+   */
   const titolo = bonificoSegnatoFatto
     ? `💶 Riprendi ${cifra} da ${negozio}: il bonifico a mano era già partito`
-    : `💶 Togli ${cifra} dal prossimo bonifico a ${negozio}`;
+    : `💶 Rimborso su un contante da versare a ${negozio}: ${cifra} già tolti da «Da versare»`;
   const testo = bonificoSegnatoFatto
     ? `Sull'ordine in contanti #${orderId.slice(0, 8)} il bonifico a ${negozio} è già segnato «Bonifico fatto», e adesso è partito un ` +
       `rimborso: la parte del negozio è ${cifra}. Va ripresa dal negozio: la trovi anche in «Da recuperare dal negozio» nella pagina dei bonifici.`
-    : `Sull'ordine in contanti #${orderId.slice(0, 8)} è partito un rimborso: la parte del negozio è ${cifra}. ` +
-      `Se il bonifico di quell'ordine a ${negozio} è già partito, togli ${cifra} dal prossimo; ` +
-      'se non è ancora partito, versa solo il resto.';
+    : `Sull'ordine in contanti #${orderId.slice(0, 8)} è partito un rimborso: la parte del negozio, ${cifra}, è già tolta da quello ` +
+      `che la pagina dei bonifici ti dice di versare a ${negozio} per questo ordine. Versa quello che c'è scritto in «Da versare lunedì», ` +
+      `senza togliere altro. Solo se questo ordine l'avevi già pagato a mano senza segnarlo «Bonifico fatto», riprendi ${cifra} dal negozio.`;
   const link = bonificoSegnatoFatto ? '/admin/payouts' : '/admin/cod-remittance';
   const unaVoltaPer = bonificoSegnatoFatto ? `quota-da-riprendere:${chiave}` : `quota-da-trattenere:${chiave}`;
   let arrivato = false;
