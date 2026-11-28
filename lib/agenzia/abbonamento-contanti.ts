@@ -55,6 +55,26 @@ async function righeInCorso(admin: SupabaseClient, sellerId: string): Promise<{ 
 }
 
 /**
+ * Porta alla fascia scelta la riga in contanti che c'è, solo se è ancora in contanti e in corso: la scrittura
+ * stessa lo controlla, così un «Ferma» di Nicola arrivato fra la lettura e qui non viene riscritto come
+ * «cambiata» su una riga già fermata.
+ */
+async function cambiaFascia(admin: SupabaseClient, riga: Riga, fascia: Abbonamento): Promise<EsitoSblocco> {
+  const da = fasciaValida(riga.fascia) ? riga.fascia : fascia;
+  const canone = await canoneDiListino(admin, fascia);
+  const { data, error } = await admin
+    .from('abbonamenti_servizi')
+    .update({ fascia, canone_centesimi: canone, aggiornato_il: new Date().toISOString() })
+    .eq('id', riga.id)
+    .eq('origine', 'contanti')
+    .in('stato', [...IN_CORSO])
+    .select('id');
+  if (error) return { esito: 'guasto', dettaglio: error.message };
+  if ((data ?? []).length === 0) return { esito: 'guasto', dettaglio: 'l’abbonamento in contanti è stato fermato nel frattempo' };
+  return { esito: 'cambiata', fascia, da };
+}
+
+/**
  * Sblocca la pagina del negozio nella fascia scelta, in contanti. Si può chiamare più volte: la seconda
  * volta non crea una riga nuova, e se la fascia è cambiata la aggiorna. Non tocca mai un abbonamento Stripe.
  */
@@ -71,14 +91,7 @@ export async function sbloccaInContanti(admin: SupabaseClient, sellerId: string,
   const adesso = new Date().toISOString();
   if (contanti) {
     if (contanti.fascia === fascia) return { esito: 'gia-sbloccata', fascia };
-    const da = fasciaValida(contanti.fascia) ? contanti.fascia : fascia;
-    const canone = await canoneDiListino(admin, fascia);
-    const { error } = await admin
-      .from('abbonamenti_servizi')
-      .update({ fascia, canone_centesimi: canone, aggiornato_il: adesso })
-      .eq('id', contanti.id);
-    if (error) return { esito: 'guasto', dettaglio: error.message };
-    return { esito: 'cambiata', fascia, da };
+    return cambiaFascia(admin, contanti, fascia);
   }
 
   const canone = await canoneDiListino(admin, fascia);
@@ -97,6 +110,10 @@ export async function sbloccaInContanti(admin: SupabaseClient, sellerId: string,
       const dopo = await righeInCorso(admin, sellerId);
       const sua = 'righe' in dopo ? dopo.righe.find((r) => r.origine === 'contanti') : undefined;
       if (sua && sua.fascia === fascia) return { esito: 'gia-sbloccata', fascia };
+      // 28/11/2026 (onda 3, R11-003) — L'altra pressione aveva un'altra fascia: la pagina È sbloccata, solo in
+      // quella. Si fa come la seconda pressione di sempre: la fascia passa a questa. Prima qui si rispondeva
+      // «guasto», e l'agente leggeva «la pagina non si è sbloccata» su una pagina sbloccata.
+      if (sua) return cambiaFascia(admin, sua, fascia);
     }
     return { esito: 'guasto', dettaglio: error.message };
   }
