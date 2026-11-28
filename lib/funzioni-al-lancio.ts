@@ -115,7 +115,9 @@ export const CODICI_SCONTO_IN_CASSA: boolean = false;
 
 /** App installabile: manifest nel <head> e banner «metti MyCity in home».
  *  Letto da app/layout.tsx. Per riaccendere: provare l'installazione su un
- *  Android vero e su un iPhone, icone comprese. */
+ *  Android vero e su un iPhone, icone comprese; e le schermate per la finestra
+ *  d'installazione (screenshots narrow e wide in public/manifest.json, foto
+ *  vere del sito con negozi e prodotti veri, mai inventate). */
 export const APP_INSTALLABILE_ACCESA: boolean = false;
 
 /** Inviti («invita un amico», codice ?ref= all'iscrizione) e punti. Letto da
