@@ -3105,6 +3105,8 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
       // 5/11/2026 — La merce torna in negozio solo col reso (o col fattorino,
       // quando il cliente e' assente): un reclamo chiuso col rimborso pieno su un
       // ordine consegnato non la rimette in vendita.
+      // Onda 3, R14-017 — La chiave del reso dice «c'è un reso», non «la merce è tornata»: chi rimborsa
+      // prima che torni (l'approvazione col rimborso subito, in `decide`) passa `merceNonTorna`.
       merceTornata:
         opts.annullaLOrdine === true ||
         (typeof opts.metadata?.return_id === 'string' && opts.metadata.return_id.length > 0) ||

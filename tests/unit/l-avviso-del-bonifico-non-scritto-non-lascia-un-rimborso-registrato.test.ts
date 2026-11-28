@@ -915,7 +915,8 @@ describe('la ripresa fa solo quello che manca', () => {
   it('reso pieno finito: ripremere «rimborsato» non rimette la merce a scaffale una seconda volta', async () => {
     const id = await finitoMaNonSulReso(4000);
     const dopoDecide = scaffale();
-    expect(dopoDecide).toBe(1);
+    // Onda 3, R14-017 — l'approvazione col rimborso subito non rimette la merce: il cliente ce l'ha ancora.
+    expect(dopoDecide).toBe(0);
     laLetturaDegliAmministratoriCadeUnaVolta();
     expect((await negozio(avanza, id, { stato: 'REFUNDED' })).status).toBe(503);
     expect((await negozio(avanza, id, { stato: 'REFUNDED' })).status).toBe(200);

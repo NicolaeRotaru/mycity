@@ -272,6 +272,18 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
           idempotencyKey: `return_${ret.id}`,
           notifyBuyer: true,
           resoChiestoIl: (ret as { created_at?: string | null }).created_at ?? null,
+          /**
+           * 28/11/2026 (onda 3, R14-017) — QUI LA MERCE CE L'HA ANCORA IL CLIENTE.
+           *
+           * `refundOrder` legge la chiave `return_…` come «la merce è tornata in negozio», e su un ordine
+           * consegnato rimborsato per intero la rimetteva in vendita. Ma questo rimborso parte
+           * all'approvazione, prima che il cliente rispedisca: il negozio vendeva un pezzo che non aveva,
+           * e lo scopriva un cliente che aveva già pagato. La merce che torna dopo la rimette il negozio
+           * a mano (il reso si chiude qui, rimborsato); la regola «nel dubbio non si somma» è quella di
+           * lib/ordini/rimessa-a-scaffale.ts. Il rimborso dai passi normali (`avanza`, dopo «merce
+           * ricevuta») la rimette come prima.
+           */
+          merceNonTorna: true,
         });
         refundId = res.refundId;
         refundedAt = new Date().toISOString();
