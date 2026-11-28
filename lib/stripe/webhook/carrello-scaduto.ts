@@ -12,6 +12,7 @@ import { logger } from '@/lib/logger';
 import { notifyAdmins } from './comune';
 import { scritturaObbligatoria } from './esito';
 import { merceDelCarrello } from './quadratura';
+import { chiudiLaRivendicazioneDelCarrello } from './rivendicazione-del-codice';
 
 /**
  * checkout.session.expired → il buyer ha abbandonato il pagamento. Rilascia lo stock
@@ -83,15 +84,12 @@ export async function handleCheckoutExpired(session: Stripe.Checkout.Session) {
      * se però questo evento arriva prima (la pulizia ha appena chiuso la pagina su Stripe), la cassa
      * non trova più il carrello PENDING e il benvenuto restava bloccato fino a due minuti. Si chiude
      * solo quella scritta nella riga di intento di questo carrello.
+     *
+     * 28/11/2026 (onda 3, CUC-R14-004) — La stessa chiusura delle due strade che rimborsano
+     * (quadratura, fascia al pagamento): una sola copia. Non lancia più: prima un errore di rete
+     * qui faceva rispondere 500 a Stripe, che riprovava trovando il carrello già EXPIRED, e la
+     * rivendicazione restava aperta lo stesso.
      */
-    const rivendicazione = (pending as { delivery?: { rivendicazione?: unknown } | null }).delivery?.rivendicazione;
-    if (typeof rivendicazione === 'string' && rivendicazione !== '') {
-      const { error: errChiusa } = await admin
-        .from('coupon_redemptions')
-        .update({ released_at: new Date().toISOString() })
-        .eq('id', rivendicazione)
-        .is('released_at', null);
-      if (errChiusa) logger.warn('[stripe] rivendicazione del codice non chiusa', { pid, message: errChiusa.message });
-    }
+    await chiudiLaRivendicazioneDelCarrello(admin, pending, pid);
   }
 }
