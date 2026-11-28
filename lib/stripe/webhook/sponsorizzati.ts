@@ -156,7 +156,9 @@ export async function handleSponsoredPurchase(session: Stripe.Checkout.Session) 
     await admin.from('notifications').insert({
       // #33 — la categoria decide se la persona vuole ancora ricevere
       // questo tipo di avviso: senza, gli interruttori non spegnevano niente.
-      category: 'order',
+      // 28/11/2026 (onda 3, CUC-R17-006) — 'system', non 'order': non è un aggiornamento d'ordine, e
+      // chi spegne gli aggiornamenti d'ordine non deve perdere la conferma di una sponsorizzazione pagata.
+      category: 'system',
       user_id: sellerId,
       title: 'Sponsorizzazione attiva',
       body: `Il tuo prodotto è "In primo piano" nella ricerca fino al ${endStr}.`,

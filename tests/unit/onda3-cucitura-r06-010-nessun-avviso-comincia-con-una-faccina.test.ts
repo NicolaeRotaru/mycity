@@ -25,13 +25,11 @@ import ts from 'typescript';
 const FACCINA_IN_TESTA = /^\s*[\p{Extended_Pictographic}✀-➿️]/u;
 
 /**
- * Faccine nei titoli di file che una sessione del giro 3 sta lavorando: la correzione è scritta nel
- * referto della cucitura C (cosa_resta). Onda 3, cucitura C (CUC-R06-010 / CUC-R13-025): tolte le
- * faccine dai file del giro 2 che ora sono liberi (moderazione, reso che avanza o si decide,
- * abbonamenti, contestazioni, pagamento senza ordine, quadratura, rimborsi); restano questi cinque.
+ * Faccine nei titoli di file che le sessioni del giro 3 (R18, R19) stanno lavorando adesso: la
+ * correzione è scritta nei referti delle cuciture C e D (cosa_resta). 28/11/2026 — gli altri file del
+ * giro 2 sono sistemati (cuciture C e D) e non stanno più qui.
  */
 const ASPETTANO_IL_GIRO2 = new Set([
-  'app/api/orders/cod/route.ts',
   'app/api/returns/create/route.ts',
   'lib/stripe/payout.ts',
   'lib/stripe/webhook/fascia-al-pagamento.ts',
