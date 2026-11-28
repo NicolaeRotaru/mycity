@@ -18,7 +18,7 @@
  */
 import type Stripe from 'stripe';
 import { getStripe } from '@/lib/stripe/client';
-import { reverseOrderTransfer, reverseRiderTransfer, type ReversibleOrder } from '@/lib/stripe/payout';
+import { reverseOrderTransfer, reverseRiderTransfer, type ReversibleOrder, type RiderReversibleOrder } from '@/lib/stripe/payout';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { sendEmail } from '@/lib/email/client';
 import { logger } from '@/lib/logger';
@@ -155,18 +155,7 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
         stornoFallito.push({ id: o.id, motivo });
       }
     }
-
-    // 054 — Il compenso del fattorino non veniva mai recuperato per questa
-    // strada, mentre lo era per le altre due: su ogni rimborso arrivato da
-    // Stripe la piattaforma restituiva tutto al cliente e pagava la consegna di
-    // tasca propria.
-    if (o.rider_payout_status === 'TRANSFERRED') {
-      try {
-        await reverseRiderTransfer(o);
-      } catch (e) {
-        logger.error('[stripe] recupero compenso rider fallito su charge.refunded', { orderId: o.id, e });
-      }
-    }
+    // 054 — Il compenso del fattorino si riprende DOPO lo stato «rimborsato» (CUC-R14-012, più sotto).
   }
 
   const idFalliti = stornoFallito.map((f) => f.id);
@@ -262,6 +251,44 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
       );
     }
   }
+  /**
+   * 054 — Il compenso del fattorino non veniva mai recuperato per questa strada, mentre lo era per
+   * le altre due: su ogni rimborso arrivato da Stripe la piattaforma restituiva tutto al cliente e
+   * pagava la consegna di tasca propria.
+   *
+   * 28/11/2026 (onda 3, CUC-R14-012) — DOPO LO STATO «RIMBORSATO», COL COMPENSO RILETTO ADESSO.
+   * Si guardava il compenso letto all'inizio: se in quel momento il giro lo stava versando
+   * (PROCESSING), lo storno non partiva; se il giro scriveva TRANSFERRED prima della scrittura
+   * qui sopra, non vedeva ancora «rimborsato» e non stornava neanche lui, e il fattorino teneva il
+   * compenso di un ordine reso tutto al cliente. Come refundOrder (R14-012): prima si scrive
+   * «rimborsato», poi si rilegge il compenso; se il giro lo registra dopo, trova lui «rimborsato» e
+   * lo storna lui (`releaseRiderPayout`). Lo storno ha la stessa chiave da tutte e due le parti,
+   * quindi Stripe lo fa una volta sola. Rilettura caduta: si usa l'ordine letto all'inizio, come prima.
+   */
+  let compensiOra = new Map<string, RiderReversibleOrder>();
+  try {
+    const { data: riletti, error: errRiletti } = await admin
+      .from('orders')
+      .select('id, rider_id, rider_transfer_id, rider_payout_status, rider_payout_reversed_cents, rider_fee_cents, shipping_cost')
+      .eq('stripe_payment_intent', pi);
+    if (!errRiletti && Array.isArray(riletti)) {
+      compensiOra = new Map((riletti as unknown as RiderReversibleOrder[]).map((r) => [r.id, r]));
+    } else if (errRiletti) {
+      logger.warn('[stripe] compenso del fattorino non riletto dopo il rimborso pieno: si usa la prima lettura', { paymentIntent: pi, message: errRiletti.message });
+    }
+  } catch (e) {
+    logger.warn('[stripe] compenso del fattorino non riletto dopo il rimborso pieno: si usa la prima lettura', { paymentIntent: pi, e });
+  }
+  for (const o of orders) {
+    const compenso = compensiOra.get(o.id) ?? (o as unknown as RiderReversibleOrder);
+    if (compenso.rider_payout_status !== 'TRANSFERRED') continue;
+    try {
+      await reverseRiderTransfer(compenso);
+    } catch (e) {
+      logger.error('[stripe] recupero compenso rider fallito su charge.refunded', { orderId: o.id, e });
+    }
+  }
+
   // 13/11/2026 (R17-025) — Il giro può aver pagato un ordine letto HELD mentre questo avviso lavorava: la
   // scrittura qui sopra (solo per id) gli ha messo REFUNDED sopra TRANSFERRED. Si rilegge e lo si storna; lo storno mancato va fra quelli a mano.
   const idDaFare = new Set(
