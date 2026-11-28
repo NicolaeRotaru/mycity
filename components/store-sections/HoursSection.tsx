@@ -1,7 +1,7 @@
 'use client';
 
 import { Clock } from 'lucide-react';
-import { formatToday, isOpenNow, chiaveDiOggi, type StoreHours } from '@/lib/store-hours';
+import { formatToday, isOpenNow, chiaveDiOggi, orariImpostati, type StoreHours } from '@/lib/store-hours';
 import type { SectionContext } from './SectionContext';
 
 const DAYS: { key: keyof StoreHours; label: string }[] = [
@@ -21,7 +21,11 @@ const DAYS: { key: keyof StoreHours; label: string }[] = [
  */
 export default function HoursSection({ ctx }: { ctx: SectionContext }) {
   const hours = (ctx.store.store_hours ?? {}) as StoreHours;
-  const hasHours = DAYS.some((d) => Array.isArray(hours[d.key]));
+  // Onda 3 (R12-010, cucitura B) — La stessa regola della cassa e dell'editor (`orariImpostati`): un
+  // negozio con uno o due giorni scritti vuoti e nient'altro per la cassa è «senza orari» (ordini a
+  // qualunque ora), e questa scheda gli scriveva «Chiuso» tutti i giorni. Qualunque soglia scelga Nicola
+  // (R12-004), la scheda la segue da sola.
+  const hasHours = orariImpostati(hours) !== null;
   if (!hasHours) return null;
 
   const todayKey = chiaveDiOggi();
