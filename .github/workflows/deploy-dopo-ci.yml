@@ -252,7 +252,11 @@ jobs:
             # realta' Vercel sta pubblicando da solo a ogni unione, senza
             # aspettare la CI. Adesso sta scritto in cima al riepilogo, che e'
             # la prima cosa che si vede aprendo il lavoro.
-            echo "::warning::VERCEL_TOKEN / VERCEL_ORG_ID / VERCEL_PROJECT_ID non configurati: nessun rilascio da qui. Oggi Vercel pubblica da solo a ogni unione su main, SENZA aspettare la CI."
+            echo "::warning::VERCEL_TOKEN / VERCEL_ORG_ID / VERCEL_PROJECT_ID non configurati: nessun rilascio da qui. Oggi Vercel pubblica da solo a ogni unione su main, SENZA aspettare la CI e SENZA applicare le migrazioni."
+            # 28/11/2026 (R01-001, onda 3) — IL CARTELLO TACEVA LE MIGRAZIONI. Diceva chi pubblica
+            # ma non che su quella strada nessuno tocca il database: Vercel fa solo `next build`.
+            # E nei passi per accenderlo mancavano la riga del database e il tetto delle 20
+            # migrazioni, cioe' le due cose su cui il primo rilascio vero si ferma.
             {
               echo "## ⚠️ Il cancello del rilascio e' SPENTO"
               echo ""
@@ -261,10 +265,13 @@ jobs:
               echo "**Cosa vuol dire adesso:** Vercel pubblica in produzione da solo a ogni unione su \`main\`, in parallelo ai controlli."
               echo "Un difetto che la CI avrebbe intercettato arriva ai clienti prima del referto. Il verde qui sopra non dice che il rilascio e' controllato: dice che questo lavoro non ha fatto niente."
               echo ""
+              echo "**Le migrazioni, su quella strada, non le applica nessuno:** Vercel costruisce e pubblica il codice, il database resta com'e'. Se l'unione porta una migrazione, il codice nuovo arriva su un database vecchio finche' qualcuno non la applica a mano col lavoro «Migrazioni a mano (produzione)» — va fatto PRIMA di unire il codice che la usa. La sentinella notturna «Deriva migrazioni (produzione)» dice se ne manca qualcuna."
+              echo ""
               echo "**Come si accende**, in quest'ordine (al contrario il sito smette di aggiornarsi):"
-              echo "1. i tre segreti in Settings → Secrets and variables → Actions;"
-              echo "2. una prova di rilascio da qui su un cambio innocuo;"
-              echo "3. solo dopo, in vercel.json: la voce deploymentEnabled per main passa da true a false."
+              echo "1. i tre segreti in Settings → Secrets and variables → Actions, piu' \`SUPABASE_DB_URL\` con la riga del «Session pooler» (IPv4): senza, questo lavoro si ferma prima di pubblicare;"
+              echo "2. se alla produzione mancano piu' di 20 migrazioni, il riallineamento a mano con \`docs/migrazioni-baseline-produzione.md\`: oltre 20 questo lavoro si ferma senza toccare il database;"
+              echo "3. una prova di rilascio da qui su un cambio innocuo;"
+              echo "4. solo dopo, in vercel.json: la voce deploymentEnabled per main passa da true a false."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "pronto=false" >> "$GITHUB_OUTPUT"
           else
