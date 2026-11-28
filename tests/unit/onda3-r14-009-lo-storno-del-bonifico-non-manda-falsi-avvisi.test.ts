@@ -10,7 +10,7 @@ import { creaLibro, ordineConCarta, type Libro } from './aiuti/riparazione-r17-l
  * mentre l'altra strada che storna lo stesso bonifico (`refundOrder`) la chiede a Stripe («quello che
  * resta»), con la stessa chiave. Due chiamate, due importi, una chiave: Stripe rifiuta la seconda
  * («Keys for idempotent requests can only be used with the same parameters»), e l'ordine finiva
- * REVERSAL_FAILED con «⚠️ Bonifico partito su un ordine rimborsato per intero … storno non riuscito»
+ * REVERSAL_FAILED con «Bonifico partito su un ordine rimborsato per intero … storno non riuscito»
  * su un bonifico già ripreso tutto.
  *
  * Stripe finto: un bonifico ha importo e già stornato; una chiave già usata con un altro importo è un
@@ -150,7 +150,7 @@ describe('onda 3 · R14-009 — lo storno del bonifico di un ordine rimborsato t
     await releaseOrderPayout('o1');
 
     expect(ordine().payout_status).toBe('REVERSAL_FAILED');
-    expect(stato.avvisi).toContain('⚠️ Bonifico partito su un ordine rimborsato per intero');
+    expect(stato.avvisi).toContain('Bonifico partito su un ordine rimborsato per intero');
   });
 
   it('onda 3, R14-007 (collaudo, nota minore) — dal giro, Stripe dà il bonifico già tutto ripreso: l ordine è REVERSED col bonifico scritto', async () => {

@@ -609,7 +609,7 @@ async function stornaIlBonificoDellOrdineRimborsato(
   }
   logger.error('[stripe] bonifico partito su un ordine rimborsato per intero: storno non riuscito', { orderId, transferId, motivo });
   await notifyAdmins(
-    '⚠️ Bonifico partito su un ordine rimborsato per intero',
+    'Bonifico partito su un ordine rimborsato per intero',
     `Il bonifico ${transferId} al negozio dell'ordine ${orderId} è partito mentre l'ordine veniva rimborsato per intero, ` +
       `e lo storno non è riuscito (${motivo}). Prima di riprenderlo a mano guarda su Stripe (Connect → il bonifico → Storni) se lo storno c'è già.`,
     '/admin/orders',
@@ -671,7 +671,7 @@ async function riprendiLaQuotaArrivataDuranteIlBonifico(
       .eq('payout_status', 'TRANSFERRED');
     if (error) logger.error('[stripe] storno mancato non scritto sull ordine', { orderId, message: error.message });
     await notifyAdmins(
-      '⚠️ Quota del negozio da recuperare a mano',
+      'Quota del negozio da recuperare a mano',
       `Il bonifico ${transferId} al negozio dell'ordine ${orderId} è partito mentre un rimborso gli toglieva ${formatPriceFromCents(inPiu)}: ` +
         `lo storno di quella quota non è riuscito (${motivo}). Prima di riprenderla a mano guarda su Stripe (Connect → il bonifico → Storni) se c'è già.`,
       '/admin/orders',
@@ -737,7 +737,7 @@ async function registraIlBonificoAlNegozio(orderId: string, transferId: string, 
   } catch (e) {
     logger.error('[stripe] bonifico partito ma ordine cambiato nel frattempo', { orderId, transferId, e });
     await notifyAdmins(
-      '⚠️ Bonifico partito su un ordine cambiato',
+      'Bonifico partito su un ordine cambiato',
       `Il bonifico ${transferId} di ${formatPriceFromCents(importoCents)} al negozio dell'ordine ${orderId} è partito, ma l'ordine è cambiato mentre partiva ` +
         `(${e instanceof Error ? e.message : 'errore'}): controlla a mano stato del bonifico e quota del negozio.`,
       '/admin/orders',
@@ -1001,7 +1001,7 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
       } catch (e) {
         logger.error('[stripe] compenso del fattorino partito ma ordine cambiato nel frattempo', { orderId: order.id, transferId, e });
         await notifyAdmins(
-          '⚠️ Compenso del fattorino partito su un ordine cambiato',
+          'Compenso del fattorino partito su un ordine cambiato',
           `Il bonifico ${transferId} al fattorino dell'ordine ${order.id} è partito, ma l'ordine è cambiato mentre partiva ` +
             `(${e instanceof Error ? e.message : 'errore'}): controlla a mano lo stato del compenso.`,
           '/admin/orders',
@@ -1018,7 +1018,7 @@ export async function releaseRiderPayout(orderId: string): Promise<PayoutResult>
       const motivo = e instanceof Error ? e.message : 'errore sconosciuto';
       logger.error('[stripe] compenso partito su un ordine rimborsato per intero: storno non riuscito', { orderId: order.id, transferId, motivo });
       await notifyAdmins(
-        '⚠️ Compenso del fattorino da riprendere a mano',
+        'Compenso del fattorino da riprendere a mano',
         `Il bonifico ${transferId} al fattorino dell'ordine ${order.id} è partito mentre l'ordine veniva rimborsato per intero, ` +
           `e lo storno non è riuscito (${motivo}). Prima di riprenderlo a mano guarda su Stripe (Connect → il bonifico → Storni) se c'è già.`,
         '/admin/orders',
@@ -1332,7 +1332,7 @@ async function stornoSuPiuBonifici(
   logger.warn('[stripe] storno diviso su più bonifici dello stesso ordine', { orderId: order.id, richiesti: quantoCents, stornati });
   if (mancano > 0) {
     await notifyAdmins(
-      '⚠️ Quota del negozio da recuperare a mano',
+      'Quota del negozio da recuperare a mano',
       `Sull'ordine ${order.id} andavano ripresi al negozio ${formatPriceFromCents(quantoCents)}: sui suoi bonifici Stripe ce n'erano solo ` +
         `${formatPriceFromCents(stornati)}, ripresi. Mancano ${formatPriceFromCents(mancano)}: guarda su Stripe (Connect → i bonifici dell'ordine → Storni).`,
       '/admin/orders',
@@ -2492,8 +2492,8 @@ async function avvisaDellaQuotaDaTrattenere(
    * può vedere: l'ordine pagato a mano senza segnarlo «Bonifico fatto».
    */
   const titolo = bonificoSegnatoFatto
-    ? `💶 Riprendi ${cifra} da ${negozio}: il bonifico a mano era già partito`
-    : `💶 Rimborso su un contante da versare a ${negozio}: ${cifra} già tolti da «Da versare»`;
+    ? `Riprendi ${cifra} da ${negozio}: il bonifico a mano era già partito`
+    : `Rimborso su un contante da versare a ${negozio}: ${cifra} già tolti da «Da versare»`;
   const testo = bonificoSegnatoFatto
     ? `Sull'ordine in contanti #${orderId.slice(0, 8)} il bonifico a ${negozio} è già segnato «Bonifico fatto», e adesso è partito un ` +
       `rimborso: la parte del negozio è ${cifra}. Va ripresa dal negozio: la trovi anche in «Da recuperare dal negozio» nella pagina dei bonifici.`
@@ -2599,7 +2599,7 @@ async function prenotazioneConRispostaPersa(
   }
   try {
     await notifyAdmins(
-      '⚠️ Rimborso forse segnato senza soldi usciti',
+      'Rimborso forse segnato senza soldi usciti',
       `Sull'ordine #${orderId.slice(0, 8)} la prenotazione di un rimborso da ${formatPriceFromCents(deltaCents)} non ha risposto, ` +
         'e non sono riuscito a toglierla. Nessun soldo è uscito: controlla il totale rimborsato dell ordine prima di riprovare.',
       '/admin/orders',
@@ -2727,7 +2727,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
         if (!giaNellElenco || registrato < totaleDellOrdineCents) {
           try {
             await notifyAdmins(
-              '⚠️ Rimborso ripreso: controlla i conti dell ordine',
+              'Rimborso ripreso: controlla i conti dell ordine',
               `Il rimborso ${uscito.id} da ${formatPriceFromCents(uscito.amount ?? 0)} sull'ordine #${order.id.slice(0, 8)} era già uscito. ` +
                 'Non l ho rifatto: controlla il totale rimborsato e la quota ripresa al negozio.',
               '/admin/orders',
@@ -3161,7 +3161,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   if (cifraDelCreditoNonVerificata) {
     try {
       await notifyAdmins(
-        '⚠️ Rimborso col credito da controllare',
+        'Rimborso col credito da controllare',
         `Il rimborso sull'ordine #${order.id.slice(0, 8)} è registrato: ${formatPriceFromCents(ripartoVero.creditoCents)} di credito MyCity al cliente. ` +
           'Il diario del credito in quel momento non ha risposto, quindi la cifra uscita non è stata verificata. ' +
           `Apri il controllo: legge la riga del diario con riferimento ${chiave} e ti dice se dice ${formatPriceFromCents(ripartoVero.creditoCents)}.`,
@@ -3264,7 +3264,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
     const daRiprendere = isFull ? Math.max(0, sellerNet - Number(order.seller_payout_reversed_cents ?? 0)) : sellerShare;
     try {
       await notifyAdmins(
-        '⚠️ Quota del negozio da recuperare a mano',
+        'Quota del negozio da recuperare a mano',
         `Il rimborso di ${formatPriceFromCents(safeAmountCents)} sull'ordine ${order.id} è uscito. Il bonifico al negozio era già partito e uno storno ` +
           `precedente su questo ordine non è riuscito: ` +
           (isFull
@@ -3378,7 +3378,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
     // nessuno, e l'ordine resta «pagato» (o vivo) con un rimborso fatto.
     try {
       await notifyAdmins(
-        '⚠️ Rimborso uscito ma stato dell ordine non aggiornato',
+        'Rimborso uscito ma stato dell ordine non aggiornato',
         `Il rimborso sull'ordine #${order.id.slice(0, 8)} è uscito, ma non sono riuscito a scrivere sull'ordine ` +
           `${Object.keys(statoDaScrivere).join(', ')}: controlla stato e pagamento dell'ordine prima di toccarlo. Non rifare il rimborso.`,
         '/admin/orders',
@@ -3434,7 +3434,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
     }
     try {
       await notifyAdmins(
-        '⚠️ Storno al venditore non riuscito',
+        'Storno al venditore non riuscito',
         `Il rimborso sull'ordine ${order.id} è uscito, ma i ${formatPriceFromCents(sellerShare)} di quota del negozio non sono rientrati (${recuperoNonRiuscito}). Vanno recuperati a mano.`,
         '/admin/orders',
       );
@@ -3500,7 +3500,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   if (emailAlCliente === 'non-partita' && ripartoVero.bonificoCents > 0) {
     try {
       await notifyAdmins(
-        '⚠️ Email al cliente per l IBAN non partita',
+        'Email al cliente per l IBAN non partita',
         `L'email che chiede l'IBAN al cliente dell'ordine #${order.id.slice(0, 8)} NON è partita: scrivigli tu per il bonifico di ` +
           `${formatPriceFromCents(ripartoVero.bonificoCents)} (non aspettare la sua risposta).`,
         '/admin/orders',

@@ -40,7 +40,7 @@ beforeEach(() => {
   document.body.appendChild(contenitore);
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const base = normalizeBranding(null);
-  salvato = { ...base, footer: { ...base.footer, text: 'Il testo nuovo del piè di pagina' } } as Branding;
+  salvato = { ...base, footerTagline: 'Il testo nuovo del piè di pagina' };
   // Quello che la testata ha in cache prima del salvataggio (letto dalla rotta).
   qc.setQueryData(queryKeys.branding.public, { ...base, ...vecchio });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true, data: { branding: salvato } }), { status: 200 })));

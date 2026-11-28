@@ -31,7 +31,6 @@ const FACCINA_IN_TESTA = /^\s*[\p{Extended_Pictographic}✀-➿️]/u;
  */
 const ASPETTANO_IL_GIRO2 = new Set([
   'app/api/returns/create/route.ts',
-  'lib/stripe/payout.ts',
   'lib/stripe/webhook/fascia-al-pagamento.ts',
   'lib/stripe/webhook/ordini.ts',
 ]);

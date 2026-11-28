@@ -66,7 +66,7 @@ describe('CUC EMOJI-GIRO2 — i file del giro 2 non hanno più titoli con la fac
     const guardia = readFileSync('tests/unit/onda3-cucitura-r06-010-nessun-avviso-comincia-con-una-faccina.test.ts', 'utf8');
     const elenco = /const ASPETTANO_IL_GIRO2 = new Set\(\[([\s\S]*?)\]\);/.exec(guardia)?.[1] ?? '';
     const file = [...elenco.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
-    expect(file).toEqual(['app/api/returns/create/route.ts', 'lib/stripe/payout.ts', 'lib/stripe/webhook/fascia-al-pagamento.ts', 'lib/stripe/webhook/ordini.ts']);
+    expect(file).toEqual(['app/api/returns/create/route.ts', 'lib/stripe/webhook/fascia-al-pagamento.ts', 'lib/stripe/webhook/ordini.ts']);
     for (const f of SISTEMATI) expect(file).not.toContain(f);
   });
 });

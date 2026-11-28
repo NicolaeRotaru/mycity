@@ -65,8 +65,14 @@ beforeEach(() => {
   finto.db.email.anna = 'anna@example.it';
 });
 
+// Gli avvisi della quota del negozio: dal giro 3 dell'onda 3 i titoli non cominciano più con «💶»
+// (CUC-R06-010), e si riconoscono dall'inizio della frase. «Togli» è la frase vecchia, sbagliata: se torna,
+// la prova la vede.
 const avvisiDellaQuota = () =>
-  (finto.db.tabelle.notifications ?? []).filter((n) => String(n.title ?? '').includes('Pane Quotidiano') && String(n.title ?? '').startsWith('💶'));
+  (finto.db.tabelle.notifications ?? []).filter((n) => {
+    const titolo = String(n.title ?? '').replace(/^💶\s*/u, '');
+    return titolo.includes('Pane Quotidiano') && /^(Riprendi|Rimborso su un contante|Togli)\b/.test(titolo);
+  });
 
 describe('onda 3 · R03-006 — la quota già tolta da «Da versare» non si toglie due volte', () => {
   it('IL CASO CHE ROMPEVA — reso di 11,50 € su un contante da versare: l avviso non dice «togli 9 € dal prossimo bonifico»', async () => {
