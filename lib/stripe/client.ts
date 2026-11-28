@@ -484,8 +484,9 @@ export async function createConnectLoginLink(accountId: string): Promise<{ url: 
 }
 
 /**
- * Aliquota commissione marketplace (10%, IVA inclusa: la regola e la frase stanno in
- * app/seller/earnings/commissione.ts, IVA_SULLA_COMMISSIONE).
+ * Aliquota commissione marketplace (10%; come si scrive l'IVA lo dice
+ * app/seller/earnings/commissione.ts, IVA_SULLA_COMMISSIONE: sospesa finché il commercialista
+ * non conferma il regime).
  * Funzione PURA: applica solo la percentuale all'importo passato. La BASE
  * imponibile (SOLO il subtotale prodotti, MAI spedizione/consegna) è decisa da
  * computeOrderSplit. La costante è centralizzata in lib/constants (client-safe)
