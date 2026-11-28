@@ -1408,7 +1408,7 @@ async function addebitaQuotaVenditoreSeNonPagato(
    * dal bonifico da fare, il segno entra nella stessa scrittura: o tutte e due o nessuna.
    */
   segno?: string,
-): Promise<{ cents: number; segnoScritto: boolean; recuperoNonRiuscito?: string }> {
+): Promise<{ cents: number; segnoScritto: boolean; recuperoNonRiuscito?: string; statoAllaScrittura?: string | null }> {
   const fermo = { cents: giaStornato, segnoScritto: false };
   if (giaStornato !== 0 || sellerShare <= 0 || order.payout_status === 'TRANSFERRED') return fermo;
   // 13/11/2026 (R17-024) — Il bonifico è già uscito e uno storno di prima non è riuscito: il giro non lo
@@ -1458,7 +1458,9 @@ async function addebitaQuotaVenditoreSeNonPagato(
       });
       return fermo;
     }
-    if (scritti && scritti.length > 0) return { cents: nuovoAddebito - giaAddebitato, segnoScritto: !!segno };
+    // Onda 3, R14-013 — con lo stato del bonifico su cui la quota si è scritta davvero: se nel frattempo il
+    // bonifico a mano è stato segnato fatto (PAID_MANUALLY), l'avviso giusto è «riprendi», non «già tolta».
+    if (scritti && scritti.length > 0) return { cents: nuovoAddebito - giaAddebitato, segnoScritto: !!segno, statoAllaScrittura: statoLetto };
 
     const { data: ora, error: errLettura } = await admin
       .from('orders')
@@ -1612,47 +1614,84 @@ async function scriviLoStatoDelRimborso(
   stato: Record<string, unknown>,
   rimborsatoLasciato: number,
   lordoCents: number,
-): Promise<{ error: { message: string } | null }> {
+  /** Onda 3, R14-013 — lo stato del bonifico al negozio da cui si parte: `payout_status` si scrive solo sopra quello. */
+  bonificoLetto?: string | null,
+): Promise<{ error: { message: string } | null; bonificoDiAdesso?: string | null }> {
   // I soldi sono già usciti: una scrittura che lancia invece di rispondere non fa cadere il rimborso,
   // diventa l'errore che chi chiama dice agli amministratori.
   try {
-    return await scriviLoStatoSulRimborsatoDiAdesso(admin, orderId, stato, rimborsatoLasciato, lordoCents);
+    return await scriviLoStatoSulRimborsatoDiAdesso(admin, orderId, stato, rimborsatoLasciato, lordoCents, bonificoLetto);
   } catch (e) {
     return { error: { message: e instanceof Error ? e.message : 'scrittura dello stato caduta' } };
   }
 }
 
+/** Onda 3, R14-013 — stati del bonifico al negozio già chiusi da qualcun altro: il rimborso pieno non ci scrive sopra. */
+const STATI_DEL_BONIFICO_GIA_CHIUSI: readonly string[] = ['REVERSED', 'REVERSAL_FAILED', 'REFUNDED'];
+
+/**
+ * 28/11/2026 (onda 3, R14-013) — LO STATO DEL BONIFICO SI SCRIVE SOLO SOPRA QUELLO CHE SI È VISTO.
+ *
+ * Il rimborso pieno scriveva `payout_status` (REFUNDED, o REVERSED se il bonifico era partito)
+ * filtrando solo sul rimborsato. Ma fra la lettura dell'ordine e questa scrittura altri cambiano lo
+ * stato del bonifico: Nicola segna «Bonifico fatto» (HELD → PAID_MANUALLY), il giro dei bonifici
+ * registra e storna (REVERSED). La scrittura ci passava sopra senza saperlo. Adesso passa solo sullo
+ * stato visto; se è cambiato si rilegge: su un bonifico ancora aperto il rimborso pieno lo chiude come
+ * se l'avesse trovato così (sul bonifico a mano segnato fatto REFUNDED, come R03-007: la pagina dei
+ * bonifici conta il versato in «Da recuperare»; sul bonifico partito REFUNDED e poi lo storno di
+ * R17-025); su uno già chiuso da altri (stornato, storno non riuscito) non lo tocca e lo dice nei log.
+ * Restituisce lo stato del bonifico su cui la scrittura è passata.
+ */
 async function scriviLoStatoSulRimborsatoDiAdesso(
   admin: ReturnType<typeof getAdminSupabase>,
   orderId: string,
   stato: Record<string, unknown>,
   rimborsatoLasciato: number,
   lordoCents: number,
-): Promise<{ error: { message: string } | null }> {
-  const { data: scritti, error } = await admin
-    .from('orders')
-    .update(stato)
-    .eq('id', orderId)
-    .eq('refunded_amount_cents', rimborsatoLasciato)
-    .select('id');
+  bonificoLetto?: string | null,
+): Promise<{ error: { message: string } | null; bonificoDiAdesso?: string | null }> {
+  const sulBonifico = 'payout_status' in stato && bonificoLetto !== undefined;
+  let prima = admin.from('orders').update(stato).eq('id', orderId).eq('refunded_amount_cents', rimborsatoLasciato);
+  if (sulBonifico) prima = bonificoLetto === null ? prima.is('payout_status', null) : prima.eq('payout_status', bonificoLetto);
+  const { data: scritti, error } = await prima.select('id');
   if (error) return { error };
-  if (!Array.isArray(scritti) || scritti.length > 0) return { error: null };
+  if (!Array.isArray(scritti) || scritti.length > 0) return { error: null, ...(sulBonifico ? { bonificoDiAdesso: bonificoLetto } : {}) };
 
-  const { data: ora, error: errOra } = await admin.from('orders').select('refunded_amount_cents').eq('id', orderId).single();
+  const { data: ora, error: errOra } = await admin.from('orders').select('refunded_amount_cents, payout_status').eq('id', orderId).single();
   if (errOra || !ora) return { error: errOra ?? { message: 'ordine non riletto dopo un rimborsato cambiato' } };
   const rimborsatoOra = Number((ora as { refunded_amount_cents?: number | null }).refunded_amount_cents ?? 0);
+  const bonificoOra = (ora as { payout_status?: string | null }).payout_status ?? null;
   const pienoOra = rimborsatoOra >= lordoCents;
   const ricalcolato: Record<string, unknown> = { ...stato };
   if ('payment_status' in ricalcolato) {
     ricalcolato.payment_status = pienoOra ? 'REFUNDED' : rimborsatoOra > 0 ? 'PARTIALLY_REFUNDED' : 'PAID';
   }
   if (!pienoOra) delete ricalcolato.payout_status;
-  logger.warn('[refundOrder] il rimborsato è cambiato mentre il rimborso usciva: stati ricavati da quello di adesso', {
-    orderId, rimborsatoLasciato, rimborsatoOra, lordoCents,
-  });
-  if (Object.keys(ricalcolato).length === 0) return { error: null };
-  const { error: errRicalcolo } = await admin.from('orders').update(ricalcolato).eq('id', orderId);
-  return { error: errRicalcolo };
+  if (rimborsatoOra !== rimborsatoLasciato) {
+    logger.warn('[refundOrder] il rimborsato è cambiato mentre il rimborso usciva: stati ricavati da quello di adesso', {
+      orderId, rimborsatoLasciato, rimborsatoOra, lordoCents,
+    });
+  }
+  if (sulBonifico && 'payout_status' in ricalcolato && bonificoOra !== bonificoLetto) {
+    if (bonificoOra !== null && !STATI_DEL_BONIFICO_GIA_CHIUSI.includes(bonificoOra)) {
+      // Il bonifico è ancora aperto (segnato fatto a mano, preso dal giro, partito): il rimborso pieno lo
+      // chiude come avrebbe fatto trovandolo così. Su PROCESSING e TRANSFERRED è il giro, o il controllo
+      // qui sotto in `refundOrder` (R17-025), che storna quello che è partito.
+      logger.warn('[refundOrder] lo stato del bonifico è cambiato mentre il rimborso pieno usciva: lo chiudo da quello di adesso', {
+        orderId, bonificoLetto, bonificoOra,
+      });
+    } else {
+      logger.warn('[refundOrder] lo stato del bonifico è cambiato mentre il rimborso usciva: non lo tocco', {
+        orderId, bonificoLetto, bonificoOra, voluto: ricalcolato.payout_status,
+      });
+      delete ricalcolato.payout_status;
+    }
+  }
+  if (Object.keys(ricalcolato).length === 0) return { error: null, bonificoDiAdesso: bonificoOra };
+  let dopo = admin.from('orders').update(ricalcolato).eq('id', orderId);
+  if ('payout_status' in ricalcolato) dopo = bonificoOra === null ? dopo.is('payout_status', null) : dopo.eq('payout_status', bonificoOra);
+  const { error: errRicalcolo } = await dopo;
+  return { error: errRicalcolo, bonificoDiAdesso: bonificoOra };
 }
 
 /**
@@ -2846,11 +2885,18 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
       logger.error('[refundOrder] avviso della quota da recuperare a mano non inviato', { orderId: order.id, centesimi: daRiprendere, e });
     }
   }
-  if (tipo === 'contanti' && order.payout_status === 'HELD' && sellerShare > 0) {
+  // 28/11/2026 (onda 3, R14-013) — L'AVVISO SEGUE LO STATO DEL BONIFICO SU CUI LA QUOTA SI È SCRITTA.
+  // Si guardava lo stato letto all'inizio. Ma Nicola può segnare «Bonifico fatto» proprio in quei secondi
+  // (HELD → PAID_MANUALLY): la quota allora si scrive sul bonifico già fatto (la scrittura condizionata
+  // se ne accorge e rilegge), e il bonifico è partito con la quota dentro. L'avviso diceva «già tolti da
+  // Da versare, versa quello che c'è scritto»: proprio quello che non andava fatto. Adesso l'avviso è
+  // quello dello stato su cui la quota è passata davvero (senza quota scritta, quello letto all'inizio).
+  const bonificoDellaQuota = quotaTolta.statoAllaScrittura !== undefined ? quotaTolta.statoAllaScrittura : order.payout_status;
+  if (tipo === 'contanti' && bonificoDellaQuota === 'HELD' && sellerShare > 0) {
     await avvisaDellaQuotaDaTrattenere(admin, order.id, sellerShare, chiave);
   }
   // Onda 3, R03-007 — il bonifico a mano di questo ordine è già segnato fatto: la quota si riprende dal negozio.
-  if (tipo === 'contanti' && order.payout_status === 'PAID_MANUALLY' && sellerShare > 0) {
+  if (tipo === 'contanti' && bonificoDellaQuota === 'PAID_MANUALLY' && sellerShare > 0) {
     await avvisaDellaQuotaDaTrattenere(admin, order.id, sellerShare, chiave, true);
   }
   // R03-005 — il segno del rimborso in credito finito (vedi sopra, `wallet:<chiave>`): si scrive
@@ -2911,7 +2957,7 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   };
   const { error: errStato } = Object.keys(statoDaScrivere).length === 0
     ? { error: null }
-    : await scriviLoStatoDelRimborso(admin, order.id, statoDaScrivere, newRefundedTotal, grossCents);
+    : await scriviLoStatoDelRimborso(admin, order.id, statoDaScrivere, newRefundedTotal, grossCents, bonificoDellaQuota ?? null);
   // 13/11/2026 (R17-025) — Il rimborso pieno ha chiuso un bonifico che non era partito (REFUNDED): ma il
   // giro può averlo pagato mentre il rimborso usciva, e questa scrittura ci è passata sopra. Si rilegge:
   // se ora c'è un bonifico, al negozio di un ordine rimborsato tutto non spetta niente e si storna.
