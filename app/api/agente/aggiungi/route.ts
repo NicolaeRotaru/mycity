@@ -97,7 +97,13 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   }
   const fatto = await iscriviAttivita(admin, attivita);
   if (!fatto.ok) {
-    if (fatto.motivo === 'gia-con-accesso') return ApiErrors.conflict('Questa attività ha già accettato il preventivo: è già su MyCity.');
+    if (fatto.motivo === 'gia-con-accesso') {
+      // 28/11/2026 (onda 3, R11-002) — Un preventivo chiuso da Nicola non è «già accettato»: il titolare non è dentro.
+      if (fatto.perche === 'preventivo-chiuso') return ApiErrors.conflict('Il preventivo di questa attività l’ha chiuso Nicola: non è su MyCity. Per riaprirlo scrivi a Nicola.');
+      // R11-007 — Un'attività rimasta a metà e rifiutata da Nicola in Admin → Utenti: non è su MyCity.
+      if (fatto.perche === 'rifiutata') return ApiErrors.conflict('Nicola ha rifiutato questa attività in Admin → Utenti: non è su MyCity e da qui non si riapre. Se va ripresa, scrivi a Nicola.');
+      return ApiErrors.conflict('Questa attività ha già accettato il preventivo: è già su MyCity.');
+    }
     logger.error('[agente-aggiungi] iscrizione non riuscita', { dettaglio: fatto.dettaglio });
     return ApiErrors.unavailable('Non sono riuscito ad aggiungere l’attività. Riprova fra poco.');
   }
@@ -114,7 +120,9 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   const scelti = { servizi: esito.data.servizi, nota: esito.data.nota };
   const serviziSegnati = await segnaIServiziScelti(admin, fatto.id, scelti);
   if (!serviziSegnati) logger.warn('[agente-aggiungi] servizi scelti non scritti sul preventivo: controlla la migrazione 999h', { id: fatto.id });
-  const sblocco = await sbloccaInContanti(admin, fatto.id, fascia);
+  // 28/11/2026 (onda 3, R11-004) — Al primo abbonamento di un'attività che c'era già, scheda e pagella si aprono
+  // come col primo pagamento online. Per un'attività che nasce adesso no: parte il flusso 16 (qui sotto).
+  const sblocco = await sbloccaInContanti(admin, fatto.id, fascia, { apriSchedaEPagella: !fatto.nuova, dopo: dopoLaRisposta });
   if (!sbloccoRiuscito(sblocco)) logger.error('[agente-aggiungi] pagina del negozio non sbloccata', { id: fatto.id, fascia, dettaglio: sblocco.dettaglio });
   logger.info('[agente-aggiungi] attività aggiunta', { id: fatto.id, nuova: fatto.nuova, conLink: Boolean(link), fascia, sblocco: sblocco.esito });
 

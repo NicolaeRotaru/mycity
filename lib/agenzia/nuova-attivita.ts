@@ -74,9 +74,26 @@ export function accorciaDettaglio(t: string | null | undefined): string | undefi
 /** Il codice del link: 256 bit casuali, come la migrazione 708. */
 export const nuovoCodice = (): string => randomBytes(32).toString('hex');
 
+/**
+ * Perché un'iscrizione non si fa:
+ *  · `gia-con-accesso` — il negozio c'è e non si riscrive (chi chiama risponde 409). Di solito il titolare ha
+ *    accettato il preventivo, o il negozio è già approvato: è già su MyCity;
+ *  · `guasto` — non si è riusciti a sapere o a scrivere: si riprova.
+ *
+ * 28/11/2026 (onda 3, R11-002) — `perche` dice quando il negozio NON è su MyCity anche se non si riscrive:
+ * `preventivo-chiuso`, il preventivo l'ha chiuso Nicola; `rifiutata` (R11-007), Nicola ha rifiutato in Admin →
+ * Utenti il profilo di un'attività rimasta a metà (quello «in attesa» creato alla nascita dell'utente, che lì
+ * compare fra i venditori da approvare). Prima tutti questi casi arrivavano come «ha già
+ * accettato il preventivo», e l'agente diceva al titolare che era già dentro. Il motivo resta `gia-con-accesso`
+ * apposta: chi legge solo quello (il modulo 12) continua a rispondere 409 e a non riscrivere, non un 503 che
+ * n8n ritenterebbe.
+ */
+export type PercheNonSiRiscrive = 'preventivo-chiuso' | 'rifiutata';
+
 export type EsitoIscrizione =
   | { ok: true; id: string; nuova: boolean; sito: string | null }
-  | { ok: false; motivo: 'gia-con-accesso' | 'guasto'; dettaglio?: string };
+  | { ok: false; motivo: 'gia-con-accesso'; perche?: PercheNonSiRiscrive; dettaglio?: string }
+  | { ok: false; motivo: 'guasto'; dettaglio?: string };
 
 /** Cento anni: l'accesso resta chiuso finché il titolare non accetta il preventivo dal link. */
 const BLOCCO_ACCESSO = '876000h';
@@ -102,14 +119,18 @@ export async function attivitaGiaIscritta(admin: SupabaseClient, a: Pick<NuovaAt
     }
   }
   // Collaudo del 27/11: un nome scritto in un altro modo («BAR SPORT» e «Bar Sport») ha la stessa email ma non
-  // si trova dal nome. Si cerca allora dall'email, solo fra gli utenti creati dal sito.
-  const trovato = await utenteDallEmail(admin, email);
+  // si trova dal nome. Si cerca allora dall'email, solo fra gli utenti creati dal sito (e fra i negozi di
+  // prima del segno, R11-005).
+  const trovato = await utenteDellAttivita(admin, email);
   if (!trovato.utente?.delSito) return null;
   const profilo = await admin.from('profiles').select('store_address').eq('id', trovato.utente.id).maybeSingle();
   return { id: trovato.utente.id, indirizzo: (profilo.data as { store_address?: string | null } | null)?.store_address ?? null };
 }
 
-/** Quanti utenti si guardano al massimo cercando un'email (10 pagine da 1000): il caso è raro, il tetto c'è. */
+/**
+ * Quanti utenti si guardano al massimo cercando un'email (10 pagine da 1000): il caso è raro, il tetto c'è.
+ * Dal 28/11 (R11-006) si scorre solo se la funzione del database non c'è ancora (`utenteDalDatabase`).
+ */
 const PAGINE_UTENTI = 10;
 const PER_PAGINA = 1000;
 
@@ -144,7 +165,50 @@ type UtenteTrovato = { id: string; bloccato: boolean; delSito: boolean };
  * dell'agente): serve quando un'iscrizione si è fermata a metà. Dallo stesso giorno riconosce anche l'utente
  * il cui titolare ha già accettato, dal segno dell'email di sistema.
  */
-async function utenteDallEmail(admin: SupabaseClient, email: string): Promise<{ utente: UtenteTrovato | null; cercato: boolean; errore?: string }> {
+type RicercaUtente = { utente: UtenteTrovato | null; cercato: boolean; errore?: string };
+
+/**
+ * 28/11/2026 (onda 3, R11-006) — LA RICERCA LA FA IL DATABASE.
+ *
+ * Scorrere gli utenti a pagine ha un tetto (10 pagine da 1000): oltre i 10.000 utenti la ricerca non arriva in
+ * fondo, e ogni nuova iscrizione di un negozio rispondeva «Riprova fra poco». La funzione della migrazione
+ * onda3_R11_1 (`utente_dell_attivita_di_sistema`, solo il server, solo email di sistema) risponde in una lettura
+ * sola, con qualunque numero di utenti. Restituisce `null` quando non si può usare: la funzione non c'è ancora
+ * (migrazione non applicata, PGRST202) o il client non la sa chiamare. Allora si scorre come prima.
+ */
+const FUNZIONE_DI_RICERCA = 'utente_dell_attivita_di_sistema';
+
+type RigaDellaRicerca = { id: string; email: string | null; banned_until: string | null; segno: string | null };
+
+async function utenteDalDatabase(admin: SupabaseClient, email: string): Promise<RicercaUtente | null> {
+  let risposta: { data: unknown; error: { code?: string; message?: string } | null };
+  try {
+    risposta = await admin.rpc(FUNZIONE_DI_RICERCA, { p_email: email });
+  } catch {
+    // Un client che non sa chiamare le funzioni (o una risposta illeggibile): resta la ricerca di sempre.
+    return null;
+  }
+  const { data, error } = risposta;
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return null;
+    // Il database c'è ma non risponde: «non c'è» non sarebbe sicuro, e un negozio non nasce alla cieca.
+    return { utente: null, cercato: false, errore: `utente non cercato: ${error.message ?? 'errore del database'}` };
+  }
+  const righe = (Array.isArray(data) ? data : []) as RigaDellaRicerca[];
+  for (const r of righe) {
+    const come = comeLoRiconosce({ email: r.email, app_metadata: r.segno ? { [SEGNO]: r.segno } : null }, email);
+    if (!come) continue;
+    const finoA = r.banned_until ? Date.parse(r.banned_until) : NaN;
+    const bloccato = Number.isFinite(finoA) && finoA > Date.now();
+    return { utente: { id: r.id, bloccato, delSito: bloccato || come === 'segno' }, cercato: true };
+  }
+  return { utente: null, cercato: true };
+}
+
+async function utenteDallEmail(admin: SupabaseClient, email: string): Promise<RicercaUtente> {
+  // R11-006 — Prima il database, in una lettura; solo se la funzione non c'è, gli utenti a pagine.
+  const dalDatabase = await utenteDalDatabase(admin, email);
+  if (dalDatabase) return dalDatabase;
   for (let page = 1; page <= PAGINE_UTENTI; page += 1) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: PER_PAGINA });
     if (error || !data) return { utente: null, cercato: false, errore: `utenti non letti: ${error?.message ?? 'risposta vuota'}` };
@@ -161,6 +225,57 @@ async function utenteDallEmail(admin: SupabaseClient, email: string): Promise<{ 
   return { utente: null, cercato: false, errore: `ricerca ferma ai primi ${PAGINE_UTENTI * PER_PAGINA} utenti` };
 }
 
+/**
+ * 28/11/2026 (onda 3, R11-005) — I NEGOZI CHE AVEVANO GIÀ ACCETTATO PRIMA DEL SEGNO.
+ *
+ * Il segno `app_metadata.email_di_sistema` nasce con gli utenti creati dopo la correzione del 27/11 sera
+ * (mycity#356, unita alle 22:20); la 999f lo dà solo a chi ha ancora l'email finta. A chi aveva GIÀ accettato
+ * prima, l'email finta non c'è più da nessuna parte in Supabase Auth (GoTrue riscrive anche l'identità):
+ * per un nuovo invio dal modulo 12 o dal pulsante quel negozio non esisteva, e ne nasceva un secondo.
+ *
+ * Qui lo si ritrova dai dati pubblici, senza scrivere niente su Supabase Auth: il preventivo col link (solo
+ * il sito ne crea) e il profilo col nome e la città con cui era stato iscritto. L'email finta è ricavata
+ * proprio da quei due (`emailDiSistema`), e all'accettazione il sito non li cambia (lib/agenzia/
+ * preventivo-col-codice.ts scrive solo l'indirizzo). Resta fuori solo un negozio che dopo ha cambiato nome o
+ * città dalla sua pagina.
+ *
+ * Si guardano solo i preventivi nati prima di `ISCRITTI_PRIMA_DEL_SEGNO`: quelli dopo hanno il segno e si
+ * ritrovano già dagli utenti. L'elenco è chiuso e non cresce più. Vale anche per Ora del Gusto (migrazione
+ * 708), la cui email finta non ha la forma di `emailDiSistema`.
+ */
+export const ISCRITTI_PRIMA_DEL_SEGNO = '2026-11-28T12:00:00.000Z';
+
+type RigaPrimaDelSegno = { seller_id: string; profiles: ProfiloPrimaDelSegno | ProfiloPrimaDelSegno[] | null };
+type ProfiloPrimaDelSegno = { store_name?: string | null; city?: string | null };
+
+async function negozioIscrittoPrimaDelSegno(admin: SupabaseClient, email: string): Promise<{ id: string | null } | { errore: string }> {
+  const { data, error } = await admin
+    .from('preventivi_con_codice')
+    .select('seller_id, profiles!inner(store_name, city)')
+    .lt('creato_il', ISCRITTI_PRIMA_DEL_SEGNO)
+    .limit(1000);
+  if (error) return { errore: `negozi iscritti prima del segno non letti: ${error.message}` };
+  for (const r of (data ?? []) as RigaPrimaDelSegno[]) {
+    const p = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles;
+    const nome = String(p?.store_name ?? '').trim();
+    if (nome && emailDiSistema({ nome, citta: p?.city ?? undefined }) === email) return { id: r.seller_id };
+  }
+  return { id: null };
+}
+
+/**
+ * L'utente dell'attività: dall'email o dal segno (`utenteDallEmail`) e, se lì non c'è, fra i negozi iscritti
+ * prima del segno (R11-005). Un «non c'è» resta sicuro solo se tutte e due le ricerche sono arrivate in fondo.
+ */
+async function utenteDellAttivita(admin: SupabaseClient, email: string): Promise<RicercaUtente> {
+  const trovato = await utenteDallEmail(admin, email);
+  if (!trovato.cercato || trovato.utente) return trovato;
+  const prima = await negozioIscrittoPrimaDelSegno(admin, email);
+  if ('errore' in prima) return { utente: null, cercato: false, errore: prima.errore };
+  // Ha un preventivo col link: l'ha creato il sito.
+  return prima.id ? { utente: { id: prima.id, bloccato: false, delSito: true }, cercato: true } : trovato;
+}
+
 export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): Promise<EsitoIscrizione> {
   const email = emailDiSistema(a);
   const guasto = (dettaglio: string): EsitoIscrizione => ({ ok: false, motivo: 'guasto', dettaglio });
@@ -171,7 +286,8 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): 
   let id: string | null = null;
   let nuova = false;
   let recuperata = false;
-  let trovato = await utenteDallEmail(admin, email);
+  // 28/11/2026 (R11-005) — Anche fra i negozi che avevano già accettato prima del segno.
+  let trovato = await utenteDellAttivita(admin, email);
   if (!trovato.cercato) return guasto(trovato.errore ?? 'utenti non letti');
   if (!trovato.utente) {
     const creato = await admin.auth.admin.createUser({
@@ -197,7 +313,8 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): 
     const link = colLink.data as { stato?: string | null } | null;
     if (link) {
       // Il titolare ha accettato (o Nicola ha chiuso il preventivo): il negozio non si riscrive e non ne nasce
-      // un altro. Proposta del collaudo del 27/11.
+      // un altro. Proposta del collaudo del 27/11. Chiuso e accettato si dicono diversi (onda 3, R11-002).
+      if (link.stato === 'chiuso') return { ok: false, motivo: 'gia-con-accesso', perche: 'preventivo-chiuso', dettaglio: 'preventivo chiuso da Nicola' };
       if ((link.stato ?? 'aperto') !== 'aperto') return { ok: false, motivo: 'gia-con-accesso' };
       // Col link l'iscrizione era finita. Un nome diverso con la stessa email vuol dire un'altra attività che
       // si scrive uguale («BAR SPORT» e «Bar Sport») o un negozio rinominato: come prima, non si tocca.
@@ -222,8 +339,15 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): 
 
   // 2. Il profilo: venditore non approvato, fuori vetrina, coi dati pubblici dell'attività.
   const profilo = await admin.from('profiles').select('id, approval_status, is_approved').eq('id', id).maybeSingle();
+  // Un profilo non letto non è un profilo che non c'è: senza saperlo si rischierebbe di riscrivere un negozio approvato.
+  if (profilo.error) return guasto(profilo.error.message);
   const p = profilo.data as { approval_status?: string | null; is_approved?: boolean } | null;
   if (p && (!nuova || recuperata) && (p.is_approved || (p.approval_status && p.approval_status !== 'pending'))) {
+    // 28/11/2026 (onda 3, R11-007) — Rifiutata da Nicola in Admin → Utenti: non si riscrive (è una sua scelta), ma
+    // non è nemmeno «ha già accettato il preventivo». Chi chiama dice di scrivere a Nicola.
+    if (!p.is_approved && p.approval_status === 'rejected') {
+      return { ok: false, motivo: 'gia-con-accesso', perche: 'rifiutata', dettaglio: 'rifiutata da Nicola in Admin → Utenti' };
+    }
     // Il titolare ha già accettato o è stato approvato: il modulo non riscrive più niente.
     return { ok: false, motivo: 'gia-con-accesso' };
   }

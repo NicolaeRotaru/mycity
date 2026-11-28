@@ -258,7 +258,9 @@ export async function accettaPreventivoColCodice(input: {
 
   // 2-bis) Con il pagamento online spento, la pagina del negozio si sblocca nella fascia accettata: i contanti
   // si ritirano al primo servizio. Con il pagamento online acceso la sblocca il webhook di Stripe, come prima.
-  const sblocco = pagamentoOnlineAttivo() ? null : await sbloccaInContanti(admin, id, fascia);
+  // 28/11/2026 (onda 3, R11-004) — Se è il primo abbonamento del negozio (l'agente non l'aveva già sbloccato),
+  // scheda e pagella si aprono come col primo pagamento online: il negozio c'era già, il flusso 16 è già passato.
+  const sblocco = pagamentoOnlineAttivo() ? null : await sbloccaInContanti(admin, id, fascia, { apriSchedaEPagella: true });
   if (sblocco && !sbloccoRiuscito(sblocco)) logger.error('[preventivo-codice] pagina non sbloccata', { sellerId: id, fascia, dettaglio: sblocco.dettaglio });
 
   // 3) Gli avvisi: a Nicola sempre, al titolare il link per entrare.
@@ -315,6 +317,17 @@ export async function accettaPreventivoColCodice(input: {
     if (!inviata.ok) logger.warn('[preventivo-codice] email di accesso non partita', { sellerId: id });
   } catch (e) {
     logger.error('[preventivo-codice] link di accesso non creato', { sellerId: id, errore: String(e) });
+  }
+  // 28/11/2026 (onda 3, R11-008) — Né dentro né con l'email: la pagina gli dice «ti scriviamo noi a breve», quindi
+  // Nicola lo deve sapere. Succede se Supabase rifiuta il secondo link chiesto pochi secondi dopo il gettone
+  // (non si sa se lo limita: non è provato sul server vero) o se la posta non parte. L'accettazione resta valida.
+  if (!entrato && !accessoInviato) {
+    await notifyAdmins(
+      `${preventivo.nomeAttivita}: il titolare non ha ricevuto l'email per entrare`,
+      `Ha accettato il preventivo, ma non è entrato subito e l'email col link per entrare (a ${email}) non è partita. La sua pagina gli ha detto «ti scriviamo noi a breve»: scrivigli tu.`,
+      '/admin/preventivi',
+      { unaVoltaPer: `preventivo-accesso-non-partito:${id}` },
+    ).catch((e: unknown) => logger.warn('[preventivo-codice] avviso accesso non partito non scritto', { sellerId: id, errore: String(e) }));
   }
   return { ok: true, sellerId: id, accessoInviato, entrato };
 }
