@@ -499,7 +499,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
         });
         try {
           await notifyAdmins(
-            '⚠️ Reso bloccato: rimborso non partito',
+            'Reso bloccato: rimborso non partito',
             `Il rimborso del reso ${params.id.slice(0, 6).toUpperCase()} non è partito e il reso è rimasto «rimborsato»: ` +
               `nessun soldo è uscito. Riportalo a ${statoPrecedente} dal pannello prima di rimborsarlo.`,
             '/admin/orders',
@@ -550,9 +550,9 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
   }
 
   const TITOLO: Record<string, string> = {
-    SHIPPED_BACK: '📦 Reso: merce in viaggio',
-    RECEIVED: '📥 Reso: merce ricevuta dal negozio',
-    CANCELED: '✕ Reso chiuso senza rimborso',
+    SHIPPED_BACK: 'Reso: merce in viaggio',
+    RECEIVED: 'Reso: merce ricevuta dal negozio',
+    CANCELED: 'Reso chiuso senza rimborso',
   };
   await scriviCampanella(admin, {
     // #33 — la categoria decide se la persona vuole ancora ricevere questo
@@ -566,7 +566,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
       body.stato === 'REFUNDED'
         ? titoloDelResoRimborsato({ importoCents: importoRimborso, bonificoCents })
         : ritiro
-          ? '↩ Il cliente ha ritirato la richiesta di reso'
+          ? 'Il cliente ha ritirato la richiesta di reso'
           : TITOLO[body.stato],
     body: body.note ?? null,
     link: ritiro ? `/seller/orders/${ret.order_id}` : `/orders/${ret.order_id}`,

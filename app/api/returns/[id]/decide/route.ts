@@ -239,7 +239,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     });
     try {
       await notifyAdmins(
-        '⚠️ Reso bloccato: rimborso non partito',
+        'Reso bloccato: rimborso non partito',
         `Il rimborso del reso ${params.id.slice(0, 6).toUpperCase()} non è partito e il reso non è tornato in attesa: ` +
           'risulta deciso ma nessun soldo è uscito. Rimettilo in attesa dal pannello prima di rimborsarlo.',
         '/admin/orders',
@@ -354,7 +354,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
   // Notifica buyer
   await scriviCampanella(admin, {
     user_id: ret.buyer_id,
-    title: body.decision === 'APPROVED' ? '✓ Reso approvato' : '✕ Reso rifiutato',
+    title: body.decision === 'APPROVED' ? 'Reso approvato' : 'Reso rifiutato',
     body: body.notes ?? null,
     link: `/orders/${ret.order_id}`,
   }, { dove: 'returns-decide', ordine: ret.order_id, reso: ret.id });

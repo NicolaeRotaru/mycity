@@ -27,13 +27,10 @@ const FACCINA_IN_TESTA = /^\s*[\p{Extended_Pictographic}✀-➿️]/u;
 /**
  * Faccine nei titoli di file che una sessione del giro 3 sta lavorando: la correzione è scritta nel
  * referto della cucitura C (cosa_resta). Onda 3, cucitura C (CUC-R06-010 / CUC-R13-025): tolte le
- * faccine dai file del giro 2 che ora sono liberi (abbonamenti, contestazioni, pagamento senza
- * ordine, quadratura, rimborsi); restano i file qui sotto.
+ * faccine dai file del giro 2 che ora sono liberi (moderazione, reso che avanza o si decide,
+ * abbonamenti, contestazioni, pagamento senza ordine, quadratura, rimborsi); restano questi cinque.
  */
 const ASPETTANO_IL_GIRO2 = new Set([
-  'app/api/admin/users/[id]/moderate/route.ts',
-  'app/api/returns/[id]/avanza/route.ts',
-  'app/api/returns/[id]/decide/route.ts',
   'app/api/orders/cod/route.ts',
   'app/api/returns/create/route.ts',
   'lib/stripe/payout.ts',
