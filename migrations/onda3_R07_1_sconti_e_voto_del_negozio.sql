@@ -315,6 +315,39 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.check_coupon(text, numeric) FROM public, anon;
 GRANT  EXECUTE ON FUNCTION public.check_coupon(text, numeric) TO authenticated, service_role;
 
+-- =============================================================================
+-- ③ R07-011 — increment_coupon_usage GUARDA IL MASSIMO, COME claim_coupon
+-- =============================================================================
+-- Il difetto: `increment_coupon_usage` (114) faceva uses_count + 1 senza
+-- guardare max_uses ne' se il codice e' attivo. Nessun codice del sito la
+-- chiama piu' (app/api/orders/cod/route.ts e lib/stripe/webhook/ordini.ts lo
+-- dicono), ma esiste ancora e la chiave di servizio la puo' chiamare.
+-- Non si toglie: la elencano i permessi della 425 e un DROP su produzione e'
+-- un passo in piu' che non serve. Si allinea a claim_coupon(text) (108): sale
+-- solo se il codice e' attivo e sotto il massimo, in una sola UPDATE
+-- condizionata (niente lettura e poi scrittura). Oltre il massimo non fa niente,
+-- invece di sbattere sul paletto della sezione ②. Stessa firma, stessi permessi
+-- (solo service_role, 425).
+--
+-- Indietro: rieseguire la definizione della 114.
+-- LA PROVA: tests/sql/rls/onda3-r07-increment-coupon-usage-guarda-il-massimo.test.sql
+
+CREATE OR REPLACE FUNCTION public.increment_coupon_usage(p_code text)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  UPDATE public.coupons
+     SET uses_count = COALESCE(uses_count, 0) + 1
+   WHERE code = upper(trim(p_code))
+     AND active = true
+     AND (max_uses IS NULL OR COALESCE(uses_count, 0) < max_uses);
+$function$;
+
+REVOKE ALL ON FUNCTION public.increment_coupon_usage(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.increment_coupon_usage(text) TO service_role;
+
 COMMIT;
 
 NOTIFY pgrst, 'reload schema';
