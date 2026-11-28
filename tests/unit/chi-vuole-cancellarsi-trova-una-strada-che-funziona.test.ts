@@ -19,8 +19,6 @@
  * fatto un lavoro che in produzione non girava.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import path from "node:path";
 import { fintoGiroNotturno } from "./aiuti/finto-giro-notturno";
 
 type Esito = { ok: boolean; motivo?: string; errore?: string; fileRimossi: number; erroriFile: string[] };
@@ -497,44 +495,9 @@ describe("la spiegazione per email che non parte si riprova, e se non parte anco
   });
 });
 
-describe("nessuna pagina costruisce la casella privacy di ripiego", () => {
-  it("niente mailto scritto a mano sulla casella di ripiego, in nessuna pagina", () => {
-    // R11-002 — Si guardano anche components/ e i .ts di app/ e di lib/, e anche la concatenazione
-    // («mailto:» + emailPrivacy), non solo il modello con ${…}.
-    const MAILTO_A_MANO = /mailto:(?:\$\{[^}]*|['"`]\s*\+\s*[\w.()]*)emailPrivacy/;
-    // Unico posto dove il mailto della casella si costruisce, e solo quando la casella vera è
-    // configurata (`emailPrivacyConfigurata`): è recapitoPrivacy() stessa, quella che gli altri devono usare.
-    const LA_FUNZIONE_CHE_LO_COSTRUISCE = path.join("lib", "legal", "titolare.ts");
-    const colpevoli: string[] = [];
-    const visita = (d: string, estensioni: string[]) => {
-      for (const n of readdirSync(d)) {
-        const p = path.join(d, n);
-        if (statSync(p).isDirectory()) visita(p, estensioni);
-        else if (path.relative(process.cwd(), p) === LA_FUNZIONE_CHE_LO_COSTRUISCE) continue;
-        else if (estensioni.some((e) => p.endsWith(e)) && MAILTO_A_MANO.test(readFileSync(p, "utf8"))) {
-          colpevoli.push(path.relative(process.cwd(), p));
-        }
-      }
-    };
-    visita(path.join(process.cwd(), "app"), [".tsx", ".ts"]);
-    visita(path.join(process.cwd(), "components"), [".tsx", ".ts"]);
-    visita(path.join(process.cwd(), "lib"), [".ts"]);
-    expect(colpevoli, "queste pagine mostrano un indirizzo che forse nessuno legge: usino recapitoPrivacy()").toEqual([]);
-  });
-});
-
-describe("il collegamento accanto all'errore si fida solo di due forme", () => {
-  it("passa una casella (mailto:) o il modulo; tutto il resto no", () => {
-    const r = (href: unknown) => recapitoDallaRisposta({ error: { details: { recapito: { href, testo: "x" } } } });
-    expect(r("mailto:info@mycity-marketplace.com?subject=Richiesta")?.href).toBe("mailto:info@mycity-marketplace.com?subject=Richiesta");
-    expect(r("/contact")?.href).toBe("/contact");
-    expect(r("javascript:alert(1)")).toBeNull();
-    expect(r("https://altro.example/contact")).toBeNull();
-    expect(r(42)).toBeNull();
-    expect(recapitoDallaRisposta(null)).toBeNull();
-    expect(recapitoDallaRisposta({ error: { details: { recapito: null } } })).toBeNull();
-  });
-});
+// 28/11/2026 (onda3 R12-007, cucitura B) — La scansione del sorgente («nessuna pagina costruisce la casella
+// privacy di ripiego») e la prova del collegamento accanto all'errore non eseguono nessuna rotta: stanno in
+// tests/unit/onda3-cucitura-r12-007-la-casella-privacy-in-un-posto-solo.test.ts, con le stesse asserzioni.
 
 /**
  * 27/10/2026 (quarto giro) — LE PROVE CHE MANCAVANO.

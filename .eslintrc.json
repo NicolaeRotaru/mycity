@@ -64,14 +64,8 @@
     },
     {
       "files": [
-        "app/api/cron/send-emails/route.ts",
         "app/orders/\\[id\\]/return/page.tsx",
-        "lib/analytics/riconcilia-consenso.ts",
-        "lib/analytics/sentry-config.ts",
-        "lib/analytics/server.ts",
-        "lib/coupons.ts",
-        "lib/email/avviso-messaggio-negozio.ts",
-        "lib/ordini/rivendica-il-codice-sconto.ts"
+        "lib/analytics/server.ts"
       ],
       "rules": {
         "@typescript-eslint/no-explicit-any": "warn"

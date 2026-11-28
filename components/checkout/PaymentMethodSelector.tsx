@@ -167,7 +167,7 @@ export function PaymentMethodSelector({
           </div>
           {/* R12-009 — Col ritiro in negozio il rider non c'è: si paga al banco. */}
           <p className="text-sm text-ink-600">
-            {pickupInStore ? 'Paghi in negozio quando ritiri la spesa.' : 'Paghi al rider quando ricevi il pacco.'}
+            {pickupInStore ? 'Paghi in negozio quando ritiri la spesa.' : 'Paghi al fattorino quando ricevi il pacco.'}
           </p>
           {motivoNoContanti && (
             <p id="motivo-no-contanti" className="mt-1 text-sm font-semibold text-secondary-800">{motivoNoContanti}</p>

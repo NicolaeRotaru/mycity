@@ -54,7 +54,9 @@ function scrive(sender: string, minutiFa: number, letto = false) {
 
 async function avvisa(sender: string) {
   const { avvisaNegozioMessaggioNuovo } = await import('@/lib/email/avviso-messaggio-negozio');
-  return avvisaNegozioMessaggioNuovo(finto(), { conversationId: CONV, senderId: sender }, ADESSO);
+  // Onda 3 (R11-001, cucitura B) — Il client ora ha il tipo vero (Pick<SupabaseClient, …>): il finto ci passa col cast.
+  const admin = finto() as unknown as Parameters<typeof avvisaNegozioMessaggioNuovo>[0];
+  return avvisaNegozioMessaggioNuovo(admin, { conversationId: CONV, senderId: sender }, ADESSO);
 }
 
 beforeEach(() => { spedite.length = 0; messaggi = []; });

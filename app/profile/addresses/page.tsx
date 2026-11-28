@@ -216,7 +216,7 @@ export default function AddressesPage() {
             />
           </div>
           <Input
-            label="Note per il rider"
+            label="Note per il fattorino"
             value={form.notes ?? ''}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
             placeholder="Citofono, piano…"

@@ -113,7 +113,8 @@ const PAGINA_SPEDIZIONI = [
   'In preparazione presso il venditore',
   // 5/11/2026 (S07, scheda 2032) — la stessa etichetta di «I miei ordini» (`etichettaPronto`).
   'Pronto per il fattorino',
-  'In consegna (con nome del rider)',
+  // 28/11/2026 (onda3 R10-004, cucitura B) — riletta: al cliente si dice «fattorino», come nella riga sopra.
+  'In consegna (con nome del fattorino)',
   'Consegnato',
   'Aree servite',
   // 28/10/2026 — riletta col confine a 5 km: via «e dintorni», che prometteva Podenzano, Rottofreno

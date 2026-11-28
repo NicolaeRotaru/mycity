@@ -2,6 +2,7 @@
 // che è la strada del browser e il singleton del browser lo vuole per davvero.
 // Quello che è sparito è il valore di ripiego su `validateCoupon`, dove il
 // singleton finiva dentro un processo server senza che nessuno lo chiedesse.
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from './supabase/client';
 import { formatPrice } from '@/lib/format';
 
@@ -9,10 +10,12 @@ import { formatPrice } from '@/lib/format';
  * Client Supabase minimale richiesto da validateCoupon. Sia il browser client
  * (`@/lib/supabase/client`) sia il server client (`getServerSupabase()`)
  * soddisfano questa forma, così la stessa validazione gira identica nei due lati.
+ *
+ * Onda 3 (R11-001, cucitura B) — Era `{ from: (table: string) => any }`: un tipo «qualunque» che
+ * lasciava passare anche un client che non sa fare `select`. Adesso è la parte del client vero che
+ * serve; le prove passano il loro finto con un cast, come già faceva coupons.test.ts.
  */
-type CouponDbClient = {
-  from: (table: string) => any;
-};
+type CouponDbClient = Pick<SupabaseClient, 'from'>;
 
 export type Coupon = {
   id: string;
@@ -29,15 +32,36 @@ export type Coupon = {
 };
 
 /**
+ * 28/11/2026 (onda3 R07-010, cucitura B: COLL-R07-010) — UNA REGOLA SOLA PER IL CARRELLO E LA CASSA.
+ *
+ * Il carrello (`check_coupon` nel database, migrazione onda3_R07_1) rifiuta un codice vecchio solo se
+ * il VALORE non sta in piedi: una percentuale fuori da 1-100, uno sconto fisso a zero o sotto. La
+ * cassa (`validateCoupon`) usava la regola intera del modulo dell'amministrazione, e rifiutava anche
+ * una spesa minima negativa, un valore negativo su «spedizione gratuita» o gli usi massimi a zero:
+ * il carrello applicava il codice e la cassa poi diceva «Codice non valido». Nessuno di quei tre
+ * cambia lo sconto (una spesa minima sotto zero vuol dire nessuna soglia; la spedizione gratuita non
+ * usa il valore; con gli usi massimi a zero il codice è «esaurito» per tutti e due). Adesso la cassa
+ * guarda quello che guarda il carrello: questa funzione, gemella delle due righe di `check_coupon`.
+ * Il modulo dell'amministrazione resta più severo (`erroreNelCoupon`), come i paletti in scrittura.
+ */
+export function erroreNelValoreDelCoupon(c: { type: string; value: number | string | null }): string | null {
+  const valore = Number(c.value);
+  if (c.type === 'PERCENT' && !(valore > 0 && valore <= 100)) return 'Una percentuale va da 1 a 100.';
+  if (c.type === 'FIXED' && !(valore > 0)) return 'Lo sconto fisso deve essere più di 0 €.';
+  return null;
+}
+
+/**
  * 28/11/2026 (onda3 R07-010) — UN CODICE CHE NON STA IN PIEDI NON VALE.
  *
  * Il database accettava un codice PERCENT a 150: un cliente con 20 € di spesa si vedeva 30 € di
  * sconto e pagava un centesimo. Adesso i paletti stanno nel database (migrazione onda3_R07_1,
  * sezione ②: una percentuale va da 1 a 100, uno sconto fisso sopra zero, spesa minima e usi
  * massimi sensati), ma valgono per le scritture nuove: un codice storto scritto prima resta nella
- * tabella. Questa regola, la stessa dei paletti, la usano il modulo dell'amministrazione prima di
- * salvare e la cassa (`validateCoupon`) prima di applicare: un codice storto di ieri risponde
- * «Codice non valido», come risponde il carrello (`check_coupon`, stessa migrazione).
+ * tabella. Questa regola, la stessa dei paletti, la usa il modulo dell'amministrazione prima di
+ * salvare; la cassa (`validateCoupon`) e il carrello (`check_coupon`, stessa migrazione) prima di
+ * applicare guardano la sua parte sul valore (`erroreNelValoreDelCoupon`): un codice storto di ieri
+ * risponde «Codice non valido» in tutti e due.
  *
  * Restituisce la frase da mostrare all'amministratore, o null se il codice sta in piedi.
  */
@@ -48,8 +72,8 @@ export function erroreNelCoupon(c: {
   max_uses?: number | string | null;
 }): string | null {
   const valore = Number(c.value);
-  if (c.type === 'PERCENT' && !(valore > 0 && valore <= 100)) return 'Una percentuale va da 1 a 100.';
-  if (c.type === 'FIXED' && !(valore > 0)) return 'Lo sconto fisso deve essere più di 0 €.';
+  const delValore = erroreNelValoreDelCoupon(c);
+  if (delValore) return delValore;
   if (c.type === 'FREE_SHIPPING' && !(valore >= 0)) return 'Il valore non può essere negativo.';
   if (c.min_subtotal != null && !(Number(c.min_subtotal) >= 0)) return 'La spesa minima non può essere negativa.';
   if (c.max_uses != null && !(Number.isInteger(Number(c.max_uses)) && Number(c.max_uses) >= 1)) {
@@ -102,8 +126,9 @@ export async function validateCoupon(
     .maybeSingle();
 
   if (error || !coupon) return { ok: false, reason: 'Codice non valido' };
-  // onda3 R07-010 — Un codice scritto storto prima dei paletti (150%, 0 €) non si applica.
-  if (erroreNelCoupon(coupon)) return { ok: false, reason: 'Codice non valido' };
+  // onda3 R07-010 — Un codice scritto storto prima dei paletti (150%, 0 €) non si applica. La stessa
+  // regola del carrello (`check_coupon`): solo il valore, vedi `erroreNelValoreDelCoupon` (COLL-R07-010).
+  if (erroreNelValoreDelCoupon(coupon)) return { ok: false, reason: 'Codice non valido' };
 
   if (coupon.expires_at && new Date(coupon.expires_at) < new Date()) {
     return { ok: false, reason: 'Codice scaduto' };

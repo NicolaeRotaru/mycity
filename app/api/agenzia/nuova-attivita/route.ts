@@ -58,7 +58,21 @@ export async function POST(req: Request): Promise<NextResponse> {
   const fatto = await iscriviAttivita(admin, esito.data);
   if (!fatto.ok) {
     if (fatto.motivo === 'gia-con-accesso') {
-      return NextResponse.json({ ok: false, error: { code: 'GIA_ATTIVA', message: 'Questa attività ha già accettato il preventivo: il modulo non la riscrive.' } }, { status: 409 });
+      // Onda 3 (R11-002, cucitura B) — «Ha già accettato» valeva anche per un preventivo chiuso da Nicola:
+      // il negozio NON è su MyCity, e il modulo lo diceva dentro. Lo stato resta 409 e il codice GIA_ATTIVA
+      // (n8n li legge già e non ritenta); il messaggio segue `perche`, che arriva anche nel corpo.
+      // (R11-007) Un'attività rimasta a metà e rifiutata da Nicola in Admin → Utenti non è su MyCity: il
+      // rifiuto non si scavalca e non si dice «ha già accettato».
+      const message =
+        fatto.perche === 'preventivo-chiuso'
+          ? 'Il preventivo di questa attività l’ha chiuso Nicola: non è su MyCity, e il modulo non lo riapre.'
+          : fatto.perche === 'rifiutata'
+            ? 'Nicola ha rifiutato questa attività in Admin → Utenti: non è su MyCity, e il modulo non la riapre.'
+            : 'Questa attività ha già accettato il preventivo: il modulo non la riscrive.';
+      return NextResponse.json(
+        { ok: false, error: { code: 'GIA_ATTIVA', message, perche: fatto.perche ?? 'accettato' } },
+        { status: 409 },
+      );
     }
     logger.error('[nuova-attivita] iscrizione non riuscita', { dettaglio: fatto.dettaglio });
     return ApiErrors.unavailable('Non sono riuscito a iscrivere l’attività. Riprova fra poco.');

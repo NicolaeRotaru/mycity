@@ -325,7 +325,7 @@ export function ShippingAddressForm({
           inputMode="tel"
           required
           error={errors.phone}
-          hint="Il rider ti chiamerà se serve per la consegna"
+          hint="Il fattorino ti chiamerà se serve per la consegna"
         />
         {/* NB: il campo "Note per il rider" vive ora nello step 3 (Come paghi),
             allineato al mockup. Resta legato a `form.notes` via lo stesso

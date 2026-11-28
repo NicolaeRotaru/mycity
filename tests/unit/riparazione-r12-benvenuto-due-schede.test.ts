@@ -18,7 +18,7 @@ vi.mock('@/lib/coupons', () => ({
   })),
 }));
 
-import { rivendicaIlCodiceSconto } from '@/lib/ordini/rivendica-il-codice-sconto';
+import { rivendicaIlCodiceSconto, type ClientLetturaCoupon } from '@/lib/ordini/rivendica-il-codice-sconto';
 
 /** Il database dopo la 361: la firma a due argomenti blocca il secondo uso dello stesso cliente. */
 function databaseCon361() {
@@ -39,7 +39,8 @@ function databaseCon361() {
 }
 
 const libere = { liberati: [], ancoraPagabili: [] };
-const lettura = { from: () => ({}) };
+// Onda 3 (R11-001, cucitura B) — Il client ora ha il tipo vero (Pick<SupabaseClient, …>): il finto ci passa col cast.
+const lettura = { from: () => ({}) } as unknown as ClientLetturaCoupon;
 const richiesta = (userId: string) => ({ codice: 'BENVENUTO5', subtotaleCents: 3000, userId });
 
 describe('R12-004 il benvenuto non si prende due volte con due schede', () => {
