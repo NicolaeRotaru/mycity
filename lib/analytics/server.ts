@@ -32,6 +32,7 @@ import { logger } from '@/lib/logger';
 
 import { clientIdGaValido } from '@/lib/analytics/ga-client-id';
 import { POSTHOG_ACCESO } from '@/lib/funzioni-al-lancio';
+import { CONSENT_MAX_AGE_DAYS, CONSENT_VERSION } from '@/lib/consent';
 import { strutturaSenzaIndirizzi } from '@/lib/analytics/filmato-senza-dati-personali';
 
 const CHIAVE = process.env.NEXT_PUBLIC_POSTHOG_KEY;
@@ -191,6 +192,26 @@ export function misuraAttiva(): boolean {
  * illeggibile — meglio perdere una misura che mandare un dato che non potevamo
  * mandare.
  */
+type RigaDelConsenso = { valore?: boolean | null; versione_testo?: string | null; created_at?: string | null };
+
+/**
+ * 28/11/2026 (R13-024, onda 3) — IL SÌ ALLE STATISTICHE VALE SEI MESI, E PER L'INFORMATIVA DI OGGI.
+ *
+ * Il server guardava solo `valore === true` dell'ultima riga: un sì di più di sei mesi fa, o dato
+ * per un'informativa vecchia, mandava ancora l'acquisto a Google e a PostHog col codice del cliente.
+ * Il browser invece lo dà per scaduto dopo CONSENT_MAX_AGE_DAYS e scarta una versione diversa da
+ * CONSENT_VERSION (lib/consent.ts, linee guida del Garante: il consenso si richiede dopo sei mesi).
+ * Qui la stessa regola: l'ultima scelta conta solo se è un sì, della versione di oggi, e recente.
+ * Una data che non si legge non è un sì.
+ */
+export function consensoAncoraValido(riga: RigaDelConsenso | null | undefined, adesso: number = Date.now()): boolean {
+  if (riga?.valore !== true) return false;
+  if (String(riga.versione_testo ?? '').trim() !== String(CONSENT_VERSION)) return false;
+  const quando = typeof riga.created_at === 'string' ? Date.parse(riga.created_at) : NaN;
+  if (!Number.isFinite(quando)) return false;
+  return adesso - quando <= CONSENT_MAX_AGE_DAYS * 86_400_000;
+}
+
 export async function analyticsConsentita(
   admin: { from: (t: string) => any },
   userId: string | null | undefined,
@@ -199,7 +220,7 @@ export async function analyticsConsentita(
   try {
     const { data, error } = await admin
       .from('consent_log')
-      .select('valore')
+      .select('valore, versione_testo, created_at')
       .eq('user_id', userId)
       .eq('categoria', 'analytics')
       .order('created_at', { ascending: false })
@@ -209,7 +230,7 @@ export async function analyticsConsentita(
       logger.warn('[analytics] consenso non leggibile: non conto', { userId, message: error.message });
       return false;
     }
-    return (data as { valore?: boolean } | null)?.valore === true;
+    return consensoAncoraValido(data as RigaDelConsenso | null);
   } catch (e) {
     logger.warn('[analytics] consenso non leggibile: non conto', { userId, e });
     return false;
