@@ -461,7 +461,22 @@ async function stornaIlBonificoDellOrdineRimborsato(
       const t = await stripe.transfers.retrieve(transferId);
       quanto = Math.max(0, (t.amount ?? 0) - (t.amount_reversed ?? 0));
     }
-    if (quanto <= 0) return 'niente';
+    if (quanto <= 0) {
+      // Onda 3, R03-005 (collaudo) — Stripe dice che il bonifico è già tutto stornato (uno storno di questo
+      // stesso rimborso, arrivato prima): l'ordine è un bonifico partito e ripreso, REVERSED, non REFUNDED
+      // col bonifico in mano. Solo quando la cifra l'ha detta Stripe.
+      if (importoCents === null) {
+        const { data: o } = await admin.from('orders').select('seller_payout_cents').eq('id', orderId).single();
+        const nettoTutto = (o as { seller_payout_cents?: number | null } | null)?.seller_payout_cents ?? 0;
+        const { error: errGia } = await admin
+          .from('orders')
+          .update({ stripe_transfer_id: transferId, payout_status: 'REVERSED', seller_payout_reversed_cents: nettoTutto })
+          .eq('id', orderId)
+          .eq('payout_status', 'REFUNDED');
+        if (errGia) logger.error('[stripe] bonifico già stornato: stato non scritto', { orderId, transferId, message: errGia.message });
+      }
+      return 'niente';
+    }
     const reversal = await stripe.transfers.createReversal(
       transferId,
       { amount: quanto, metadata: { order_id: orderId } },
@@ -2915,11 +2930,15 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   // giro può averlo pagato mentre il rimborso usciva, e questa scrittura ci è passata sopra. Si rilegge:
   // se ora c'è un bonifico, al negozio di un ordine rimborsato tutto non spetta niente e si storna.
   // (Se invece il giro scrive dopo di noi, la sua scrittura trova REFUNDED e lo storna lui.)
+  // Onda 3, R03-005 (collaudo) — se questo storno riesce, il recupero caduto prima (lo storno della quota sul
+  // bonifico partito durante il rimborso) è fatto: niente REVERSAL_FAILED e niente «da recuperare a mano», più sotto.
+  let recuperatoDopo = false;
   if (!errStato && (statoDelNegozio as { payout_status?: string }).payout_status === 'REFUNDED' && !order.stripe_transfer_id) {
     const { data: dopo } = await admin.from('orders').select('payout_status, stripe_transfer_id').eq('id', order.id).single();
     const bonificoNelFrattempo = (dopo as { payout_status?: string | null; stripe_transfer_id?: string | null } | null) ?? null;
     if (bonificoNelFrattempo?.payout_status === 'REFUNDED' && bonificoNelFrattempo.stripe_transfer_id) {
-      await stornaIlBonificoDellOrdineRimborsato(order.id, bonificoNelFrattempo.stripe_transfer_id);
+      const esito = await stornaIlBonificoDellOrdineRimborsato(order.id, bonificoNelFrattempo.stripe_transfer_id);
+      recuperatoDopo = esito === 'stornato' || esito === 'niente';
     }
   }
   if (errStato) {
@@ -2944,7 +2963,13 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   // R043 — Il recupero mancato si scrive DOPO l'aggiornamento buono, e in una
   // riga sua: se il vincolo del database non conoscesse ancora questo stato
   // (vedi migrazione 130), a cadere sarebbe solo il promemoria, non il rimborso.
-  if (recuperoNonRiuscito) {
+  // Onda 3, R03-005 (collaudo) — Non dopo uno storno R17-025 riuscito (`recuperatoDopo`): i soldi sono già
+  // rientrati e l'ordine è REVERSED. Scriverci sopra REVERSAL_FAILED e dire «vanno recuperati a mano»
+  // faceva riprendere al negozio una seconda volta una quota già tornata.
+  if (recuperoNonRiuscito && recuperatoDopo) {
+    logger.warn('[refundOrder] storno della quota caduto ma bonifico stornato subito dopo: niente da recuperare a mano', { orderId: order.id });
+  }
+  if (recuperoNonRiuscito && !recuperatoDopo) {
     const { error: errSegno } = await admin
       .from('orders')
       .update({ payout_status: 'REVERSAL_FAILED', reversal_error: recuperoNonRiuscito.slice(0, 500) })

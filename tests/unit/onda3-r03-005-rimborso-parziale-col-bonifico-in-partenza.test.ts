@@ -21,7 +21,9 @@ const stato: {
   stripe: StripeFinto;
   bonifici: Bonifico[];
   durante: null | (() => Promise<void>);
-} = { libro: creaLibro({}), stripe: creaStripe(), bonifici: [], durante: null };
+  /** Il prossimo storno su Stripe cade (un errore passeggero): quelli dopo passano. */
+  stornoCadeUnaVolta: boolean;
+} = { libro: creaLibro({}), stripe: creaStripe(), bonifici: [], durante: null, stornoCadeUnaVolta: false };
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), spesa: vi.fn() } }));
 vi.mock('@/lib/email/client', () => ({ sendEmail: vi.fn(async () => ({ ok: true })) }));
@@ -34,6 +36,13 @@ vi.mock('@/lib/stripe/client', () => ({
       ...base,
       transfers: {
         ...base.transfers,
+        createReversal: async (t: string, p: { amount: number }, o: { idempotencyKey: string }) => {
+          if (stato.stornoCadeUnaVolta) {
+            stato.stornoCadeUnaVolta = false;
+            throw new Error('Stripe: richiesta scaduta');
+          }
+          return (base.transfers.createReversal as (a: string, b: unknown, c: unknown) => Promise<unknown>)(t, p, o);
+        },
         create: async (p: { amount: number }) => {
           // Mentre il bonifico è in viaggio succede qualcos'altro sullo stesso ordine.
           const durante = stato.durante;
@@ -46,7 +55,8 @@ vi.mock('@/lib/stripe/client', () => ({
         list: async () => ({ data: [] }),
         retrieve: async (id: string) => {
           const b = stato.bonifici.find((x) => x.id === id);
-          return { id, amount: b?.amount ?? 0, amount_reversed: 0 };
+          // Come Stripe: quanto del bonifico è già stato stornato (qui c'è un bonifico solo per volta).
+          return { id, amount: b?.amount ?? 0, amount_reversed: stato.stripe.storni.reduce((t, x) => t + x.amount, 0) };
         },
       },
     };
@@ -65,6 +75,7 @@ beforeEach(() => {
   stato.stripe = creaStripe();
   stato.bonifici = [];
   stato.durante = null;
+  stato.stornoCadeUnaVolta = false;
   stato.libro = creaLibro({
     orders: [
       ordineConCarta({
@@ -120,6 +131,50 @@ describe('onda 3 · R03-005 — il rimborso parziale col bonifico in partenza', 
     expect(esito.reversedCents).toBe(900);
     expect(ordine().payout_status).toBe('TRANSFERRED');
     expect(ordine().seller_payout_reversed_cents).toBe(900);
+  });
+
+  it('COLLAUDO — rimborso pieno, lo storno della quota cade una volta e quello R17-025 subito dopo riesce: niente «recupera a mano»', async () => {
+    // Il turno è preso; il giro registra il bonifico (27 €) un attimo prima che il rimborso pieno scriva la
+    // quota; lo storno della quota sul bonifico partito cade (errore passeggero); poi il controllo R17-025
+    // rilegge, trova il bonifico sull'ordine rimborsato e lo storna tutto.
+    Object.assign(ordine(), { payout_status: 'PROCESSING', payout_claimed_at: '2026-11-20T09:59:00.000Z' });
+    let fatto = false;
+    stato.libro.db.guasto = (s) => {
+      const v = s.valori as Riga | null;
+      if (!fatto && s.tabella === 'orders' && s.operazione === 'update' && v && 'seller_payout_reversed_cents' in v) {
+        fatto = true;
+        stato.bonifici.push({ id: 'tr_9', amount: 2700 });
+        Object.assign(ordine(), { payout_status: 'TRANSFERRED', stripe_transfer_id: 'tr_9' });
+        stato.stornoCadeUnaVolta = true;
+      }
+      return null;
+    };
+
+    await refundOrder({ orderId: 'o1', amountCents: 3000, reason: 'reso', metadata: { return_id: 'r1' }, idempotencyKey: 'return_r1' });
+
+    expect(sommaStorni(), 'il bonifico non è stato stornato').toBe(2700);
+    expect(ordine().payout_status, 'lo storno riuscito è stato coperto da REVERSAL_FAILED').toBe('REVERSED');
+    const daRecuperare = (stato.libro.db.tabelle.notifications ?? []).filter((n) => /recuperati a mano|non riuscito/.test(`${n.title} ${n.body}`));
+    expect(daRecuperare, 'agli amministratori arriva «da recuperare a mano» per soldi già rientrati').toHaveLength(0);
+  });
+
+  it('COLLAUDO — rimborso pieno, lo storno della quota sul bonifico partito riesce: l ordine finisce REVERSED, e una volta sola', async () => {
+    Object.assign(ordine(), { payout_status: 'PROCESSING', payout_claimed_at: '2026-11-20T09:59:00.000Z' });
+    let fatto = false;
+    stato.libro.db.guasto = (s) => {
+      const v = s.valori as Riga | null;
+      if (!fatto && s.tabella === 'orders' && s.operazione === 'update' && v && 'seller_payout_reversed_cents' in v) {
+        fatto = true;
+        stato.bonifici.push({ id: 'tr_9', amount: 2700 });
+        Object.assign(ordine(), { payout_status: 'TRANSFERRED', stripe_transfer_id: 'tr_9' });
+      }
+      return null;
+    };
+
+    await refundOrder({ orderId: 'o1', amountCents: 3000, reason: 'reso', metadata: { return_id: 'r1' }, idempotencyKey: 'return_r1' });
+
+    expect(sommaStorni()).toBe(2700);
+    expect(ordine().payout_status, 'bonifico partito e ripreso tutto, ma l ordine dice «rimborsato» col bonifico in mano').toBe('REVERSED');
   });
 
   it('controprova: il reso prima del turno toglie la quota dal bonifico, che parte già scontato, senza storni', async () => {
