@@ -7,6 +7,8 @@ import { getAdminSupabase } from '@/lib/supabase/server';
 import { sendEmail } from '@/lib/email/client';
 import { env } from '@/lib/env';
 import { logger } from '@/lib/logger';
+import { dopoLaRisposta } from '@/lib/api/dopo-la-risposta';
+import { conFilaPerRichiesta } from '@/lib/api/fila-per-richiesta';
 import { emailPlausibile } from '@/lib/auth/conferma-email';
 import { CODICE_RECUPERO_DA_SUPABASE } from '@/lib/auth/chiedi-link-di-recupero';
 import { emailRecuperoPassword, linkDiRecupero } from '@/lib/auth/email-recupero-password';
@@ -21,10 +23,21 @@ export const runtime = 'nodejs';
  * recupero e lo si spedisce con la nostra posta verso /auth/confirm, che lo verifica sul server:
  * il link si apre da qualunque dispositivo. Perché e come: lib/auth/chiedi-link-di-recupero.ts.
  *
- * La risposta è la stessa che l'email abbia un account o no (nessuno scopre chi è iscritto).
  * Quando questa strada non è pronta si risponde 503 `RECUPERO_DA_SUPABASE` e la pagina torna al
  * link di Supabase: i controlli di configurazione stanno PRIMA della verifica anti-robot, così il
  * gettone resta buono per quel ripiego.
+ *
+ * Collaudo dell'onda 3 — DUE BUCHI CHIUSI.
+ *  ① Il freno per indirizzo email contava anche le richieste col gettone anti-robot falso: tre
+ *    richieste con l'email della vittima, da una rete sola e senza superare il controllo, la
+ *    chiudevano fuori per un quarto d'ora (429), e ripetute ogni quarto d'ora per sempre. Ora
+ *    prima del controllo c'è solo il freno per rete; quello per email conta solo chi lo supera.
+ *    (Chi lo supera fa partire un link vero, che arriva alla vittima: non la chiude fuori.)
+ *  ② La risposta arrivava prima per un'email senza account (niente email da spedire): la
+ *    differenza di tempi diceva chi è iscritto. Ora il link si prepara e si spedisce DOPO la
+ *    risposta (`dopoLaRisposta`), quindi la risposta è la stessa, negli stessi tempi, che l'account
+ *    ci sia o no. Il prezzo: un guasto della posta in quel momento non torna più alla pagina (che
+ *    quindi non ripiega su Supabase); resta nei registri come errore.
  */
 
 function riprovaFra(secondi: number): string {
@@ -42,29 +55,44 @@ function senzaAccount(errore: { status?: unknown; code?: unknown }): boolean {
   return errore.status === 404 || errore.code === 'user_not_found';
 }
 
-const FATTO = () => NextResponse.json({ ok: true }, { status: 200 });
-
-/**
- * Dopo la verifica il gettone anti-robot è speso. Se Supabase verifica anche lui i gettoni
- * (`CAPTCHA_SU_SUPABASE_ACCESO`, come in app/api/auth/signin), il ripiego col gettone già usato
- * verrebbe rifiutato come «anti-robot non valido»: allora si dice di riprovare, che è la verità.
- */
-function dopoIlGettone(motivo: string): NextResponse {
-  if (/^(1|true)$/i.test((process.env.CAPTCHA_SU_SUPABASE_ACCESO ?? '').trim())) {
-    logger.warn('[recupero-password] link non spedito', { motivo });
-    return ApiErrors.badGateway('Non siamo riusciti a mandare l’email in questo momento. Riprova fra qualche minuto.');
+/** Dopo la risposta: il token_hash del recupero e la nostra email. Niente parte da Supabase. */
+async function preparaESpedisciIlLink(email: string): Promise<void> {
+  const { data, error } = await getAdminSupabase().auth.admin.generateLink({ type: 'recovery', email });
+  if (error) {
+    if (senzaAccount(error as { status?: unknown; code?: unknown })) return;
+    logger.error('[recupero-password] link non generato', {
+      codice: (error as { code?: unknown }).code ?? (error as { status?: unknown }).status ?? null,
+    });
+    return;
   }
-  return ripiega(motivo);
+  const tokenHash = (data as { properties?: { hashed_token?: string } } | null)?.properties?.hashed_token ?? null;
+  if (!tokenHash) {
+    logger.error('[recupero-password] link senza token_hash');
+    return;
+  }
+  const posta = emailRecuperoPassword(linkDiRecupero(env.appUrl(), tokenHash));
+  const inviata = await sendEmail({
+    to: email,
+    ...posta,
+    tipo: 'transazionale',
+    tags: [{ name: 'tipo', value: 'recupero-password' }],
+  });
+  if (!inviata.ok) {
+    logger.error('[recupero-password] email del link non partita', {
+      motivo: 'skipped' in inviata ? inviata.reason : inviata.error,
+    });
+  }
 }
 
-export async function POST(req: Request): Promise<NextResponse> {
+export const POST = conFilaPerRichiesta(async (req: Request): Promise<NextResponse> => {
   // 1) La strada è pronta? Senza posta o senza la verifica anti-robot sul server si ripiega subito.
   if (!env.resendKey() || !env.resendFrom()) return ripiega('posta non configurata');
   if (!env.turnstileSecretKey() && process.env.NODE_ENV === 'production') {
     return ripiega('anti-robot non verificabile dal server');
   }
 
-  // 2) Il freno, per rete e per indirizzo: questa rotta manda email a chi la chiede.
+  // 2) Prima del controllo anti-robot, solo il freno per rete: quello per email lo potrebbe
+  //    consumare chiunque scriva l'email di un altro (collaudo dell'onda 3, ①).
   const ip = getClientIp(req);
   const freno = await rateLimitAsync({ key: `recupero-password:${ip}`, max: 5, windowMs: 15 * 60_000 });
   if (!freno.allowed) return ApiErrors.rateLimited(freno.retryAfterSec, riprovaFra(freno.retryAfterSec));
@@ -79,31 +107,16 @@ export async function POST(req: Request): Promise<NextResponse> {
   const gettone = typeof corpo?.captchaToken === 'string' ? corpo.captchaToken : '';
   if (!emailPlausibile(email)) return ApiErrors.invalidRequest('Scrivi l’email con cui ti sei registrato.');
 
-  const frenoEmail = await rateLimitAsync({ key: `recupero-password-email:${email}`, max: 3, windowMs: 15 * 60_000 });
-  if (!frenoEmail.allowed) return ApiErrors.rateLimited(frenoEmail.retryAfterSec, riprovaFra(frenoEmail.retryAfterSec));
-
   // 3) Il gettone anti-robot, verificato qui: Supabase questa volta non lo vede.
   const antiRobot = await verifyTurnstileToken(gettone, ip);
   if (!antiRobot.ok) return ApiErrors.invalidRequest(antiRobot.reason);
 
-  // 4) Il token_hash del recupero. Nessuna email parte da Supabase: la spediamo noi.
-  let tokenHash: string | null = null;
-  try {
-    const { data, error } = await getAdminSupabase().auth.admin.generateLink({ type: 'recovery', email });
-    if (error) {
-      if (senzaAccount(error as { status?: unknown; code?: unknown })) return FATTO();
-      return dopoIlGettone(`link non generato (${(error as { code?: unknown }).code ?? (error as { status?: unknown }).status ?? 'errore'})`);
-    }
-    tokenHash = (data as { properties?: { hashed_token?: string } } | null)?.properties?.hashed_token ?? null;
-  } catch (e) {
-    return dopoIlGettone(`link non generato (${e instanceof Error ? e.message : 'errore'})`);
-  }
-  if (!tokenHash) return dopoIlGettone('link senza token_hash');
+  // 4) Il freno per indirizzo, solo per chi ha superato il controllo: è il tetto alle email che
+  //    la stessa casella riceve, non un modo per chiuderla fuori.
+  const frenoEmail = await rateLimitAsync({ key: `recupero-password-email:${email}`, max: 3, windowMs: 15 * 60_000 });
+  if (!frenoEmail.allowed) return ApiErrors.rateLimited(frenoEmail.retryAfterSec, riprovaFra(frenoEmail.retryAfterSec));
 
-  // 5) La nostra posta. Se non parte, la pagina chiede a Supabase.
-  const posta = emailRecuperoPassword(linkDiRecupero(env.appUrl(), tokenHash));
-  const inviata = await sendEmail({ to: email, ...posta, tipo: 'transazionale', tags: [{ name: 'tipo', value: 'recupero-password' }] });
-  if (!inviata.ok) return dopoIlGettone('email non partita');
-
-  return FATTO();
-}
+  // 5) Link e posta dopo la risposta: stessi tempi con e senza account (collaudo dell'onda 3, ②).
+  dopoLaRisposta(() => preparaESpedisciIlLink(email), 'link di recupero password');
+  return NextResponse.json({ ok: true }, { status: 200 });
+});
