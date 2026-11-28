@@ -56,7 +56,7 @@ function mondoConAbbonamento(opzioni: { guasto?: 'errore' | 'eccezione' } = {}) 
         ...admin.auth.admin,
         deleteUser: async (id: string) => {
           ordine.push('cancella-account');
-          return admin.auth.admin.deleteUser(id as never);
+          return (admin.auth.admin.deleteUser as unknown as (id: string) => Promise<unknown>)(id);
         },
       },
     },

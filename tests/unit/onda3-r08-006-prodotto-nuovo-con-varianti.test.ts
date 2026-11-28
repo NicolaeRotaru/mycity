@@ -48,7 +48,7 @@ function tavola(nome: 'products' | 'product_variants' | 'profiles') {
   const filtri: Array<[string, unknown]> = [];
   const scelte = () => {
     if (nome === 'profiles') return [{ id: 'negozio-1', role: 'seller' }];
-    return (db[nome] as Riga[]).filter((x) => filtri.every(([c, v]) => x[c] === v));
+    return ((db as unknown as Record<string, Riga[]>)[nome] ?? []).filter((x) => filtri.every(([c, v]) => x[c] === v));
   };
   const catena: Record<string, unknown> = {};
   Object.assign(catena, {
@@ -67,7 +67,7 @@ function tavola(nome: 'products' | 'product_variants' | 'profiles') {
       Object.assign(u, {
         eq: (c: string, v: unknown) => { f.push([c, v]); return u; },
         select: async () => {
-          const colpite = (db[nome] as Riga[]).filter((x) => f.every(([c, v]) => x[c] === v));
+          const colpite = ((db as unknown as Record<string, Riga[]>)[nome] ?? []).filter((x) => f.every(([c, v]) => x[c] === v));
           colpite.forEach((x) => Object.assign(x, valori));
           return { data: colpite.map((x) => ({ id: x.id })), error: null };
         },
@@ -80,7 +80,7 @@ function tavola(nome: 'products' | 'product_variants' | 'profiles') {
       Object.assign(d, {
         eq: (c: string, v: unknown) => { f.push([c, v]); return d; },
         then: (ok: (r: unknown) => unknown, ko?: (e: unknown) => unknown) => {
-          const via = (db[nome] as Riga[]).filter((x) => f.every(([c, v]) => x[c] === v)).map((x) => x.id);
+          const via = ((db as unknown as Record<string, Riga[]>)[nome] ?? []).filter((x) => f.every(([c, v]) => x[c] === v)).map((x) => x.id);
           db.products = db.products.filter((x) => !via.includes(x.id));
           db.product_variants = db.product_variants.filter((x) => !via.includes(x.product_id));
           return Promise.resolve({ data: null, error: null }).then(ok, ko);
