@@ -149,6 +149,29 @@ async function ilRimborsoDelResoGiaSullaCarta(
   }
 }
 
+/**
+ * Onda 3, R03-004 (collaudo) — Il credito MyCity del rimborso di questo reso è già a diario? (`wallet_ledger`,
+ * motivo `cod_refund`, riferimento `return_<id>`: la chiave che `refundOrder` usa per i resi.) 'guasto' se il
+ * diario non risponde: «non lo so» non è «non c'è».
+ */
+const inContanti = (o: OrdineDaRimborsare): boolean => !o.stripe_payment_intent && o.payment_method === 'cod';
+
+async function ilCreditoDelResoADiario(retId: string): Promise<boolean | 'guasto'> {
+  try {
+    const { data, error } = await getAdminSupabase()
+      .from('wallet_ledger')
+      .select('delta_cents')
+      .eq('reason', 'cod_refund')
+      .eq('ref', `return_${retId}`)
+      .maybeSingle();
+    if (error) return 'guasto';
+    return !!data;
+  } catch (err) {
+    logger.error('[returns/avanza] diario del credito non letto', { returnId: retId, err });
+    return 'guasto';
+  }
+}
+
 async function handler(req: NextRequest, user: { id: string }, params: { id: string }): Promise<NextResponse> {
   let body;
   try {
@@ -293,6 +316,19 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     }
     giaSullOrdine = bonificoDellaChiave(ordine as { stripe_refund_id?: string | null }, `return_${ret.id}`);
     giaColCredito = rimborsiGiaScritti(ordine as { stripe_refund_id?: string | null }).has(`wallet:return_${ret.id}`);
+    /**
+     * Onda 3, R03-004 (collaudo) — IL CREDITO A DIARIO VALE QUANTO IL SEGNO.
+     * Il segno nasce con la quota del negozio: se cade quella scrittura (o il processo muore dopo il
+     * credito) il segno non c'è, ma il credito di `return_<id>` è a diario. Su un contante con un rimborso
+     * deciso si guarda anche il diario: «chiudi senza rimborso» non passa, e «rimborsato» (quando il
+     * residuo non basta, più sotto) lascia a `refundOrder` di finire quota e segno. Un diario che non
+     * risponde ferma la chiusura («riprova»).
+     */
+    if (body.stato === 'CANCELED' && !giaColCredito && inContanti(ordine) && Number(ret.refund_amount_cents ?? 0) > 0) {
+      const aDiario = await ilCreditoDelResoADiario(ret.id);
+      if (aDiario === 'guasto') return ApiErrors.unavailable('Non riesco a controllare il rimborso del reso: riprova tra poco.');
+      giaColCredito = aDiario;
+    }
   }
 
   /**
@@ -346,8 +382,12 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     // 26/11/2026 (R04-012) — Ma non in silenzio: se il negozio aveva chiesto un'altra cifra, lo sa (campanella qui sotto).
     if (giaSullaCarta && giaSullaCarta.centesimi !== importoRimborso) cifraChiesta = importoRimborso;
     if (giaSullaCarta) importoRimborso = giaSullaCarta.centesimi;
-    // Onda 3, R03-004 — Oppure e' il rimborso in credito di questo reso, gia' finito (vedi `giaColCredito`):
-    // `refundOrder` lo riconosce dal segno e lo restituisce senza rifarlo (o dice la cifra gia' uscita).
+    // Onda 3, R03-004 — Oppure e' il rimborso in credito di questo reso, gia' uscito (vedi `giaColCredito`):
+    // col segno `refundOrder` lo restituisce senza rifarlo; senza il segno (credito a diario) finisce quota e
+    // segno. In tutti e due i casi, se la cifra e' un'altra, lo dice.
+    if (!giaSullaCarta && !giaColCredito && inContanti(ordine) && (rimborsabile.perche !== 'ok' || importoRimborso > residuoCent)) {
+      giaColCredito = (await ilCreditoDelResoADiario(ret.id)) === true;
+    }
     const giaUscito = !!giaSullaCarta || giaColCredito;
     if (!giaUscito && rimborsabile.perche !== 'ok') {
       return ApiErrors.conflict(motivoNienteDaRestituire(rimborsabile.perche));
