@@ -31,7 +31,9 @@ import {
 import { avvisoDelBonificoDaFare } from '@/lib/rimborsi/bonifici-da-fare';
 import { linkAlControlloDelCredito } from '@/lib/rimborsi/credito-da-controllare';
 // 16/10 (terzo riesame) — la stessa domanda dell'annullo e del giro degli ordini scaduti: una casa sola.
-import { ilCarrelloAspettaLaDivisione } from '@/lib/stripe/rimborsi-da-dividere';
+// Onda 3, R14-005 — dal file della pausa, che non importa niente del sito: prima passava per
+// rimborsi-da-dividere.ts → webhook/rimborsi-da-fuori.ts, che importa questo file (un giro di import).
+import { ilCarrelloAspettaLaDivisione } from '@/lib/stripe/pausa-della-divisione';
 
 /**
  * Logica condivisa di payout / reversal / refund per il modello SCT
