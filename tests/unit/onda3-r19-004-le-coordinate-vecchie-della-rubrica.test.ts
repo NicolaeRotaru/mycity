@@ -68,11 +68,35 @@ describe('R19-004 · le coordinate vecchie della rubrica non tengono fuori zona'
 
     expect(mondo.tabelle.user_addresses[0]).toMatchObject({ lat: VIA_ROMA_IN_CENTRO.lat, lng: VIA_ROMA_IN_CENTRO.lng });
     const correzione = mondo.scritture.find((w) => w.tabella === 'user_addresses' && w.op === 'update');
-    expect(correzione?.filtri, 'la correzione deve toccare solo le righe con le coordinate vecchie').toEqual([
+    expect(correzione?.filtri, 'la correzione deve toccare solo la riga di questo indirizzo, con le coordinate vecchie').toEqual([
       ['user_id', CLIENTE],
+      ['id', ['ind-1']],
       ['lat', PODENZANO.lat],
       ['lng', PODENZANO.lng],
     ]);
+  });
+
+  it('COLLAUDO — un altro indirizzo salvato con le stesse coordinate vecchie non prende quelle nuove', async () => {
+    // La ricerca di prima dava lo stesso punto a civici diversi della stessa via.
+    mondo.tabelle.user_addresses.push({
+      id: 'ind-2', user_id: CLIENTE, label: 'Ufficio', address: 'Via Roma 40', city: 'Piacenza', zip: '29121', lat: PODENZANO.lat, lng: PODENZANO.lng,
+    });
+
+    const { res } = await ordina({ chiave: 'cod-luisa-7', fascia: DOMANI, consegna: LUISA });
+
+    expect(res.status).toBe(200);
+    expect(mondo.tabelle.user_addresses[0]).toMatchObject({ lat: VIA_ROMA_IN_CENTRO.lat, lng: VIA_ROMA_IN_CENTRO.lng });
+    expect(mondo.tabelle.user_addresses[1], 'Via Roma 40 è stata spostata al 10').toMatchObject({ lat: PODENZANO.lat, lng: PODENZANO.lng });
+  });
+
+  it('lo stesso indirizzo salvato due volte (scritto con altre maiuscole) si corregge in tutte e due le righe', async () => {
+    mondo.tabelle.user_addresses.push({
+      id: 'ind-3', user_id: CLIENTE, label: 'Mamma', address: 'via roma, 10', city: 'PIACENZA', zip: '29121', lat: PODENZANO.lat, lng: PODENZANO.lng,
+    });
+
+    await ordina({ chiave: 'cod-luisa-8', fascia: DOMANI, consegna: LUISA });
+
+    for (const riga of mondo.tabelle.user_addresses) expect(riga).toMatchObject({ lat: VIA_ROMA_IN_CENTRO.lat, lng: VIA_ROMA_IN_CENTRO.lng });
   });
 
   it('una riga cambiata intanto (altre coordinate) non viene toccata', async () => {
