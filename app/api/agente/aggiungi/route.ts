@@ -100,6 +100,8 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
     if (fatto.motivo === 'gia-con-accesso') {
       // 28/11/2026 (onda 3, R11-002) — Un preventivo chiuso da Nicola non è «già accettato»: il titolare non è dentro.
       if (fatto.perche === 'preventivo-chiuso') return ApiErrors.conflict('Il preventivo di questa attività l’ha chiuso Nicola: non è su MyCity. Per riaprirlo scrivi a Nicola.');
+      // R11-007 — Un'attività rimasta a metà e rifiutata da Nicola in Admin → Utenti: non è su MyCity.
+      if (fatto.perche === 'rifiutata') return ApiErrors.conflict('Nicola ha rifiutato questa attività in Admin → Utenti: non è su MyCity e da qui non si riapre. Se va ripresa, scrivi a Nicola.');
       return ApiErrors.conflict('Questa attività ha già accettato il preventivo: è già su MyCity.');
     }
     logger.error('[agente-aggiungi] iscrizione non riuscita', { dettaglio: fatto.dettaglio });

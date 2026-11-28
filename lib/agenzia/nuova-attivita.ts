@@ -81,12 +81,14 @@ export const nuovoCodice = (): string => randomBytes(32).toString('hex');
  *  · `guasto` — non si è riusciti a sapere o a scrivere: si riprova.
  *
  * 28/11/2026 (onda 3, R11-002) — `perche` dice quando il negozio NON è su MyCity anche se non si riscrive:
- * `preventivo-chiuso`, il preventivo l'ha chiuso Nicola. Prima tutti e due i casi arrivavano come «ha già
+ * `preventivo-chiuso`, il preventivo l'ha chiuso Nicola; `rifiutata` (R11-007), Nicola ha rifiutato in Admin →
+ * Utenti il profilo di un'attività rimasta a metà (quello «in attesa» creato alla nascita dell'utente, che lì
+ * compare fra i venditori da approvare). Prima tutti questi casi arrivavano come «ha già
  * accettato il preventivo», e l'agente diceva al titolare che era già dentro. Il motivo resta `gia-con-accesso`
  * apposta: chi legge solo quello (il modulo 12) continua a rispondere 409 e a non riscrivere, non un 503 che
  * n8n ritenterebbe.
  */
-export type PercheNonSiRiscrive = 'preventivo-chiuso';
+export type PercheNonSiRiscrive = 'preventivo-chiuso' | 'rifiutata';
 
 export type EsitoIscrizione =
   | { ok: true; id: string; nuova: boolean; sito: string | null }
@@ -238,8 +240,15 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): 
 
   // 2. Il profilo: venditore non approvato, fuori vetrina, coi dati pubblici dell'attività.
   const profilo = await admin.from('profiles').select('id, approval_status, is_approved').eq('id', id).maybeSingle();
+  // Un profilo non letto non è un profilo che non c'è: senza saperlo si rischierebbe di riscrivere un negozio approvato.
+  if (profilo.error) return guasto(profilo.error.message);
   const p = profilo.data as { approval_status?: string | null; is_approved?: boolean } | null;
   if (p && (!nuova || recuperata) && (p.is_approved || (p.approval_status && p.approval_status !== 'pending'))) {
+    // 28/11/2026 (onda 3, R11-007) — Rifiutata da Nicola in Admin → Utenti: non si riscrive (è una sua scelta), ma
+    // non è nemmeno «ha già accettato il preventivo». Chi chiama dice di scrivere a Nicola.
+    if (!p.is_approved && p.approval_status === 'rejected') {
+      return { ok: false, motivo: 'gia-con-accesso', perche: 'rifiutata', dettaglio: 'rifiutata da Nicola in Admin → Utenti' };
+    }
     // Il titolare ha già accettato o è stato approvato: il modulo non riscrive più niente.
     return { ok: false, motivo: 'gia-con-accesso' };
   }
