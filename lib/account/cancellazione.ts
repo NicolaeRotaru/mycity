@@ -3,6 +3,7 @@ import type { getAdminSupabase } from '@/lib/supabase/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/client';
 import { logger } from '@/lib/logger';
 import { getKycProvider } from '@/lib/kyc/providers';
+import { fermaInContanti } from '@/lib/agenzia/abbonamento-contanti';
 
 type Admin = ReturnType<typeof getAdminSupabase>;
 
@@ -1260,6 +1261,22 @@ export async function cancellaAccount(
       fileRimossi: file.rimossi + prove.rimossi,
       erroriFile: [...file.errori, ...prove.errori],
     };
+  }
+
+  // ②quater 28/11/2026 (onda3 R04-004) — L'ABBONAMENTO IN CONTANTI SI FERMA, COME QUELLO STRIPE.
+  // Cancellare il cliente Stripe (qui sopra) chiude i suoi abbonamenti; quello in contanti (migrazione
+  // 999) restava «in corso», e Admin → Preventivi col link continuava a dire «pagina sbloccata ·
+  // contanti da ritirare» per chi aveva chiesto di andarsene, finché la cancellazione non finiva (e
+  // per sempre se si fermava). Si ferma, non si cancella: la riga passa a `canceled` (fermaInContanti,
+  // la stessa del pulsante di Admin). Non ferma la cancellazione: dopo il ③ la riga se ne va comunque
+  // con il profilo (ON DELETE CASCADE, migrazione 706), quindi un guasto qui non lascia dati in giro.
+  if ((fermo = fuoriTempo(file.rimossi + prove.rimossi))) return fermo;
+  try {
+    const fermate = await fermaInContanti(admin, userId);
+    if (fermate === null) logger.warn('[cancellazione] abbonamento in contanti non fermato', { userId });
+    else if (fermate > 0) logger.info('[cancellazione] abbonamento in contanti fermato', { userId, fermate });
+  } catch (e) {
+    logger.warn('[cancellazione] abbonamento in contanti non fermato', { userId, err: e instanceof Error ? e.message : 'errore' });
   }
 
   // ③ Il passo che può fallire. Fin qui non abbiamo toccato niente di ciò che
