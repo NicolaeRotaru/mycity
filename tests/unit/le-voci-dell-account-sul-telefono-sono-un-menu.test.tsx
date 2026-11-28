@@ -177,4 +177,17 @@ describe('il pannello «Tu» del telefono', () => {
     expect(mondo.spinte).toEqual([]);
     expect(chiuso).toBe(true);
   });
+
+  it('la voce della pagina dove sei chiude e basta, senza navigare', async () => {
+    // 28/11/2026 (ricollaudo) — Prima navigava verso la stessa pagina e lasciava una voce in più nella cronologia.
+    mondo.percorso = '/orders';
+    let chiuso = false;
+    const div = await monta(createElement(MobileAccountSheet, {
+      open: true, onClose: () => { chiuso = true; }, role: 'buyer', displayName: 'Mario', onSignOut: () => undefined,
+    }));
+    await clic(div.querySelector('[role="dialog"] a[href="/orders"]')!);
+    expect(mondo.vai).toEqual([]);
+    expect(mondo.spinte).toEqual([]);
+    expect(chiuso).toBe(true);
+  });
 });

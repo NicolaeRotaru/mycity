@@ -178,7 +178,8 @@ export default function DemoShell({
           <div className="border-b border-cream-300 bg-cream-50 px-4 py-f2 lg:hidden">
             <MenuSezioni
               etichetta="Pannello"
-              sopratitolo={`Pannello demo · ${nome}`}
+              // Il nome del negozio sta già nella fascia della demo, sopra: qui non entrava su un telefono stretto (ricollaudo).
+              sopratitolo="Pannello demo"
               gruppi={gruppiDelTelefono}
               attiva={attiva}
               testa={(

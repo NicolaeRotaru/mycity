@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { caricatoreLogoNegozio } from '@/components/StoreAvatar';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Store, Bike, LogOut, X } from 'lucide-react';
 import CambiaAccount from '@/components/account/CambiaAccount';
 import { getAccountMenuItems, type MenuRole } from '@/lib/account-menu';
@@ -27,6 +27,7 @@ type Props = {
  */
 export default function MobileAccountSheet({ open, onClose, role, displayName, storeLogo, onSignOut }: Props) {
   const router = useRouter();
+  const pathname = usePathname();
   // Tasto "indietro" di sistema (es. Samsung): chiude solo il drawer, niente navigazione.
   const navigatingRef = useCloseOnBack(open, onClose);
 
@@ -37,6 +38,9 @@ export default function MobileAccountSheet({ open, onClose, role, displayName, s
     // Lascia che cmd/ctrl/shift-click o tasto centrale aprano in una nuova scheda.
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
+    // 28/11/2026 (ricollaudo) — La voce della pagina dove sei chiude e basta: senza navigazione,
+    // useCloseOnBack toglie la voce di cronologia del pannello, e un Indietro torna alla pagina di prima.
+    if (href === pathname) { onClose(); return; }
     navigatingRef.current = true;
     onClose();
     // 28/11/2026 (collaudo del menu dell'account) — Con `push` la voce che `useCloseOnBack` aggiunge
