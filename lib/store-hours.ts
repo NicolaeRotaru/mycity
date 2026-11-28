@@ -277,6 +277,61 @@ export function orariImpostati(storeHours: unknown): StoreHours | null {
 }
 
 /**
+ * R12-009 (onda 3) — I GIORNI CHIUSI PER DATA: NATALE, IL PATRONO, UN GIORNO DI FERIE.
+ *
+ * Gli orari sono solo settimanali: il 25/12 valeva come un venerdì qualunque, e giovedì 24 alle 20:00
+ * la cassa vendeva «Domani · 9:00–11:00» al forno chiuso per Natale. Nessuno accettava, e l'ordine
+ * si annullava da solo la mattina di Natale. L'unico rimedio era togliere le ore del venerdì e
+ * ricordarsi di rimetterle.
+ *
+ * Adesso dentro `store_hours` può stare `chiusure`: un elenco di giorni «AAAA-MM-GG» (il giorno di
+ * Piacenza) in cui il negozio non prende ordini nuovi. Lo legge `negozioPuoServire`, cioè la cassa,
+ * le due rotte che creano l'ordine, il webhook della carta e il freno della veloce. Quali festivi
+ * chiudono da soli (i nazionali? Sant'Antonino, il 4 luglio?) non lo decide questo file: qui c'è
+ * solo «il negozio ha detto chiuso quel giorno».
+ *
+ * ⚠️ Solo per gli ordini NUOVI. `isStoreClosedForOrder` e `ultimoRitiroDellaFascia` non guardano le
+ * chiusure: le usano anche le scadenze degli ordini già nati (lib/ordini/scadenza-accettazione.ts), e
+ * una chiusura scritta dopo non deve annullare da sola un ordine che il negozio ha già in mano.
+ *
+ * Si legge solo un giorno vero del calendario: un testo scritto a mano («25/12», «sempre», una data
+ * che non esiste) non chiude niente. Con un confronto fra stringhe qualunque, un testo così chiudeva
+ * il negozio per sempre (la lezione di «chiuso fino al», poi tolto).
+ */
+const DATA_DEL_CALENDARIO = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** «AAAA-MM-GG» se `valore` è un giorno vero del calendario, altrimenti `null`. */
+function giornoVero(valore: unknown): string | null {
+  if (typeof valore !== 'string') return null;
+  const m = DATA_DEL_CALENDARIO.exec(valore.trim());
+  if (!m) return null;
+  const [anno, mese, giorno] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(Date.UTC(anno, mese - 1, giorno));
+  const esiste = d.getUTCFullYear() === anno && d.getUTCMonth() === mese - 1 && d.getUTCDate() === giorno;
+  return esiste ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+
+/** I giorni chiusi per data (`store_hours.chiusure`), solo quelli leggibili, senza doppioni, in ordine. */
+export function giorniDiChiusura(storeHours: unknown): string[] {
+  if (!storeHours || typeof storeHours !== 'object' || Array.isArray(storeHours)) return [];
+  const elenco = (storeHours as { chiusure?: unknown }).chiusure;
+  if (!Array.isArray(elenco)) return [];
+  return [...new Set(elenco.map(giornoVero).filter((g): g is string => g !== null))].sort();
+}
+
+/** Il giorno di calendario di `now` (orologio da parete di Roma, come `romeNow`) più `piu` giorni. */
+function giornoDelCalendario(now: Date, piu: number): string {
+  const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + piu));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** Il negozio ha detto «chiuso» per il giorno di `now` (più `piu` giorni)? */
+export function chiusoIlGiorno(storeHours: unknown, now: Date = romeNow(), piu = 0): boolean {
+  const chiusi = giorniDiChiusura(storeHours);
+  return chiusi.length > 0 && chiusi.includes(giornoDelCalendario(now, piu));
+}
+
+/**
  * R12-009 — SI PUÒ PASSARE A RITIRARE?
  *
  * Il ritiro non ha una fascia: il cliente passa negli orari di apertura, e le rotte lo esentano dal
@@ -327,10 +382,15 @@ export function negozioPuoServire(
   fascia?: string | null,
   now: Date = romeNow(),
 ): boolean {
+  const scelta = leggiFinestraConsegna(fascia);
+  // R12-009 (onda 3) — Il giorno della consegna è uno di quelli che il negozio ha detto chiusi
+  // (`giorniDiChiusura`): nessun ordine nuovo, con o senza orari settimanali. Per la veloce e per una
+  // fascia che non si sa leggere il giorno è oggi.
+  if (chiusoIlGiorno(storeHours, now, scelta?.giorno === 'domani' ? 1 : 0)) return false;
+
   const hours = orariImpostati(storeHours);
   if (!hours) return true;
 
-  const scelta = leggiFinestraConsegna(fascia);
   // Consegna immediata, o fascia che non si sa leggere: resta la regola di prima.
   if (!scelta || scelta.giorno === 'adesso') return !isStoreClosedForOrder(storeHours, now);
 
