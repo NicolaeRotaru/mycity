@@ -56,6 +56,7 @@ import {
   fasciaDaRimettere,
   giornoDaRimettere,
   metodoDaRimettere,
+  type Bozza,
 } from '@/lib/bozza-checkout';
 import { OrderSummary, vaiAlPrimoBlocco } from '@/components/checkout/OrderSummary';
 import { CartGroupsList } from '@/components/checkout/CartGroupsList';
@@ -519,6 +520,8 @@ export default function CheckoutPage() {
   // (salvato in handleSubmit), così non va perso dopo l'accesso.
   // R19-004 — L'indirizzo che la bozza ha rimesso nel modulo (vedi `mattonellaDellaBozza`).
   const [indirizzoDellaBozza, setIndirizzoDellaBozza] = useState<Partial<typeof form> | null>(null);
+  // R18-007 — La bozza letta al montaggio, finché giorno e fasce non sono rimessi con gli orari veri.
+  const fasceDellaBozza = useRef<Bozza | null>(null);
   useEffect(() => {
     try {
       // #112 — La bozza dell'ordine stava nella memoria della SCHEDA
@@ -544,20 +547,39 @@ export default function CheckoutPage() {
       // 31/10/2026 — Con i codici sconto spenti (CODICI_SCONTO_IN_CASSA) non si rimette nemmeno quello salvato.
       if (CODICI_SCONTO_IN_CASSA && bozza.couponCode) setCouponCode(bozza.couponCode);
 
-      // 30/10/2026 (ondata 18) — L'ora di Roma, come la vetrina e le rotte: non quella del telefono.
-      // 30/10/2026 (ondata 22) — La Date intera, coi minuti, e gli orari dei negozi: la stessa
-      // regola della cassa e delle rotte. Con l'ora sola, alle 19:15 si rimetteva una fascia finita.
-      const adesso = romeNow();
       const metodo = metodoDaRimettere(bozza.metodoPagamento, stripeAvailable);
       if (metodo) setPaymentMethod(metodo);
-      const giorno = giornoDaRimettere(bozza.giorno, adesso, orariNegozi);
-      if (giorno) setSlotDay(giorno);
-      const oggi = fasciaDaRimettere('today', bozza.fasciaOggi, adesso, orariNegozi);
-      if (oggi) setSlotTodayTime(oggi);
-      const domani = fasciaDaRimettere('tomorrow', bozza.fasciaDomani, adesso, orariNegozi);
-      if (domani) setSlotTomorrowTime(domani);
+      // 28/11/2026 (onda 3, R18-007) — Giorno e fasce aspettano gli orari dei negozi (effetto qui sotto).
+      fasceDellaBozza.current = bozza;
     } catch { /* noop */ }
   }, []);
+
+  /**
+   * 28/11/2026 (onda 3, R18-007) — LA BOZZA RIMETTE LE FASCE QUANDO GLI ORARI DEI NEGOZI SONO ARRIVATI.
+   *
+   * L'effetto qui sopra gira una volta, al montaggio, e gli orari dei negozi (`orariNegozi`) nascono
+   * dalla lettura del carrello, che arriva dopo: la regola unica riceveva un elenco vuoto, cioè «nessun
+   * orario», e giovedì alle 14:00 rimetteva «Oggi · 16:30–18:00» di un negozio chiuso il pomeriggio
+   * (poi la correggeva il selettore). Adesso il giorno e le fasce si rimettono appena la lettura del
+   * carrello è finita, con gli orari veri; se non arriva (carrello vuoto, lettura caduta) si rimettono
+   * con quello che c'è, come prima. Una volta sola: dopo, le scelte sono del cliente.
+   * 30/10/2026 (ondata 18) — L'ora di Roma, come la vetrina e le rotte: non quella del telefono.
+   * 30/10/2026 (ondata 22) — La Date intera, coi minuti, e gli orari dei negozi: la stessa regola
+   * della cassa e delle rotte. Con l'ora sola, alle 19:15 si rimetteva una fascia finita.
+   */
+  const orariDeiNegoziLetti = cartData !== undefined || (carrelloLetto && (cart.length === 0 || !loadingGroups));
+  useEffect(() => {
+    const bozza = fasceDellaBozza.current;
+    if (!bozza || !orariDeiNegoziLetti) return;
+    fasceDellaBozza.current = null;
+    const adesso = romeNow();
+    const giorno = giornoDaRimettere(bozza.giorno, adesso, orariNegozi);
+    if (giorno) setSlotDay(giorno);
+    const oggi = fasciaDaRimettere('today', bozza.fasciaOggi, adesso, orariNegozi);
+    if (oggi) setSlotTodayTime(oggi);
+    const domani = fasciaDaRimettere('tomorrow', bozza.fasciaDomani, adesso, orariNegozi);
+    if (domani) setSlotTomorrowTime(domani);
+  }, [orariDeiNegoziLetti, orariNegozi]);
 
   /**
    * 13/11/2026 (R19-004, giro di correzione) — LA BOZZA TORNAVA IN UN MODULO NASCOSTO.
