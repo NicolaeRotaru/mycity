@@ -40,6 +40,7 @@ import { esclusiAncheDallaCategoria } from '@/lib/ordini/recesso-per-categoria';
 import { seguiAltezza, osservatoreDelBrowser } from '@/lib/altezza-banner';
 import { leggiEsitoDellaVeloce, rigaQuandoArrivaNelCarrello } from '@/lib/ordini/consegna-veloce';
 import { prezziDelCarrello } from '@/lib/ordini/prezzi';
+import { prezzoCambiato } from '@/lib/ordini/prezzo-cambiato';
 import { fuoriZonaDiConsegna, motivoFuoriZona } from '@/lib/ordini/zona-di-consegna';
 import { expressSiPuo } from '@/lib/quando-arriva';
 import { EXPRESS_ETA_LABEL } from '@/lib/delivery';
@@ -447,11 +448,13 @@ export default function CartPage() {
     return oggi != null && oggi !== it.price ? { ...it, price: oggi } : it;
   });
   /** Quali prezzi sono cambiati sotto il naso di chi compra: si dice, non si cambia il totale in silenzio. */
+  // R10-006 — In centesimi: con `Math.abs(oggi - prima) >= 0.01` sugli euro, da 1,12 a 1,13 la
+  // differenza valeva 0,00999… e l'avviso non usciva.
   const cambiatoDaQuandoLoHaiMesso = new Map<string, number>(
     items
       .filter((it) => {
         const oggi = prezzoDiOggi[it.id];
-        return oggi != null && Math.abs(oggi - it.price) >= 0.01;
+        return oggi != null && prezzoCambiato(it.price, oggi);
       })
       .map((it) => [`${it.id}::${it.variantId ?? ''}`, it.price]),
   );
