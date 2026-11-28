@@ -368,7 +368,9 @@ export default function SellerAnalyticsPage() {
           }
         />
         {/* Con la virgola: in italiano il voto si scrive «4,5», ed e' cosi' che
-            lo scrive la pagina delle recensioni del rider. */}
+            lo scrive la pagina delle recensioni del rider.
+            28/11/2026 (onda3 R07-003) — Il database conta le recensioni al negozio (quelle della
+            pagina Recensioni) insieme a quelle ai prodotti: lo si dice qui sotto il numero. */}
         <KpiCard
           icon={Star}
           label="Voto medio"
@@ -377,7 +379,7 @@ export default function SellerAnalyticsPage() {
             analytics.visiteIgnote
               ? 'Non sono riuscito a leggere le recensioni'
               : analytics.reviewCount != null && analytics.reviewCount > 0
-                ? `${analytics.reviewCount} recensioni`
+                ? `${analytics.reviewCount} ${analytics.reviewCount === 1 ? 'recensione' : 'recensioni'}, al negozio e ai prodotti`
                 : 'Nessuna recensione'
           }
           color="accent"
