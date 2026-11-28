@@ -28,6 +28,8 @@ const finto = vi.hoisted(() => ({
   giuAlSegno: false,
   giu: false,
   prenotazioni: [] as Array<{ order_id: string; chiave: string; centesimi: number; preso_il: number }>,
+  /** Gli storni su Stripe: la stessa chiave restituisce lo stesso storno, e Stripe li elenca per sempre. */
+  storni: [] as Array<{ id: string; transfer: string; amount: number; metadata: Record<string, string>; chiave: string }>,
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -38,7 +40,16 @@ vi.mock('@/lib/stripe/client', () => ({
   isStripeConfigured: () => true,
   getStripe: () => ({
     refunds: { create: vi.fn(async () => ({ id: 're_1' })) },
-    transfers: { createReversal: vi.fn(async () => ({ id: 'trr_1' })) },
+    transfers: {
+      createReversal: vi.fn(async (t: string, p: { amount: number; metadata?: Record<string, string> }, o: { idempotencyKey: string }) => {
+        const gia = finto.storni.find((x) => x.chiave === o.idempotencyKey);
+        if (gia) return { ...gia };
+        const nuovo = { id: `trr_${finto.storni.length + 1}`, transfer: t, amount: p.amount, metadata: { ...(p.metadata ?? {}) }, chiave: o.idempotencyKey };
+        finto.storni.push(nuovo);
+        return { ...nuovo };
+      }),
+      listReversals: vi.fn(async (t: string) => ({ data: finto.storni.filter((x) => x.transfer === t).map((x) => ({ ...x })) })),
+    },
   }),
 }));
 vi.mock('@/lib/email/client', () => ({ sendEmail: vi.fn(async () => ({ ok: true })) }));
@@ -157,6 +168,7 @@ beforeEach(() => {
   finto.giuAlSegno = false;
   finto.giu = false;
   finto.prenotazioni = [];
+  finto.storni = [];
   finto.db = creaFintoDatabase({
     orders: [coiCrediti(ORDINE)],
     returns: [],
@@ -228,6 +240,56 @@ describe('onda 3 · R03-004 — il reso col credito ripreso dopo un guasto', () 
     expect(Number(ordine.refunded_amount_cents), 'il rimborso è contato due volte sull ordine').toBe(2000);
     expect(Number(ordine.seller_payout_reversed_cents), 'al negozio la quota è stata tolta due volte').toBe(1800);
     expect(finto.db.diarioCredito.filter((r) => r.ref === `return_${id}`).reduce((s, r) => s + r.cents, 0), 'il credito esce una volta sola').toBe(2000);
+    expect(String(ordine.stripe_refund_id)).toContain(`wallet:return_${id}`);
+    expect(finto.db.tabelle.returns[0].status).toBe('REFUNDED');
+  }, 60000);
+
+  it('C) collaudo: rimborso PIENO e il database cade sulla scrittura quota+segno: non si chiude «senza rimborso», la ripresa finisce quota e segno', async () => {
+    finto.giuAlSegno = true;
+    const { id, deciso } = await apriEDecidi(4000);
+    expect(deciso.status).toBe(500);
+    const dopoIlGuasto = finto.db.tabelle.orders[0];
+    // Il caso del collaudo: credito uscito e prenotato, quota del negozio non tolta, nessun segno.
+    expect(finto.db.diarioCredito.filter((r) => r.ref === `return_${id}`)).toHaveLength(1);
+    expect(Number(dopoIlGuasto.refunded_amount_cents)).toBe(4000);
+    expect(Number(dopoIlGuasto.seller_payout_reversed_cents)).toBe(0);
+    expect(String(dopoIlGuasto.stripe_refund_id ?? '')).not.toContain('wallet:');
+
+    finto.giu = false;
+    for (const p of finto.prenotazioni) p.preso_il -= 11 * 60_000;
+    const chiuso = await avanzaA(id, { stato: 'CANCELED' });
+    expect(chiuso.status, 'il reso col credito già uscito (senza segno) si chiude «senza rimborso»').toBe(409);
+
+    expect((await avanzaA(id, { stato: 'RECEIVED' })).status).toBe(200);
+    const rimborsato = await avanzaA(id, { stato: 'REFUNDED' });
+    expect(rimborsato.status, `la ripresa del rimborso pieno non si chiude: ${await rimborsato.clone().text()}`).toBe(200);
+
+    const ordine = finto.db.tabelle.orders[0];
+    expect(Number(ordine.refunded_amount_cents), 'il rimborso è contato due volte').toBe(4000);
+    expect(Number(ordine.seller_payout_reversed_cents), 'al negozio la quota non è stata tolta').toBe(3600);
+    expect(ordine.payment_status).toBe('REFUNDED');
+    expect(String(ordine.stripe_refund_id)).toContain(`wallet:return_${id}`);
+    expect(finto.db.diarioCredito.filter((r) => r.ref === `return_${id}`).reduce((s, r) => s + r.cents, 0), 'il credito esce una volta sola').toBe(4000);
+    expect(finto.db.tabelle.returns[0].status).toBe('REFUNDED');
+  }, 60000);
+
+  it('D) collaudo: bonifico al negozio già partito, il database cade sul segno dopo lo storno: la ripresa non storna una seconda volta', async () => {
+    Object.assign(finto.db.tabelle.orders[0], { payout_status: 'TRANSFERRED', stripe_transfer_id: 'tr_1' });
+    finto.giuAlSegno = true;
+    const { id, deciso } = await apriEDecidi(2000);
+    expect(deciso.status).toBe(500);
+    expect(finto.storni.reduce((s, x) => s + x.amount, 0), 'la prova non ricrea il caso: lo storno non è uscito').toBe(1800);
+
+    finto.giu = false;
+    for (const p of finto.prenotazioni) p.preso_il -= 11 * 60_000;
+    expect((await avanzaA(id, { stato: 'RECEIVED' })).status).toBe(200);
+    const rimborsato = await avanzaA(id, { stato: 'REFUNDED' });
+    expect(rimborsato.status, await rimborsato.clone().text()).toBe(200);
+
+    const ordine = finto.db.tabelle.orders[0];
+    expect(finto.storni.reduce((s, x) => s + x.amount, 0), 'la quota del negozio è stata stornata due volte').toBe(1800);
+    expect(Number(ordine.seller_payout_reversed_cents)).toBe(1800);
+    expect(Number(ordine.refunded_amount_cents)).toBe(2000);
     expect(String(ordine.stripe_refund_id)).toContain(`wallet:return_${id}`);
     expect(finto.db.tabelle.returns[0].status).toBe('REFUNDED');
   }, 60000);
