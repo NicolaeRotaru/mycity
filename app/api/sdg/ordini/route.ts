@@ -23,8 +23,10 @@ import { ApiErrors } from '@/lib/api/responses';
 import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { logger } from '@/lib/logger';
 import { getAdminSupabase } from '@/lib/supabase/server';
-import { COLONNE_ORDINE, aggiornaPianoCompleto, chiediIlPianoCompleto, fraseVisita, puoLeggereGliOrdiniSdg, riapriIlPianoCompleto, type OrdineSdg } from '@/lib/agenzia/ordine-sdg';
-import { COLONNE_PEZZI, PEZZI_ORDINE, PEZZI_PRIMA_DELLA_999H, aggiornaIlPezzo, chiediIlPezzo, riapriIlPezzo, type ColonnePezzi, type PezzoOrdine } from '@/lib/agenzia/pezzi-dell-ordine';
+import { aggiornaUnOrdine, aspettaLAd } from '@/lib/agenzia/raccogli-i-pezzi';
+import { assegnaGliIndirizziMancanti } from '@/lib/agenzia/sito-finito/indirizzo-vercel';
+import { COLONNE_ORDINE, chiediIlPianoCompleto, fraseVisita, puoLeggereGliOrdiniSdg, riapriIlPianoCompleto, type OrdineSdg } from '@/lib/agenzia/ordine-sdg';
+import { COLONNE_PEZZI, PEZZI_PRIMA_DELLA_999H, chiediIlPezzo, riapriIlPezzo, type ColonnePezzi, type PezzoOrdine } from '@/lib/agenzia/pezzi-dell-ordine';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -49,19 +51,15 @@ export const GET = withAuth(async ({ user, profile }) => {
     return ApiErrors.unavailable('Non riesco a leggere gli ordini di SDG. Controlla che la migrazione 999c sia applicata.');
   }
   let ordini = ((letti.data ?? []) as unknown as Ordine[]).map((o) => (senza999h ? { ...o, ...PEZZI_PRIMA_DELLA_999H } : o));
-  const inAttesa = (o: Ordine) => o.piano_completo_stato === 'in_corso' || o.sito_stato === 'in_corso' || o.analisi_stato === 'in_corso';
-  const daGuardare = new Set(ordini.filter(inAttesa).slice(0, QUANTI_PIANI_PER_VOLTA).map((o) => o.id));
+  const daGuardare = new Set(ordini.filter(aspettaLAd).slice(0, QUANTI_PIANI_PER_VOLTA).map((o) => o.id));
   if (daGuardare.size) {
-    // Uno dopo l'altro sullo stesso ordine: ognuno parte dall'ordine già aggiornato dal precedente.
-    const aggiorna = async (o: Ordine): Promise<Ordine> => {
-      let x = (await aggiornaPianoCompleto(admin, o)) as Ordine;
-      for (const pezzo of PEZZI_ORDINE) x = await aggiornaIlPezzo(admin, x, pezzo);
-      return x;
-    };
-    const aggiornati = await Promise.all(ordini.filter((o) => daGuardare.has(o.id)).map(aggiorna));
+    const aggiornati = await Promise.all(ordini.filter((o) => daGuardare.has(o.id)).map((o) => aggiornaUnOrdine(admin, o)));
     const perId = new Map(aggiornati.map((o) => [o.id, o]));
     ordini = ordini.map((o) => perId.get(o.id) ?? o);
   }
+  // 29/11/2026 — I siti pronti senza il loro indirizzo nome.vercel.app lo prendono anche da qui, uno per volta e in
+  // dieci secondi al massimo (lo fa anche il lavoro a orario siti-dei-clienti). Senza la chiave di Vercel non succede niente.
+  if (!senza999h) await assegnaGliIndirizziMancanti(admin, { quanti: 1, entroMs: 10_000 });
   return NextResponse.json({ ok: true, data: ordini.map((o) => ({ ...o, visita: fraseVisita(o.visita_il) })) }, { headers: nessunaCache });
 });
 

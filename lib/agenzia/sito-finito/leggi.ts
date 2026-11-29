@@ -10,6 +10,7 @@ import { leggiServiziScelti, servizioScelto } from '@/lib/agenzia/servizi-scelti
 import type { BozzaSitoOrdine } from '@/lib/agenzia/sito-dell-ordine-ad';
 import { fotoDalNegozio, type DatiSitoFinito } from './costruisci';
 import { intervalloDelPrefisso, leggiIndirizzo, percorsoDelSito } from './indirizzo';
+import { eUnHostDiUnSitoCliente, pulisciHost } from './dominio';
 
 /**
  * CHI HA UN SITO ONLINE, E CON QUALI DATI — 28/11/2026. SOLO LATO SERVER.
@@ -22,7 +23,7 @@ import { intervalloDelPrefisso, leggiIndirizzo, percorsoDelSito } from './indiri
  */
 
 export type SitoDelCliente =
-  | { stato: 'online'; dati: Omit<DatiSitoFinito, 'vetrina'> & { sellerId: string; vetrinaAperta: boolean } }
+  | { stato: 'online'; dati: Omit<DatiSitoFinito, 'vetrina'> & { sellerId: string; vetrinaAperta: boolean; dominio: string | null } }
   | { stato: 'altrove'; percorso: string }
   | { stato: 'nessuno' };
 
@@ -90,45 +91,79 @@ export async function leggiSitoDelCliente(pezzo: string): Promise<SitoDelCliente
     if (!giusto) return { stato: 'nessuno' };
     if (!giusto.endsWith(`/${pezzo.toLowerCase()}`)) return { stato: 'altrove', percorso: giusto };
 
-    const p = await admin
-      .from('profiles')
-      .select('id, store_phone, store_address, store_logo, store_media, store_hours, store_customization, is_approved, approval_status, created_at')
-      .eq('id', o.seller_id)
-      .maybeSingle();
-    if (p.error || !p.data) return { stato: 'nessuno' };
-    const prof = p.data as unknown as RigaProfilo;
-    // Collaudo 28/11: sospeso o respinto (anche il ripiego della cancellazione dell'account mette «rejected»): niente sito.
-    if (prof.approval_status === 'suspended' || prof.approval_status === 'rejected') return { stato: 'nessuno' };
-    const pers = normalizeCustomization(prof.store_customization);
-
-    return {
-      stato: 'online',
-      dati: {
-        sellerId: o.seller_id,
-        vetrinaAperta: prof.is_approved === true,
-        nome: o.nome_attivita,
-        sottotitolo: o.sito.sottotitolo || o.nome_attivita,
-        citta: o.dati_attivita?.citta ?? null,
-        indirizzo: prof.store_address?.trim() || null,
-        telefono: prof.store_phone?.trim() || null,
-        orari: prof.store_hours,
-        social: socialLinks(pers).map((s) => ({ label: s.label, href: s.href })),
-        // Solo immagini dal nostro Supabase: è l'unica casa di immagini che la politica di sicurezza del sito lascia passare.
-        logo: dalNostroArchivio(prof.store_logo),
-        foto: fotoDalNegozio(prof.store_media).filter((f) => dalNostroArchivio(f) !== null),
-        // Il colore del marchio solo se il negozio l'ha scelto: altrimenti comanda la tavolozza del sito.
-        colore: pers.theme?.accent ? accentHex(pers) : null,
-        // La firma nasce dal giorno d'iscrizione a MyCity, che non cambia (skill «armonia», regola 8).
-        nascita: prof.created_at ? giornoAPiacenza(new Date(prof.created_at)) : null,
-        pagine: o.sito.pagine,
-        fascia: o.fascia && o.fascia in STANDARD ? o.fascia : (o.sito.fascia ?? 'base'),
-        contenuto: o.sito.contenuto ?? null,
-        eventi: eventiDelPiano(o.piano, o.piano_origine),
-        base: giusto,
-      },
-    };
+    return await sitoDalProfilo(admin, o, o.sito, giusto, null);
   } catch (e) {
     logger.warn('[sito-finito] lettura non riuscita', { errore: String(e) });
     return { stato: 'nessuno' };
   }
+}
+
+/**
+ * 29/11/2026 — Il sito chiesto dal suo indirizzo tutto suo (`raquel-cafe.vercel.app`, vedi `dominio.ts`): l'ordine
+ * col sito pronto che ha quell'indirizzo in `sito_dominio`. Stessi controlli dell'indirizzo provvisorio; i link del
+ * sito partono dalla radice (`/il-locale`) e Google lo può mostrare: è il suo indirizzo, non una copia.
+ */
+export async function leggiSitoPerDominio(host: string): Promise<SitoDelCliente> {
+  const h = pulisciHost(host);
+  if (!eUnHostDiUnSitoCliente(h)) return { stato: 'nessuno' };
+  try {
+    const admin = getAdminSupabase();
+    const ordini = await admin
+      .from('ordini_sdg')
+      .select('seller_id, nome_attivita, fascia, dati_attivita, sito, piano, piano_origine')
+      .eq('sito_dominio', h)
+      .eq('sito_stato', 'pronto')
+      .limit(2);
+    if (ordini.error || ordini.data?.length !== 1) return { stato: 'nessuno' };
+    const o = ordini.data[0] as unknown as RigaOrdine;
+    if (!o.sito || !Array.isArray(o.sito.pagine) || o.sito.pagine.length === 0) return { stato: 'nessuno' };
+    if (!servizioScelto(leggiServiziScelti(o.dati_attivita?.servizi, null).servizi, 'sito_web')) return { stato: 'nessuno' };
+    return await sitoDalProfilo(admin, o, o.sito, '', h);
+  } catch (e) {
+    logger.warn('[sito-finito] lettura dal dominio non riuscita', { errore: String(e) });
+    return { stato: 'nessuno' };
+  }
+}
+
+/** Il profilo del negozio e i dati del sito. `base` è il pezzo davanti ai link; `dominio` l'indirizzo tutto suo. */
+async function sitoDalProfilo(admin: ReturnType<typeof getAdminSupabase>, o: RigaOrdine, sito: BozzaSitoOrdine, base: string, dominio: string | null): Promise<SitoDelCliente> {
+  const p = await admin
+    .from('profiles')
+    .select('id, store_phone, store_address, store_logo, store_media, store_hours, store_customization, is_approved, approval_status, created_at')
+    .eq('id', o.seller_id)
+    .maybeSingle();
+  if (p.error || !p.data) return { stato: 'nessuno' };
+  const prof = p.data as unknown as RigaProfilo;
+  // Collaudo 28/11: sospeso o respinto (anche il ripiego della cancellazione dell'account mette «rejected»): niente sito.
+  if (prof.approval_status === 'suspended' || prof.approval_status === 'rejected') return { stato: 'nessuno' };
+  const pers = normalizeCustomization(prof.store_customization);
+
+  return {
+    stato: 'online',
+    dati: {
+      sellerId: o.seller_id,
+      vetrinaAperta: prof.is_approved === true,
+      nome: o.nome_attivita,
+      sottotitolo: sito.sottotitolo || o.nome_attivita,
+      citta: o.dati_attivita?.citta ?? null,
+      indirizzo: prof.store_address?.trim() || null,
+      telefono: prof.store_phone?.trim() || null,
+      orari: prof.store_hours,
+      social: socialLinks(pers).map((s) => ({ label: s.label, href: s.href })),
+      // Solo immagini dal nostro Supabase: è l'unica casa di immagini che la politica di sicurezza del sito lascia passare.
+      logo: dalNostroArchivio(prof.store_logo),
+      foto: fotoDalNegozio(prof.store_media).filter((f) => dalNostroArchivio(f) !== null),
+      // Il colore del marchio solo se il negozio l'ha scelto: altrimenti comanda la tavolozza del sito.
+      colore: pers.theme?.accent ? accentHex(pers) : null,
+      // La firma nasce dal giorno d'iscrizione a MyCity, che non cambia (skill «armonia», regola 8).
+      nascita: prof.created_at ? giornoAPiacenza(new Date(prof.created_at)) : null,
+      pagine: sito.pagine,
+      fascia: o.fascia && o.fascia in STANDARD ? o.fascia : (sito.fascia ?? 'base'),
+      contenuto: sito.contenuto ?? null,
+      eventi: eventiDelPiano(o.piano, o.piano_origine),
+      base,
+      dominio,
+      indicizza: dominio !== null,
+    },
+  };
 }
