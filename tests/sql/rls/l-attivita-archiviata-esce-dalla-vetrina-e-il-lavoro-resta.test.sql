@@ -126,6 +126,8 @@ END $$;
 -- Il giro dei 6 mesi: togli_la_persona_dall_accesso tocca solo chi è archiviato da più di 6 mesi.
 UPDATE auth.users SET phone = '+393331112222', raw_user_meta_data = '{"full_name":"Gina Rossi"}'
  WHERE id = 'a7c13333-3333-4333-8333-333333333333';
+-- È un'attività (venditore): il giro dei 6 mesi tocca solo le attività.
+UPDATE public.profiles SET role = 'seller' WHERE id = 'a7c13333-3333-4333-8333-333333333333';
 
 DO $$
 DECLARE esito text; tel text;
@@ -169,6 +171,19 @@ BEGIN
   END;
   SELECT coalesce(phone, '') || coalesce(raw_user_meta_data::text, '') INTO tel FROM auth.users WHERE id = 'a7c13333-3333-4333-8333-333333333333';
   INSERT INTO esiti VALUES ('da 6 mesi e un giorno: telefono e dati della registrazione tolti', esito = 'tolta' AND tel = '{}', esito || ' → ' || tel);
+
+  -- Collaudo del 29/11: archiviata da 7 mesi ma promossa nel frattempo ad amministratore: non si svuota.
+  UPDATE auth.users SET phone = '+393330000000' WHERE id = 'a7c11111-1111-4111-8111-111111111111';
+  BEGIN
+    EXECUTE $q$ UPDATE public.attivita_archiviate SET riaperta_il = NULL, persona_tolta_il = NULL, archiviata_il = now() - interval '7 months'
+                 WHERE id_attivita = 'a7c11111-1111-4111-8111-111111111111' AND persona_tolta_il IS NOT NULL $q$;
+    EXECUTE $q$ UPDATE public.profiles SET role = 'admin' WHERE id = 'a7c11111-1111-4111-8111-111111111111' $q$;
+    EXECUTE $q$ SELECT public.togli_la_persona_dall_accesso('a7c11111-1111-4111-8111-111111111111') $q$;
+    esito := 'passata';
+  EXCEPTION WHEN check_violation THEN esito := 'rifiutata';
+            WHEN OTHERS THEN esito := 'errore: ' || SQLERRM;
+  END;
+  INSERT INTO esiti VALUES ('un archiviata promossa ad amministratore non si svuota', esito = 'rifiutata', esito);
 END $$;
 
 -- Dal browser: il negozio stesso non si scrive l'archivio e non lo legge.

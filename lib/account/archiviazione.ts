@@ -48,7 +48,7 @@ type ContantiFermati = Array<{ id: string; stato: string }>;
 export type EsitoArchiviazione =
   | { ok: true; giaArchiviata?: false; n8n: EsitoFlusso; contantiFermati: number }
   | { ok: true; giaArchiviata: true }
-  | { ok: false; errore: string };
+  | { ok: false; errore: string; motivo?: 'abbonamento_con_carta' };
 
 /** L'accesso è chiuso adesso? (banned_until nel futuro) */
 function accessoChiuso(bannedUntil: string | null | undefined, ora = Date.now()): boolean {
@@ -70,6 +70,21 @@ export async function archiviaAttivita(
     return { ok: false, errore: `Non riesco a leggere l'accesso dell'attività: ${errUtente?.message ?? 'utente non trovato'}` };
   }
   const bloccatoPrima = accessoChiuso((utente.user as { banned_until?: string | null }).banned_until);
+
+  // Collaudo del 29/11 — UN ABBONAMENTO PAGATO CON LA CARTA NON SI LASCIA CORRERE. Archiviare ferma solo quello in
+  // contanti; quello con la carta lo fermava «Elimina» cancellando il cliente su Stripe. Lasciato attivo, Stripe
+  // continuerebbe ad addebitare un negozio che non si vede più. Non lo si chiude da qui (sono soldi veri): si chiede
+  // di chiuderlo prima.
+  const { data: carta, error: errCarta } = await admin
+    .from('abbonamenti_servizi')
+    .select('id')
+    .eq('seller_id', p.idAttivita)
+    .eq('origine', 'stripe')
+    .in('stato', ['active', 'past_due']);
+  if (errCarta) return { ok: false, errore: `Non riesco a leggere l'abbonamento con la carta: ${errCarta.message}` };
+  if ((carta ?? []).length > 0) {
+    return { ok: false, motivo: 'abbonamento_con_carta', errore: 'Questa attività ha un abbonamento pagato con la carta ancora attivo: prima chiudilo, poi archivia. Così Stripe non continua a farla pagare.' };
+  }
 
   // Gli abbonamenti in contanti in corso, col loro stato: si fermano, e si ricorda com'erano.
   const { data: inCorso, error: errContanti } = await admin
@@ -95,7 +110,13 @@ export async function archiviaAttivita(
     .select('id')
     .single();
   if (errRiga) {
-    if ((errRiga as { code?: string }).code === '23505') return { ok: true, giaArchiviata: true };
+    if ((errRiga as { code?: string }).code === '23505') {
+      // Collaudo del 29/11 — un'archiviazione rimasta a metà (la riga c'è, l'accesso no) si completa al secondo clic:
+      // chiudere l'accesso si può ripetere senza danni.
+      const { error: errBlocco } = await admin.auth.admin.updateUserById(p.idAttivita, { ban_duration: BLOCCO_ACCESSO });
+      if (errBlocco) return { ok: false, errore: `L'attività è archiviata ma l'accesso non si è chiuso: ${errBlocco.message}` };
+      return { ok: true, giaArchiviata: true };
+    }
     return { ok: false, errore: `L'archiviazione non è stata scritta: ${errRiga.message}` };
   }
 
@@ -105,7 +126,8 @@ export async function archiviaAttivita(
   if (!bloccatoPrima) {
     const { error: errBlocco } = await admin.auth.admin.updateUserById(p.idAttivita, { ban_duration: BLOCCO_ACCESSO });
     if (errBlocco) {
-      await admin.from('attivita_archiviate').delete().eq('id', (riga as { id: string }).id);
+      const { error: errAnnulla } = await admin.from('attivita_archiviate').delete().eq('id', (riga as { id: string }).id);
+      if (errAnnulla) return { ok: false, errore: `L'accesso non si è chiuso e l'archiviazione è rimasta a metà: riprova «Archivia», la completa. (${errBlocco.message})` };
       return { ok: false, errore: `L'accesso non si è chiuso, l'archiviazione è annullata: ${errBlocco.message}` };
     }
   }
@@ -220,9 +242,16 @@ export const CAMPI_DELLA_PERSONA = {
 
 /** La data prima della quale un'archiviazione ha «più di 6 mesi» (mesi di calendario). */
 export function limiteDeiSeiMesi(ora: Date): Date {
+  // Collaudo del 29/11 — il database conta «6 mesi» fermandosi all'ultimo giorno del mese (31/8 → 28/2), JavaScript
+  // scavalla (31/8 → 3/3). Qui si conta come il database e si tolgono 3 ore di margine (il fuso di Roma sposta al massimo di 2): il codice
+  // non sceglie mai un'attività che il database rifiuterebbe.
+  const giorno = ora.getUTCDate();
   const d = new Date(ora.getTime());
+  d.setUTCDate(1);
   d.setUTCMonth(d.getUTCMonth() - 6);
-  return d;
+  const ultimo = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(giorno, ultimo));
+  return new Date(d.getTime() - 3 * 3_600_000);
 }
 
 export type EsitoPersonaTolta = { ok: boolean; errori: string[] };
@@ -304,6 +333,12 @@ export async function togliLaPersona(admin: Admin, idAttivita: string): Promise<
     telefoni: [p.phone, p.store_phone, u.phone],
   });
 
+  // Collaudo del 29/11 — IL PERMESSO DEL DATABASE PER PRIMO. La funzione controlla che l'attività sia archiviata da più
+  // di 6 mesi, mai riaperta, e ancora un'attività: se dice no non si tocca niente (prima lo chiedeva quasi alla fine,
+  // dopo Stripe, i testi e l'email). Toglie telefono e dati della registrazione, che sono comunque della persona.
+  const { error: errPermesso } = await admin.rpc('togli_la_persona_dall_accesso', { p_id: idAttivita });
+  if (errPermesso) return { ok: false, errori: [`il database non lo permette: ${errPermesso.message}`] };
+
   // ② Chi tiene una copia fuori da qui.
   const kyc = await togliLaSchedaDalFornitoreKyc(admin, idAttivita);
   if (kyc) errori.push(`verifica d'identità presso il fornitore: ${kyc.errore}`);
@@ -341,9 +376,6 @@ export async function togliLaPersona(admin: Admin, idAttivita: string): Promise<
   });
   if (errEmail) errori.push(`accesso: ${errEmail.message}`);
 
-  const { error: errAccesso } = await admin.rpc('togli_la_persona_dall_accesso', { p_id: idAttivita });
-  if (errAccesso) errori.push(`telefono di accesso: ${errAccesso.message}`);
-
   const { error: errProfilo } = await admin.from('profiles').update(CAMPI_DELLA_PERSONA).eq('id', idAttivita);
   if (errProfilo) errori.push(`profilo: ${errProfilo.message}`);
 
@@ -379,12 +411,18 @@ export async function giroDeiSeiMesi(admin: Admin, ora: Date = new Date(), tetto
       esito.guasti.push({ idAttivita: r.id_attivita, errori: tolta.errori });
       continue;
     }
-    const { error: errSegno } = await admin
+    const { data: segnata, error: errSegno } = await admin
       .from('attivita_archiviate')
       // La nota libera dell'admin può contenere di tutto: con la persona se ne va anche lei, resta il motivo.
       .update({ persona_tolta_il: ora.toISOString(), nota: null })
       .eq('id', r.id)
-      .is('riaperta_il', null);
+      .is('riaperta_il', null)
+      .select('id');
+    // Riaperta mentre il giro lavorava: il segno non prende nessuna riga. È un guasto da guardare, non una «ripulita».
+    if (!errSegno && (segnata ?? []).length === 0) {
+      esito.guasti.push({ idAttivita: r.id_attivita, errori: ['riaperta mentre il giro toglieva la persona: controlla a mano'] });
+      continue;
+    }
     if (errSegno) {
       esito.guasti.push({ idAttivita: r.id_attivita, errori: [`segno: ${errSegno.message}`] });
       continue;

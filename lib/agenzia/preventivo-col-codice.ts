@@ -157,6 +157,21 @@ async function emailDiUnAltroUtente(admin: ReturnType<typeof getAdminSupabase>, 
   return null;
 }
 
+/**
+ * L'attività ha un'archiviazione aperta (migrazione 999zh)? Se la funzione non c'è ancora (la 999zh non è applicata:
+ * nessuna attività può essere archiviata) la risposta è no. Un altro guasto non lascia passare: meglio un «riprova»
+ * che riaprire per sbaglio un'archiviata.
+ */
+async function eArchiviata(admin: ReturnType<typeof getAdminSupabase>, id: string): Promise<boolean> {
+  if (typeof (admin as { rpc?: unknown }).rpc !== 'function') return false;
+  const { data, error } = await admin.rpc('attivita_archiviata', { p_id: id });
+  if (error) {
+    if ((error as { code?: string }).code === 'PGRST202') return false;
+    throw new Error(`Non riesco a controllare l'archivio: ${error.message}`);
+  }
+  return data === true;
+}
+
 /** Il titolare accetta dal link: email, profilo compilato, revisione, avvisi. Il pagamento lo apre chi chiama. */
 export async function accettaPreventivoColCodice(input: {
   preventivo: PreventivoColCodice;
@@ -182,6 +197,13 @@ export async function accettaPreventivoColCodice(input: {
   }
   const admin = getAdminSupabase();
   const id = preventivo.sellerId;
+
+  // 29/11/2026 (collaudo dell'archivio) — UN'ATTIVITÀ ARCHIVIATA NON SI RIAPRE DA SOLA DAL LINK. Accettare toglie il
+  // blocco all'accesso: il titolare rientrava, la riga dell'archivio restava aperta e dopo 6 mesi il giro notturno
+  // toglieva i dati di un cliente che paga. Si riapre da Admin → Utenti → Archiviati, poi il link vale di nuovo.
+  if (await eArchiviata(admin, id)) {
+    return { ok: false, motivo: 'CHIUSO', messaggio: 'Questo preventivo non è più valido. Scrivici e te ne prepariamo uno nuovo.' };
+  }
 
   // Il preventivo si prende per primo, e solo se è ancora aperto: due invii insieme non fanno due account.
   // Con la visita di SDG nella stessa scrittura: l'indice unico della 999b non dà la stessa ora a due attività.

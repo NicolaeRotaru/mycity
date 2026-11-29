@@ -70,6 +70,7 @@ async function handler(req: NextRequest, caller: { id: string }, targetId: strin
     nomeAttivita: target.store_name ?? null,
   });
   if (!esito.ok) {
+    if ('motivo' in esito && esito.motivo === 'abbonamento_con_carta') return ApiErrors.conflict(esito.errore);
     logger.error('admin archivia: non riuscita', { targetId, errore: esito.errore });
     return ApiErrors.internal(esito.errore);
   }

@@ -63,6 +63,21 @@ async function handler(_req: NextRequest, caller: { id: string }, { params }: { 
     );
   }
 
+  // 29/11/2026 — UN'ATTIVITÀ SI CANCELLA SOLO DALL'ARCHIVIO, E SOLO PER LEGGE. Nicola: si archivia, non si cancella.
+  // La cancellazione porta via in cascata il lavoro (bozza, scheda, analisi, ordine di SDG): per un venditore la
+  // si accetta solo se è già archiviato («Cancella per legge», su richiesta della persona). Prima la regola stava
+  // solo nella pagina, e una chiamata diretta la scavalcava. Se la 999zh non è ancora applicata, come prima.
+  if (targetProfile.role === 'seller' || targetProfile.role === 'pending_approval') {
+    const { data: archiviata, error: errArchivio } = await admin.rpc('attivita_archiviata', { p_id: targetId });
+    if (errArchivio && (errArchivio as { code?: string }).code !== 'PGRST202') {
+      logger.error('admin delete: archivio non letto', { targetId, message: errArchivio.message });
+      return ApiErrors.internal('Non riesco a controllare l’archivio adesso: riprova fra poco.');
+    }
+    if (!errArchivio && archiviata !== true) {
+      return ApiErrors.conflict('Un’attività non si cancella: si archivia. «Cancella per legge» c’è nella scheda «Archiviati», solo se la persona l’ha chiesto.');
+    }
+  }
+
   // #178 — Una pipeline sola, la stessa del cron. Prima questa strada
   // anonimizzava il profilo e basta: la carta d'identita' e il selfie
   // restavano nello storage, le recensioni col nome dentro restavano, e la

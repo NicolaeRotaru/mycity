@@ -138,6 +138,10 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'attività non archiviata da più di 6 mesi: non si tocca' USING ERRCODE = 'check_violation';
   END IF;
+  -- Collaudo del 29/11: un'archiviata promossa nel frattempo ad amministratore non si svuota.
+  IF EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = p_id AND p.role NOT IN ('seller', 'pending_approval')) THEN
+    RAISE EXCEPTION 'non è più un''attività (ruolo cambiato): non si tocca' USING ERRCODE = 'check_violation';
+  END IF;
 
   UPDATE auth.users
      SET phone = NULL,

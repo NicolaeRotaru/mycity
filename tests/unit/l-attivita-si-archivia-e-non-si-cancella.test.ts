@@ -61,7 +61,8 @@ vi.mock('@/lib/stripe/client', () => ({
 
 import { POST as ARCHIVIA } from '@/app/api/admin/users/[id]/archivia/route';
 import { POST as RIAPRI } from '@/app/api/admin/users/[id]/riapri/route';
-import { giroDeiSeiMesi } from '@/lib/account/archiviazione';
+import { giroDeiSeiMesi, limiteDeiSeiMesi } from '@/lib/account/archiviazione';
+import { DELETE as CANCELLA } from '@/app/api/admin/users/[id]/delete/route';
 
 const LAVORO = ['bozze_sito', 'schede_clienti', 'analisi_negozi', 'ordini_sdg', 'preventivi_con_codice'] as const;
 
@@ -329,6 +330,63 @@ describe('4bis · parere legale-privacy del 29/11: prima di segnare la persona c
     const ok = await giroDeiSeiMesi(m.admin as never, new Date());
     expect(ok.ripulite).toBe(1);
     expect(stripe.cancellati).toEqual(['cus_luna']);
+  });
+});
+
+describe('collaudo del 29/11 — i difetti trovati prima di unire', () => {
+  const vecchia = () => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() - 7); return d.toISOString(); };
+
+  it('un abbonamento pagato con la carta ancora attivo ferma l archiviazione: niente cambia', async () => {
+    const m = mondo();
+    stato.admin = m.admin;
+    m.tabelle().abbonamenti_servizi.push({ id: 'abb-carta', seller_id: NEGOZIO, origine: 'stripe', stato: 'active', fascia: 'premium' });
+    const res = await chiama(ARCHIVIA, NEGOZIO, { motivo: 'prezzo' });
+    expect(res.status).toBe(409);
+    expect(m.tabelle().attivita_archiviate).toHaveLength(0);
+    expect(entra(m, NEGOZIO)).toBe(true);
+    expect(m.tabelle().abbonamenti_servizi.find((a) => a.id === 'abb-1')!.stato).toBe('active');
+  });
+
+  it('se il database non dà il permesso, il giro non tocca niente: né Stripe, né i testi, né l email, né il profilo', async () => {
+    const m = mondo();
+    stato.admin = m.admin;
+    m.tabelle().profiles.find((r) => r.id === NEGOZIO)!.stripe_customer_id = 'cus_luna';
+    // Archiviata 7 mesi fa ma il database la vede riaperta (la gara con «Riapri»): rifiuta.
+    m.tabelle().attivita_archiviate.push({ id: 'arc-1', id_attivita: NEGOZIO, motivo: 'prezzo', archiviata_il: vecchia(), riaperta_il: null, persona_tolta_il: null });
+    const vero = m.admin.rpc;
+    m.admin.rpc = (async (nome: string, a: Record<string, unknown>) =>
+      nome === 'togli_la_persona_dall_accesso' ? { data: null, error: { code: '23514', message: 'non si tocca' } } : vero(nome, a)) as never;
+    stripe.cancellati.length = 0;
+    const esito = await giroDeiSeiMesi(m.admin as never, new Date());
+    expect(esito.ripulite).toBe(0);
+    expect(stripe.cancellati).toEqual([]);
+    expect(m.utente(NEGOZIO)!.email).toBe('gina@lunarossa.it');
+    expect(m.tabelle().profiles.find((r) => r.id === NEGOZIO)).toMatchObject({ full_name: 'Gina Rossi', legal_fiscal_code: 'RSSGNI80A41G535X' });
+  });
+
+  it('il limite dei 6 mesi non è mai più largo di quello del database (31/8 → 28/2, non 3/3)', () => {
+    expect(limiteDeiSeiMesi(new Date('2027-08-31T03:00:00Z')).toISOString() <= '2027-02-28T00:00:00.000Z').toBe(true);
+    expect(limiteDeiSeiMesi(new Date('2026-11-29T12:00:00Z')).toISOString()).toBe('2026-05-29T09:00:00.000Z');
+  });
+
+  it('un archiviazione rimasta a metà (riga sì, accesso no) si completa al secondo clic', async () => {
+    const m = mondo();
+    stato.admin = m.admin;
+    m.tabelle().attivita_archiviate.push({ id: 'arc-1', id_attivita: NEGOZIO, motivo: 'prezzo', archiviata_il: new Date().toISOString(), riaperta_il: null, persona_tolta_il: null });
+    expect(entra(m, NEGOZIO)).toBe(true);
+    const res = await chiama(ARCHIVIA, NEGOZIO, { motivo: 'prezzo' });
+    expect(res.status).toBe(200);
+    expect(entra(m, NEGOZIO), 'il secondo clic non ha chiuso l accesso').toBe(false);
+  });
+
+  it('«Cancella per legge» dal server: un venditore non archiviato non si cancella, uno archiviato sì passa oltre', async () => {
+    const m = mondo();
+    stato.admin = m.admin;
+    const cancella = (id: string) => CANCELLA(new Request(`http://localhost/api/admin/users/${id}/delete`, { method: 'DELETE' }) as never, { params: Promise.resolve({ id }) } as never);
+    const res = await cancella(NEGOZIO);
+    expect(res.status).toBe(409);
+    expect(m.conti.deleteUser).toBe(0);
+    expect(lavoroDi(m, NEGOZIO)).toEqual([1, 1, 1, 1, 1]);
   });
 });
 
