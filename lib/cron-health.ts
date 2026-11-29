@@ -67,6 +67,9 @@ export const CRON_MAX_STALENESS_MIN: Record<string, number> = {
   // sua regola vale 10 minuti, quindi la soglia è stretta apposta: sei giri saltati, non le due ore
   // degli altri lavori da cinque minuti.
   'veloce-non-confermata': 30, // cadenza 5 min
+  // 29/11/2026 — I siti dei clienti: raccoglie quello che l'AD ha finito e dà l'indirizzo nome.vercel.app. Sei giri
+  // saltati: un sito finito resterebbe un'ora senza andare online.
+  'siti-dei-clienti': 60, // cadenza 10 min
 };
 
 /**

@@ -75,6 +75,7 @@ function lavoriTuttiVivi(): Battito[] {
     'riquadra-casse',
     'veloce-non-confermata',
     'operational-alerts',
+    'siti-dei-clienti',
   ].map((name) => ({ name, last_run_at: minutiFa(1) }));
 }
 

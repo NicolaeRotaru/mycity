@@ -72,6 +72,7 @@ const ROTTE: Record<string, () => Promise<{ GET: unknown }>> = {
   'external-price-alerts': () => import('@/app/api/cron/external-price-alerts/route'),
   'process-deletions': () => import('@/app/api/cron/process-deletions/route'),
   'riquadra-casse': () => import('@/app/api/cron/riquadra-casse/route'),
+  'siti-dei-clienti': () => import('@/app/api/cron/siti-dei-clienti/route'),
 };
 const NOMI = Object.keys(ROTTE);
 

@@ -8,6 +8,7 @@ import type { AnalisiAvvioOrdine } from './analisi-dell-ordine-ad';
 import { leggiServiziScelti, servizioScelto, type ServizioAgenzia } from './servizi-scelti';
 import { TIPI_ATTIVITA, type TipoAttivita } from './tipi-attivita';
 import { percorsoDelSito } from './sito-finito/indirizzo';
+import { indirizzoProprioDelSito } from './sito-finito/indirizzo-vercel';
 import { env } from '@/lib/env';
 
 /**
@@ -115,6 +116,8 @@ export async function lavoroDallOrdine(sellerId: string): Promise<LavoroDellOrdi
     const analisiPronta = r.analisi_stato === 'pronto' && !!r.analisi;
     const servizi = leggiServiziScelti(r.dati_attivita?.servizi, null).servizi;
     const percorso = sitoPronto && servizioScelto(servizi, 'sito_web') ? percorsoDelSito(id, r.nome_attivita) : null;
+    // 29/11/2026 — Se il sito ha già il suo indirizzo (raquel-cafe.vercel.app) il titolare vede e manda quello.
+    const proprio = percorso ? await indirizzoProprioDelSito(admin, id) : null;
     return {
       fascia: r.fascia,
       // Solo l'elenco dei servizi: la nota dell'agente e il resto di dati_attivita restano a SDG.
@@ -123,7 +126,7 @@ export async function lavoroDallOrdine(sellerId: string): Promise<LavoroDellOrdi
       // Collaudo 28/11/2026 — Le «note» del piano e della bozza sono righe dell'AD per il team (cosa preparare alla
       // visita, cosa manca): restano a SDG, al titolare non si mandano nemmeno nella risposta.
       piano: { stato: perIlTitolare(r.piano_completo_stato, true), piano: r.piano ? { ...r.piano, note: [] } : r.piano },
-      sito: { stato: perIlTitolare(r.sito_stato, sitoPronto), bozza: sitoPronto && r.sito ? { ...r.sito, note: [] } : null, indirizzo: percorso ? `${env.appUrl()}${percorso}` : null },
+      sito: { stato: perIlTitolare(r.sito_stato, sitoPronto), bozza: sitoPronto && r.sito ? { ...r.sito, note: [] } : null, indirizzo: proprio ? `https://${proprio}` : percorso ? `${env.appUrl()}${percorso}` : null },
       analisi: { stato: perIlTitolare(r.analisi_stato, analisiPronta), analisi: analisiPronta ? (r.analisi ?? null) : null },
       perLoStandard: datiDelClientePerIlPiano(r.dati_attivita),
     };
