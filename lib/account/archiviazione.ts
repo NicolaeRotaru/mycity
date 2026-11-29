@@ -274,21 +274,22 @@ export function cercaDelTitolare(v: { nomi: Array<string | null | undefined>; em
     nomi.add(t);
     for (const pezzo of t.split(' ')) if (pezzo.length >= 4) nomi.add(pezzo);
   }
-  for (const e of v.email) { const t = String(e ?? '').trim(); if (t.includes('@')) out.push(new RegExp(conRegex(t), 'gi')); }
+  for (const e of v.email) { const t = String(e ?? '').trim(); if (t.includes('@')) out.push(new RegExp(`()${conRegex(t)}`, 'gi')); }
   for (const tel of v.telefoni) {
     const cifre = String(tel ?? '').replace(/\D/g, '').replace(/^0039|^39(?=\d{9,10}$)/, '');
     if (cifre.length < 6) continue;
-    out.push(new RegExp(`(?:\\+?39[\\s.-]?)?${cifre.split('').join('[\\s./-]?')}`, 'g'));
+    out.push(new RegExp(`()(?:\\+?39[\\s.-]?)?${cifre.split('').join('[\\s./-]?')}`, 'g'));
   }
   // I nomi per ultimi: «gina» dentro gina@… deve sparire con l'email intera, non a metà. Dal più lungo al più
   // corto: «Gina Rossi» prima di «Rossi».
-  for (const n of [...nomi].sort((a, b) => b.length - a.length)) out.push(new RegExp(`(?<![\\p{L}])${conRegex(n)}(?![\\p{L}])`, 'giu'));
+  for (const n of [...nomi].sort((a, b) => b.length - a.length)) out.push(new RegExp(`(^|[^\\p{L}])${conRegex(n)}(?![\\p{L}])`, 'giu'));
   return out;
 }
 
 /** Un valore (testo o JSON) senza i pezzi del titolare. Le chiavi del JSON non si toccano, solo i testi. */
 export function senzaIlTitolare<T>(valore: T, cerca: RegExp[]): T {
-  if (typeof valore === 'string') return cerca.reduce((t, r) => t.replace(r, SEGNAPOSTO_TITOLARE), valore as string) as T;
+  // Ogni ricerca ha un primo gruppo (quello che c'è prima del nome, o niente) che si rimette al suo posto.
+  if (typeof valore === 'string') return cerca.reduce((t, r) => t.replace(r, `$1${SEGNAPOSTO_TITOLARE}`), valore as string) as T;
   if (Array.isArray(valore)) return valore.map((x) => senzaIlTitolare(x, cerca)) as T;
   if (valore && typeof valore === 'object') {
     return Object.fromEntries(Object.entries(valore as Record<string, unknown>).map(([k, x]) => [k, senzaIlTitolare(x, cerca)])) as T;
