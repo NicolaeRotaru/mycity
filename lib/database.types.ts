@@ -1890,6 +1890,7 @@ export interface Database {
           lavoro_analisi: string | null;
           analisi_errore: string | null;
           analisi_il: string | null;
+          sito_dominio: string | null;
         };
         Insert: {
           id?: string;
@@ -1921,6 +1922,7 @@ export interface Database {
           lavoro_analisi?: string | null;
           analisi_errore?: string | null;
           analisi_il?: string | null;
+          sito_dominio?: string | null;
         };
         Update: {
           id?: string;
@@ -1952,6 +1954,7 @@ export interface Database {
           lavoro_analisi?: string | null;
           analisi_errore?: string | null;
           analisi_il?: string | null;
+          sito_dominio?: string | null;
         };
         Relationships: [];
       };
