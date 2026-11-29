@@ -12,6 +12,8 @@ import type { ReactElement } from 'react';
 const db = vi.hoisted(() => ({ trovata: true }));
 
 vi.mock('@/lib/env', () => ({ env: { appUrl: () => 'https://mycity.test' } }));
+// Onda 3 (R02-007): con la newsletter spenta la conferma non scrive; qui si prova la newsletter accesa.
+vi.mock('@/lib/funzioni-al-lancio', async (o) => ({ ...((await o()) as Record<string, unknown>), NEWSLETTER_ACCESA: true }));
 vi.mock('@/lib/rate-limit', () => ({ rateLimitAsync: async () => ({ allowed: true }), getClientIp: () => '1.2.3.4' }));
 vi.mock('@/lib/supabase/server', () => ({
   getAdminSupabase: () => {
@@ -24,12 +26,13 @@ vi.mock('@/lib/supabase/server', () => ({
   },
 }));
 
-import { GET as conferma } from '@/app/api/newsletter/confirm/route';
+// Onda 3 (R02-007): aprire il link mostra un pulsante; la conferma vera è la POST del pulsante.
+import { POST as conferma } from '@/app/api/newsletter/confirm/route';
 import NewsletterPage from '@/app/newsletter/page';
 
 async function dove(url: string): Promise<URL> {
-  const res = await conferma(new Request(url));
-  expect([302, 307, 308]).toContain(res.status);
+  const res = await conferma(new Request(url, { method: 'POST' }));
+  expect([302, 303, 307, 308]).toContain(res.status);
   return new URL(res.headers.get('location') ?? '');
 }
 

@@ -102,7 +102,11 @@ export default function HeroSection({ config, ctx }: { config: SectionConfig<'he
   const category = badges.length > 0 ? badgeLabel(badges[0]) : null;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-cream-300 bg-white shadow-warm" style={tokenCss(firma)} data-armonia-numero={firma.numero}>
+    // 29/11/2026 — il tasto «indietro» e i bollini della copertina stanno a `z-20`, lo stesso livello
+    // della barra in alto (`z-sticky`): scorrendo la pagina del negozio le passavano sopra, come i loghi
+    // di «Tutti i negozi». `isolate` tiene quei livelli dentro la copertina. Prova:
+    // tests/unit/i-loghi-dei-negozi-non-passano-sopra-la-barra.test.tsx
+    <div className="isolate overflow-hidden rounded-2xl border border-cream-300 bg-white shadow-warm" style={tokenCss(firma)} data-armonia-numero={firma.numero}>
       {/* Striscia colore brand del negozio */}
       <div className="h-1.5" style={{ backgroundColor: accent }} aria-hidden />
 

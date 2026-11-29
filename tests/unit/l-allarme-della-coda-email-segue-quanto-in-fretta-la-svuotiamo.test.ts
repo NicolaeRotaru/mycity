@@ -70,21 +70,23 @@ function fintaTabella(tabella: string): Record<string, unknown> {
 vi.mock('@/lib/api/middleware', () => ({
   withCronAuth: (gestore: (req: unknown) => unknown) => (req: unknown) => gestore(req),
 }));
+// 28/11/2026 (onda 3, R06-007) — Il giro della coda usa ora il client di servizio di tutti
+// (`getAdminSupabase`), non un `createClient` suo: lo stesso finto serve al sorvegliante e al giro.
+// La presa della coda risponde con le righe da spedire; le altre funzioni (i bonifici del sorvegliante)
+// con un elenco vuoto, come facevano prima senza `rpc`.
 vi.mock('@/lib/supabase/server', () => ({
-  getAdminSupabase: () => ({ from: (tabella: string) => fintaTabella(tabella) }),
-}));
-vi.mock('@/lib/email/client', () => ({
-  sendEmail: vi.fn(async () => ({ ok: true, id: 'finta' })),
-}));
-vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({
+  getAdminSupabase: () => ({
     rpc: (nome: string, argomenti: Record<string, unknown>) => {
-      if (nome === 'claim_pending_emails') stato.presiDaUnGiro = Number(argomenti.p_max);
+      if (nome !== 'claim_pending_emails') return Promise.resolve({ data: [], error: null });
+      stato.presiDaUnGiro = Number(argomenti.p_max);
       return Promise.resolve({ data: stato.righeDaSpedire, error: null });
     },
     from: (tabella: string) => fintaTabella(tabella),
     auth: { admin: { getUserById: async () => ({ data: null }) } },
   }),
+}));
+vi.mock('@/lib/email/client', () => ({
+  sendEmail: vi.fn(async () => ({ ok: true, id: 'finta' })),
 }));
 
 import { POST as sorvegliante } from '@/app/api/cron/operational-alerts/route';
@@ -138,7 +140,6 @@ function minutiFraUnGiroELAltro(percorso: string): number {
 describe("l'allarme della coda email e la velocita' con cui la svuotiamo", () => {
   beforeEach(() => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://finto.supabase.co';
-    process.env.SUPABASE_SERVICE_ROLE_KEY = 'chiave-finta';
     process.env.SUPPORT_EMAIL = 'assistenza@mycity.test';
     stato.messaggiFermi = 0;
     stato.finestraDellAllarmeMin = null;

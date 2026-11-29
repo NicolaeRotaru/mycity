@@ -136,12 +136,9 @@ describe('il compenso del fattorino', () => {
 
     for (const subtotal of subtotali) {
       for (const dove of distanze) {
-        const spedizione = shippingCentsFor({
-          subtotal,
-          storeLat: 45.05, storeLng: 9.69,
-          ...dove,
-          pickupInStore: false,
-        });
+        // Onda 3 (CUC-R12-002): la spedizione non prende più spesa e distanza; il caso resta per
+        // ogni spesa e ogni distanza, perché il compenso deve tornare comunque.
+        const spedizione = shippingCentsFor();
         const disponibile = spedizione + PLATFORM_DELIVERY_FEE_CENTS;
         const dovuto = compensoRiderCents({ pickupInStore: false, negozioInPiu: false });
         if (disponibile < dovuto) {
@@ -172,12 +169,7 @@ describe('il compenso del fattorino', () => {
       `a ${km.toFixed(1)} km la cassa rifiuta l'indirizzo: la prova guarda un ordine che non può nascere`,
     ).toBe(false);
     expect(km, `la consegna non sta più al bordo della zona di ${RAGGIO_CONSEGNA_KM} km`).toBeGreaterThan(RAGGIO_CONSEGNA_KM * 0.8);
-    const spedizione = shippingCentsFor({
-      subtotal: 40,
-      ...negozio,
-      ...casa,
-      pickupInStore: false,
-    });
+    const spedizione = shippingCentsFor();
     expect(spedizione).toBe(0);
     expect(PLATFORM_DELIVERY_FEE_CENTS).toBeGreaterThanOrEqual(
       compensoRiderCents({ pickupInStore: false, negozioInPiu: false }),

@@ -6,6 +6,7 @@ import { isStripeConfigured } from '@/lib/stripe/client';
 import { logger } from '@/lib/logger';
 import { restaDaRimborsareSullaCarta } from '@/lib/ordini/soldi-sulla-carta';
 import { contantiIncassati } from '@/lib/rimborsi/regole-del-rimborso';
+import { STATI_IN_CUI_SI_INCASSA } from '@/lib/rider/incasso-alla-consegna';
 import { ilCarrelloAspettaLaDivisione } from '@/lib/stripe/rimborsi-da-dividere';
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 import { sendEmail } from '@/lib/email/client';
@@ -69,7 +70,43 @@ export type EsitoAnnullo =
         // dividere fra i negozi: quanto rendere si sa solo dopo la divisione.
         | 'RIMBORSO_DA_DIVIDERE';
       dettaglio?: string;
+      /**
+       * 28/11/2026 (onda 3, R18-010/011) — Solo con GIA_ANNULLATO: il turno l'ha perso chi chiama, ma
+       * l'ordine NON è annullato. Fra la lettura della rotta e la scrittura è passato a questo stato
+       * (NEW → ACCEPTED, il negozio che accetta mentre il cliente annulla) e resta vivo: chi risponde
+       * non deve dire «Ordine già annullato». Assente quando l'ordine è annullato davvero, o quando
+       * la rilettura non è riuscita (allora si risponde come prima).
+       */
+      statoAdesso?: string;
     };
+
+/**
+ * 28/11/2026 (onda 3, R18-010/011/013) — IL TURNO PERSO SI SPIEGA RILEGGENDO L'ORDINE.
+ *
+ * La scrittura che prende il turno tocca zero righe in tre casi diversi, e prima rispondevano tutti
+ * GIA_ANNULLATO: ① un altro annullo è passato prima (annullato davvero); ② lo stato è cambiato fra
+ * la lettura della rotta e la scrittura (il negozio ha accettato mentre il cliente annullava: le
+ * rotte scrivevano «Ordine già annullato» su un ordine vivo); ③ coi contanti, il fattorino ha
+ * registrato l'incasso nello stesso istante (la scrittura ora lo esclude): CONTANTI_INCASSATI,
+ * come se la rotta l'avesse letto prima. Non lancia: nel dubbio si risponde come prima.
+ */
+async function perchéIlTurnoÈPerso(admin: SupabaseClient, order: OrdineDaAnnullare): Promise<EsitoAnnullo> {
+  const comePrima: EsitoAnnullo = { ok: false, motivo: 'GIA_ANNULLATO' };
+  try {
+    const { data, error } = await admin
+      .from('orders')
+      .select('delivery_status, payment_status, cash_confirmed_at')
+      .eq('id', order.id)
+      .maybeSingle();
+    if (error || !data) return comePrima;
+    const adesso = data as { delivery_status?: string | null; payment_status?: string | null; cash_confirmed_at?: string | null };
+    if (!adesso.delivery_status || adesso.delivery_status === 'CANCELED') return comePrima;
+    if (order.payment_method === 'cod' && contantiIncassati(adesso)) return { ok: false, motivo: 'CONTANTI_INCASSATI' };
+    return { ok: false, motivo: 'GIA_ANNULLATO', statoAdesso: adesso.delivery_status };
+  } catch {
+    return comePrima;
+  }
+}
 
 /**
  * I campi che servono per decidere cosa fare dei soldi.
@@ -130,6 +167,17 @@ async function resoTuttoDaUnAltro(admin: SupabaseClient, order: OrdineDaAnnullar
   }
 }
 
+/** R18-005 (collaudo 3) — La merce di quest'ordine annullato è già tornata in vendita? Nel dubbio (lettura caduta) no. */
+async function laMerceETornataInVendita(admin: SupabaseClient, orderId: string): Promise<boolean> {
+  try {
+    const { data, error } = await admin.from('orders').select('stock_restored_at').eq('id', orderId).maybeSingle();
+    if (error || !data) return false;
+    return Boolean((data as { stock_restored_at?: string | null }).stock_restored_at);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 28/11/2026 (onda 2, R06-011) — Il rimborso sulla carta è caduto dopo che questo annullo aveva preso il
  * turno (CANCELED): l'ordine torna allo stato di prima, così si può riprovare. Solo se è ancora annullato
@@ -144,12 +192,19 @@ async function riportaInVitaDopoIlRimborsoCaduto(admin: SupabaseClient, order: O
       .from('orders')
       .update({ delivery_status: stato, canceled_at: null })
       .eq('id', order.id)
-      .eq('delivery_status', 'CANCELED');
+      .eq('delivery_status', 'CANCELED')
+      // 28/11/2026 (onda 3, R18-005, collaudo 3) — Un ordine la cui merce è già tornata in vendita non
+      // torna vivo: il fattorino lo consegnerebbe e in vetrina resterebbe un pezzo fantasma (il prossimo
+      // annullo trova il segno e non toglie niente). Resta annullato, e gli amministratori lo sanno.
+      .is('stock_restored_at', null);
     if (order.refunded_amount_cents != null) q = q.eq('refunded_amount_cents', Number(order.refunded_amount_cents));
     const { data, error } = await q.select('id');
     if (!error && Array.isArray(data) && data.length > 0) return;
     if (error) motivo = error.message;
     else if (await resoTuttoDaUnAltro(admin, order)) return;
+    else if (await laMerceETornataInVendita(admin, order.id)) {
+      motivo = 'la sua merce è già tornata in vendita, quindi resta annullato: non lo rimetto in consegna';
+    }
   } catch (err) {
     motivo = err instanceof Error ? err.message : String(err);
   }
@@ -213,7 +268,7 @@ export async function restituisciIlCreditoDellOrdine(
   if (opzioni.avvisaGliAmministratori === false) return walletCents;
   try {
     await notifyAdmins(
-      '⚠️ Credito MyCity non restituito dopo un annullo',
+      'Credito MyCity non restituito dopo un annullo',
       `L'ordine #${order.id.slice(0, 6).toUpperCase()} è annullato, ma il credito MyCity che il cliente aveva speso ` +
         `(${(walletCents / 100).toFixed(2).replace('.', ',')} €) non è tornato sul suo saldo: la scrittura è caduta ` +
         `${TENTATIVI_STORNO_CREDITO} volte. Un nuovo annullo non ci riprova, perché l'ordine risulta già annullato. ` +
@@ -371,7 +426,7 @@ export async function annullaERimborsa(
       logger.warn('[annullaERimborsa] annullo fermo: c e un rimborso dal cruscotto da dividere', { orderId: order.id });
       try {
         await notifyAdmins(
-          '⚠️ Annullo in attesa: prima va diviso il rimborso dal cruscotto',
+          'Annullo in attesa: prima va diviso il rimborso dal cruscotto',
           `Qualcuno ha chiesto di annullare l'ordine #${order.id.slice(0, 6).toUpperCase()}, pagato con la carta insieme ad altri negozi. ` +
             "Sullo stesso pagamento c'è un rimborso fatto dal cruscotto Stripe che non è ancora diviso fra i negozi: " +
             "finché non lo è, non si sa quanto rendere e l'ordine non si annulla. Dividilo dalla pagina Ordini, " +
@@ -407,7 +462,8 @@ export async function annullaERimborsa(
         .eq('delivery_status', statoLetto)
         .select('id');
       if (errTurno) return { ok: false, motivo: 'ANNULLAMENTO_FALLITO', dettaglio: errTurno.message };
-      if (!preso || preso.length === 0) return { ok: false, motivo: 'GIA_ANNULLATO' };
+      // R18-010/011 — Zero righe: annullato da un altro, o solo cambiato di stato (resta vivo).
+      if (!preso || preso.length === 0) return perchéIlTurnoÈPerso(admin, order);
     }
 
     let giro: GiroDelCarrello | null = null;
@@ -511,7 +567,7 @@ export async function annullaERimborsa(
    * da qualunque stato non annullato) — quello che cambia è che a passare è
    * uno solo. Il secondo trova zero righe e se ne va senza toccare i soldi.
    */
-  const { data: preso, error: updErr } = await admin
+  let turno = admin
     .from('orders')
     .update({
       delivery_status: 'CANCELED',
@@ -524,10 +580,22 @@ export async function annullaERimborsa(
     // controllato, non su «qualunque stato non annullato»: fra il controllo
     // della rotta e questa scrittura l'ordine puo' essere partito o consegnato.
     // Se e' cambiato, zero righe e nessun soldo toccato.
-    .eq('delivery_status', order.delivery_status ?? '')
-    .select('id');
+    .eq('delivery_status', order.delivery_status ?? '');
+  // 28/11/2026 (onda 3, R18-013) — «CONTANTI NON INCASSATI» STA NELLA SCRITTURA, NON SOLO NELLA LETTURA.
+  // Il controllo qui sopra (`contantiIncassati`) guarda l'ordine letto dalla rotta. La conferma del
+  // fattorino (lib/cassa/registra-incasso.ts, `scriviIncasso`) scrive cash_confirmed_at e PAID lasciando
+  // lo stato OUT_FOR_DELIVERY: se l'amministratore annullava nello stesso istante, la condizione sullo
+  // stato passava lo stesso, e l'ordine restava annullato con i contanti in tasca al fattorino (fuori
+  // dalla rimessa della sera), la merce di nuovo a scaffale e il credito restituito. Adesso vince una
+  // sola delle due: se l'incasso è arrivato prima, zero righe e CONTANTI_INCASSATI (perchéIlTurnoÈPerso).
+  // Serve solo dagli stati in cui il contante si può registrare (OUT_FOR_DELIVERY, DELIVERED): da
+  // tutti gli altri l'incasso non passa finché lo stato resta quello letto.
+  if (order.payment_method === 'cod' && (STATI_IN_CUI_SI_INCASSA as readonly string[]).includes(order.delivery_status ?? '')) {
+    turno = turno.is('cash_confirmed_at', null);
+  }
+  const { data: preso, error: updErr } = await turno.select('id');
   if (updErr) return { ok: false, motivo: 'ANNULLAMENTO_FALLITO', dettaglio: updErr.message };
-  if (!preso || preso.length === 0) return { ok: false, motivo: 'GIA_ANNULLATO' };
+  if (!preso || preso.length === 0) return perchéIlTurnoÈPerso(admin, order);
 
   // 5/11/2026 — La merce che non torna a scaffale non deve passare in silenzio:
   // l'ordine e' gia' annullato, un secondo annullo non ci riprova.
@@ -543,7 +611,7 @@ export async function annullaERimborsa(
       });
       try {
         await notifyAdmins(
-          '⚠️ Merce non rimessa a scaffale dopo un annullo',
+          'Merce non rimessa a scaffale dopo un annullo',
           `L'ordine #${order.id.slice(0, 6).toUpperCase()} è annullato, ma i suoi prodotti non sono tornati in magazzino: ` +
             'le quantità in vendita sono più basse del vero. Vanno sistemate a mano dal pannello prodotti del negozio.',
           '/admin/orders',
@@ -615,7 +683,7 @@ export async function avvisaIlClienteDellAnnullo(
     // Solo l'invio caduto: un indirizzo che non si legge resta nel registro, come prima.
     if ((await spedisciLEmailDellAnnullo(admin, ordine, motivo, carrello, opzioni)) !== 'invio-fallito') return;
     await notifyAdmins(
-      '⚠️ Email di annullo non partita',
+      'Email di annullo non partita',
       `L'ordine #${ordine.id.slice(0, 6).toUpperCase()} è annullato, ma l'email che lo dice al cliente non è partita ` +
         '(il motivo è nel registro). Avvisa tu il cliente che l\'ordine è annullato e cosa gli torna.',
       '/admin/orders',
@@ -676,7 +744,7 @@ export async function avvisaIlClienteDelRimborso(
     const esito = await spedisciLEmailDelRimborso(admin, ordine, importo, motivo, credito);
     if (esito !== 'invio-fallito' && esito !== 'indirizzo-non-letto') return;
     await notifyAdmins(
-      '⚠️ Email del rimborso non partita',
+      'Email del rimborso non partita',
       `L'ordine #${ordine.id.slice(0, 6).toUpperCase()} è annullato e il rimborso di ${formatPriceFromCents(importo)} sulla carta è partito, ` +
         `ma l'email «Rimborso emesso» al cliente non è partita (${esito === 'indirizzo-non-letto' ? "l'indirizzo del cliente non si è potuto leggere" : 'il motivo è nel registro'}). ` +
         'Avvisa tu il cliente che il rimborso arriva sulla carta.',
@@ -833,7 +901,7 @@ export async function avvisaIlNegozioDellAnnullo(
     // Solo l'invio caduto: un indirizzo che non si legge resta nel registro, come per il cliente.
     if ((await spedisciLEmailAlNegozio(admin, ordine, frase)) !== 'invio-fallito') return;
     await notifyAdmins(
-      '⚠️ Email di annullo al negozio non partita',
+      'Email di annullo al negozio non partita',
       `L'ordine #${ordine.id.slice(0, 6).toUpperCase()} è annullato, ma l'email che lo dice al negozio non è partita ` +
         "(il motivo è nel registro). Il negozio ha l'avviso nella campanella: se sta già preparando l'ordine, avvisalo tu.",
       '/admin/orders',
@@ -1120,7 +1188,7 @@ async function segnalaIlCarrelloSenzaRiga(admin: SupabaseClient, o: RigaDelGiro,
         .join('; ')}.`
       : ' Le loro cifre non tornano con un carrello solo: probabilmente sono carrelli diversi, ma guardalo tu.';
     await notifyAdmins(
-      '⚠️ Annullo in contanti: carrello da controllare a mano',
+      'Annullo in contanti: carrello da controllare a mano',
       `L'ordine ${codiceDi(o.id)} è annullato, ma ${rigaNonLetta ? 'la riga del suo carrello non si è potuta leggere' : 'la riga del suo carrello non c’è'}: ` +
         'la consegna degli altri ordini dello stesso carrello NON è stata rifatta, e il sito non li unisce da solo. ' +
         `Lo stesso cliente ha altri ordini in contanti nati entro due minuti e senza una riga di carrello: ${adesso}.${seLoStesso} ` +
@@ -1417,7 +1485,7 @@ async function rifaiIlGiro(
     }
     logger.error('[ricalcolaLaConsegnaDelGiro] consegna del carrello NON rimessa com era', { orderId, esito: tornato });
     await notifyAdmins(
-      '⚠️ Carrello da sistemare a mano',
+      'Carrello da sistemare a mano',
       `L'annullo dell'ordine #${orderId.slice(0, 6).toUpperCase()} non è andato a buon fine, ma la consegna degli altri ordini dello stesso carrello ` +
         "era già stata spostata e non si è potuta rimettere com'era (un ordine del carrello è cambiato nel frattempo, o la scrittura non è passata). " +
         'Il carrello è tutto col conto nuovo, niente a metà: controlla consegna, fattorino e totale degli ordini del carrello prima che il negozio li accetti.',
@@ -1456,7 +1524,7 @@ async function rifaiIlGiroRigaPerRiga(admin: SupabaseClient, orderId: string): P
       if (tornata) continue;
       logger.error('[ricalcolaLaConsegnaDelGiro] consegna del carrello NON rimessa com era', { orderId, riga: s.r.id });
       await notifyAdmins(
-        '⚠️ Carrello da sistemare a mano',
+        'Carrello da sistemare a mano',
         `L'annullo dell'ordine #${orderId.slice(0, 6).toUpperCase()} non è andato a buon fine, ma la consegna degli altri ordini dello stesso carrello ` +
           `era già stata spostata e non si è potuta rimettere com'era (l'ordine #${s.r.id.slice(0, 6).toUpperCase()} è cambiato nel frattempo). ` +
           'Controlla consegna, fattorino e totale degli ordini del carrello prima che il negozio li accetti.',

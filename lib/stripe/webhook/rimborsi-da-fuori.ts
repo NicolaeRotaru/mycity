@@ -65,6 +65,7 @@ import { formatPriceFromCents } from '@/lib/format';
 import { elencoDaScrivere, rimborsiGiaScritti } from '@/lib/stripe/elenco-dei-rimborsi';
 import { avvisaDegliStorniNonConfermati, segnoDelloStornoDaFare, togliIlSegnoDelloStorno } from '@/lib/stripe/storno-senza-esito';
 import { notifyAdmins } from './comune';
+import { PAUSA_RIMBORSO_DA_DIVIDERE } from '@/lib/stripe/pausa-della-divisione';
 import { scritturaObbligatoria } from './esito';
 
 export { rimborsiGiaScritti } from '@/lib/stripe/elenco-dei-rimborsi';
@@ -92,15 +93,9 @@ export type OrdineDelRimborso = {
   reversal_error?: string | null;
 };
 
-/**
- * Valore di `internal_dispute_status` che ferma il giro dei bonifici: il giro
- * paga solo gli ordini con quel campo vuoto o 'RESOLVED'. Si toglie dal
- * pannello (Ordini → «Rimborsi dal cruscotto da dividere»): chi amministra
- * scrive la parte di ciascun ordine, `registraSullOrdine` la registra con la
- * stessa contabilità di un ordine solo, e quando tutte le parti sono scritte la
- * divisione toglie la pausa a tutto il carrello con una scrittura sola.
- */
-export const PAUSA_RIMBORSO_DA_DIVIDERE = 'RIMBORSO_DA_RIPARTIRE';
+// La pausa del carrello sta in lib/stripe/pausa-della-divisione.ts (onda 3, R14-005: un file senza
+// import del sito, così i bonifici la leggono senza passare di qui). Resta riesportata con lo stesso nome.
+export { PAUSA_RIMBORSO_DA_DIVIDERE } from '@/lib/stripe/pausa-della-divisione';
 
 /**
  * Il filtro «oppure» per chi scrive `internal_dispute_status` e NON deve
@@ -505,7 +500,7 @@ export async function registraSullOrdine(
       orderId: ordine.id, centesimi: conto.quotaNegozioCents,
     });
     await notifyAdmins(
-      '⚠️ Quota del negozio da recuperare a mano',
+      'Quota del negozio da recuperare a mano',
       `Dal cruscotto Stripe è uscito un rimborso di ${formatPriceFromCents(conto.nuovoCents)} sull'ordine ${ordine.id}. ` +
         'Il bonifico al negozio era già partito e uno storno precedente su questo ordine non è riuscito: ' +
         `ai soldi da riprendere al negozio si aggiungono ${formatPriceFromCents(conto.quotaNegozioCents)}. ` +
@@ -542,7 +537,7 @@ export async function registraSullOrdine(
     // uno storno doppio, perché l'errore può essere una risposta di Stripe
     // persa per strada, con lo storno fatto davvero.
     await notifyAdmins(
-      '⚠️ Storno al venditore non riuscito',
+      'Storno al venditore non riuscito',
       `Dal cruscotto Stripe è uscito un rimborso di ${formatPriceFromCents(conto.nuovoCents)} sull'ordine ${ordine.id}, ` +
         `ma i ${formatPriceFromCents(conto.quotaNegozioCents)} di quota del negozio non risultano rientrati (${motivo}). ` +
         "Prima di recuperarli a mano, guarda su Stripe (Connect → il bonifico dell'ordine → Storni): la risposta di Stripe " +
@@ -578,7 +573,7 @@ async function fermaIBonificiDelCarrello(
     chargeId: charge.id, daDividere, ordini: ids,
   });
   await notifyAdmins(
-    '⚠️ Rimborso dal cruscotto da dividere fra i negozi',
+    'Rimborso dal cruscotto da dividere fra i negozi',
     `Dal cruscotto Stripe è uscito un rimborso di ${formatPriceFromCents(daDividere)} su un pagamento che copre ${ordini.length} ordini ` +
       `(${ids.map((i) => i.slice(0, 8)).join(', ')}). Stripe non dice a quale negozio appartiene: i bonifici di questi ordini sono fermi ` +
       'finché il rimborso non viene diviso. Si divide dal pannello, nella pagina Ordini, riquadro «Rimborsi dal cruscotto da dividere»: ' +

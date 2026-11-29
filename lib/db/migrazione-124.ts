@@ -120,12 +120,17 @@ function nominaUnVincoloDiStato(errore: unknown): boolean {
  */
 export const COLONNE_126_DEI_TURNI = ['payout_claimed_at', 'rider_payout_claimed_at'] as const;
 
-function nominaUnaColonna124(errore: unknown): boolean {
+/** Le colonne fra `colonne` che l'errore nomina (per nome intero). */
+function colonneNominate(errore: unknown, colonne: readonly string[]): string[] {
   const e = errore as { message?: unknown; details?: unknown } | null;
   const testo = `${typeof e?.message === 'string' ? e.message : ''} ${typeof e?.details === 'string' ? e.details : ''}`;
   // Il bordo di parola tiene fuori i nomi più lunghi (`gross_total_cents_bis`):
   // `_` conta come lettera, quindi `payout_tentativo` non si trova dentro `rider_payout_tentativo`.
-  return [...COLONNE_124, ...COLONNE_126_DEI_TURNI].some((colonna) => new RegExp(`\\b${colonna}\\b`).test(testo));
+  return colonne.filter((colonna) => new RegExp(`\\b${colonna}\\b`).test(testo));
+}
+
+function nominaUnaColonna124(errore: unknown): boolean {
+  return colonneNominate(errore, [...COLONNE_124, ...COLONNE_126_DEI_TURNI]).length > 0;
 }
 
 export function eSchemaIndietro(errore: unknown): boolean {
@@ -153,10 +158,23 @@ export async function conRipiegoSchema<T extends { error: unknown }>(
   const primo = await conNuovo();
   if (!primo.error || !eSchemaIndietro(primo.error)) return primo;
 
-  logger.warn('[db] migrazione 124 non ancora applicata: proseguo senza i campi nuovi', {
-    dove,
-    codice: (primo.error as { code?: string }).code,
-  });
+  const codice = (primo.error as { code?: string }).code;
+  // 28/11/2026 (onda 3, R11-009, la parte che non dipende da una scelta) — Un PGRST204 su una colonna della 124
+  // lo dà PostgREST dalla sua memoria dello schema, non il database. Con la 124 applicata (in produzione lo è)
+  // vuol dire memoria rimasta indietro, e il ripiego scrive SENZA il lordo o il tentativo del bonifico: una
+  // perdita sui soldi, non «migrazione non ancora applicata» come diceva l'avviso. Si grida (errore, quindi
+  // Sentry) con la diagnosi giusta e il rimedio, così qualcuno ricarica lo schema. Se il ripiego vada spento del
+  // tutto è la domanda della voce R11-009.
+  const della124 = codice === 'PGRST204' ? colonneNominate(primo.error, COLONNE_124) : [];
+  if (della124.length > 0) {
+    logger.error('[db] PostgREST non vede una colonna della migrazione 124 (PGRST204): se la 124 è applicata è la sua memoria dello schema rimasta indietro, e questa scrittura prosegue SENZA quei campi. Ricarica lo schema: NOTIFY pgrst, \'reload schema\'', {
+      dove,
+      codice,
+      colonne: della124,
+    });
+  } else {
+    logger.warn('[db] migrazione 124 non ancora applicata: proseguo senza i campi nuovi', { dove, codice });
+  }
   return senzaNuovo();
 }
 

@@ -280,6 +280,60 @@ function vistaNonAncoraCreata(errore: unknown): boolean {
 /** L'avviso «vista assente» è già nel registro di questo processo. */
 let avvisoSenzaLaVistaDato = false;
 
+/** La lettura è arrivata ma chi legge non ha il permesso (PostgREST riporta il codice di Postgres, 42501). */
+function permessoNegato(errore: unknown): boolean {
+  return (errore as { code?: string } | null)?.code === '42501';
+}
+
+/**
+ * 28/11/2026 (onda3 R15-008) — CHI GUARDA SENZA ACCOUNT NON CHIEDE A OGNI SCHEDA UN NOME CHE NON PUÒ AVERE.
+ *
+ * La vista `nomi_pubblici` si dà solo a chi ha l'account (migrazioni 164 e 425: «mai ad anon»), e dopo la
+ * 541 anche `profiles` è chiusa ai visitatori. Ogni scheda prodotto e ogni vetrina con domande o
+ * recensioni faceva lo stesso una richiesta rifiutata (401, 42501) e scriveva nei registri «vista
+ * nomi_pubblici non letta», come fosse un guasto. È la regola che funziona: le firme restano «Cliente».
+ *
+ * Saltare la lettura per chi non ha l'account, sempre, non si può: prima della 164 il ripiego su
+ * `profiles` dà ancora ai visitatori il nome di chi ha il profilo pubblico. Allora la regola si
+ * IMPARA, una porta alla volta: la vista rifiutata a un visitatore non è un guasto, e si prova il
+ * ripiego su `profiles` come quando la vista non c'è; se anche quella è chiusa ai visitatori, niente.
+ * Da lì, in questo processo (la scheda aperta nel browser, con la navigazione fra le pagine), il
+ * visitatore non bussa più alla porta che gli è stata chiusa. Chi entra col suo account chiede come
+ * sempre, e per lui un rifiuto resta un guasto da scrivere.
+ */
+const porteChiuseAiVisitatori = { vista: false, profili: false };
+
+/**
+ * Chi legge è senza account? `null` = non si sa (un client senza `auth.getSession`, come quello di
+ * servizio o i finti delle prove). Si chiede solo dopo un rifiuto, o per saltare: mai nel giro normale.
+ */
+async function senzaAccount(supabase: LettoreVista): Promise<boolean | null> {
+  const auth = (supabase as { auth?: { getSession?: () => PromiseLike<{ data?: { session?: unknown } | null }> } }).auth;
+  if (typeof auth?.getSession !== 'function') return null;
+  try {
+    const { data } = await auth.getSession();
+    return !data?.session;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Un rifiuto dei permessi a chi non ha l'account (o a chi non si sa): è la regola, non un guasto. Se è
+ * proprio un visitatore, quella porta per lui resta chiusa. `false` = chi legge ha l'account: è un guasto.
+ */
+async function rifiutoAChiNonHaLAccount(
+  supabase: LettoreVista,
+  errore: unknown,
+  porta: keyof typeof porteChiuseAiVisitatori,
+): Promise<boolean> {
+  if (!permessoNegato(errore)) return false;
+  const anonimo = await senzaAccount(supabase);
+  if (anonimo === false) return false;
+  if (anonimo === true) porteChiuseAiVisitatori[porta] = true;
+  return true;
+}
+
 /** id -> nome di battesimo, per le persone che chi legge puo' vedere. Gli id senza nome mancano. */
 export async function fetchNomiPubblici(
   supabase: LettoreVista,
@@ -289,19 +343,41 @@ export async function fetchNomiPubblici(
   const nomi = new Map<string, string>();
   if (unici.length === 0) return nomi;
 
+  // onda3 R15-008 — Il visitatore non bussa alle porte che gli sono già state chiuse.
+  const visitatoreGiaRespinto =
+    (porteChiuseAiVisitatori.vista || porteChiuseAiVisitatori.profili) && (await senzaAccount(supabase)) === true;
+  if (visitatoreGiaRespinto && porteChiuseAiVisitatori.profili) return nomi;
+
   let righe: Array<{ id: string; nome: string | null }>;
-  const vista = await supabase.from(VISTA_NOMI_PUBBLICI).select('id, nome').in('id', unici);
-  if (!vista.error) {
+  // 28/11/2026 (onda3 R15-009) — A BLOCCHI, COME LA VETRINA. Gli id vanno nell'indirizzo (circa 37
+  // caratteri l'uno): un solo `.in` con oltre ~216 autori diversi dava 414, letto come errore, e le
+  // firme restavano tutte generiche. Si legge a blocchi da cento (`leggiInBlocchi`, la stessa rete di
+  // `leggiDallaVista` qui sopra); un blocco che cade fa cadere la lettura intera, come prima.
+  const vista = visitatoreGiaRespinto && porteChiuseAiVisitatori.vista
+    ? null
+    : await leggiInBlocchi<{ id: string; nome: string | null }>(unici, (blocco) =>
+      supabase.from(VISTA_NOMI_PUBBLICI).select('id, nome').in('id', blocco),
+    );
+  if (vista && !vista.error) {
     righe = (vista.data ?? []) as Array<{ id: string; nome: string | null }>;
-  } else if (vistaNonAncoraCreata(vista.error)) {
+  } else if (
+    !vista ||
+    vistaNonAncoraCreata(vista.error) ||
+    // onda3 R15-008 — La vista non si dà a chi non ha l'account: non è un guasto, si prova il ripiego.
+    (await rifiutoAChiNonHaLAccount(supabase, vista.error, 'vista'))
+  ) {
     // R15-004 — L'avviso si scrive una volta per processo, come quello della 181: finché la vista manca
     // diceva la stessa cosa a ogni chiamata. Il ripiego su `profiles` lavora comunque a ogni chiamata.
-    if (!avvisoSenzaLaVistaDato) {
+    if (vista && vistaNonAncoraCreata(vista.error) && !avvisoSenzaLaVistaDato) {
       avvisoSenzaLaVistaDato = true;
       logger.warn('[nomi] vista nomi_pubblici assente (migrazione 164 non applicata): leggo profiles', vista.error);
     }
-    const vecchia = await supabase.from('profiles').select('id, full_name').in('id', unici);
+    const vecchia = await leggiInBlocchi<{ id: string; full_name: string | null }>(unici, (blocco) =>
+      supabase.from('profiles').select('id, full_name').in('id', blocco),
+    );
     if (vecchia.error) {
+      // onda3 R15-008 — Dopo la 541 `profiles` è chiusa ai visitatori: per loro è la regola, non un guasto.
+      if (await rifiutoAChiNonHaLAccount(supabase, vecchia.error, 'profili')) return nomi;
       logger.warn('[nomi] nomi non letti nemmeno da profiles: le firme restano generiche', vecchia.error);
       return nomi;
     }

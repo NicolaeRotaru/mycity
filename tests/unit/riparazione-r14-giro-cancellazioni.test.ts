@@ -24,7 +24,12 @@ vi.mock('@/lib/email/client', () => ({ sendEmail: vi.fn(async () => ({ ok: true 
 import { POST } from '@/app/api/cron/process-deletions/route';
 
 const MARIA = '00000000-0000-4000-8000-0000000000a1';
-const giorniFa = (g: number) => new Date(Date.now() - g * 86_400_000).toISOString();
+// Un istante solo per tutta la prova: la richiesta nel profilo e quella che restituisce il giro devono
+// essere la stessa data, come in produzione (la funzione del database rende proprio deletion_requested_at).
+// Con due Date.now() sotto carico cadevano in due millisecondi diversi e il turno (R17-002) le leggeva
+// come una richiesta annullata e rifatta.
+const ORA_DELLA_PROVA = Date.now();
+const giorniFa = (g: number) => new Date(ORA_DELLA_PROVA - g * 86_400_000).toISOString();
 
 /** «Utente non trovato», come lo dice il servizio di accesso di Supabase. */
 const UTENTE_NON_TROVATO = { message: 'User not found', status: 404, code: 'user_not_found' };

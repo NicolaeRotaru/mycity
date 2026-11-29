@@ -14,6 +14,7 @@ import { chiaveDelGettone, verificaCodice } from '@/lib/agenzia/codice-dal-link'
 import { sessioneDalLink, type SessioneDalLink } from '@/lib/agenzia/entra-dal-link';
 import { richiestaDalSito } from '@/lib/agenzia/richiesta-dal-sito';
 import { GIORNO_NON_PIU_VALIDO, orarioDellaVisitaValido } from '@/lib/agenzia/visita-sdg';
+import { avvisaDelLinkFermoPerOggi, messaggioDelLinkFermo } from '@/lib/agenzia/link-fermo-per-oggi';
 import { byteDellaPassword, PASSWORD_MASSIMA, PASSWORD_MINIMA, PASSWORD_TROPPO_LUNGA } from '@/lib/agenzia/password-dal-link';
 
 export const runtime = 'nodejs';
@@ -89,7 +90,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
   if (!perLink.allowed) return ApiErrors.rateLimited(perLink.retryAfterSec);
   // Un tetto anche sul giorno: chi prova a indovinare il codice si ferma dopo 30 tentativi (terzo collaudo, M2).
   const perGiorno = await rateLimitAsync({ key: `preventivo-codice-link-giorno:${codice}`, max: 30, windowMs: GIORNO });
-  if (!perGiorno.allowed) return ApiErrors.rateLimited(perGiorno.retryAfterSec);
+  if (!perGiorno.allowed) {
+    // Onda 3, R03-010 — il link fermo per oggi lo sa Nicola, una volta al giorno (lib/agenzia/link-fermo-per-oggi.ts).
+    await avvisaDelLinkFermoPerOggi(codice, 'conferme');
+    // Onda 3, R03-011 — il titolare bloccato da chi ha il link legge che si riapre domani e a chi scrivere.
+    return ApiErrors.rateLimited(perGiorno.retryAfterSec, messaggioDelLinkFermo('conferme'));
+  }
 
   let corpo: unknown;
   try {

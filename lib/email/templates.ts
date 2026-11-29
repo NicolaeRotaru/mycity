@@ -260,14 +260,14 @@ export function newOrderSellerTemplate(args: {
   scadenza = conLaData(scadenza, nato);
   const fascia = args.deliverySlot?.trim() ? conLaData(args.deliverySlot.trim(), nato) : null;
   const body = `
-    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">🛒 Nuovo ordine</h1>
+    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">Nuovo ordine</h1>
     <p style="margin:0 0 12px;line-height:1.6">Hai ricevuto un nuovo ordine di ${args.itemsCount} articol${args.itemsCount === 1 ? 'o' : 'i'} per <strong>${formatPrice(args.total)}</strong>.</p>
     ${fascia ? `<p style="margin:0 0 12px;line-height:1.6">Consegna: <strong>${escapeHtml(fascia)}</strong></p>` : ''}
     <p style="margin:0 0 12px;line-height:1.6;color:${COLORI.attenzione};font-weight:600">${escapeHtml(scadenza)}</p>
     <p style="margin:24px 0">${btn(orderUrl, 'Gestisci ordine')}</p>
   `;
   return {
-    subject: `🛒 Nuovo ordine — ${formatPrice(args.total)}`,
+    subject: `Nuovo ordine — ${formatPrice(args.total)}`,
     html: shell('Nuovo ordine', body),
     text: `Nuovo ordine per ${formatPrice(args.total)}.${fascia ? ` Consegna: ${fascia}.` : ''} ${scadenza} Gestiscilo qui: ${orderUrl}`,
   };
@@ -394,14 +394,14 @@ export function orderReadyTemplate(args: {
   `;
 
   const body = `
-    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">📦 Il tuo ordine è pronto</h1>
+    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">Il tuo ordine è pronto</h1>
     ${args.pickupInStore ? corpoRitiro : corpoConsegna}
     <p style="margin:24px 0">${btn(orderUrl, 'Vedi l’ordine')}</p>
   `;
   return {
     subject: args.pickupInStore
-      ? '📦 Il tuo ordine ti aspetta in negozio'
-      : '📦 Il tuo ordine è pronto',
+      ? 'Il tuo ordine ti aspetta in negozio'
+      : 'Il tuo ordine è pronto',
     html: shell('Ordine pronto', body),
     text: args.pickupInStore
       ? `Il tuo ordine è pronto${dove ? ` da ritirare in ${dove}` : ''}.${codice ? ` Mostra il codice ${codice}.` : ''} ${orderUrl}`
@@ -412,13 +412,13 @@ export function orderReadyTemplate(args: {
 export function orderDeliveredTemplate(args: { orderId: string; name?: string | null; total: number }) {
   const orderUrl = `${appUrl()}/orders/${args.orderId}`;
   const body = `
-    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.buono}">✅ Ordine consegnato</h1>
+    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.buono}">Ordine consegnato</h1>
     <p style="margin:0 0 12px;line-height:1.6">${saluto(args.name)} il tuo ordine è stato consegnato.</p>
     <p style="margin:0 0 12px;line-height:1.6">Grazie per aver scelto ${BRAND}. Lascia una recensione per aiutare altri acquirenti.</p>
     <p style="margin:24px 0">${btn(orderUrl, 'Lascia recensione')}</p>
   `;
   return {
-    subject: `✅ Ordine consegnato — lascia una recensione`,
+    subject: `Ordine consegnato — lascia una recensione`,
     html: shell('Ordine consegnato', body),
     text: `Il tuo ordine è stato consegnato. Lascia recensione: ${orderUrl}`,
   };
@@ -607,7 +607,7 @@ export function refundIssuedTemplate(args: {
       ? ` Ti abbiamo restituito anche ${creditoTornato} di credito MyCity che avevi usato su questo ordine: è già disponibile nel tuo profilo, alla voce «Gift card» (${creditoUrl}).`
       : '';
     const body = `
-      <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">💶 Rimborso emesso</h1>
+      <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">Rimborso emesso</h1>
       ${p(`Abbiamo emesso un rimborso di <strong>${importo}</strong> sul tuo ordine.`)}
       ${rigaMotivo}
       ${p('Il rimborso arriverà sulla carta che hai usato per pagare, di solito entro 5-10 giorni lavorativi: i tempi li decide la tua banca.')}
@@ -615,7 +615,7 @@ export function refundIssuedTemplate(args: {
       <p style="margin:24px 0">${btn(orderUrl, 'Vedi dettaglio')}</p>
     `;
     return {
-      subject: `💶 Rimborso emesso — ${importo}`,
+      subject: `Rimborso emesso — ${importo}`,
       html: shell('Rimborso emesso', body),
       text: `Rimborso di ${importo} emesso sulla carta che hai usato per pagare.${testoMotivo}${testoCredito} Dettaglio: ${orderUrl}`,
     };
@@ -663,7 +663,7 @@ export function refundIssuedTemplate(args: {
     modo === 'credito' ? 'Rimborso in credito MyCity' : modo === 'bonifico' ? 'Rimborso con bonifico' : 'Rimborso in credito MyCity e con bonifico';
   const [bottoneUrl, bottone] = modo === 'credito' ? [creditoUrl, 'Vedi il tuo credito'] : [orderUrl, 'Vedi dettaglio'];
   const body = `
-    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">💶 ${titolo}</h1>
+    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">${titolo}</h1>
     ${righe[0]}
     ${rigaMotivo}
     ${righe.slice(1).join('\n    ')}
@@ -671,10 +671,10 @@ export function refundIssuedTemplate(args: {
   `;
   const oggetto =
     modo === 'credito'
-      ? `💶 Rimborso in credito MyCity per l'ordine ${ordine} — ${importo}`
+      ? `Rimborso in credito MyCity per l'ordine ${ordine} — ${importo}`
       : modo === 'bonifico'
-        ? `💶 Rimborso di ${importo} per l'ordine ${ordine}: rispondi con il tuo IBAN`
-        : `💶 Rimborso di ${importo} per l'ordine ${ordine}: credito MyCity e bonifico`;
+        ? `Rimborso di ${importo} per l'ordine ${ordine}: rispondi con il tuo IBAN`
+        : `Rimborso di ${importo} per l'ordine ${ordine}: credito MyCity e bonifico`;
   return {
     subject: oggetto,
     html: shell(titolo, body),
@@ -693,7 +693,7 @@ export function bonificoDaFareTemplate(args: { ordineId: string; bonificoCents: 
   const ordine = `#${args.ordineId.slice(0, 6).toUpperCase()}`;
   const cifra = formatPrice(args.bonificoCents / 100);
   const body = `
-    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">💶 Bonifico di rimborso da fare</h1>
+    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">Bonifico di rimborso da fare</h1>
     <p style="margin:0 0 12px;line-height:1.6">${escapeHtml(args.testo)}</p>
   `;
   return {
@@ -734,7 +734,7 @@ export function giftCardRecipientTemplate(args: { code: string; amountEuro: numb
   const fromGrezzo = args.senderName?.trim() ? args.senderName.trim().replace(/[\r\n]+/g, ' ') : 'Qualcuno';
   const from = escapeHtml(fromGrezzo);
   const body = `
-    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">🎁 Hai ricevuto una gift card</h1>
+    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">Hai ricevuto una gift card</h1>
     <p style="margin:0 0 12px;line-height:1.6"><strong>${from}</strong> ti ha regalato una gift card MyCity da <strong>${formatPrice(args.amountEuro)}</strong>, spendibile nei negozi di Piacenza.</p>
     ${args.message?.trim() ? `<p style="margin:0 0 16px;padding:12px 16px;background:${COLORI.piede};border-radius:8px;font-style:italic;color:${COLORI.citazione}">«${escapeHtml(args.message.trim())}»</p>` : ''}
     <p style="margin:0 0 8px;color:${COLORI.tenue}">Il tuo codice</p>
@@ -746,7 +746,7 @@ export function giftCardRecipientTemplate(args: { code: string; amountEuro: numb
   const dove = recapitoPrivacy();
   const doveTesto = dove.eUnaCasella ? dove.testo : `${appUrl()}${dove.href}`;
   return {
-    subject: `🎁 ${fromGrezzo} ti ha regalato ${formatPrice(args.amountEuro)} su ${BRAND}`,
+    subject: `${fromGrezzo} ti ha regalato ${formatPrice(args.amountEuro)} su ${BRAND}`,
     html: shell('Hai ricevuto una gift card', body, piedeDelDestinatarioDelRegalo(from)),
     text:
       `${fromGrezzo} ti ha regalato una gift card MyCity da ${formatPrice(args.amountEuro)}. Codice: ${args.code}. ` +
@@ -762,7 +762,7 @@ export function giftCardBuyerTemplate(args: { code: string; amountEuro: number; 
   const toGrezzo = args.recipientName?.trim() ? args.recipientName.trim().replace(/[\r\n]+/g, ' ') : 'il destinatario';
   const to = escapeHtml(toGrezzo);
   const body = `
-    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">Gift card acquistata ✓</h1>
+    <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">Gift card acquistata</h1>
     <p style="margin:0 0 12px;line-height:1.6">Grazie! La tua gift card da <strong>${formatPrice(args.amountEuro)}</strong> per <strong>${to}</strong> è pronta e gli abbiamo inviato il codice via email.</p>
     <p style="margin:0 0 8px;color:${COLORI.tenue}">Codice (in caso voglia condividerlo tu)</p>
     <p style="margin:0 0 20px;font-family:monospace;font-size:20px;font-weight:700;letter-spacing:2px;color:${COLORI.marchio}">${escapeHtml(args.code)}</p>
@@ -851,7 +851,7 @@ const TEMPLATE_CICLO_DI_VITA = {
       <p style="margin:24px 0">${btn(appUrl(), 'Inizia a esplorare')}</p>
     `;
     return {
-      subject: `Benvenuto su ${BRAND} Piacenza 🎉`,
+      subject: `Benvenuto su ${BRAND} Piacenza`,
       html: shell('Benvenuto', body),
       text: nome
         ? `Ciao ${nome}, grazie per esserti iscritto a ${BRAND} Piacenza.`

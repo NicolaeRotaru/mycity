@@ -105,14 +105,17 @@ describe('R26-019 — la rotta passa l elenco alla funzione del database', () =>
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('senza la migrazione 501 applicata ripiega sulla forma per giorno, invece di bloccare i pagamenti', async () => {
+  // Onda 3 R05-006 — la 501 è nel database dal 21/11/2026: il ripiego sulla forma per giorno rilasciava
+  // contanti mai contati. Senza la 501 la conferma si ferma e non rilascia niente.
+  it('senza la migrazione 501 applicata non ripiega sulla forma per giorno: si ferma e lo dice', async () => {
     const rpc = vi.fn(async (_n: string, args: Record<string, unknown>) =>
       'p_order_ids' in args
         ? { data: null, error: { code: 'PGRST202', message: 'funzione non trovata' } }
         : { data: { rilasciati: 1, saltati_senza_incasso: 0 }, error: null });
     const manda = await rotta(rpc);
     const res = await manda({ riderId: RIDER, date: '2026-11-04', orderIds: [A] });
-    expect(res.status).toBe(200);
-    expect(rpc).toHaveBeenLastCalledWith('confirm_cod_remittance', { p_rider: RIDER, p_date: '2026-11-04' });
+    expect(res.status).toBe(503);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).not.toHaveBeenCalledWith('confirm_cod_remittance', { p_rider: RIDER, p_date: '2026-11-04' });
   });
 });

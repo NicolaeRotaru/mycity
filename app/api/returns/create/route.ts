@@ -11,15 +11,18 @@ import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { fotoDiCasa } from '@/lib/storage/foto-di-casa';
 import {
   MOTIVO_RIPENSAMENTO,
+  prodottiAllAcquisto,
+  esclusioniDaApplicare,
   notaDegliEsclusi,
-  prodottiDelleRighe,
   rifiutoDelRecesso,
+  type CategoriaDelRecesso,
   type ProdottoPerIlRecesso,
-  type RigaPerIlRecesso,
+  type RigaConLAcquisto,
 } from '@/lib/ordini/recesso';
 import { scriviCampanella } from '@/lib/ordini/campanella';
 import { recessoAperto } from '@/lib/ordini/termine-del-recesso';
-import { segnaIDeperibili, type CategoriaPerIlRecesso } from '@/lib/ordini/recesso-per-categoria';
+import { segnaIDeperibili } from '@/lib/ordini/recesso-per-categoria';
+import { FRASE_RESO_APERTO, percheNonSiChiedeUnAltroReso, type ResoGiaChiesto } from '@/lib/ordini/un-altro-reso';
 
 export const runtime = 'nodejs';
 
@@ -55,39 +58,56 @@ type EsitoDelRipensamento = { rifiuto: string | null; nota: string | null } | { 
  * le righe col client del cliente, i prodotti e le categorie col servizio (un pane tolto dalla
  * vetrina dopo l'ordine resta pane). Se una lettura non riesce non si decide al buio.
  */
-async function esitoDelRipensamento(supa: ClientDelCliente, orderId: string, orderItemId?: string): Promise<EsitoDelRipensamento> {
-  let domandaRighe = supa.from('order_items').select('product_id, product_name').eq('order_id', orderId);
+async function esitoDelRipensamento(
+  supa: ClientDelCliente,
+  orderId: string,
+  orderItemId: string | undefined,
+): Promise<EsitoDelRipensamento> {
+  // `*` e non i nomi: `recesso_all_acquisto` (migrazione 999zb) può non esserci ancora.
+  let domandaRighe = supa.from('order_items').select('*').eq('order_id', orderId);
   if (orderItemId) domandaRighe = domandaRighe.eq('id', orderItemId);
   const { data: righe, error: rErr } = await domandaRighe;
   if (rErr) {
     logger.error(rErr, { context: 'returns-recesso-righe' });
     return { errore: ApiErrors.internal('Non riesco a verificare i prodotti dell\'ordine: riprova fra poco.') };
   }
-  const righeOrdine = (righe ?? []) as RigaPerIlRecesso[];
+  const righeOrdine = (righe ?? []) as RigaConLAcquisto[];
   const ids = [
     ...new Set(righeOrdine.map((r) => r.product_id).filter((x): x is string => typeof x === 'string')),
   ];
-  if (ids.length === 0) return { rifiuto: null, nota: null };
-  const { data: prodotti, error: pErr } = await getAdminSupabase()
-    .from('products')
-    .select('*')
-    .in('id', ids);
-  if (pErr) {
-    logger.error(pErr, { context: 'returns-recesso-prodotti' });
-    return { errore: ApiErrors.internal('Non riesco a verificare se i prodotti sono esclusi dal recesso: riprova fra poco.') };
+  const conLaCopia = righeOrdine.some((r) => r.recesso_all_acquisto != null);
+  if (ids.length === 0 && !conLaCopia) return { rifiuto: null, nota: null };
+  let prodotti: unknown[] = [];
+  if (ids.length > 0) {
+    const { data, error: pErr } = await getAdminSupabase()
+      .from('products')
+      .select('*')
+      .in('id', ids);
+    if (pErr) {
+      logger.error(pErr, { context: 'returns-recesso-prodotti' });
+      return { errore: ApiErrors.internal('Non riesco a verificare se i prodotti sono esclusi dal recesso: riprova fra poco.') };
+    }
+    prodotti = data ?? [];
   }
-  const elenco = (prodotti ?? []) as Array<ProdottoPerIlRecesso & { id?: string; category_id?: unknown; attributes?: unknown }>;
-  let categorie: CategoriaPerIlRecesso[] = [];
+  // R13-021 — Un prodotto per riga, com'era quando il cliente ha comprato (`order_items.recesso_all_acquisto`):
+  // la spunta accesa dopo la vendita non toglie il recesso, e un ritocco della scheda non toglie al pane
+  // venduto l'esclusione che aveva. Senza la copia (righe di prima della 999zb) vale il prodotto com'è;
+  // senza copia e senza prodotto (tolto dal catalogo) la riga conta come recedibile.
+  const elenco = prodottiAllAcquisto(righeOrdine, prodotti as Array<ProdottoPerIlRecesso & { id?: string }>);
+  let categorie: CategoriaDelRecesso[] = [];
   if (elenco.some((p) => typeof p.category_id === 'string')) {
-    const { data, error: cErr } = await getAdminSupabase().from('categories').select('id, slug, parent_id');
+    // `*` e non i nomi: `richiede_dichiarazioni_alimentari` (migrazione 363) può non esserci ancora.
+    const { data, error: cErr } = await getAdminSupabase().from('categories').select('*');
     if (cErr) {
       logger.error(cErr, { context: 'returns-recesso-categorie' });
       return { errore: ApiErrors.internal('Non riesco a verificare se i prodotti sono esclusi dal recesso: riprova fra poco.') };
     }
-    categorie = (data ?? []) as CategoriaPerIlRecesso[];
+    categorie = (data ?? []) as CategoriaDelRecesso[];
   }
-  // Un prodotto per riga: quella col prodotto tolto dal catalogo conta come recedibile.
-  const perRiga = prodottiDelleRighe(righeOrdine, segnaIDeperibili(elenco, categorie));
+  // R13-002 — La spunta del negozio conta solo su un alimento (`esclusioniDaApplicare`): su un maglione
+  // spuntato il reso nasce, e il rifiuto dice il motivo vero (fresco per il dato, o detto dal negozio).
+  const dalDato = segnaIDeperibili(elenco.map((p) => ({ ...p, non_recedibile: false })), categorie);
+  const perRiga = esclusioniDaApplicare(elenco, dalDato, categorie);
   return {
     rifiuto: rifiutoDelRecesso(MOTIVO_RIPENSAMENTO, perRiga),
     nota: notaDegliEsclusi(MOTIVO_RIPENSAMENTO, perRiga),
@@ -153,7 +173,7 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
   const supa = await getServerSupabase();
   const { data: order, error: oErr } = await supa
     .from('orders')
-    .select('id, user_id, seller_id, delivery_status, delivered_at, total_price, created_at')
+    .select('id, user_id, seller_id, delivery_status, delivered_at, total_price, created_at, payment_status')
     .eq('id', body.orderId)
     .single();
 
@@ -240,7 +260,35 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
     .in('status', ['REQUESTED', 'APPROVED', 'SHIPPED_BACK', 'RECEIVED'])
     .limit(1)
     .maybeSingle();
-  if (existing) return ApiErrors.invalidRequest("Esiste già una richiesta di reso aperta per questo ordine");
+  if (existing) return ApiErrors.invalidRequest(FRASE_RESO_APERTO);
+
+  /**
+   * 28/11/2026 (onda 3, R18-004) — DOPO UN RESO RIMBORSATO, LA STESSA REGOLA DELLA PAGINA.
+   * Qui si guardavano solo i resi aperti: su un ordine già rimborsato (per intero, o col reso
+   * dell'intero ordine, o di questo stesso articolo) la richiesta passava (201), il negozio ne
+   * riceveva una inutile e il bonifico del resto tornava fermo. La regola è una sola
+   * (lib/ordini/un-altro-reso.ts) e la leggono anche il modulo e la pagina dell'ordine. Se la
+   * lettura dei resi rimborsati cade si decide come prima (solo gli aperti): una richiesta in più
+   * non sposta soldi, la decide il negozio.
+   */
+  let rimborsati: ResoGiaChiesto[] = [];
+  try {
+    const letti = await supa
+      .from('returns')
+      .select('status, order_item_id')
+      .eq('order_id', body.orderId)
+      .in('status', ['REFUNDED']);
+    if (letti.error) throw new Error(letti.error.message);
+    if (Array.isArray(letti.data)) rimborsati = letti.data as ResoGiaChiesto[];
+  } catch (e) {
+    logger.warn('[returns] resi rimborsati non letti: decido sui soli aperti', { orderId: body.orderId, e });
+  }
+  const nonSiPuo = percheNonSiChiedeUnAltroReso({
+    resi: rimborsati,
+    pagamento: (order as { payment_status?: string | null }).payment_status ?? null,
+    articolo: body.orderItemId ?? null,
+  });
+  if (nonSiPuo) return ApiErrors.conflict(nonSiPuo);
 
   const admin = getAdminSupabase();
   const { data: ret, error: insErr } = await admin

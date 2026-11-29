@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { validateCoupon } from '@/lib/coupons';
 import {
   MOTIVO_CARTA_ANCORA_APERTA,
@@ -61,8 +62,11 @@ export type ClientRivendica = {
   ) => PromiseLike<{ data?: unknown; error?: { message: string; code?: string } | null }>;
 };
 
-/** Il client di sola lettura con cui si rilegge il coupon (la sessione del cliente). */
-export type ClientLetturaCoupon = { from: (tabella: string) => any };
+/**
+ * Il client di sola lettura con cui si rilegge il coupon (la sessione del cliente).
+ * Onda 3 (R11-001, cucitura B) — Era `{ from: (tabella: string) => any }`: adesso la parte del client vero.
+ */
+export type ClientLetturaCoupon = Pick<SupabaseClient, 'from'>;
 
 export type EsitoRivendicazione =
   | {

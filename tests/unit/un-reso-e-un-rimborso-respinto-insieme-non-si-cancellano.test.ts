@@ -50,7 +50,7 @@ const respintoRe2 = () =>
   handleRefundUpdated({ id: 're_2', status: 'failed', amount: 500, payment_intent: 'pi_1', metadata: { order_id: 'o1' } } as never);
 
 const ordine = () => stato.db.tabelle.orders!.find((r) => r.id === 'o1')!;
-const avvisi = () => stato.db.tabelle.notifications!.filter((n) => n.title === '⚠️ Rimborso rifiutato dalla banca');
+const avvisi = () => stato.db.tabelle.notifications!.filter((n) => n.title === 'Rimborso rifiutato dalla banca');
 
 function daCapo(): void {
   stato.db = fintoDatabase({

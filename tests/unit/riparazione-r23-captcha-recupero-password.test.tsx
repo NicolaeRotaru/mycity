@@ -135,6 +135,11 @@ describe('R23-013 — il recupero della password porta il gettone anti-robot', (
     stato.trattieni = new Promise<void>((r) => { sciogli = r; });
     const accessi: Array<string | undefined> = [];
     vi.stubGlobal('fetch', async (_u: string, init?: { body?: string }) => {
+      // R08-001 (onda 3) — «Password dimenticata?» chiede prima il link al nostro server: qui la
+      // rotta risponde «chiedilo a Supabase» (senza spendere il gettone) e si resta sul caso di prima.
+      if (String(_u) === '/api/auth/recupero-password') {
+        return new Response(JSON.stringify({ ok: false, error: { code: 'RECUPERO_DA_SUPABASE', message: 'altra strada' } }), { status: 503 });
+      }
       accessi.push(JSON.parse(init?.body ?? '{}').captchaToken);
       return new Promise(() => {});
     });
@@ -176,8 +181,10 @@ describe('R23-013 — il recupero della password porta il gettone anti-robot', (
     sciogli();
     await aspetta();
     p.smonta();
-    expect(stato.richieste).toHaveLength(2);
+    // CUC-R16-010 — Senza gettone la richiesta non parte più (prima partiva senza e tornava «rigenerato»):
+    // il secondo invio, col gettone già speso dal primo, si ferma nella pagina.
+    expect(stato.richieste).toHaveLength(1);
     expect(stato.richieste[0].captchaToken).toBe('gettone-1');
-    expect(stato.richieste[1].captchaToken, 'il secondo invio ha rimandato il gettone già speso').not.toBe('gettone-1');
+    expect(stato.richieste.filter((r) => r.captchaToken === 'gettone-1'), 'il secondo invio ha rimandato il gettone già speso').toHaveLength(1);
   });
 });

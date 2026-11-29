@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/Card';
 // istruzione per selezionare un'opzione che non c'e'.
 import { FRASE_PREZZO_NEGOZI } from '@/app/seller/earnings/commissione';
 import { COMPENSO_RIDER_CENTS, COMPENSO_RIDER_NEGOZIO_IN_PIU_CENTS } from '@/lib/constants';
+import { FRASE_FATTORINI_DI_PERSONA, PAGINA_FATTORINI } from '@/lib/fattorini-di-persona';
 import { CODICI_SCONTO_IN_CASSA } from '@/lib/funzioni-al-lancio';
 import {
   RESO_ESCLUSI,
@@ -198,7 +199,11 @@ const SECTIONS: Section[] = [
         // la stessa strada che la pagina «Lavora con noi» indica già. Mandare a
         // una email vuol dire far aspettare una risposta che nessuno si è
         // impegnato a dare — le «48h» non le garantiva nessuno.
-        a: <>Fai tutto dal sito: <Link href="/sign-up?role=rider" className="text-primary-700 underline">registrati come rider</Link>, poi carichi documento, patente e polizza dalla tua pagina documenti. Appena la verifica è finita puoi accettare le prime consegne.</>,
+        // 28/11/2026 (onda3 R07-008) — Ma quella strada non arriva in fondo: con la decisione 1 del
+        // 26/10 il reclutamento pubblico è chiuso, il portiere tiene fuori il fattorino non approvato
+        // e nessun documento si carica dal sito. La risposta dice come stanno le cose, con la stessa
+        // frase dell'iscrizione e di «Lavora con noi» (lib/fattorini-di-persona.ts).
+        a: <>{FRASE_FATTORINI_DI_PERSONA} Dal sito non ci si iscrive come fattorino e non si caricano documenti: <Link href={PAGINA_FATTORINI} className="text-primary-700 underline">leggi come fare e scrivici</Link>, e patente e assicurazione le guardiamo insieme quando ci vediamo.</>,
       },
       {
         q: 'Quanto guadagna un rider?',

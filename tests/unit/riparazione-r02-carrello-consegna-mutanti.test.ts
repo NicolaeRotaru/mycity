@@ -26,6 +26,18 @@ const stato = vi.hoisted(() => ({
   casa: null as null | { lat: number; lng: number },
   /** false = la spedizione vera del lancio (zero); true = una tariffa a distanza, per finta. */
   spedizioneADistanza: false,
+  /** Il conto della consegna in corso: la spedizione finta ne legge gli ingressi. */
+  contoInCorso: null as null | {
+    ing: {
+      gruppi: Array<{ sellerId: string }>;
+      coordinateNegozio: (sellerId: string) => { lat: number | null; lng: number | null };
+      consegnaLat: number | null;
+      consegnaLng: number | null;
+      pickupInStore: boolean;
+      couponSpedizioneGratis: boolean;
+    };
+    gruppo: number;
+  },
   /** Gli indirizzi a cui la rete finta ha già risposto. */
   servite: [] as string[],
 }));
@@ -43,11 +55,33 @@ vi.mock('@/lib/shipping', async (originale) => {
   };
   return {
     ...vero,
-    shippingCentsFor: (o?: Parameters<typeof vero.shippingCentsFor>[0]) => {
-      if (!stato.spedizioneADistanza) return vero.shippingCentsFor(o);
-      if (!o || o.pickupInStore || o.freeShipping) return 0;
-      if (o.storeLat == null || o.storeLng == null || o.deliveryLat == null || o.deliveryLng == null) return 490;
-      return 250 + Math.round(120 * km(o.storeLat, o.storeLng, o.deliveryLat, o.deliveryLng));
+    // Onda 3 (CUC-R12-002) — `shippingCentsFor` non prende più ingressi: la finta legge spesa e
+    // coordinate dal conto che la sta chiamando (annotato dal `prezziDelCarrello` finto qui sotto),
+    // un negozio alla volta, nell'ordine dei gruppi.
+    shippingCentsFor: () => {
+      const conto = stato.contoInCorso;
+      if (!stato.spedizioneADistanza || !conto) return vero.shippingCentsFor();
+      const { ing } = conto;
+      const g = ing.gruppi[conto.gruppo++];
+      if (!g || ing.pickupInStore || ing.couponSpedizioneGratis) return 0;
+      const n = ing.coordinateNegozio(g.sellerId);
+      if (n.lat == null || n.lng == null || ing.consegnaLat == null || ing.consegnaLng == null) return 490;
+      return 250 + Math.round(120 * km(n.lat, n.lng, ing.consegnaLat, ing.consegnaLng));
+    },
+  };
+});
+vi.mock('@/lib/ordini/prezzi', async (originale) => {
+  const vero = await originale<typeof import('@/lib/ordini/prezzi')>();
+  return {
+    ...vero,
+    prezziDelCarrello: (ing: Parameters<typeof vero.prezziDelCarrello>[0]) => {
+      const prima = stato.contoInCorso;
+      stato.contoInCorso = { ing, gruppo: 0 };
+      try {
+        return vero.prezziDelCarrello(ing);
+      } finally {
+        stato.contoInCorso = prima;
+      }
     },
   };
 });

@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getServerSupabase } from '@/lib/supabase/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/client';
-import { applyConnectAccountStatus } from '@/lib/stripe/payout';
+import { applyConnectAccountStatus, spegniIlContoNonValido } from '@/lib/stripe/payout';
 import { logger } from '@/lib/logger';
 import { withAuthRateLimit } from '@/lib/api/middleware';
 import { ApiErrors } from '@/lib/api/responses';
@@ -20,11 +19,11 @@ export const runtime = 'nodejs';
  * (return_url) e dal bottone "Aggiorna stato" in Guadagni.
  */
 // Rate limit: 20 / 10 min per seller.
-export const POST = withAuthRateLimit({ name: 'stripe-connect-refresh', max: 20, windowMs: 10 * 60_000 }, async ({ user }): Promise<NextResponse> => {
+export const POST = withAuthRateLimit({ name: 'stripe-connect-refresh', max: 20, windowMs: 10 * 60_000 }, async ({ user, supaUtente }): Promise<NextResponse> => {
   if (!isStripeConfigured()) return ApiErrors.unavailable('Stripe non configurato');
 
-  const supa = await getServerSupabase();
-  const { data: profile, error: pErr } = await supa
+  // onda3 R17-009 — Il client di chi ha chiamato, gettone o cookie che sia (lib/api/middleware.ts).
+  const { data: profile, error: pErr } = await supaUtente
     .from('profiles')
     .select('stripe_account_id')
     .eq('id', user.id)
@@ -67,6 +66,25 @@ export const POST = withAuthRateLimit({ name: 'stripe-connect-refresh', max: 20,
     if (contoSconosciutoAStripe(err) && eChiaveDiProva()) {
       logger.warn('[stripe] connect refresh-status: conto del profilo sconosciuto alla chiave di prova', { userId: user.id });
       return ApiErrors.conflict(FRASE_CONTO_SCONOSCIUTO_ALLA_CHIAVE_DI_PROVA);
+    }
+    // 28/11/2026 (onda 3, R18-001) — Con le chiavi vere un conto sconosciuto non esiste davvero (nato
+    // con le chiavi di prova, o tolto dalla piattaforma): non è un guasto da ritentare. I flag del
+    // profilo si spengono (`spegniIlContoNonValido`), così il bonifico aspetta il nuovo collegamento
+    // invece di fallire ogni 15 minuti, e il negozio rivede «Collega Stripe», che ne crea uno nuovo.
+    // La risposta è uno stato, non un errore: «non collegato», con il perché.
+    if (contoSconosciutoAStripe(err)) {
+      await spegniIlContoNonValido(profile.stripe_account_id);
+      return NextResponse.json(
+        {
+          connected: false,
+          charges_enabled: false,
+          payouts_enabled: false,
+          details_submitted: false,
+          conto_non_valido: true,
+          messaggio: 'Stripe non riconosce più il conto collegato al tuo profilo: premi «Collega Stripe» per collegarne uno nuovo.',
+        },
+        { status: 200 },
+      );
     }
     logger.error('[stripe] connect refresh-status failed', err);
     return ApiErrors.internal('Errore Stripe');

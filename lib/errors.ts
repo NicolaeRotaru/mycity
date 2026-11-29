@@ -10,6 +10,7 @@
 
 import { trackErrorShown } from './analytics/events';
 import { PASSWORD_RUBATA, PASSWORD_SEMPLICE } from './auth/errori-nuova-password';
+import { traduciErroreAntiRobot } from './auth/errori-anti-robot';
 import { TIPI_IMMAGINE } from './storage/regole-secchi';
 import { formatiDaProporre } from './storage/carica-immagine';
 // 13/11/2026 (R24-007) — Le frasi italiane di Zod. R07-010: le frasi stanno in un file senza Zod
@@ -96,10 +97,10 @@ export function traduciErroreAuth(msg: string): string | null {
   // niente da premere.
   // 27/11/2026 — Senza gettone (il riquadro non si è caricato, o la pagina non ne ha uno)
   // non c'è niente di rigenerato da ripremere: lo si dice, e si dice cosa fare.
-  if (/no captcha response|captcha_token|captcha verification process failed|missing-input-response|captcha mancante/.test(m))
-    return 'Il controllo anti-robot non si è potuto completare, quindi la richiesta non è partita. Ricarica la pagina e riprova.';
-  if (m.includes('captcha') || m.includes('turnstile'))
-    return 'Il controllo anti-bot è scaduto: è stato rigenerato, premi di nuovo.';
+  // 28/11/2026 (onda 3, R16-010) — Le frasi e il riconoscimento stanno in lib/auth/errori-anti-robot.ts,
+  // che non importa niente: così li può usare anche la traduzione di /reset-password.
+  const antiRobot = traduciErroreAntiRobot(m);
+  if (antiRobot) return antiRobot;
   if (m.includes('invalid login credentials')) return 'Email o password non corrette';
   if (m.includes('email not confirmed'))
     return 'Email non confermata. Controlla la posta e clicca sul link che ti abbiamo inviato.';
@@ -224,6 +225,10 @@ function traduciTestoDiZod(messaggio: string): { frase: string | null; tecnico: 
   return { frase: null, tecnico };
 }
 
+/** R08-010 — La frase del vincolo dei 18 anni: il motivo e cosa fare, come quella del modulo. */
+export const ETA_NON_SUFFICIENTE =
+  'Per consegnare o vendere con MyCity servono 18 anni compiuti (il giorno del compleanno conta): controlla la data di nascita.';
+
 /**
  * Trasforma errori Supabase/Stripe/fetch in messaggi user-friendly italiani.
  * Logga il messaggio originale per debugging via PostHog.
@@ -249,6 +254,12 @@ export function friendlyError(err: unknown, context?: { page?: string; action?: 
     if (e.code === '23514' && /nome del negozio/i.test(`${e.message ?? ''} ${e.details ?? ''}`)) {
       trackErrorShown(e.code, e.message ?? '', context?.page);
       return 'Il nome del negozio è troppo lungo: al massimo 80 caratteri. Accorcialo e riprova.';
+    }
+    // Onda 3 (R08-010) — Il vincolo dei 18 anni (profiles_maggiore_eta, migrazioni 156 e 999x)
+    // ha una frase sua: col 23514 generico chi aveva sbagliato la data non sapeva cosa correggere.
+    if (e.code === '23514' && /profiles_maggiore_eta/.test(`${e.message ?? ''} ${e.details ?? ''}`)) {
+      trackErrorShown(e.code, e.message ?? '', context?.page);
+      return ETA_NON_SUFFICIENTE;
     }
     // Onda 2 (R06-002) — La guardia della posizione del negozio nel database (trigger
     // posizione_negozio_in_area) ha la frase del selettore (FRASE_NEGOZIO_FUORI_AREA), non il 23514 generico.

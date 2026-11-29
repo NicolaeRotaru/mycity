@@ -6,6 +6,7 @@ import { ApiErrors } from '@/lib/api/responses';
 import { logger } from '@/lib/logger';
 import { annullaERimborsa, avvisaIlNegozioDellAnnullo, COLONNE_ANNULLO, type OrdineDaAnnullare } from '@/lib/ordini/annulla';
 import { scriviCampanella } from '@/lib/ordini/campanella';
+import { apriIlReclamoDeiContanti } from '@/lib/ordini/reclamo-dei-contanti';
 import { idDiOrdineNonValido, percheNonSiAnnulla } from '@/lib/ordini/annullo-del-cliente';
 
 export const runtime = 'nodejs';
@@ -63,11 +64,25 @@ async function handler(_req: NextRequest, user: { id: string }, params: { id: st
 
   if (!esito.ok) {
     if (esito.motivo === 'CONTANTI_INCASSATI') {
+      // 28/11/2026 (onda 3, R06-004) — Il rimborso dei contanti passa dal reclamo, e lo apre il sito
+      // (pagamenti.rimborso-contanti, 29/10): il cliente non deve scrivere a nessuno.
+      const reclamo = await apriIlReclamoDeiContanti(admin, order, { motivo: 'ordine già pagato in contanti, annullo chiesto dal cliente', chiAnnulla: 'cliente' });
+      if (reclamo.aperto) {
+        return ApiErrors.conflict(
+          reclamo.giaAperto
+            ? "L'ordine è già pagato in contanti e non si annulla, ma c'è già un reclamo aperto per restituirti i soldi: ti scriviamo noi."
+            : "L'ordine è già pagato in contanti e non si annulla: abbiamo aperto noi il reclamo per restituirti i soldi, ti scriviamo per il bonifico.",
+        );
+      }
       return ApiErrors.conflict("Ordine già incassato in contanti: scrivi all'assistenza per la restituzione.");
     }
     // 27/8/2026 (R131) — Chi arriva secondo (doppio invio, ritentativo di rete)
     // trova il turno gia' preso: si dice che e' fatto, non si accredita di nuovo.
-    if (esito.motivo === 'GIA_ANNULLATO') return ApiErrors.conflict('Ordine già annullato');
+    // 28/11/2026 (onda 3, R18-011) — Ma se il negozio ha accettato fra la lettura e la scrittura
+    // l'ordine non è annullato: si dice il motivo vero del no, come se la rotta l'avesse letto prima.
+    if (esito.motivo === 'GIA_ANNULLATO') {
+      return ApiErrors.conflict(esito.statoAdesso ? percheNonSiAnnulla(esito.statoAdesso) : 'Ordine già annullato');
+    }
     if (esito.motivo === 'STRIPE_NON_CONFIGURATO') return ApiErrors.unavailable('Rimborsi non disponibili, riprova più tardi');
     if (esito.motivo === 'RIMBORSO_FALLITO') return ApiErrors.badGateway("Il rimborso non è partito: riprova o scrivi all'assistenza.");
     // 16/10/2026 — Sul pagamento c'è un rimborso ancora da sistemare fra i

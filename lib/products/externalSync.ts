@@ -289,7 +289,45 @@ export async function resolveCategoryFromSlug(
  */
 export const RIPROVA_DOPO_ERRORE_MS = 6 * 60 * 60_000;
 
+/**
+ * 28/11/2026 (onda 3, R09-003) — IL FRENO STA NEL DATABASE, UGUALE PER TUTTE LE COPIE DEL SITO.
+ *
+ * Senza Upstash il contatore di rate-limit e' uno per copia accesa: ogni copia concedeva il suo
+ * ritentativo e ripagava la chiamata AI. Adesso il permesso si prende con UNA scrittura
+ * condizionata su `products.external_sync_error_at` (migrazione 999y): la riga si aggiorna
+ * solo se quella data e' vuota o piu' vecchia di sei ore, e chi la trova vince. Due copie insieme:
+ * una trova la riga, l'altra zero righe. Niente lettura-poi-scrittura.
+ * La data la scrivono anche i due punti che segnano 'error' (il giro a orario e doRefresh di
+ * external-refresh): il primo ritentativo arriva sei ore dopo l'errore, da qualunque copia.
+ * Prima della migrazione (colonna assente) o con la scrittura caduta si resta al contatore di
+ * prima: mai un freno in meno di oggi.
+ */
+const ORE_SCRITTE_DA_QUESTA_COPIA = new Map<string, string>();
+
+/** Vero/falso se ha deciso il database; `null` se non ha potuto (si decide col contatore). */
+async function permessoDalDatabase(productId: string): Promise<boolean | null> {
+  const adesso = Date.now();
+  const ora = new Date(adesso).toISOString();
+  const soglia = new Date(adesso - RIPROVA_DOPO_ERRORE_MS).toISOString();
+  try {
+    const { data, error } = await getAdminSupabase()
+      .from('products')
+      .update({ external_sync_error_at: ora })
+      .eq('id', productId)
+      .or(`external_sync_error_at.is.null,external_sync_error_at.lt.${soglia}`)
+      .select('id');
+    if (error) return null;
+    const preso = Array.isArray(data) && data.length > 0;
+    if (preso) ORE_SCRITTE_DA_QUESTA_COPIA.set(productId, ora);
+    return preso;
+  } catch {
+    return null;
+  }
+}
+
 export async function ritentoDopoErroreConsentito(productId: string): Promise<boolean> {
+  const dalDatabase = await permessoDalDatabase(productId);
+  if (dalDatabase !== null) return dalDatabase;
   const esito = await rateLimitAsync({ key: `ext-sync-errore:${productId}`, max: 1, windowMs: RIPROVA_DOPO_ERRORE_MS });
   return esito.allowed;
 }
@@ -299,7 +337,25 @@ export async function ritentoDopoErroreConsentito(productId: string): Promise<bo
  * torna al prodotto quando il tentativo si e' fermato per un motivo non suo (budget AI finito,
  * spesa di oggi non leggibile, modello che manca): se no il prodotto restava frenato sei ore
  * senza essere stato ritentato. Non lancia mai.
+ *
+ * Onda 3 (R09-003) — Se il permesso l'ha dato il database, torna li': la data si svuota, ma solo
+ * se porta ancora l'ora scritta da quel permesso (un errore scritto dopo resta). Se no, come
+ * prima, dal contatore.
  */
 export async function restituisciRitentoDopoErrore(productId: string): Promise<void> {
+  const ora = ORE_SCRITTE_DA_QUESTA_COPIA.get(productId);
+  if (ora) {
+    ORE_SCRITTE_DA_QUESTA_COPIA.delete(productId);
+    try {
+      const { error } = await getAdminSupabase()
+        .from('products')
+        .update({ external_sync_error_at: null })
+        .eq('id', productId)
+        .eq('external_sync_error_at', ora);
+      if (!error) return;
+    } catch {
+      // ripiego sul contatore
+    }
+  }
   await restituisciColpo({ key: `ext-sync-errore:${productId}` });
 }

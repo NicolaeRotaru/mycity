@@ -25,10 +25,14 @@ import { logger } from '@/lib/logger';
  * ── 27/8/2026 (R082) — LA STESSA RIGA LETTA DUE VOLTE PER OGNI APERTURA ─────────────────────────
  * `app/product/[id]/layout.tsx` chiama questa lettura due volte nello stesso giro: una in
  * `generateMetadata`, una nel componente. Sono due letture vere, sulla pagina più aperta del sito.
- * La memoria qui sotto: due secondi, la stessa domanda, una risposta sola. Le pagine dichiarano un
+ * La memoria qui sotto: due secondi, la stessa domanda, una risposta sola. Le pagine dichiaravano un
  * `revalidate`, ma `force-dynamic` in app/layout.tsx le rende dinamiche: una cache di cinque minuti
- * oggi non c'è, e due secondi sono meno di quanto chiunque noti. Le righe qui dentro sono pubbliche
+ * non c'è, e due secondi sono meno di quanto chiunque noti. Le righe qui dentro sono pubbliche
  * — prodotto, negozio, categoria — mai roba di una persona.
+ * 28/11/2026 (onda3 R15-002) — Oggi nessuna di queste pagine dichiara più una copia (`revalidate = 0`
+ * in prodotto, categoria, vetrina, pagine su misura e profilo /u): ogni visita legge il database. Una
+ * cache vera delle letture, come quella della home (`unstable_cache` in app/layout.tsx), è una scelta
+ * su quanto possono essere vecchi prezzo e disponibilità: non è qui.
  *
  * Nota (collaudo del 22/11): la lettura del precarico (lib/queries/precarico.ts) è una domanda
  * diversa e NON passa da qui. Per questo, dal 22/11, la scheda prodotto e la vetrina prendono i

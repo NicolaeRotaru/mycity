@@ -80,8 +80,13 @@ beforeEach(() => {
       { id: RIGA_MIELE, order_id: ORDINE, product_id: 'miele' },
     ],
     products: [
-      { id: 'torta', name: 'Torta di compleanno', non_recedibile: true },
-      { id: 'miele', name: 'Miele di acacia', non_recedibile: false },
+      { id: 'torta', name: 'Torta di compleanno', non_recedibile: true, category_id: 'cat-dispensa' },
+      { id: 'miele', name: 'Miele di acacia', non_recedibile: false, category_id: 'cat-dispensa' },
+    ],
+    // 28/11/2026 (R13-002) — La spunta del negozio vale solo su un alimento: torta e miele stanno sotto Alimentari.
+    categories: [
+      { id: 'cat-alimentari', slug: 'alimentari', parent_id: null },
+      { id: 'cat-dispensa', slug: 'alimentari-dispensa', parent_id: 'cat-alimentari' },
     ],
     returns: [],
     notifications: [],

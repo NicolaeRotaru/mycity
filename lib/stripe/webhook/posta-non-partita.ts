@@ -1,5 +1,18 @@
 import { logger } from '@/lib/logger';
-import { notifyAdmins } from './comune';
+import type * as Comune from './comune';
+
+/**
+ * 28/11/2026 (onda 3, CUC-R14-005) — `comune.ts` importa questo file (`provaAMandare`), e questo
+ * file importava `notifyAdmins` da `comune.ts`: i due file si importavano a giro. Reggeva perché
+ * `notifyAdmins` si usava solo dentro le funzioni; una costante letta al caricamento spostata qui
+ * sarebbe potuta arrivare `undefined` secondo l'ordine di import. Adesso `comune.ts` si prende
+ * quando serve (solo quando una email non è partita), a modulo già caricato: stesso avviso, stessa
+ * funzione, nessun giro al caricamento (prova onda3-r14-005-nessun-giro-di-import).
+ */
+async function notifyAdmins(...argomenti: Parameters<typeof Comune.notifyAdmins>): ReturnType<typeof Comune.notifyAdmins> {
+  const comune = await import('./comune');
+  return comune.notifyAdmins(...argomenti);
+}
 
 /**
  * 12/11/2026 (R03-003) — UN'EMAIL RIFIUTATA NON E' UN'EMAIL PARTITA.
@@ -37,7 +50,7 @@ export async function avvisaSeLaPostaNonParte(
   const riferimento = riferimentoDi(dati);
   try {
     await notifyAdmins(
-      '📭 Email non partita',
+      'Email non partita',
       `${cosa[0].toUpperCase()}${cosa.slice(1)} non è partita` +
         (dati.orderId ? ` (ordine #${String(dati.orderId).slice(0, 8)})` : '') +
         `: il servizio di posta ha risposto «${errore.slice(0, 120)}». Avvisa tu il destinatario.`,
@@ -61,7 +74,7 @@ async function avvisaSeLaPostaESpenta(cosa: string, dati: Record<string, unknown
   const Cosa = `${cosa[0].toUpperCase()}${cosa.slice(1)}`;
   try {
     await notifyAdmins(
-      '📭 Email non partita: la posta del sito è spenta',
+      'Email non partita: la posta del sito è spenta',
       ordine
         ? `L'ordine #${ordine.slice(0, 8)} è nato, ma la posta non è partita (${motivo}): ${cosa} non è arrivata. ` +
             'Avvisa tu il negozio e il cliente; la posta si riaccende mettendo la variabile su Vercel (Production).'

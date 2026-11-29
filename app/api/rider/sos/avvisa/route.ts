@@ -95,7 +95,7 @@ export const POST = withAuthRateLimit(
           admin,
           id,
           {
-            title: '🆘 SOS RIDER',
+            title: 'SOS RIDER',
             body: `Un fattorino ha attivato il SOS${consegna}. Apri la consolle e chiamalo.`,
             url: '/admin/sos',
             tag: `sos-${sos.id}`,

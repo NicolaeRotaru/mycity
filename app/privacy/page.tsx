@@ -1,7 +1,12 @@
 import Link from 'next/link';
 import { LegalLayout, LegalSection } from '@/components/ui/LegalLayout';
-import { stradaDeiDiritti, titolare } from '@/lib/legal/titolare';
-import { GIORNI_DOCUMENTI_ISCRIZIONE_A_META, MESI_DEI_MESSAGGI_DEI_CONTATTI } from '@/lib/privacy/potature-ritenzione';
+import { altriCanaliDelTitolare, stradaDeiDiritti, titolare } from '@/lib/legal/titolare';
+import {
+  GIORNI_DOCUMENTI_ISCRIZIONE_A_META,
+  MESI_DEI_MESSAGGI_DEI_CONTATTI,
+  MESI_DEL_REGISTRO_DELLE_AZIONI,
+  MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA,
+} from '@/lib/privacy/potature-ritenzione';
 import {
   DOVE_CHIEDIAMO_L_IBAN,
   L_AVVISO_A_CHI_PAGA,
@@ -48,6 +53,8 @@ export default function PrivacyPage() {
   // legge davvero, che promettere una risposta che non arrivera' mai.
   // 27/11/2026 — E il modulo solo se arriva: tutte le sezioni leggono `stradaDeiDiritti`.
   const strada = stradaDeiDiritti(ownerData);
+  // 28/11/2026 (onda 3, R02-005) — PEC e posta, quando ci sono, sono canali veri accanto al modulo.
+  const altri = altriCanaliDelTitolare(ownerData);
   return (
     <LegalLayout
       title="Informativa sulla privacy"
@@ -75,7 +82,7 @@ export default function PrivacyPage() {
               sezione 5 (`stradaDeiDiritti`): il modulo solo se arriva, se no lo si dice. */}
           {strada.recapito ? (
             <a href={strada.recapito.href} className="text-primary-700 underline">{strada.recapito.testo}</a>
-          ) : ownerData.pec ? null : (
+          ) : altri.pec || altri.posta ? null : (
             <>
               in questo momento non abbiamo un canale attivo per scriverci: è un guasto nostro, non
               tuo. Resta il reclamo al Garante (sezione 5).
@@ -88,6 +95,12 @@ export default function PrivacyPage() {
               <br />
               <strong>PEC:</strong>{' '}
               <a href={`mailto:${ownerData.pec}`} className="text-primary-700 underline">{ownerData.pec}</a>
+            </>
+          ) : null}
+          {altri.posta ? (
+            <>
+              <br />
+              <strong>Per posta:</strong> {altri.posta}
             </>
           ) : null}
           {ownerData.emailDpo ? (
@@ -104,7 +117,14 @@ export default function PrivacyPage() {
         <ul className="list-disc list-inside space-y-1">
           <li><strong>Dati anagrafici e di contatto:</strong> nome, cognome, email, telefono, indirizzo di consegna e di residenza.</li>
           <li><strong>Dati di account:</strong> credenziali (password hashata), data di registrazione, preferenze, log di accesso, indirizzo IP, user-agent.</li>
+          {/* 28/11/2026 (onda3 R15-003) — L'elenco era scritto sui documenti caricati, non sui campi dei
+              moduli: il modulo del fattorino (app/rider/onboarding) chiede anche data di nascita, codice
+              fiscale, mezzo, targa e scadenze di patente e polizza, e la candidatura del negozio
+              (app/api/seller/apply) la data di nascita di chi lo gestisce. L'art. 13 GDPR vuole le
+              categorie di dati raccolte: qui ci sono tutte, e nella tabella della sezione 3 quanto restano. */}
+          <li><strong>Dati di chi gestisce il negozio (Venditori):</strong> nome e cognome e data di nascita, per verificare che abbia almeno 18 anni.</li>
           <li><strong>Dati fiscali (Venditori):</strong> codice fiscale, partita IVA, ragione sociale, sede legale, PEC, codice SDI, IBAN.</li>
+          <li><strong>Dati del Rider:</strong> nome e cognome, data di nascita (per verificare che abbia almeno 18 anni), codice fiscale, tipo di mezzo (bici, bici elettrica, scooter o auto), targa se il mezzo è a motore, data di scadenza della patente e della polizza RC (per sapere quando un documento non vale più).</li>
           <li><strong>Documenti d&apos;identità (KYC per Venditori/Rider):</strong> documento di riconoscimento, un selfie da confrontare col documento, patente, certificato HACCP, polizza RC — trattati e conservati con misure di sicurezza rafforzate.</li>
           <li><strong>Dati di transazione:</strong> ordini, importi, metodi di pagamento, ultime 4 cifre della carta (mai il numero completo né il CVV).</li>
           {/* 11/10/2026 (R71) — Chi paga in contanti e restituisce un prodotto
@@ -177,12 +197,24 @@ export default function PrivacyPage() {
                   nessun codice tiene i documenti per quell'obbligo. Finalità e base giuridica sono la
                   bozza del registro dei difetti, da far validare a un legale abilitato. */}
               <tr><td className="border px-3 py-2">Verifica dell&apos;identità di Venditori e Rider (KYC)</td><td className="border px-3 py-2">Esecuzione del contratto (art. 6.1.b) e legittimo interesse alla sicurezza della piattaforma (art. 6.1.f)</td><td className="border px-3 py-2">Fino alla cancellazione dell&apos;account, quando documenti e selfie si cancellano subito; domanda respinta: 90 giorni; iscrizione lasciata a metà: {GIORNI_DOCUMENTI_ISCRIZIONE_A_META} giorni</td></tr>
+              {/* 28/11/2026 (onda3 R15-003) — I campi dei moduli d'iscrizione non avevano una riga. Il tempo è
+                  quello che fa il codice: stanno sul profilo (profiles) e se ne vanno con l'account
+                  (lib/account/cancellazione.ts, poi il profilo cade con l'utente); la potatura dei respinti
+                  toglie solo i documenti caricati. Finalità e base giuridica sono una bozza da far validare a
+                  un legale abilitato, come le altre righe. */}
+              <tr><td className="border px-3 py-2">Iscrizione di Venditori e Rider: dati scritti nel modulo (nome e cognome, data di nascita, codice fiscale; per il Rider anche mezzo, targa e scadenze di patente e polizza RC)</td><td className="border px-3 py-2">Esecuzione del contratto (art. 6.1.b) e legittimo interesse alla sicurezza delle consegne e della piattaforma (art. 6.1.f)</td><td className="border px-3 py-2">Fino alla cancellazione dell&apos;account, anche se la domanda viene respinta (i documenti caricati si cancellano invece nei tempi della riga qui sopra)</td></tr>
               {/* 27/8/2026 (R059) — La riga diceva 12 mesi e il lavoro notturno ne
                   applicava 14, e le righe di accesso non le cancellava mai
                   nessuno. Adesso il codice fa quello che c'è scritto qui, e
                   qui c'è scritto anche cosa succede alla scadenza: non basta
                   togliere l'indirizzo IP, la riga di accesso se ne va. */}
               <tr><td className="border px-3 py-2">Sicurezza, anti-frode</td><td className="border px-3 py-2">Legittimo interesse (art. 6.1.f)</td><td className="border px-3 py-2">12 mesi: dopo, i log di accesso vengono cancellati e l&apos;indirizzo IP azzerato</td></tr>
+              {/* 28/11/2026 (onda 3, R02-006) — Il registro delle azioni (audit_logs) non aveva una riga:
+                  nessun tempo dichiarato, e i nomi di account cancellati restavano lì. I mesi sono quelli
+                  della potatura notturna (MESI_DEL_REGISTRO_DELLE_AZIONI e MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA
+                  in lib/privacy/potature-ritenzione.ts). Finalità e base giuridica sono una bozza da far
+                  validare a un legale abilitato, come le altre righe. */}
+              <tr><td className="border px-3 py-2">Registro delle azioni sul sito (chi ha fatto cosa e quando: approvazioni, sospensioni, documenti caricati, rimborsi)</td><td className="border px-3 py-2">Legittimo interesse a poter rendere conto delle decisioni prese e alla sicurezza della piattaforma (art. 6.1.f)</td><td className="border px-3 py-2">Chi, cosa e quando restano; indirizzo IP, programma di navigazione e dettagli dell&apos;azione vengono azzerati dopo {MESI_DEL_REGISTRO_DELLE_AZIONI} mesi (nella copia di sorveglianza i dettagli dopo {MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA} mesi). Fa eccezione il codice del conto Stripe collegato di un negozio o di un fattorino che ha cancellato l&apos;account: resta finché il conto non viene chiuso, perché senza quel codice non si può chiudere</td></tr>
               <tr><td className="border px-3 py-2">Newsletter e marketing</td><td className="border px-3 py-2">Consenso (art. 6.1.a)</td><td className="border px-3 py-2">Fino a revoca consenso</td></tr>
               <tr><td className="border px-3 py-2">Analytics aggregati</td><td className="border px-3 py-2">Consenso (cookie)</td><td className="border px-3 py-2">14 mesi</td></tr>
               {/* 13/11/2026 (R21-012) — Gli «Ultimi visti» restavano per sempre e anche dopo la revoca.
@@ -381,7 +413,7 @@ export default function PrivacyPage() {
                 )}
                 : ti rispondiamo entro un mese, come prevede la legge.
               </>
-            ) : (
+            ) : altri.pec || altri.posta ? null : (
               <>
                 Non abbiamo ancora una casella email attiva per le richieste sulla privacy: è un guasto
                 nostro, non tuo. Resta il diritto di reclamo al Garante, qui sotto.
@@ -389,6 +421,22 @@ export default function PrivacyPage() {
             )}
           </p>
         )}
+        {/* 28/11/2026 (onda 3, R02-005) — Il secondo canale: la PEC e la posta alla sede, solo se
+            esistono (lib/legal/titolare.ts, `altriCanaliDelTitolare`). */}
+        {altri.pec || altri.posta ? (
+          <p data-diritti="altri-canali">
+            Puoi fare la richiesta anche
+            {altri.pec ? (
+              <>
+                {' '}scrivendo alla PEC{' '}
+                <a href={`mailto:${altri.pec}`} className="text-primary-700 underline">{altri.pec}</a>
+              </>
+            ) : null}
+            {altri.pec && altri.posta ? ' oppure' : null}
+            {altri.posta ? <> per posta a {altri.posta}</> : null}: ti rispondiamo entro un mese, come
+            prevede la legge.
+          </p>
+        ) : null}
         <p>
           Hai diritto di presentare reclamo al{' '}
           <a href="https://www.garanteprivacy.it/" target="_blank" rel="noopener noreferrer" className="text-primary-700 underline">
@@ -443,6 +491,8 @@ export default function PrivacyPage() {
               Le versioni precedenti restano consultabili su richiesta scrivendo alla PEC{' '}
               <a href={`mailto:${ownerData.pec}`} className="text-primary-700 underline">{ownerData.pec}</a>.
             </>
+          ) : altri.posta ? (
+            <>Le versioni precedenti restano consultabili su richiesta scrivendo per posta a {altri.posta}.</>
           ) : (
             <>
               Le versioni precedenti restano consultabili su richiesta, ma in questo momento non

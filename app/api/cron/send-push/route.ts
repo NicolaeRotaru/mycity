@@ -39,18 +39,18 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
   // Se le chiavi VAPID non sono configurate, non tocchiamo le notifiche
   // (così quando verranno configurate, l'arretrato recente verrà comunque inviato).
   if (!isPushConfigured()) {
-    // R28-006 — Senza chiavi il giro non manda niente: non è un battito. «Giro non avvenuto» (come il fermo),
+    // Senza chiavi il giro non manda niente: non è un battito. «Giro non avvenuto» (come il fermo),
     // così withCronAuth non lo scrive e il semaforo non mostra vivo un lavoro che non lavora.
     return segnaGiroNonFatto(NextResponse.json({ ok: true, skipped: 'VAPID non configurato', sent: 0 }), 'fermo');
   }
 
-  // 27/8/2026 (R009) — IL CLIENT AMMINISTRATIVO SI PRENDE DA UN POSTO SOLO.
+  // 27/8/2026 — IL CLIENT AMMINISTRATIVO SI PRENDE DA UN POSTO SOLO.
   // Qui se ne costruiva uno a mano: cinque copie in giro per il progetto, e
   // ognuna e' un posto in piu' da ricordare il giorno in cui la chiave di
   // servizio va ruotata o vanno cambiate le opzioni del client (per esempio per
   // mettere un tetto di tempo). Dimenticarne una vuol dire una rotta che smette
   // di funzionare in silenzio. `getAdminSupabase()` tiene da parte un client
-  // solo (#245: ogni client porta la sua coda di connessioni e i suoi timer).
+  // solo (ogni client porta la sua coda di connessioni e i suoi timer).
   let supa;
   try { supa = getAdminSupabase(); } catch (e) {
     return ApiErrors.unavailable(e instanceof Error ? e.message : 'config error');
@@ -73,7 +73,7 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
   let pending = lette;
   if (!pending?.length) return NextResponse.json({ ok: true, sent: 0, processed: 0 });
 
-  // R26-003 — La lettura va dalla più vecchia: se le prime cento sono promozioni, la notifica del nuovo ordine
+  // La lettura va dalla più vecchia: se le prime cento sono promozioni, la notifica del nuovo ordine
   // restava fuori dal giro e aspettava il successivo. Se la finestra è piena e dentro ci sono categorie che
   // aspettano, si rilegge solo quello che non aspetta (anche senza categoria, che vale «order») e lo si mette davanti.
   if (pending.length >= 100 && pending.some((n) => CATEGORIE_CHE_ASPETTANO.has((n as { category: string | null }).category ?? ''))) {
@@ -94,7 +94,7 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
   }
 
   /**
-   * 28/11/2026 (R03-016 · R03-015 · R08-009) — LA PRESA IN CARICO È ATOMICA.
+   * 28/11/2026 — LA PRESA IN CARICO È ATOMICA.
    *
    * Il giro leggeva le notifiche con `pushed_at` vuoto, mandava le push e solo alla fine scriveva
    * `pushed_at`. Due giri sovrapposti (il ritentativo di Vercel, una chiamata a mano, un giro lento
@@ -160,7 +160,7 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
     const vuoleDavvero = new Map<string, boolean>();
     const nonLette = new Set<string>();
     /**
-     * 30/8/2026 (R076) — QUESTE ANDAVANO A GRUPPI DI CENTO, CIOE' SENZA TETTO.
+     * 30/8/2026 — QUESTE ANDAVANO A GRUPPI DI CENTO, CIOE' SENZA TETTO.
      *
      * Il `Promise.all` qui sopra apriva una domanda per ogni coppia
      * persona+categoria tutte nello stesso istante: col batch pieno sono cento
@@ -207,7 +207,7 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
     /**
      * ② Le iscrizioni push: UNA lettura per tutti, non una per notifica.
      *
-     * 30/8/2026 (R076) — `sendPushToUser` se le rileggeva da sola ogni volta, e
+     * 30/8/2026 — `sendPushToUser` se le rileggeva da sola ogni volta, e
      * qui la si chiama una volta per notifica: col batch pieno erano cento
      * letture della stessa tabella dove ne basta una. Il commento in cima
      * dichiarava risolte le PREFERENZE, non le iscrizioni: quelle erano rimaste.
@@ -245,7 +245,7 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
         }
         const r = esito.value;
         sent += r.delivered;
-        // 🟠-10: si segna SOLO se almeno una push e' arrivata, o se non c'era
+        // Si segna SOLO se almeno una push e' arrivata, o se non c'era
         // niente da consegnare. Se c'erano iscrizioni e zero consegne e' un
         // guasto passeggero: si ritenta al giro dopo.
         if (r.delivered > 0 || r.total === 0) daSegnare.push(gruppo[k].id);

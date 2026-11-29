@@ -13,6 +13,7 @@ import { chiComandaIlReso } from '../../chi-comanda-il-reso';
 import {
   eUnRecesso,
   interoDelRecesso,
+  ultimoGiornoPerRispedire,
   motivoNienteDaRestituire,
   percheIlRimborsoDelRecessoNonBasta,
   quantoSiPuoRestituire,
@@ -24,6 +25,7 @@ import { avvisoDelRimborsoNonRegistrato, RIMBORSO_PARTITO_MA_NON_REGISTRATO } fr
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 import { sendEmail } from '@/lib/email/client';
 import { resoRifiutatoAlClienteTemplate } from '@/lib/rimborsi/email-dei-resi';
+import { resoApprovatoAlClienteTemplate } from '@/lib/rimborsi/email-del-reso-approvato';
 import { scriviCampanella } from '@/lib/ordini/campanella';
 
 export const runtime = 'nodejs';
@@ -198,11 +200,13 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
    * reso resta decidibile invece di restare bloccato a meta'.
    */
   const statoRivendicato = body.decision === 'APPROVED' ? 'APPROVED' : body.decision;
+  // Onda 3, R14-016 — l'ora della decisione serve anche all'email: da lì corrono i giorni per rispedire.
+  const decisoIl = new Date().toISOString();
   const { data: rivendicato, error: errRivendica } = await admin
     .from('returns')
     .update({
       status: statoRivendicato,
-      decided_at: new Date().toISOString(),
+      decided_at: decisoIl,
       decided_by: user.id,
       decision_notes: body.notes ?? null,
       refund_amount_cents: body.refundAmountCents ?? null,
@@ -235,7 +239,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     });
     try {
       await notifyAdmins(
-        '⚠️ Reso bloccato: rimborso non partito',
+        'Reso bloccato: rimborso non partito',
         `Il rimborso del reso ${params.id.slice(0, 6).toUpperCase()} non è partito e il reso non è tornato in attesa: ` +
           'risulta deciso ma nessun soldo è uscito. Rimettilo in attesa dal pannello prima di rimborsarlo.',
         '/admin/orders',
@@ -272,6 +276,18 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
           idempotencyKey: `return_${ret.id}`,
           notifyBuyer: true,
           resoChiestoIl: (ret as { created_at?: string | null }).created_at ?? null,
+          /**
+           * 28/11/2026 (onda 3, R14-017) — QUI LA MERCE CE L'HA ANCORA IL CLIENTE.
+           *
+           * `refundOrder` legge la chiave `return_…` come «la merce è tornata in negozio», e su un ordine
+           * consegnato rimborsato per intero la rimetteva in vendita. Ma questo rimborso parte
+           * all'approvazione, prima che il cliente rispedisca: il negozio vendeva un pezzo che non aveva,
+           * e lo scopriva un cliente che aveva già pagato. La merce che torna dopo la rimette il negozio
+           * a mano (il reso si chiude qui, rimborsato); la regola «nel dubbio non si somma» è quella di
+           * lib/ordini/rimessa-a-scaffale.ts. Il rimborso dai passi normali (`avanza`, dopo «merce
+           * ricevuta») la rimette come prima.
+           */
+          merceNonTorna: true,
         });
         refundId = res.refundId;
         refundedAt = new Date().toISOString();
@@ -338,7 +354,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
   // Notifica buyer
   await scriviCampanella(admin, {
     user_id: ret.buyer_id,
-    title: body.decision === 'APPROVED' ? '✓ Reso approvato' : '✕ Reso rifiutato',
+    title: body.decision === 'APPROVED' ? 'Reso approvato' : 'Reso rifiutato',
     body: body.notes ?? null,
     link: `/orders/${ret.order_id}`,
   }, { dove: 'returns-decide', ordine: ret.order_id, reso: ret.id });
@@ -356,6 +372,45 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
       }
     } catch (e) {
       logger.warn('[returns] email del reso rifiutato non partita', { returnId: ret.id, e });
+    }
+  }
+
+  /**
+   * 28/11/2026 (onda 3, R14-016) — AL CLIENTE A CUI IL RESO VIENE APPROVATO ARRIVA ANCHE UN'EMAIL.
+   *
+   * Prima solo la campanella. Ma sul recesso è l'approvazione a far partire i 14 giorni per
+   * rispedire: passati quelli il negozio può chiudere il reso senza rimborso
+   * (`percheIlRecessoNonSiChiude`), e chi non riapriva il sito non sapeva di dover spedire. L'email
+   * dice dove riportare la merce e, sul recesso, l'ultimo giorno (lo stesso conto della chiusura).
+   * Solo quando il reso resta da rispedire: con il rimborso subito (REFUNDED) l'email è quella del
+   * rimborso, mandata da `refundOrder`. Best-effort, con una chiave per reso contro i doppioni.
+   */
+  if (body.decision === 'APPROVED' && newStatus === 'APPROVED' && ret.buyer_id) {
+    try {
+      const [{ data: cliente }, { data: negozio }] = await Promise.all([
+        admin.auth.admin.getUserById(ret.buyer_id),
+        comando.sellerOrdine
+          ? admin.from('profiles').select('store_name, store_address').eq('id', comando.sellerOrdine).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+      const email = cliente?.user?.email;
+      if (email) {
+        const n = negozio as { store_name?: string | null; store_address?: string | null } | null;
+        const t = resoApprovatoAlClienteTemplate({
+          orderId: ret.order_id,
+          negozio: n?.store_name ?? null,
+          indirizzo: n?.store_address ?? null,
+          ultimoGiorno: ultimoGiornoPerRispedire({ reason: ret.reason, status: 'APPROVED', created_at: ret.created_at, decided_at: decisoIl }),
+          nota: body.notes ?? null,
+        });
+        const res = await sendEmail({
+          to: email, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale',
+          idempotencyKey: `reso-approvato:${ret.id}`, rimandaA: ret.buyer_id,
+        });
+        if (!res.ok) logger.warn('[returns] email del reso approvato non partita', { returnId: ret.id });
+      }
+    } catch (e) {
+      logger.warn('[returns] email del reso approvato non partita', { returnId: ret.id, e });
     }
   }
 

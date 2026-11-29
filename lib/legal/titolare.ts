@@ -106,18 +106,79 @@ const SEGNAPOSTO = [
   /da\s*definire/i,
   /placeholder/i,
   /tbd/i,
+  // 28/11/2026 (onda 3, R02-001) — I segnaposto che si scrivono davvero in una variabile lasciata
+  // «da riempire»: passavano per dati veri e finivano stampati nell'informativa, nei Termini e nel
+  // piede («P.IVA / C.F. N/A», «PEC: -»). Solo segni: «-», «—», «...», «*», «?».
+  /^[\s\p{P}\p{S}]+$/u,
+  /^n\s*[./]?\s*[ad]\s*\.?$/i, // «N/A», «n.d.», «NA», «ND»
+  /\b(todo|fixme|tba)\b/i,
+  /in\s+attesa/i,
+  /da\s+(inserire|completare|compilare|aggiornare|fornire|aggiungere)/i,
+  /non\s+(ancora\s+)?(disponibile|present[ei]|attiv[ao]|definit[ao]|assegnat[ao])/i,
+  /nome\s+(e\s+)?cognome/i,
+  /ragione\s+sociale/i,
+  /lorem\s+ipsum/i,
 ];
 
 export function eSegnaposto(valore: string | null | undefined): boolean {
   if (!valore) return true;
   const v = valore.trim();
   if (v === '') return true;
+  // 28/11/2026 (onda 3, R02-001) — Gli zeri con gli spazi o i punti in mezzo («IT 000 000 000 00»,
+  // «000.000.000.00») e le cifre tutte uguali («11111111111») sono segnaposto come «IT00000000000».
+  const compatto = v.replace(/[\s.\-_/]/g, '');
+  if (/^(IT)?(\d)\2{4,}$/i.test(compatto)) return true;
   return SEGNAPOSTO.some((re) => re.test(v));
 }
 
 /** Restituisce il valore solo se è un dato vero, altrimenti null. */
 function soloSeVero(valore: string | undefined): string | null {
   return eSegnaposto(valore) ? null : (valore as string).trim();
+}
+
+/**
+ * 28/11/2026 (onda 3, R02-001) — OGNI DATO DEL TITOLARE HA LA SUA FORMA.
+ *
+ * `soloSeVero` scarta i segnaposto che conosce; ma un valore storto che non conosce (una PEC
+ * «nessuna», una partita IVA «IT 0123», un REA «PC-000000») passava e veniva stampato come vero, al
+ * cliente, su ogni pagina. Qui si chiede a ogni campo la forma minima che un dato vero ha sempre:
+ * la partita IVA 11 cifre (o un codice fiscale di 16 caratteri, per la ditta individuale), una PEC
+ * o una casella con la chiocciola e il dominio, un REA con la sigla della provincia e un numero,
+ * una sede con almeno un numero (civico o CAP), un capitale con una cifra diversa da zero. Un
+ * valore che non ha quella forma vale come non messo: la riga non si stampa e il dato risulta
+ * mancante (`datiObbligatoriMancanti`), invece di comparire storto. Il controllo non giudica se il
+ * numero è giusto: quello lo garantisce solo chi lo mette.
+ */
+const PARTITA_IVA = /^(IT)?\d{11}$/i;
+const CODICE_FISCALE = /^[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/i;
+const CASELLA = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
+const REA = /^(REA\s*)?[A-Z]{2}\s*[-–]?\s*\d{1,7}$/i;
+
+function partitaIvaVera(valore: string | undefined): string | null {
+  const v = soloSeVero(valore);
+  if (!v) return null;
+  const c = v.replace(/[\s.\-]/g, '');
+  return PARTITA_IVA.test(c) || CODICE_FISCALE.test(c) ? v : null;
+}
+
+function casellaVera(valore: string | undefined): string | null {
+  const v = soloSeVero(valore);
+  return v && CASELLA.test(v) ? v : null;
+}
+
+function reaVero(valore: string | undefined): string | null {
+  const v = soloSeVero(valore);
+  return v && REA.test(v) && /[1-9]/.test(v) ? v : null;
+}
+
+function sedeVera(valore: string | undefined): string | null {
+  const v = soloSeVero(valore);
+  return v && /\p{L}/u.test(v) && /\d/.test(v) ? v : null;
+}
+
+function capitaleVero(valore: string | undefined): string | null {
+  const v = soloSeVero(valore);
+  return v && /[1-9]/.test(v) ? v : null;
 }
 
 /**
@@ -137,33 +198,54 @@ const MARCHIO = 'MyCity';
  * Con NEXT_PUBLIC_TITOLARE_NOME=«MyCity» (il marchio) o un segnaposto («da definire», «TBD»)
  * l'informativa tornava a «Il titolare del trattamento è MyCity» e la persona che gestisce
  * spariva da Termini, piede e modulo di recesso. Un nome cosi' vale come non messo.
+ *
+ * 28/11/2026 (onda 3, R02-001) — Il marchio con qualcosa attaccato passava: «MyCity S.r.l.»,
+ * «MyCity Società Cooperativa», «S.r.l. MyCity», «MyCity Italia», «mycity-marketplace.com».
+ * Senza partita IVA l'informativa nominava come titolare una societa' che non esiste (la stessa
+ * dell'informativa finta di un tempo) e toglieva la persona che risponde. Regola: un nome che
+ * contiene il marchio vale come nome legale solo insieme a una partita IVA (o codice fiscale) con
+ * la forma giusta, oppure se nomina per intero la persona che gestisce («MyCity di Nicolae
+ * Rotaru»: dice comunque chi risponde, e non inventa una societa'); un nome che non contiene il
+ * marchio (es. «Nicolae Rotaru») vale anche da solo. Le lettere accentate si confrontano senza
+ * accento («Società» = «societa»).
  */
-function nomeLegale(valore: string | undefined): string | null {
+function nudo(s: string): string {
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function nomeLegale(valore: string | undefined, partitaIva: string | null): string | null {
   const v = soloSeVero(valore);
   if (!v) return null;
-  const nudo = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return nudo(v) === nudo(MARCHIO) ? null : v;
+  const n = nudo(v);
+  const marchio = nudo(MARCHIO);
+  if (n === marchio) return null;
+  if (n.includes(marchio) && !partitaIva && !n.includes(nudo(PERSONA_CHE_GESTISCE))) return null;
+  return v;
 }
 
 export function titolare(): Titolare {
-  const nome = nomeLegale(process.env.NEXT_PUBLIC_TITOLARE_NOME);
+  const partitaIva = partitaIvaVera(process.env.NEXT_PUBLIC_TITOLARE_PIVA);
+  const nome = nomeLegale(process.env.NEXT_PUBLIC_TITOLARE_NOME, partitaIva);
+  const emailPrivacy = casellaVera(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_PRIVACY);
   return {
     denominazione: nome ?? MARCHIO,
     gestore: nome ? null : PERSONA_CHE_GESTISCE,
-    indirizzo: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_INDIRIZZO),
-    partitaIva: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_PIVA),
-    rea: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_REA),
-    pec: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_PEC),
-    capitale: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_CAPITALE),
-    emailPrivacy: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_PRIVACY) ?? indirizzoContatto('privacy'),
-    emailPrivacyConfigurata: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_PRIVACY) !== null,
-    referentePrivacy: process.env.NEXT_PUBLIC_TITOLARE_REFERENTE_PRIVACY?.trim() || PERSONA_CHE_GESTISCE,
-    emailDpo: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_DPO),
-    emailResi: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_RESI),
-    emailReclami: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_RECLAMI),
-    emailLegale: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_LEGALE),
-    emailSicurezza: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_SICUREZZA),
-    emailSegnalazioni: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_SEGNALAZIONI),
+    indirizzo: sedeVera(process.env.NEXT_PUBLIC_TITOLARE_INDIRIZZO),
+    partitaIva,
+    rea: reaVero(process.env.NEXT_PUBLIC_TITOLARE_REA),
+    pec: casellaVera(process.env.NEXT_PUBLIC_TITOLARE_PEC),
+    capitale: capitaleVero(process.env.NEXT_PUBLIC_TITOLARE_CAPITALE),
+    emailPrivacy: emailPrivacy ?? indirizzoContatto('privacy'),
+    emailPrivacyConfigurata: emailPrivacy !== null,
+    // 28/11/2026 (onda 3, R02-001) — Anche il referente passa dal filtro: «Nome Cognome» o «TBD»
+    // nella variabile non diventano «(referente: TBD)» nella cookie policy.
+    referentePrivacy: soloSeVero(process.env.NEXT_PUBLIC_TITOLARE_REFERENTE_PRIVACY) ?? PERSONA_CHE_GESTISCE,
+    emailDpo: casellaVera(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_DPO),
+    emailResi: casellaVera(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_RESI),
+    emailReclami: casellaVera(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_RECLAMI),
+    emailLegale: casellaVera(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_LEGALE),
+    emailSicurezza: casellaVera(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_SICUREZZA),
+    emailSegnalazioni: casellaVera(process.env.NEXT_PUBLIC_TITOLARE_EMAIL_SEGNALAZIONI),
   };
 }
 
@@ -260,6 +342,22 @@ export function recapitoPrivacy(t: Titolare = titolare()): {
     return { href: `mailto:${t.emailPrivacy}`, testo: t.emailPrivacy, eUnaCasella: true };
   }
   return { href: PAGINA_DEI_CONTATTI, testo: 'il modulo dei contatti', eUnaCasella: false };
+}
+
+/**
+ * 28/11/2026 (onda 3, R02-005) — UN SECONDO CANALE, QUANDO C'È.
+ *
+ * Senza la casella della privacy (NEXT_PUBLIC_TITOLARE_EMAIL_PRIVACY) l'unico recapito che
+ * informativa e cookie policy davano era il modulo web. Le linee guida sulla trasparenza (WP260,
+ * art. 13.1.a GDPR) chiedono di preferenza piu' canali. La posta e la PEC sono canali veri appena
+ * la sede e la PEC ci sono: qui si dicono, sempre dallo stesso posto, e solo se esistono. Senza
+ * sede la posta non c'e' e non si inventa un indirizzo.
+ */
+export function altriCanaliDelTitolare(t: Titolare = titolare()): { pec: string | null; posta: string | null } {
+  return {
+    pec: t.pec,
+    posta: t.indirizzo ? `${nomePubblico(t)}, ${t.indirizzo}` : null,
+  };
 }
 
 /**

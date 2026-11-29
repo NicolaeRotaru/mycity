@@ -90,9 +90,10 @@ export async function handleServiziSubscription(session: Stripe.Checkout.Session
     }
     scritturaFacoltativa(
       await admin.from('notifications').insert({
-        category: 'order',
+        // CUC-R17-006 — 'system': non è un aggiornamento d'ordine (come gli avvisi dell'abbonamento, abbonamenti.ts).
+        category: 'system',
         user_id: sellerId,
-        title: '⚠️ Hai due abbonamenti ai servizi',
+        title: 'Hai due abbonamenti ai servizi',
         body: 'Risultano due abbonamenti ai servizi. Non devi fare niente: lo togliamo noi e ti rimborsiamo quello in più.',
         link: PERCORSO_ABBONAMENTO,
       }),
@@ -133,9 +134,10 @@ export async function handleServiziSubscription(session: Stripe.Checkout.Session
   }
   scritturaFacoltativa(
     await admin.from('notifications').insert({
-      category: 'order',
+      // CUC-R17-006 — 'system': chi spegne gli aggiornamenti d'ordine riceve lo stesso la conferma dell'abbonamento.
+      category: 'system',
       user_id: sellerId,
-      title: `✅ Abbonamento ${nome} attivo`,
+      title: `Abbonamento ${nome} attivo`,
       body: `Grazie! Il tuo abbonamento ${nome} è attivo. Ti contattiamo per fissare l’incontro nel locale.`,
       link: PERCORSO_ABBONAMENTO,
     }),

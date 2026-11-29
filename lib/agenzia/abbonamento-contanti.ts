@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { logger } from '@/lib/logger';
 import { ABBONAMENTI, FASCE, leggiImpostazioniAgenzia, type Abbonamento } from './preventivo';
+import { alPrimoAbbonamentoPagato } from './abbonamento-attivo-n8n';
 
 /**
  * L'ABBONAMENTO IN CONTANTI SBLOCCA LA PAGINA DEL NEGOZIO — 27/11/2026.
@@ -55,10 +57,66 @@ async function righeInCorso(admin: SupabaseClient, sellerId: string): Promise<{ 
 }
 
 /**
+ * Porta alla fascia scelta la riga in contanti che c'è, solo se è ancora in contanti e in corso: la scrittura
+ * stessa lo controlla, così un «Ferma» di Nicola arrivato fra la lettura e qui non viene riscritto come
+ * «cambiata» su una riga già fermata.
+ */
+async function cambiaFascia(admin: SupabaseClient, riga: Riga, fascia: Abbonamento): Promise<EsitoSblocco> {
+  const da = fasciaValida(riga.fascia) ? riga.fascia : fascia;
+  const canone = await canoneDiListino(admin, fascia);
+  const { data, error } = await admin
+    .from('abbonamenti_servizi')
+    .update({ fascia, canone_centesimi: canone, aggiornato_il: new Date().toISOString() })
+    .eq('id', riga.id)
+    .eq('origine', 'contanti')
+    .in('stato', [...IN_CORSO])
+    .select('id');
+  if (error) return { esito: 'guasto', dettaglio: error.message };
+  if ((data ?? []).length === 0) return { esito: 'guasto', dettaglio: 'l’abbonamento in contanti è stato fermato nel frattempo' };
+  return { esito: 'cambiata', fascia, da };
+}
+
+/**
+ * 28/11/2026 (onda 3, R11-004) — LO SBLOCCO IN CONTANTI APRE SCHEDA E PAGELLA COME IL PRIMO PAGAMENTO ONLINE.
+ *
+ * Nicola, 25/11: la scheda del cliente e la pagella arrivano dopo l'abbonamento, e al primo abbonamento pagato
+ * online il webhook chiama `alPrimoAbbonamentoPagato` (lib/agenzia/abbonamento-attivo-n8n.ts): l'indirizzo
+ * confermato della scheda entra nel profilo e parte il flusso 18 (la pagella a Nicola). Nicola, 27/11: lo
+ * sblocco in contanti vale come l'abbonamento, e tutto quello che si apre con un abbonamento attivo si apre
+ * anche con lui. La strada dei contanti però non lo chiamava mai: per un negozio già iscritto (modulo 12, /sell)
+ * la pagella non arrivava e l'indirizzo restava fuori dal profilo.
+ *
+ * Si chiama solo quando chi sblocca lo chiede (`apriSchedaEPagella`): il pulsante dell'agente NON lo chiede per
+ * un'attività che nasce adesso, perché per lei parte il flusso 16 con la sua analisi (il doppione da evitare
+ * detto dal collaudo). E solo al PRIMO abbonamento del negozio: la riga appena scritta è l'unica che ha, in
+ * qualunque stato e da qualunque strada. Un negozio che ha già avuto un abbonamento (anche fermato) ha già
+ * avuto scheda e pagella, e la pagella non si rimanda.
+ */
+export type OpzioniSblocco = {
+  apriSchedaEPagella?: boolean;
+  /** Dove far girare quel lavoro (per esempio dopo la risposta). Senza, si aspetta qui: non lancia mai. */
+  dopo?: (lavoro: () => Promise<void>) => void;
+};
+
+async function eIlPrimoAbbonamento(admin: SupabaseClient, sellerId: string): Promise<boolean> {
+  try {
+    const { data, error } = await admin.from('abbonamenti_servizi').select('id').eq('seller_id', sellerId).limit(2);
+    if (error) {
+      logger.warn('[abbonamento-contanti] abbonamenti non letti: scheda e pagella non aperte da qui', { sellerId, message: error.message });
+      return false;
+    }
+    return (data ?? []).length === 1;
+  } catch (e) {
+    logger.warn('[abbonamento-contanti] abbonamenti non letti: scheda e pagella non aperte da qui', { sellerId, errore: String(e) });
+    return false;
+  }
+}
+
+/**
  * Sblocca la pagina del negozio nella fascia scelta, in contanti. Si può chiamare più volte: la seconda
  * volta non crea una riga nuova, e se la fascia è cambiata la aggiorna. Non tocca mai un abbonamento Stripe.
  */
-export async function sbloccaInContanti(admin: SupabaseClient, sellerId: string, fascia: Abbonamento): Promise<EsitoSblocco> {
+export async function sbloccaInContanti(admin: SupabaseClient, sellerId: string, fascia: Abbonamento, opzioni: OpzioniSblocco = {}): Promise<EsitoSblocco> {
   if (!fasciaValida(fascia)) return { esito: 'guasto', dettaglio: `fascia non valida: ${String(fascia)}` };
   const prima = await righeInCorso(admin, sellerId);
   if ('errore' in prima) return { esito: 'guasto', dettaglio: prima.errore };
@@ -71,14 +129,7 @@ export async function sbloccaInContanti(admin: SupabaseClient, sellerId: string,
   const adesso = new Date().toISOString();
   if (contanti) {
     if (contanti.fascia === fascia) return { esito: 'gia-sbloccata', fascia };
-    const da = fasciaValida(contanti.fascia) ? contanti.fascia : fascia;
-    const canone = await canoneDiListino(admin, fascia);
-    const { error } = await admin
-      .from('abbonamenti_servizi')
-      .update({ fascia, canone_centesimi: canone, aggiornato_il: adesso })
-      .eq('id', contanti.id);
-    if (error) return { esito: 'guasto', dettaglio: error.message };
-    return { esito: 'cambiata', fascia, da };
+    return cambiaFascia(admin, contanti, fascia);
   }
 
   const canone = await canoneDiListino(admin, fascia);
@@ -97,8 +148,18 @@ export async function sbloccaInContanti(admin: SupabaseClient, sellerId: string,
       const dopo = await righeInCorso(admin, sellerId);
       const sua = 'righe' in dopo ? dopo.righe.find((r) => r.origine === 'contanti') : undefined;
       if (sua && sua.fascia === fascia) return { esito: 'gia-sbloccata', fascia };
+      // 28/11/2026 (onda 3, R11-003) — L'altra pressione aveva un'altra fascia: la pagina È sbloccata, solo in
+      // quella. Si fa come la seconda pressione di sempre: la fascia passa a questa. Prima qui si rispondeva
+      // «guasto», e l'agente leggeva «la pagina non si è sbloccata» su una pagina sbloccata.
+      if (sua) return cambiaFascia(admin, sua, fascia);
     }
     return { esito: 'guasto', dettaglio: error.message };
+  }
+  // R11-004 — Il primo abbonamento del negozio: scheda e pagella, come il primo pagamento online.
+  if (opzioni.apriSchedaEPagella && (await eIlPrimoAbbonamento(admin, sellerId))) {
+    const lavoro = () => alPrimoAbbonamentoPagato(admin, sellerId);
+    if (opzioni.dopo) opzioni.dopo(lavoro);
+    else await lavoro();
   }
   return { esito: 'sbloccata', fascia };
 }

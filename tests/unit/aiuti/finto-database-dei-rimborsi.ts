@@ -151,6 +151,12 @@ class FintaQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   }
   /** 16/10/2026 — `not(colonna, 'is', null)`: la lettura dei bonifici gia' fatti, come PostgREST. */
   not(colonna: string, operatore: string, valore: unknown) {
+    // CUC-R17-003 — anche `not(colonna, 'eq', X)` (la potatura del registro lascia stare un'azione):
+    // come in SQL, NOT (colonna = X) scarta anche le righe con la colonna vuota.
+    if (operatore === 'eq') {
+      this.filtri.push((r) => r[colonna] != null && r[colonna] !== valore);
+      return this;
+    }
     if (operatore !== 'is') throw new Error(`finto database: not(${operatore}) non lo so fare`);
     this.filtri.push((r) => (r[colonna] ?? null) !== valore);
     return this;

@@ -74,13 +74,7 @@ function totale(righe: CartItem[], negozioDi: (r: CartItem) => string): number {
     if (!gruppi.has(chiave)) gruppi.set(chiave, []);
     gruppi.get(chiave)!.push(r);
   }
-  const spedizione = Array.from(gruppi.values()).reduce(
-    (s, g) => s + shippingCentsFor({
-      subtotal: sottoTotale(g), storeLat: null, storeLng: null,
-      deliveryLat: null, deliveryLng: null, pickupInStore: false,
-    }) / 100,
-    0,
-  );
+  const spedizione = (gruppi.size * shippingCentsFor()) / 100;
   const consegna = gruppi.size * (PLATFORM_DELIVERY_FEE_CENTS / 100);
   return sottoTotale(righe) + spedizione + consegna;
 }

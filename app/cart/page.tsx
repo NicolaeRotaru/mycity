@@ -40,6 +40,7 @@ import { esclusiAncheDallaCategoria } from '@/lib/ordini/recesso-per-categoria';
 import { seguiAltezza, osservatoreDelBrowser } from '@/lib/altezza-banner';
 import { leggiEsitoDellaVeloce, rigaQuandoArrivaNelCarrello } from '@/lib/ordini/consegna-veloce';
 import { prezziDelCarrello } from '@/lib/ordini/prezzi';
+import { prezzoCambiato } from '@/lib/ordini/prezzo-cambiato';
 import { fuoriZonaDiConsegna, motivoFuoriZona } from '@/lib/ordini/zona-di-consegna';
 import { expressSiPuo } from '@/lib/quando-arriva';
 import { EXPRESS_ETA_LABEL } from '@/lib/delivery';
@@ -447,16 +448,28 @@ export default function CartPage() {
     return oggi != null && oggi !== it.price ? { ...it, price: oggi } : it;
   });
   /** Quali prezzi sono cambiati sotto il naso di chi compra: si dice, non si cambia il totale in silenzio. */
+  // R10-006 — In centesimi: con `Math.abs(oggi - prima) >= 0.01` sugli euro, da 1,12 a 1,13 la
+  // differenza valeva 0,00999… e l'avviso non usciva.
   const cambiatoDaQuandoLoHaiMesso = new Map<string, number>(
     items
       .filter((it) => {
         const oggi = prezzoDiOggi[it.id];
-        return oggi != null && Math.abs(oggi - it.price) >= 0.01;
+        return oggi != null && prezzoCambiato(it.price, oggi);
       })
       .map((it) => [`${it.id}::${it.variantId ?? ''}`, it.price]),
   );
 
-  const total = cartTotal(righe);
+  /**
+   * 28/11/2026 (onda 3, R18-006) — I CONTI SI FANNO SOLO SULLE RIGHE ORDINABILI.
+   * La disponibilità colorava la riga e spegneva il pulsante, ma subtotale, consegna e totale si
+   * facevano sull'elenco intero: con il Cesto nascosto dal negozio e la Ciotola esaurita il carrello
+   * scriveva 15,00 €, la cassa 13,00 €, e il conto vero era 9,00 €. Un prodotto che la lettura non
+   * restituisce più conta già come esaurito (`massimo` = 0, vedi la lettura qui sopra). Il contatore
+   * del titolo resta quello del carrello: le righe ci sono, finché non le togli.
+   */
+  const nonDisponibili = righe.filter((it) => massimo(it.id, it.variantId) === 0);
+  const ordinabili = righe.filter((it) => massimo(it.id, it.variantId) !== 0);
+  const total = cartTotal(ordinabili);
   const count = cartCount(righe);
 
   // «Vuoto» è un'affermazione sul mondo — ho guardato e non c'è niente — e non si può fare prima di
@@ -529,8 +542,13 @@ export default function CartPage() {
    * «Gratis» accanto a una consegna da pagare: entra nella riga «Consegna MyCity», che dice la
    * cifra intera per farsi portare la spesa, la stessa del riepilogo della cassa.
    */
+  // R18-006 — La consegna come il subtotale: solo sulle righe ordinabili, e un negozio che non ne ha
+  // più nessuna non paga la sua consegna.
+  const gruppiDelConto = groups
+    .map((g) => ({ key: g.key, items: g.items.filter((it) => massimo(it.id, it.variantId) !== 0) }))
+    .filter((g) => g.items.length > 0);
   const contoConsegna = prezziDelCarrello({
-    gruppi: groups.map((g) => ({
+    gruppi: gruppiDelConto.map((g) => ({
       sellerId: g.key,
       subtotalCents: Math.round(g.items.reduce((somma, it) => somma + it.price * it.quantity, 0) * 100),
     })),
@@ -567,7 +585,7 @@ export default function CartPage() {
    */
   // 5/11/2026 — Anche chi ne chiede più di quanti ce ne sono: la cassa lo ferma col muro
   // «Disponibilità insufficiente», quindi il carrello non lo manda avanti.
-  const esauriti = righe.filter((it) => massimo(it.id, it.variantId) === 0);
+  const esauriti = nonDisponibili;
   const troppi = righe.filter((it) => {
     const m = massimo(it.id, it.variantId);
     return m !== null && m > 0 && it.quantity > m;
@@ -797,6 +815,11 @@ export default function CartPage() {
                 <span className="text-ink-600">Subtotale</span>
                 <span className="font-semibold">{formatPrice(total)}</span>
               </div>
+              {nonDisponibili.length > 0 && (
+                <p className="text-xs text-ink-500">
+                  Esclusi {pluralize(nonDisponibili.length, 'articolo non disponibile', 'articoli non disponibili')}
+                </p>
+              )}
             </div>
 
             <div className="flex justify-between items-baseline text-sm">

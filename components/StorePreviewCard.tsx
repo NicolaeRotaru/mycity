@@ -86,7 +86,12 @@ const StorePreviewCard = ({ store, products = [], reviews, distanceKm, compact =
   const thumbs = products.slice(0, 3);
 
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-cream-200 bg-white shadow-card transition-all hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-warm-lg">
+    // 29/11/2026, segnalato da Nicola — scorrendo «Tutti i negozi», i loghi passavano SOPRA la barra in
+    // alto. Il logo e la distanza stanno a `z-20`, lo stesso livello della barra (`z-sticky` = 20), e a
+    // parità di livello vince chi viene dopo nella pagina. `isolate` chiude i livelli dentro la scheda:
+    // il logo resta sopra la copertina, la scheda intera resta sotto la barra. Prova:
+    // tests/unit/i-loghi-dei-negozi-non-passano-sopra-la-barra.test.tsx
+    <article className="group isolate flex h-full flex-col overflow-hidden rounded-2xl border border-cream-200 bg-white shadow-card transition-all ease-armonia hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-warm-lg">
       {/* Cover + logo + (distanza) → link al negozio */}
       <Link href={storeHref} aria-label={`Apri ${store.store_name}`} className="relative block">
         <StoreMediaCarousel

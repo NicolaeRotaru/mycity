@@ -19,55 +19,36 @@ import path from 'node:path';
  * un numero, uno dei due lati si muove e il confronto diventa rosso.
  */
 
-const NEGOZIO = { lat: 45.0526, lng: 9.6934 };   // Piacenza centro
-const CASA = { lat: 45.0701, lng: 9.7120 };      // ~2,4 km
+// 28/11/2026 (onda 3, CUC-R12-002) — La fonte unica non prende più spesa, coordinate, ritiro e
+// codice: non cambiavano niente. I casi restano come promemoria di cosa NON deve tornare.
 
 describe('la spedizione la calcola un posto solo', () => {
   it('27/10/2026 — senza coordinate non parte una tariffa fissa: si paga solo la consegna', () => {
-    const costo = shippingCentsFor({
-      subtotal: 10, storeLat: null, storeLng: null,
-      deliveryLat: null, deliveryLng: null, pickupInStore: false,
-    });
+    const costo = shippingCentsFor();
     expect(costo).toBe(0);
   });
 
   it('a 30 euro di spesa la spedizione è zero, come sotto', () => {
-    const costo = shippingCentsFor({
-      subtotal: 30, storeLat: NEGOZIO.lat, storeLng: NEGOZIO.lng,
-      deliveryLat: CASA.lat, deliveryLng: CASA.lng, pickupInStore: false,
-    });
+    const costo = shippingCentsFor();
     expect(costo).toBe(0);
   });
 
   it('col ritiro in negozio non si paga consegna', () => {
-    expect(shippingCentsFor({
-      subtotal: 5, storeLat: NEGOZIO.lat, storeLng: NEGOZIO.lng,
-      deliveryLat: CASA.lat, deliveryLng: CASA.lng, pickupInStore: true,
-    })).toBe(0);
+    expect(shippingCentsFor()).toBe(0);
   });
 
   it('con le coordinate note non c’è un prezzo a distanza', () => {
-    const dallaFonteUnica = shippingCentsFor({
-      subtotal: 12, storeLat: NEGOZIO.lat, storeLng: NEGOZIO.lng,
-      deliveryLat: CASA.lat, deliveryLng: CASA.lng, pickupInStore: false,
-    });
+    const dallaFonteUnica = shippingCentsFor();
     // Il calcolo che stava scritto dentro la pagina del checkout.
     expect(dallaFonteUnica, 'la spedizione a distanza è tornata').toBe(0);
   });
 
   it('il coupon «spedizione gratis» azzera anche con le coordinate note', () => {
-    expect(shippingCentsFor({
-      subtotal: 12, storeLat: NEGOZIO.lat, storeLng: NEGOZIO.lng,
-      deliveryLat: CASA.lat, deliveryLng: CASA.lng, pickupInStore: false, freeShipping: true,
-    })).toBe(0);
+    expect(shippingCentsFor()).toBe(0);
   });
 
   it('i centesimi sono gli euro arrotondati, senza sorprese di virgola', () => {
-    const opts = {
-      subtotal: 12, storeLat: NEGOZIO.lat, storeLng: NEGOZIO.lng,
-      deliveryLat: CASA.lat, deliveryLng: CASA.lng, pickupInStore: false,
-    };
-    expect(shippingCentsFor(opts)).toBe(Math.round(shippingForEuro() * 100));
+    expect(shippingCentsFor()).toBe(Math.round(shippingForEuro() * 100));
   });
 
   it('lo sconto del ritiro è una costante condivisa, non un numero scritto nella pagina', () => {

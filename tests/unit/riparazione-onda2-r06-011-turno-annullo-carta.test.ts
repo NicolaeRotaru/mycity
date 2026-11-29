@@ -104,7 +104,8 @@ describe('R06-011 — sul ramo carta l annullo prende il turno prima del giro e 
 
     const esito = await annullaERimborsa(db as never, letturaDelCliente, { reason: 'Annullato dal cliente' });
 
-    expect(esito).toEqual({ ok: false, motivo: 'GIA_ANNULLATO' });
+    // Onda 3, R18-011 — il turno è perso, ma l'ordine è vivo: lo stato di adesso viaggia con l'esito.
+    expect(esito).toEqual({ ok: false, motivo: 'GIA_ANNULLATO', statoAdesso: 'ACCEPTED' });
     expect(refundOrder, 'un annullo partito da uno stato già cambiato ha rimborsato').not.toHaveBeenCalled();
     expect(riga('pane')).toMatchObject({ delivery_status: 'ACCEPTED', refunded_amount_cents: 0 });
   });

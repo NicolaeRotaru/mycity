@@ -23,15 +23,36 @@
  *  - una copia senza nemmeno un file e' un fallimento: su un marketplace vivo
  *    vuol dire chiave sbagliata o secchio sbagliato.
  *
+ * 28/11/2026 (R01-006, onda 3) — E SENZA LA CHIAVE DI SERVIZIO, CHE IN GITHUB NON C'E'.
+ *
+ * Dal 2/11 ogni notte finiva «non-configurato»: il segreto SUPABASE_SERVICE_ROLE_KEY
+ * non e' mai stato messo, e le foto non erano in nessuna copia. Ma i secchi che
+ * questo script copia sono SOLO quelli pubblici, e per un secchio pubblico la
+ * chiave non serve: ogni file si scarica dal suo indirizzo pubblico
+ * (/storage/v1/object/public/<secchio>/<percorso>), lo stesso che usa il sito.
+ * Serve solo l'elenco, e quello sta nel database (storage.objects), che la copia
+ * notturna legge gia' con SUPABASE_DB_URL. Quindi due strade:
+ *  - con la chiave: elenco e file dall'API Storage, come prima;
+ *  - senza la chiave ma con SUPABASE_DB_URL: elenco da storage.objects (con psql,
+ *    gia' installato dal lavoro), e prima ancora il controllo che il secchio sia
+ *    davvero pubblico NEL DATABASE (storage.buckets.public): un secchio privato
+ *    senza chiave si ferma con un errore, mai una copia vuota spacciata per buona.
+ * «non-configurato» (uscita 3) resta solo se mancano tutte e due.
+ *
  * Uso: node scripts/copia-foto.mjs <cartella>
- *   FOTO_CHIAVE_SERVIZIO       la chiave di servizio di Supabase (obbligatoria;
- *                              il lavoro la prende dal segreto
+ *   FOTO_CHIAVE_SERVIZIO       la chiave di servizio di Supabase (facoltativa
+ *                              dal 28/11: senza, si usa SUPABASE_DB_URL; il
+ *                              lavoro la prende dal segreto
  *                              SUPABASE_SERVICE_ROLE_KEY. Nome a parte perche'
  *                              nel codice del sito quella chiave si legge solo
  *                              da lib/env.ts, e questo script gira fuori dal sito)
+ *   SUPABASE_DB_URL            la riga del database: serve alla strada senza
+ *                              chiave (l'elenco dei file) e a ricavare l'indirizzo
  *   SUPABASE_URL               https://<progetto>.supabase.co (facoltativa: se
- *                              manca si ricava dall'utente di SUPABASE_DB_URL,
- *                              che nel Session pooler e' «postgres.<progetto>»)
+ *                              manca si ricava da SUPABASE_DB_URL: dall'utente,
+ *                              che nel Session pooler e' «postgres.<progetto>»,
+ *                              o dall'host della connessione diretta
+ *                              «db.<progetto>.supabase.co»)
  *   FOTO_SECCHI                default «products stories reviews». Passano
  *                              SOLO i secchi dichiarati `pubblico: true` in
  *                              lib/storage/regole-secchi.ts (la casa unica
@@ -40,10 +61,12 @@
  *                              qualcuno li scrive qui.
  *   FOTO_TETTO_MB              default 3000: oltre, si ferma e lo dice
  *
- * Uscite: 0 riuscita · 1 fallita · 2 uso sbagliato · 3 non configurata (manca
- * la chiave o l'indirizzo). Il 3 e' distinto apposta: il lavoro notturno lo usa
- * per non riscrivere ogni notte «manca la chiave» nella stessa segnalazione.
+ * Uscite: 0 riuscita · 1 fallita · 2 uso sbagliato · 3 non configurata (mancano
+ * sia la chiave sia la riga del database, o l'indirizzo). Il 3 e' distinto
+ * apposta: il lavoro notturno lo usa per non riscrivere ogni notte «manca la
+ * chiave» nella stessa segnalazione.
  */
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -96,16 +119,77 @@ export const SECCHI_VIETATI = new Set(['kyc-docs']);
 /**
  * @param {string | undefined} dbUrl
  * @returns {string | null}
- * «postgresql://postgres.abcd:pw@aws-0-eu.pooler.supabase.com:5432/postgres» → https://abcd.supabase.co */
+ * «postgresql://postgres.abcd:pw@aws-0-eu.pooler.supabase.com:5432/postgres» → https://abcd.supabase.co
+ * «postgresql://postgres:pw@db.abcd.supabase.co:5432/postgres» (connessione diretta) → https://abcd.supabase.co */
 export function indirizzoDalDb(dbUrl) {
   if (!dbUrl) return null;
   try {
     const u = new URL(dbUrl);
     const m = /^postgres\.([a-z0-9]+)$/i.exec(decodeURIComponent(u.username));
-    return m ? `https://${m[1]}.supabase.co` : null;
+    if (m) return `https://${m[1]}.supabase.co`;
+    const h = /^db\.([a-z0-9]+)\.supabase\.co$/i.exec(u.hostname);
+    return h ? `https://${h[1]}.supabase.co` : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * psql con la riga del database come primo argomento, come scripts/backup-db.sh.
+ * La SQL entra da stdin, cosi' le variabili `:'nome'` sono citate da psql.
+ * @param {string} dbUrl
+ * @param {string} sql
+ * @param {Record<string, string>} variabili
+ * @returns {string}
+ */
+export function eseguiPsql(dbUrl, sql, variabili = {}) {
+  const argomenti = [dbUrl, '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1'];
+  for (const [k, v] of Object.entries(variabili)) argomenti.push('-v', `${k}=${v}`);
+  const r = spawnSync('psql', argomenti, {
+    input: sql,
+    encoding: 'utf8',
+    timeout: SCADENZA_MS,
+    env: { ...process.env, PGCONNECT_TIMEOUT: process.env.PGCONNECT_TIMEOUT || '15' },
+  });
+  if (r.error) throw new Error(`psql non parte: ${r.error.message}`);
+  if (r.status !== 0) throw new Error(`psql e' uscito con ${r.status}: ${String(r.stderr || '').trim().slice(0, 300)}`);
+  return String(r.stdout || '');
+}
+
+/**
+ * La strada senza chiave: l'elenco dei file di un secchio letto da storage.objects.
+ * Prima controlla che il secchio esista e sia PUBBLICO nel database: dall'indirizzo
+ * pubblico un secchio privato risponde «non trovato» a ogni file, e la copia
+ * sembrerebbe solo piena di file spariti.
+ * I nomi viaggiano in esadecimale: un a capo dentro un nome non spezza l'elenco.
+ * @param {{ dbUrl: string, secchio: string, psql?: typeof eseguiPsql }} opzioni
+ * @returns {string[]}
+ */
+export function elencaDalDatabase({ dbUrl, secchio, psql = eseguiPsql }) {
+  const uscita = psql(
+    dbUrl,
+    [
+      "SELECT 'secchio:' || coalesce((SELECT CASE WHEN b.public THEN 'pubblico' ELSE 'privato' END FROM storage.buckets b WHERE b.id = :'secchio'), 'assente');",
+      "SELECT encode(convert_to(o.name, 'UTF8'), 'hex') FROM storage.objects o WHERE o.bucket_id = :'secchio' AND o.name IS NOT NULL ORDER BY o.name;",
+      '',
+    ].join('\n'),
+    { secchio },
+  );
+  const righe = uscita.split('\n').map((r) => r.trim()).filter(Boolean);
+  const testa = righe.shift() ?? '';
+  if (testa === 'secchio:assente') throw new Error(`il secchio ${secchio} non esiste nel database (storage.buckets)`);
+  if (testa === 'secchio:privato') {
+    throw new Error(`il secchio ${secchio} nel database NON e' pubblico: senza la chiave di servizio non si copia (segreto SUPABASE_SERVICE_ROLE_KEY)`);
+  }
+  if (testa !== 'secchio:pubblico') throw new Error(`risposta del database che non capisco per il secchio ${secchio}: «${testa.slice(0, 80)}»`);
+  const file = [];
+  for (const esa of righe) {
+    if (!/^(?:[0-9a-f]{2})+$/i.test(esa)) throw new Error(`nome di file illeggibile dal database nel secchio ${secchio}`);
+    const nome = Buffer.from(esa, 'hex').toString('utf8');
+    if (nome.split('/').pop() === SEGNAPOSTO) continue;
+    file.push(nome);
+  }
+  return file;
 }
 
 /**
@@ -177,10 +261,14 @@ const SPARITO = Symbol('sparito');
 
 async function scaricaUno({ base, chiave, secchio, nome, fetchFn, scadenzaMs, tentativi = 3 }) {
   let ultimo = '';
+  // R01-006 — Senza chiave, l'indirizzo pubblico del file e nessuna intestazione: lo stesso che usa il sito.
+  const indirizzo = chiave
+    ? `${base}/storage/v1/object/${encodeURIComponent(secchio)}/${codifica(nome)}`
+    : `${base}/storage/v1/object/public/${encodeURIComponent(secchio)}/${codifica(nome)}`;
   for (let i = 0; i < tentativi; i++) {
     try {
-      const r = await fetchFn(`${base}/storage/v1/object/${encodeURIComponent(secchio)}/${codifica(nome)}`, {
-        headers: intestazioni(chiave),
+      const r = await fetchFn(indirizzo, {
+        headers: chiave ? intestazioni(chiave) : {},
         signal: AbortSignal.timeout(scadenzaMs),
       });
       if (r.ok) return Buffer.from(await r.arrayBuffer());
@@ -199,14 +287,17 @@ async function scaricaUno({ base, chiave, secchio, nome, fetchFn, scadenzaMs, te
 /**
  * Copia i secchi nella cartella. Restituisce quanti file e quanti byte.
  * Lancia un errore — mai un mezzo successo — se qualcosa non riesce.
- * @param {{ base: string, chiave: string, secchi: string[], cartella: string, pagina?: number,
+ * Con `chiave` elenca e scarica dall'API Storage; senza, con `dbUrl`, elenca da
+ * storage.objects e scarica dagli indirizzi pubblici (R01-006).
+ * @param {{ base: string, chiave?: string, dbUrl?: string, secchi: string[], cartella: string, pagina?: number,
  *   tettoByte?: number, fetchFn?: typeof fetch, scrivi?: (riga: string) => void,
- *   scadenzaMs?: number, pubblici?: Set<string> }} opzioni
+ *   scadenzaMs?: number, pubblici?: Set<string>, psql?: typeof eseguiPsql }} opzioni
  * @returns {Promise<{ file: number, byte: number, spariti: string[], perSecchio: Record<string, number> }>}
  */
 export async function copiaFoto({
   base,
-  chiave,
+  chiave = '',
+  dbUrl = '',
   secchi,
   cartella,
   pagina = 1000,
@@ -214,12 +305,13 @@ export async function copiaFoto({
   fetchFn = fetch,
   scadenzaMs = SCADENZA_MS,
   pubblici = secchiPubblici(),
+  psql = eseguiPsql,
   scrivi = (r) => {
     process.stdout.write(`${r}\n`);
   },
 }) {
   if (!base) throw new Error('manca l indirizzo di Supabase (SUPABASE_URL)');
-  if (!chiave) throw new Error('manca la chiave di servizio (FOTO_CHIAVE_SERVIZIO)');
+  if (!chiave && !dbUrl) throw new Error('manca la chiave di servizio (FOTO_CHIAVE_SERVIZIO) e manca anche la riga del database (SUPABASE_DB_URL)');
   const radice = resolve(cartella);
   let file = 0;
   let byte = 0;
@@ -230,7 +322,9 @@ export async function copiaFoto({
   for (const secchio of secchi) {
     if (SECCHI_VIETATI.has(secchio)) throw new Error(`il secchio ${secchio} non si copia mai`);
     if (!pubblici.has(secchio)) throw new Error(`il secchio ${secchio} non e' pubblico: non entra in questa copia`);
-    const nomi = await elencaSecchio({ base, chiave, secchio, pagina, fetchFn, scadenzaMs });
+    const nomi = chiave
+      ? await elencaSecchio({ base, chiave, secchio, pagina, fetchFn, scadenzaMs })
+      : elencaDalDatabase({ dbUrl, secchio, psql });
     scrivi(`[foto] ${secchio}: ${nomi.length} file da scaricare`);
     for (const nome of nomi) {
       const dove = resolve(radice, secchio, nome);
@@ -264,11 +358,12 @@ async function principale() {
     process.stderr.write('Uso: node scripts/copia-foto.mjs <cartella>\n');
     process.exit(2);
   }
-  const base = (process.env.SUPABASE_URL || indirizzoDalDb(process.env.SUPABASE_DB_URL) || '').replace(/\/+$/, '');
+  const dbUrl = process.env.SUPABASE_DB_URL || '';
+  const base = (process.env.SUPABASE_URL || indirizzoDalDb(dbUrl) || '').replace(/\/+$/, '');
   const chiave = process.env.FOTO_CHIAVE_SERVIZIO || '';
-  if (!chiave || !base) {
+  if ((!chiave && !dbUrl) || !base) {
     process.stderr.write(
-      `[foto] esito-file-foto: non-configurato — manca ${!chiave ? 'la chiave di servizio (FOTO_CHIAVE_SERVIZIO, dal segreto SUPABASE_SERVICE_ROLE_KEY)' : "l'indirizzo SUPABASE_URL"}. Le foto NON sono in copia.\n`,
+      `[foto] esito-file-foto: non-configurato — manca ${!chiave && !dbUrl ? 'la chiave di servizio (FOTO_CHIAVE_SERVIZIO, dal segreto SUPABASE_SERVICE_ROLE_KEY) e manca anche la riga del database (SUPABASE_DB_URL)' : "l'indirizzo SUPABASE_URL"}. Le foto NON sono in copia.\n`,
     );
     process.exit(3);
   }
@@ -276,7 +371,12 @@ async function principale() {
     const tettoByte = tettoDaMb(process.env.FOTO_TETTO_MB);
     const secchi = secchiDaCopiare(process.env.FOTO_SECCHI, (r) => process.stderr.write(`${r}\n`));
     if (secchi.length === 0) throw new Error('nessun secchio pubblico da copiare in FOTO_SECCHI');
-    const esito = await copiaFoto({ base, chiave, secchi, cartella: join(cartella), tettoByte });
+    process.stdout.write(
+      chiave
+        ? '[foto] strada: con la chiave di servizio (elenco e file dall API Storage)\n'
+        : '[foto] strada: senza chiave — elenco da storage.objects (SUPABASE_DB_URL), file dagli indirizzi pubblici dei secchi pubblici\n',
+    );
+    const esito = await copiaFoto({ base, chiave, dbUrl, secchi, cartella: join(cartella), tettoByte });
     const mb = (esito.byte / 1024 / 1024).toFixed(1);
     const spariti = esito.spariti.length ? `; ${esito.spariti.length} spariti fra l'elenco e il download` : '';
     process.stdout.write(`[foto] esito-file-foto: copiati ${esito.file} file (${mb} MB) da ${secchi.join(' ')}${spariti}\n`);

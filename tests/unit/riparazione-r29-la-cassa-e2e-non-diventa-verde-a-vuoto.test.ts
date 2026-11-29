@@ -167,9 +167,9 @@ describe('R29-001 · ① le tre prove dell acquisto vero hanno un corpo che fa n
     };
     visita(f);
     // Le condizioni dei salti: la prima è delle pagine senza JavaScript, che c'era già; la seconda
-    // (onda 2, R11-004) è della sola «la cassa disegna il modulo», a cui basta il database; la terza
-    // è il salto unico delle tre prove dei soldi. Un salto in più, dentro una delle tre prove o
-    // altrove, fa rosso qui.
+    // (onda 2, R11-004) è di «la cassa disegna il modulo» e, dal 28/11 (CUC-R01-004), del
+    // contrassegno, a cui basta il database; la terza è il salto unico delle prove con la carta.
+    // Un salto in più, dentro una delle tre prove o altrove, fa rosso qui.
     expect(salti, 'i salti dello spec sono cambiati: le tre prove non si spengono una per una').toEqual([
       'diagnosi.senzaJavascript, diagnosi.motivo',
       'SENZA_DATABASE_DI_PROVA, PERCHE_SENZA_DATABASE',

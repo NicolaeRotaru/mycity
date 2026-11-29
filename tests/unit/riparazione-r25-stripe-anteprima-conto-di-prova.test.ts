@@ -15,8 +15,9 @@ const stato = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/api/middleware', () => {
-  const conUtente = (_o: unknown, gestore: (ctx: Record<string, unknown>) => unknown) => (req: Request) =>
-    gestore({ user: { id: 'u-1', email: 'forno@esempio.it' }, profile: { role: stato.ruolo }, req, params: {} });
+  // onda3 R17-009 — Il portiere passa alle rotte il client di chi chiama (supaUtente): qui è lo stesso finto di getServerSupabase.
+  const conUtente = (_o: unknown, gestore: (ctx: Record<string, unknown>) => unknown) => async (req: Request) =>
+    gestore({ user: { id: 'u-1', email: 'forno@esempio.it' }, profile: { role: stato.ruolo }, req, params: {}, supaUtente: await (await import('@/lib/supabase/server')).getServerSupabase() });
   return { withAuthRateLimit: conUtente, withSellerAuthRateLimit: conUtente };
 });
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));

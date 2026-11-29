@@ -24,6 +24,17 @@ import { PREZZO_ABBONAMENTO_MESE } from '@/app/seller/earnings/commissione';
 import { scritturaFacoltativa, scritturaObbligatoria } from './esito';
 import { KIND_SERVIZI } from './tipi-abbonamento';
 
+/**
+ * 28/11/2026 (onda3 R17-006) — GLI AVVISI DELL'ABBONAMENTO SONO AVVISI DI SERVIZIO, NON D'ORDINE.
+ *
+ * Si scrivevano con `category: 'order'`, e il giro delle notifiche push tratta 'order' come
+ * «Aggiornamenti ordini» (`vuole_notifica`, migrazione 115): il negoziante che spegneva gli
+ * aggiornamenti d'ordine non riceveva più nemmeno «Pagamento abbonamento non riuscito», l'avviso
+ * che gli dice che fra poco la vetrina si ferma. 'system' è la categoria degli avvisi di servizio,
+ * che non si spengono: abbonamento attivo, pagamento rifiutato, due abbonamenti.
+ */
+const CATEGORIA_DEGLI_AVVISI_DELL_ABBONAMENTO = 'system';
+
 /** Mappa lo stato Stripe della subscription sul nostro enum profili. */
 export function mapSubscriptionStatus(status: Stripe.Subscription.Status): 'active' | 'past_due' | 'canceled' {
   switch (status) {
@@ -153,9 +164,9 @@ export async function handleSellerSubscription(session: Stripe.Checkout.Session)
       if (stato !== 'canceled') {
         scritturaFacoltativa(
           await admin.from('notifications').insert({
-            category: 'order',
+            category: CATEGORIA_DEGLI_AVVISI_DELL_ABBONAMENTO,
             user_id: sellerId,
-            title: '⚠️ Hai due abbonamenti',
+            title: 'Hai due abbonamenti',
             body: `Risultano due abbonamenti venditore (${PREZZO_ABBONAMENTO_MESE}/mese). Disdici quello in più da «Gestisci abbonamento» e scrivici per il rimborso.`,
             link: '/seller/dashboard',
           }),
@@ -190,9 +201,9 @@ export async function handleSellerSubscription(session: Stripe.Checkout.Session)
     await admin.from('notifications').insert({
       // #33 — la categoria decide se la persona vuole ancora ricevere
       // questo tipo di avviso: senza, gli interruttori non spegnevano niente.
-      category: 'order',
+      category: CATEGORIA_DEGLI_AVVISI_DELL_ABBONAMENTO,
       user_id: sellerId,
-      title: '✅ Abbonamento attivo',
+      title: 'Abbonamento attivo',
       body: `Il tuo abbonamento venditore (${PREZZO_ABBONAMENTO_MESE}/mese) è attivo. Grazie!`,
       link: '/seller/dashboard',
     }),
@@ -268,9 +279,9 @@ export async function handleInvoicePaymentFailed(invoice: Stripe.Invoice) {
       await admin.from('notifications').insert({
         // #33 — la categoria decide se la persona vuole ancora ricevere
         // questo tipo di avviso: senza, gli interruttori non spegnevano niente.
-        category: 'order',
+        category: CATEGORIA_DEGLI_AVVISI_DELL_ABBONAMENTO,
         user_id: r.id,
-        title: '⚠️ Pagamento abbonamento non riuscito',
+        title: 'Pagamento abbonamento non riuscito',
         body: 'Non siamo riusciti ad addebitare l’abbonamento mensile. Aggiorna il metodo di pagamento.',
         link: '/seller/dashboard',
       }),
@@ -303,9 +314,9 @@ export async function fatturaServiziRifiutata(subscriptionId: string | null): Pr
   );
   scritturaFacoltativa(
     await admin.from('notifications').insert({
-      category: 'order',
+      category: CATEGORIA_DEGLI_AVVISI_DELL_ABBONAMENTO,
       user_id: (data as { seller_id: string }).seller_id,
-      title: '⚠️ Pagamento dell’abbonamento non riuscito',
+      title: 'Pagamento dell’abbonamento non riuscito',
       body: 'Non siamo riusciti ad addebitare l’abbonamento dei servizi di questo mese. Scrivici dall’Aiuto e lo sistemiamo insieme.',
       link: PERCORSO_ABBONAMENTO,
     }),

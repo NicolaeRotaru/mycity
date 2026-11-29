@@ -10,15 +10,18 @@ import { accendi, clicca } from './aiuti/schermo';
 const src = readFileSync('app/checkout/page.tsx', 'utf8');
 
 describe('R19-004 · «Ho già un account» salva la bozza prima di uscire', () => {
-  it('il link verso l\'accesso ha un onClick che salva la bozza', () => {
-    const m = src.match(/<Link href="\/sign-in\?returnTo=\/checkout"([^>]*)>/);
-    expect(m).not.toBeNull();
-    expect(m![1]).toMatch(/onClick=\{salvaLaBozzaPerAccesso\}/);
+  // Onda 3 R05-012 — il link salva la bozza solo nella memoria della scheda (prova montata in
+  // tests/unit/onda3-r05-012-ho-gia-un-account-bozza-nella-scheda.test.ts); «Ordina» nella memoria del browser.
+  it('il link verso l\'accesso ha un onClick che salva la bozza (nella scheda)', () => {
+    expect(src).toMatch(/<Link href="\/sign-in\?returnTo=\/checkout" onClick=\{\(\) => salvaLaBozzaPerAccesso\('scheda'\)\}/);
   });
   it('il salvataggio passa da bozzaDaSalvare (che segna quando è stata scelta, senza scadenza) ed è lo stesso di «Ordina»', () => {
     const i = src.indexOf('const salvaLaBozzaPerAccesso');
     expect(i).toBeGreaterThan(0);
-    expect(src.slice(i, i + 700)).toMatch(/localStorage\.setItem\('mc_checkout_draft', JSON\.stringify\(bozzaDaSalvare\(/);
+    const corpo = src.slice(i, i + 1400);
+    expect(corpo).toMatch(/const bozza = JSON\.stringify\(bozzaDaSalvare\(/);
+    expect(corpo).toMatch(/sessionStorage\.setItem\('mc_checkout_draft', bozza\)/);
+    expect(corpo).toMatch(/localStorage\.setItem\('mc_checkout_draft', bozza\)/);
     const h = src.indexOf('const handleSubmit');
     expect(src.slice(h)).toMatch(/if \(!authUser\) \{[\s\S]{0,900}salvaLaBozzaPerAccesso\(\);\s*router\.push\('\/sign-in\?returnTo=\/checkout'\)/);
   });

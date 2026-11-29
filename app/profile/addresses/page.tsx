@@ -69,12 +69,21 @@ export default function AddressesPage() {
       const prima = editing ? addresses.find((a) => a.id === editing) : undefined;
       const stessoIndirizzo =
         !!prima && prima.address === form.address && prima.city === form.city && prima.zip === form.zip;
-      let lat: number | null = stessoIndirizzo ? form.lat : null;
-      let lng: number | null = stessoIndirizzo ? form.lng : null;
-      // R03-014 — Stesso indirizzo con le coordinate già buone (cambia solo il telefono, il nome…):
-      // la ricerca non serve, quindi non si fa e un suo 429 non blocca il salvataggio.
-      const daCercare = lat == null || lng == null;
-      if (daCercare) try {
+      /**
+       * 28/11/2026 (onda 3, R19-004) — RISALVARE LO STESSO INDIRIZZO RIFÀ LA RICERCA.
+       *
+       * Con lo stesso testo le coordinate restavano quelle di prima, senza chiedere niente (R03-014).
+       * Ma la ricerca è cambiata il 26/11 (R27-001): chi aveva salvato una via del centro con quella
+       * vecchia può avere le coordinate di una via omonima di Podenzano, e la cassa gli dice «troppo
+       * lontano» anche se risalva. Adesso la
+       * ricerca si rifà sempre; le coordinate di prima restano solo come ripiego per lo stesso testo:
+       * se la ricerca non risponde (429, rete) o non trova niente, il salvataggio passa con quelle,
+       * come prima. Un 429 blocca solo un indirizzo cambiato, che senza ricerca non avrebbe posizione.
+       */
+      const diPrima = stessoIndirizzo && form.lat != null && form.lng != null ? { lat: form.lat, lng: form.lng } : null;
+      let lat: number | null = null;
+      let lng: number | null = null;
+      try {
         // 🟠-15: geocoding via proxy server-side (UA corretto, rate-limit, timeout).
         const res = await fetch('/api/geocode', {
           method: 'POST',
@@ -83,13 +92,18 @@ export default function AddressesPage() {
         });
         // R03-014 — Il rifiuto per troppe richieste non è «posizione non trovata»: non si salva
         // senza coordinate in silenzio, il modulo resta aperto e si riprova fra poco.
-        if (res.status === 429) return { posizioneNonTrovata: false, troppeRichieste: true };
-        const json = await res.json();
+        // R19-004 — Con lo stesso testo invece le coordinate di prima ci sono: si salva con quelle.
+        if (res.status === 429 && !diPrima) return { posizioneNonTrovata: false, troppeRichieste: true };
+        const json = res.status === 429 ? null : await res.json();
         if (json && json.lat != null && json.lng != null) {
           lat = json.lat;
           lng = json.lng;
         }
       } catch {}
+      if ((lat == null || lng == null) && diPrima) {
+        lat = diPrima.lat;
+        lng = diPrima.lng;
+      }
 
       const payload = { ...form, lat, lng, user_id: user.id };
       // Senza posizione l'ordine si fa lo stesso (la cerca il server): lo si dice al cliente.
@@ -216,7 +230,7 @@ export default function AddressesPage() {
             />
           </div>
           <Input
-            label="Note per il rider"
+            label="Note per il fattorino"
             value={form.notes ?? ''}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
             placeholder="Citofono, piano…"

@@ -41,7 +41,8 @@ describe('/come-funziona dice come si paga davvero', () => {
   it('senza la chiave Stripe (come in produzione) non nomina Stripe né la carta', async () => {
     const testo = await paginaConChiave('');
     expect(testo).toMatch(/Paghi in contanti alla consegna/);
-    expect(testo).toMatch(/al rider quando arriva/);
+    // R10-004 — al cliente si dice «fattorino», non «rider».
+    expect(testo).toMatch(/contanti alla consegna: al fattorino quando arriva/);
     expect(testo).not.toMatch(/Stripe/);
     expect(testo).not.toMatch(/carta/i);
   });

@@ -46,6 +46,16 @@ function catena(scriviConMock: boolean) {
   };
   c.lt = () => { finestraDiTempo = true; return c; };
   for (const filtro of ['eq', 'is', 'not', 'or']) c[filtro] = () => c;
+  // onda3 R17-002 — Il turno della cancellazione (`update…select`, lib/account/turno-della-cancellazione.ts):
+  // questo finto è il database di prima della migrazione 999zd, senza la colonna del turno, e il giro
+  // torna alla rilettura di prima. Il turno vero ha la sua prova (onda3-r17-002-…).
+  c.select = () => ({
+    then: (risolvi: (v: unknown) => unknown) =>
+      Promise.resolve({
+        data: null,
+        error: { code: 'PGRST204', message: "Could not find the 'deletion_processing_at' column of 'profiles' in the schema cache" },
+      }).then(risolvi),
+  });
   return c;
 }
 

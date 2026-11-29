@@ -76,9 +76,30 @@ function chiaveDiCifraturaV2(): Buffer {
   return crypto.createHmac('sha256', segreto()).update('disiscrizione:cifratura:v2').digest();
 }
 
+/**
+ * 28/11/2026 (onda 3, R14-002) — LO STESSO INDIRIZZO HA SEMPRE LO STESSO GETTONE.
+ *
+ * Il vettore iniziale era casuale: ogni invio della stessa email portava un link diverso, quindi un
+ * corpo diverso. Con la chiave di idempotenza di Resend (la coda la passa, una per riga) il secondo
+ * tentativo della stessa riga arrivava con «stessa chiave, corpo diverso» (409), e il client lo
+ * contava come spedito senza poter sapere se il primo tentativo era partito davvero: se Resend aveva
+ * conservato sotto la chiave una risposta d'errore, la promozione mai partita risultava spedita.
+ *
+ * Adesso il vettore si ricava dal dato stesso (HMAC con una chiave sua, derivata con HKDF come quella
+ * di cifratura ma con un contesto diverso): lo stesso indirizzo con lo stesso ambito dà lo stesso
+ * gettone, quindi lo stesso corpo, e Resend con la stessa chiave risponde quello che aveva risposto la
+ * prima volta, partita o errore. Due dati diversi hanno due vettori diversi: in GCM il vettore si
+ * ripete solo con lo stesso testo, che non rivela niente di più (è lo schema «SIV»). Chi ha il link
+ * poteva già disiscrivere quell'indirizzo: un gettone fisso non gli dà niente di nuovo.
+ */
+function vettoreDelDato(dato: string): Buffer {
+  const chiave = Buffer.from(crypto.hkdfSync('sha256', segreto(), 'mycity:disiscrizione', 'vettore:v3', 32));
+  return crypto.createHmac('sha256', chiave).update(dato).digest().subarray(0, 12);
+}
+
 export function firmaDisiscrizione(email: string, ambito: AmbitoDisiscrizione): string {
   const dato = `${email.trim().toLowerCase()}:${ambito}`;
-  const iv = crypto.randomBytes(12);
+  const iv = vettoreDelDato(dato);
   const cifra = crypto.createCipheriv('aes-256-gcm', chiaveDiCifratura(), iv);
   const cifrato = Buffer.concat([cifra.update(dato, 'utf8'), cifra.final()]);
   const etichetta = cifra.getAuthTag();

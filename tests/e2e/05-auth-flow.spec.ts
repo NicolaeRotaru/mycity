@@ -52,12 +52,14 @@ test.describe('Auth flow', () => {
   test('sign-up form has role selector', async ({ page, request }) => {
     await servePaginaViva(request, '/sign-up');
     await page.goto('/sign-up');
-    // Nel piede ci sono «Diventa venditore» e «Diventa rider»: cerco le tre scelte del ruolo
+    // Nel piede ci sono «Diventa venditore» e «Diventa rider»: cerco le scelte del ruolo
     // dentro il contenuto principale, non in tutta la pagina.
+    // 28/11/2026 (onda3 R07-008) — Le scelte sono due, Acquirente e Venditore: dalla decisione 1 del
+    // 26/10 dal sito non ci si iscrive come «Rider» (lib/fattorini-di-persona.ts).
     const principale = page.getByRole('main');
     await expect(principale.getByText('Acquirente', { exact: false }).first()).toBeVisible();
     await expect(principale.getByText('Venditore', { exact: false }).first()).toBeVisible();
-    await expect(principale.getByText('Rider', { exact: false }).first()).toBeVisible();
+    await expect(principale.getByText('Rider', { exact: false })).toHaveCount(0);
   });
 
   test('sign-up requires Terms acceptance', async ({ page, request }) => {

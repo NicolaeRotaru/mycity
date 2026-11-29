@@ -3,6 +3,7 @@ import { ShoppingCart, Truck, Undo2, Settings, Store, Bike, Search, Mail, Messag
 import { linkWhatsApp } from '@/lib/contatto-whatsapp';
 import { indirizzoContatto, mailtoContatto } from '@/lib/contatti-pubblici';
 import { temiDellaSpedizione } from '@/lib/promesse-pubbliche';
+import { PAGINA_FATTORINI } from '@/lib/fattorini-di-persona';
 
 export const metadata = {
   title: 'Centro assistenza · MyCity',
@@ -53,11 +54,14 @@ const TOPICS = [
     desc: 'Apri il tuo negozio, gestisci prodotti e ordini.',
     href: '/sell',
   },
+  // 28/11/2026 (onda3 R07-008, cucitura) — Diceva «Nuovo su MyCity? Ti candidi dal sito» e mandava a
+  // «Lavora con noi»: dal 26/10 (decisione 1) i fattorini li cerchiamo di persona e dal sito non ci si
+  // candida. La scheda porta alla pagina dei fattorini, con la stessa frase delle altre porte.
   {
     icon: Bike,
     title: 'Diventa rider',
-    desc: 'Lavora con noi consegnando ordini in città. Nuovo su MyCity? Ti candidi dal sito. Hai già un account cliente? Leggi qui sotto.',
-    href: '/lavora-con-noi',
+    desc: 'Per ora i fattorini li cerchiamo di persona: leggi come fare.',
+    href: PAGINA_FATTORINI,
   },
 ];
 

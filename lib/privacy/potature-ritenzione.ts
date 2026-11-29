@@ -60,6 +60,27 @@ export const MESI_DEI_MESSAGGI_DEI_CONTATTI = 24;
 const MESI_DELLE_SEGNALAZIONI_DECISE = 12;
 
 /**
+ * 28/11/2026 (onda 3, R02-006) — QUANTO RESTA IL REGISTRO DELLE AZIONI (`audit_logs`).
+ *
+ * Il registro di chi ha fatto cosa (approvazioni, sospensioni, documenti caricati, rimborsi) non
+ * aveva una riga nell'informativa: nessuno sapeva quanto restano indirizzo IP e dettagli, e i nomi
+ * di sedici account cancellati erano ancora lì. Dopo questi mesi la notte azzera indirizzo IP,
+ * programma di navigazione e dettagli (`metadata`); la copia nel registro di sorveglianza
+ * (`activity_events`, categoria «moderation», scritta da lib/audit.ts) perde i dettagli dopo
+ * `MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA`. L'informativa (app/privacy/page.tsx) legge questi due
+ * numeri: la prova `onda3-r02-006-registro-delle-azioni` li confronta con la potatura.
+ */
+export const MESI_DEL_REGISTRO_DELLE_AZIONI = 12;
+export const MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA = 14;
+
+/**
+ * 28/11/2026 (onda 3, CUC-R17-003) — La riga del registro col codice del conto Stripe collegato da
+ * chiudere a mano dopo una cancellazione (lib/account/cancellazione.ts la scrive con questo nome):
+ * i suoi dettagli non si azzerano dopo `MESI_DEL_REGISTRO_DELLE_AZIONI`.
+ */
+export const AZIONE_CONTO_STRIPE_DA_CHIUDERE = 'account.cancellazione.conto_stripe_da_chiudere';
+
+/**
  * 13/11/2026 (R21-012) — Quanti mesi resta un prodotto fra gli «Ultimi visti» dall'ultima volta
  * che lo si è guardato. Gli «Ultimi visti» si scrivono solo col consenso ai cookie statistici:
  * sono un dato di analitica, e per l'analitica l'informativa promette 14 mesi (gli stessi delle
@@ -303,7 +324,7 @@ export function potatureDiRitenzione(adessoMs: number): Potatura[] {
       fai: (admin) => esigi(admin
         .from('audit_logs')
         .update({ ip: null, user_agent: null })
-        .lt('created_at', mesi(12))
+        .lt('created_at', mesi(MESI_DEL_REGISTRO_DELLE_AZIONI))
         .not('ip', 'is', null)),
     },
     // `metadata` e `summary` sono i campi che contengono i valori vecchi e nuovi
@@ -320,15 +341,22 @@ export function potatureDiRitenzione(adessoMs: number): Potatura[] {
       fai: (admin) => esigi(admin
         .from('activity_events')
         .update({ metadata: null, summary: null })
-        .lt('created_at', mesi(14))
+        .lt('created_at', mesi(MESI_DEL_RIASSUNTO_DI_SORVEGLIANZA))
         .or('metadata.not.is.null,summary.not.is.null')),
     },
+    // 28/11/2026 (onda 3, CUC-R17-003) — TRANNE IL CODICE DEL CONTO STRIPE DA CHIUDERE.
+    // Chi cancella l'account da negozio o da fattorino lascia aperto il suo conto Stripe collegato; il
+    // suo codice (acct_…) resta solo nei dettagli della riga `AZIONE_CONTO_STRIPE_DA_CHIUDERE`
+    // (lib/account/cancellazione.ts), ed è quello che serve per chiuderlo. Azzerarlo dopo 12 mesi,
+    // col conto magari ancora aperto, voleva dire perdere l'unico modo di ritrovarlo. L'informativa
+    // (app/privacy/page.tsx) dice l'eccezione.
     {
       cosa: 'audit_logs.metadata',
       fai: (admin) => esigi(admin
         .from('audit_logs')
         .update({ metadata: null })
-        .lt('created_at', mesi(12))
+        .lt('created_at', mesi(MESI_DEL_REGISTRO_DELLE_AZIONI))
+        .not('action', 'eq', AZIONE_CONTO_STRIPE_DA_CHIUDERE)
         .not('metadata', 'is', null)),
     },
     // 098 — `product_views` cresceva senza fine: una riga per ogni visita a una

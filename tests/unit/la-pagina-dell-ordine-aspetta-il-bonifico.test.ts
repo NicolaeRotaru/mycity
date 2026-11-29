@@ -270,11 +270,9 @@ describe('dopo le rotte vere: la pagina dice il bonifico, con la cifra dei conta
     // apre anche un reso e il negozio lo approva. `decide` guarda il massimo restituibile PRIMA di
     // prendere il turno: risponde 409 col motivo, invece di prendere il turno e far rifiutare il
     // rimborso a `refundOrder` con un «riprova» che non riuscirà mai.
-    await reclamoChiuso(4000);
-    expect(ordine().payment_status).toBe('REFUNDED');
-    const avvisiPrima = finto.db.tabelle.notifications.filter((n) => n.title === '💶 Bonifico di rimborso da fare').length;
-    expect(avvisiPrima).toBe(1);
-
+    // Onda 3, R18-004 — Il reso nato DOPO il rimborso pieno non nasce più (la regola della pagina,
+    // lib/ordini/un-altro-reso.ts): qui la cliente lo apre prima che il reclamo si chiuda, e il freno
+    // di `decide` resta quello che ferma il secondo rimborso.
     finto.utente = 'giulia';
     const aperto = await (apriReso as unknown as Rotta)(
       new Request('http://localhost/api/returns/create', json({ orderId: ORDINE, reason: 'CHANGED_MIND' })),
@@ -282,6 +280,11 @@ describe('dopo le rotte vere: la pagina dice il bonifico, con la cifra dei conta
     );
     expect(aperto.status).toBe(201);
     const id = (await aperto.json()).id as string;
+
+    await reclamoChiuso(4000);
+    expect(ordine().payment_status).toBe('REFUNDED');
+    const avvisiPrima = finto.db.tabelle.notifications.filter((n) => n.title === 'Bonifico di rimborso da fare').length;
+    expect(avvisiPrima).toBe(1);
     const rpcPrima = finto.db.rpc.length;
     const resoPrima = JSON.stringify(finto.db.tabelle.returns.find((r) => r.id === id));
     finto.utente = 'negozio';
@@ -293,7 +296,7 @@ describe('dopo le rotte vere: la pagina dice il bonifico, con la cifra dei conta
     expect(JSON.stringify(await deciso.json())).toContain('già stato rimborsato per intero');
     expect(JSON.stringify(finto.db.tabelle.returns.find((r) => r.id === id)), 'il reso è cambiato: il negozio ha preso il turno').toBe(resoPrima);
     expect(finto.db.rpc.slice(rpcPrima).map((x) => x.nome)).not.toContain('accumula_rimborso');
-    expect(finto.db.tabelle.notifications.filter((n) => n.title === '💶 Bonifico di rimborso da fare')).toHaveLength(1);
+    expect(finto.db.tabelle.notifications.filter((n) => n.title === 'Bonifico di rimborso da fare')).toHaveLength(1);
 
     const testo = await cosaLeggeIlCliente(ordine());
     expect(testo).toContain('Rimborso di 40,00 € con un bonifico');

@@ -14,11 +14,21 @@ import { confirmDialog } from '@/components/ConfirmDialog';
 import { apiErrorMessage, friendlyError } from '@/lib/errors';
 import { caricaImmagine } from '@/lib/storage/carica-immagine';
 import { attributoAccept } from '@/lib/storage/regole-secchi';
+import { SECCHIO_PUBBLICO } from '@/lib/storage/percorso-caricamento';
+import {
+  DURATA_LINK_FOTO_RESO,
+  SECCHIO_DEI_RESI,
+  cartellaDelleFotoDelReso,
+  riferimentoFotoPrivata,
+  secchioDelleFotoDelReso,
+  secchioMancante,
+} from '@/lib/storage/foto-del-reso';
 import { acceptSenzaHeic, avvisoFotoHeic, senzaHeic } from '@/lib/immagini/heic-in-jpeg';
 import { recessoAperto, ultimoGiornoDelRecesso } from '@/lib/ordini/termine-del-recesso';
 import { MOTIVO_RIPENSAMENTO } from '@/lib/ordini/recesso';
 import { nomeDellaRigaOrdine, type RigaOrdine } from '@/lib/ordini/riga-ordine';
 import { formatPrice } from '@/lib/format';
+import { articoliGiaRimborsati, percheNonSiChiedeUnAltroReso, type ResoGiaChiesto } from '@/lib/ordini/un-altro-reso';
 import { useTranslations } from 'next-intl';
 import { Package, RefreshCw, AlertTriangle, MessageSquare, Clock, Pencil, type LucideIcon } from 'lucide-react';
 
@@ -55,6 +65,13 @@ const STATI_RITIRABILI = ['REQUESTED', 'APPROVED'];
 const TUTTO_L_ORDINE = 'tutto';
 type RigaDaRendere = RigaOrdine & { id: string; quantity?: number | null; unit_price?: number | string | null; variant_label?: string | null };
 
+/**
+ * 28/11/2026 (onda3 R04-002) — Una foto allegata: cosa si salva nel reso (`riferimento`), cosa
+ * si guarda qui (`anteprima`: per il magazzino chiuso un link a scadenza) e dove sta il file,
+ * per toglierlo davvero quando il cliente la stacca.
+ */
+type FotoDelReso = { riferimento: string; anteprima: string; secchio: string; percorso: string };
+
 export default function NewReturnPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -64,12 +81,13 @@ export default function NewReturnPage() {
   const [reason, setReason] = useState<string>('');
   const [cosaRendo, setCosaRendo] = useState<string>('');
   const [notes, setNotes] = useState('');
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<FotoDelReso[]>([]);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState<any>(null);
   const [loaded, setLoaded] = useState(false);
   const [resoAperto, setResoAperto] = useState<{ id: string; status: string } | null>(null);
+  const [resiRimborsati, setResiRimborsati] = useState<ResoGiaChiesto[]>([]);
   const [ritiroInCorso, setRitiroInCorso] = useState(false);
   // 5/11/2026 — Una lettura caduta non è «ordine non trovato»: si offre «Riprova».
   const [letturaFallita, setLetturaFallita] = useState(false);
@@ -78,13 +96,17 @@ export default function NewReturnPage() {
   useEffect(() => {
     (async () => {
       setLetturaFallita(false);
-      const [{ data, error }, { data: aperti }] = await Promise.all([
+      const [{ data, error }, { data: aperti }, rimborsati] = await Promise.all([
         supabase
           .from('orders')
-          .select('id, total_price, delivered_at, created_at, delivery_status, payment_method, stripe_payment_intent, wallet_applied_cents, order_items ( id, quantity, unit_price, product_name, variant_label, products ( name ) )')
+          .select('id, total_price, delivered_at, created_at, delivery_status, payment_method, payment_status, stripe_payment_intent, wallet_applied_cents, order_items ( id, quantity, unit_price, product_name, variant_label, products ( name ) )')
           .eq('id', params.id)
           .single(),
         supabase.from('returns').select('id, status').eq('order_id', params.id).in('status', STATI_APERTI).limit(1),
+        // R18-004 — Anche i resi già rimborsati: la stessa regola della rotta (lib/ordini/un-altro-reso.ts).
+        // Se la lettura cade si decide come prima, sui soli aperti: il server ha comunque l'ultima parola.
+        (async () => supabase.from('returns').select('status, order_item_id').eq('order_id', params.id).in('status', ['REFUNDED']))()
+          .catch(() => ({ data: null })),
       ]);
       // PGRST116 = nessuna riga (id inesistente o ordine non tuo): quello sì è «non trovato».
       if (error && (error as { code?: string }).code !== 'PGRST116') {
@@ -94,6 +116,8 @@ export default function NewReturnPage() {
       }
       setOrder(data);
       setResoAperto((aperti as Array<{ id: string; status: string }> | null)?.[0] ?? null);
+      const letti = (rimborsati as { data?: unknown } | null)?.data;
+      setResiRimborsati(Array.isArray(letti) ? (letti as ResoGiaChiesto[]).filter((r) => r?.status === 'REFUNDED') : []);
       setLoaded(true);
     })();
   }, [params.id, tentativo]);
@@ -124,7 +148,16 @@ export default function NewReturnPage() {
   const chiaveRipensamento = order?.id ? `${order.id}|${articoloScelto ?? ''}` : null;
   const [esitiRipensamento, setEsitiRipensamento] = useState<Record<string, string | null>>({});
   const [ripensamentoChiestoPer, setRipensamentoChiestoPer] = useState<string | null>(null);
+  // 28/11/2026 (onda3 R04-001) — LA DOMANDA CADUTA SI DICE E SI RIFÀ. Prima, se la domanda non
+  // riusciva, quella riga restava «già chiesta» per sempre: «Ho cambiato idea» restava scelto senza
+  // una parola, e su un pane il cliente scopriva il rifiuto solo dopo aver compilato tutto. Ora la
+  // pagina dice che non ha potuto verificare e offre «Riprova la verifica». La scelta resta: senza
+  // risposta la pagina non decide al buio, e all'invio decide comunque il server.
+  const [domandeCadute, setDomandeCadute] = useState<Record<string, true>>({});
   const rifiutoRipensamento = chiaveRipensamento ? (esitiRipensamento[chiaveRipensamento] ?? null) : null;
+  const verificaCaduta =
+    !!chiaveRipensamento && reason === MOTIVO_RIPENSAMENTO && !!domandeCadute[chiaveRipensamento] &&
+    !(chiaveRipensamento in esitiRipensamento);
   useEffect(() => {
     if (!chiaveRipensamento || reason !== MOTIVO_RIPENSAMENTO || ripensamentoChiestoPer === chiaveRipensamento) return;
     if (chiaveRipensamento in esitiRipensamento) return;
@@ -132,15 +165,23 @@ export default function NewReturnPage() {
     const chiave = chiaveRipensamento;
     const domanda = new URLSearchParams({ orderId: String(order.id) });
     if (articoloScelto) domanda.set('orderItemId', articoloScelto);
+    const caduta = () => setDomandeCadute((prima) => ({ ...prima, [chiave]: true }));
+    setDomandeCadute((prima) => {
+      if (!prima[chiave]) return prima;
+      const resto = { ...prima };
+      delete resto[chiave];
+      return resto;
+    });
     (async () => {
       try {
         const r = await fetch(`/api/returns/create?${domanda.toString()}`);
-        if (!r.ok) return;
+        if (!r.ok) return caduta();
         const json = (await r.json()) as { rifiuto?: string | null };
         const rifiuto = typeof json.rifiuto === 'string' ? json.rifiuto : null;
         setEsitiRipensamento((prima) => ({ ...prima, [chiave]: rifiuto }));
       } catch {
-        /* domanda non riuscita: decide il server all'invio */
+        // Domanda non riuscita: la pagina lo dice e offre di riprovare; all'invio decide il server.
+        caduta();
       }
     })();
   }, [chiaveRipensamento, order?.id, articoloScelto, reason, ripensamentoChiestoPer, esitiRipensamento]);
@@ -194,13 +235,34 @@ export default function NewReturnPage() {
       // primo livello sia l'identita' di chi carica, e da qui quel livello non si vede piu'.
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Sessione scaduta');
-      const { publicUrl } = await caricaImmagine(supabase, {
-        file,
-        userId: user.id,
-        cartella: `returns/${params.id}`,
-        etichetta: file.name,
-      });
-      setPhotos((p) => [...p, publicUrl]);
+      // 28/11/2026 (onda3 R04-002) — Nel magazzino chiuso dei resi quando ha la sua regola
+      // (lib/storage/foto-del-reso.ts), se no in `products` come prima. Se il magazzino chiuso
+      // nel deposito non c'è ancora, si ripiega su `products`: il cliente la foto la allega lo stesso.
+      const carica = (secchio: string) =>
+        caricaImmagine(supabase, {
+          file,
+          userId: user.id,
+          secchio,
+          cartella: cartellaDelleFotoDelReso(secchio, params.id),
+          etichetta: file.name,
+        });
+      let secchio = secchioDelleFotoDelReso();
+      let esito: Awaited<ReturnType<typeof carica>>;
+      try {
+        esito = await carica(secchio);
+      } catch (e) {
+        if (secchio === SECCHIO_PUBBLICO || !secchioMancante(e)) throw e;
+        secchio = SECCHIO_PUBBLICO;
+        esito = await carica(secchio);
+      }
+      let foto: FotoDelReso = { riferimento: esito.publicUrl, anteprima: esito.publicUrl, secchio, percorso: esito.percorso };
+      if (secchio === SECCHIO_DEI_RESI) {
+        const { data: firmato } = await supabase.storage
+          .from(SECCHIO_DEI_RESI)
+          .createSignedUrl(esito.percorso, DURATA_LINK_FOTO_RESO);
+        foto = { ...foto, riferimento: riferimentoFotoPrivata(esito.percorso), anteprima: firmato?.signedUrl ?? '' };
+      }
+      setPhotos((p) => [...p, foto]);
     } catch (e) {
       // Qui il messaggio grezzo del deposito arrivava al cliente senza passare da
       // nessuna traduzione: «The object exceeded the maximum allowed size», in
@@ -226,7 +288,7 @@ export default function NewReturnPage() {
           orderItemId: articoloScelto,
           reason,
           notes: notes || undefined,
-          photoUrls: photos,
+          photoUrls: photos.map((f) => f.riferimento),
         }),
       });
       const data = await r.json();
@@ -385,6 +447,46 @@ export default function NewReturnPage() {
     );
   }
 
+  /**
+   * 28/11/2026 (onda 3, R18-004) — LA STESSA REGOLA DELLA ROTTA E DELLA PAGINA DELL'ORDINE.
+   * Il modulo guardava solo i resi aperti: su un ordine già rimborsato per intero (o col reso
+   * dell'intero ordine già rimborsato) si compilava tutto, e il server — che prima lo accettava —
+   * adesso lo rifiuta. Lo si dice qui, prima di far compilare (lib/ordini/un-altro-reso.ts).
+   */
+  const nonSiPuo = percheNonSiChiedeUnAltroReso({ resi: resiRimborsati, pagamento: order.payment_status ?? null });
+  if (nonSiPuo) {
+    return (
+      <div className="container mx-auto max-w-xl px-4 py-8">
+        <Link href={`/orders/${params.id}`} className="text-sm text-primary-700 hover:underline">
+          ← Torna all&apos;ordine
+        </Link>
+        <div className="mt-4 rounded-2xl bg-white p-6 shadow-sm-neutral ring-1 ring-cream-300">
+          <h1 className="text-2xl font-bold text-ink-900">Qui il reso non si può chiedere</h1>
+          <p className="mt-3 text-ink-700">{nonSiPuo}</p>
+          <p className="mt-2 text-ink-700">
+            Se c&apos;è un problema con quello che hai ricevuto, scrivici: la garanzia legale vale due anni.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link
+              href="/contact"
+              className="rounded-lg bg-primary-700 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-800"
+            >
+              Scrivici
+            </Link>
+            <Link
+              href={`/orders/${params.id}`}
+              className="rounded-lg border border-cream-300 px-4 py-2 text-sm font-semibold text-ink-800 hover:border-primary-300"
+            >
+              Torna all&apos;ordine
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  // Gli articoli con un reso già rimborsato non si scelgono di nuovo (gli altri sì).
+  const giaRimborsati = articoliGiaRimborsati(resiRimborsati);
+
   return (
     <div className="container mx-auto max-w-xl px-4 py-8">
       <Link href={`/orders/${params.id}`} className="text-sm text-primary-700 hover:underline">
@@ -400,13 +502,16 @@ export default function NewReturnPage() {
           <fieldset className="mb-6">
             <legend className="block text-sm font-medium text-ink-700">Cosa vuoi rendere?</legend>
             <div className="mt-2 space-y-2">
-              {righe.map((riga) => (
-                <label key={riga.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-cream-300 p-3 hover:bg-cream-50">
+              {righe.map((riga) => {
+                const giaReso = giaRimborsati.has(riga.id);
+                return (
+                <label key={riga.id} className={`flex items-center gap-3 rounded-lg border border-cream-300 p-3 ${giaReso ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-cream-50'}`}>
                   <input
                     type="radio"
                     name="articolo"
                     value={riga.id}
                     checked={cosaRendo === riga.id}
+                    disabled={giaReso}
                     onChange={(e) => setCosaRendo(e.target.value)}
                     className="h-4 w-4 text-primary-700"
                   />
@@ -415,9 +520,11 @@ export default function NewReturnPage() {
                     {riga.variant_label ? ` · ${riga.variant_label}` : ''}
                     {Number(riga.quantity ?? 1) > 1 ? ` × ${riga.quantity}` : ''}
                     <span className="text-ink-500"> · {formatPrice(Number(riga.unit_price ?? 0) * Number(riga.quantity ?? 1))}</span>
+                    {giaReso && <span className="text-ink-500"> · reso già rimborsato</span>}
                   </span>
                 </label>
-              ))}
+                );
+              })}
               <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-cream-300 p-3 hover:bg-cream-50">
                 <input
                   type="radio"
@@ -459,6 +566,22 @@ export default function NewReturnPage() {
           {rifiutoRipensamento && (
             <p id="ripensamento-escluso" className="text-sm text-ink-600">{rifiutoRipensamento}</p>
           )}
+          {verificaCaduta && (
+            <div role="status" className="rounded-lg bg-cream-100 p-3 text-sm text-ink-700">
+              <p>
+                Non sono riuscito a verificare se questo articolo ammette il ripensamento. Pane, dolci,
+                salumi, latticini, frutta e verdura e i prodotti su ordinazione ne sono esclusi: per
+                loro la richiesta verrebbe rifiutata all&apos;invio.
+              </p>
+              <button
+                type="button"
+                onClick={() => setRipensamentoChiestoPer(null)}
+                className="mt-2 font-semibold text-primary-700 hover:underline"
+              >
+                Riprova la verifica
+              </button>
+            </div>
+          )}
         </div>
         </fieldset>
 
@@ -479,17 +602,32 @@ export default function NewReturnPage() {
           {/* 27/8/2026 (R117) — ogni foto allegata al reso si chiamava «prova»:
               otto foto, otto volte la stessa parola. Almeno si numerano. */}
           {photos.map((p, i) => (
-            <div key={p} className="relative">
-              <img
-                src={p}
-                alt={`Foto ${i + 1} allegata alla richiesta di reso`}
-                loading="lazy"
-                className="h-20 w-20 rounded-lg object-cover ring-1 ring-cream-300"
-              />
-              {/* 5/11/2026 — La foto sbagliata si stacca: prima l'elenco cresceva e basta. */}
+            <div key={p.riferimento} className="relative">
+              {p.anteprima ? (
+                <img
+                  src={p.anteprima}
+                  alt={`Foto ${i + 1} allegata alla richiesta di reso`}
+                  loading="lazy"
+                  className="h-20 w-20 rounded-lg object-cover ring-1 ring-cream-300"
+                />
+              ) : (
+                <span className="flex h-20 w-20 items-center justify-center rounded-lg bg-cream-100 text-xs text-ink-600 ring-1 ring-cream-300">
+                  Foto {i + 1}
+                </span>
+              )}
+              {/* 5/11/2026 — La foto sbagliata si stacca: prima l'elenco cresceva e basta.
+                  28/11/2026 (onda3 R04-002) — …e si toglie anche dall'archivio: prima restava lì,
+                  senza nessun reso che la nominasse, raggiungibile da chi aveva il link. */}
               <button
                 type="button"
-                onClick={() => setPhotos((tutte) => tutte.filter((x) => x !== p))}
+                onClick={() => {
+                  setPhotos((tutte) => tutte.filter((x) => x.riferimento !== p.riferimento));
+                  try {
+                    void Promise.resolve(supabase.storage.from(p.secchio).remove([p.percorso])).catch(() => undefined);
+                  } catch {
+                    /* al meglio: la foto è già fuori dal reso */
+                  }
+                }}
                 aria-label={`Togli la foto ${i + 1}`}
                 // 12/11/2026 (R07-008) — il tasto era 24 px, la metà dei 44 minimi: ora l'area
                 // che si tocca è 44 px e dentro resta il pallino visibile da 24. Sporge di 8 px,
@@ -513,7 +651,7 @@ export default function NewReturnPage() {
                    rotto scattata con l'iPhone non la vedeva nemmeno comparire nella finestra di
                    scelta: il file c'era, il campo lo nascondeva. La lista arriva dalla stessa
                    regola che poi rifiuta il file. */
-                accept={acceptSenzaHeic(attributoAccept())}
+                accept={acceptSenzaHeic(attributoAccept(secchioDelleFotoDelReso()))}
                 className="sr-only"
                 onChange={(e) => {
                   const f = e.target.files?.[0];

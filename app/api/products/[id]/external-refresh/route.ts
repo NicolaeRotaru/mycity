@@ -113,6 +113,13 @@ async function doRefresh(
       .from('products')
       .update({ external_sync_status: 'error' })
       .eq('id', id);
+    // Onda 3 (R09-003) — L'ora dell'errore nel database: il freno di sei ore parte da qui, per ogni
+    // copia del sito (ritentoDopoErroreConsentito). A parte e senza guardare l'esito: prima della
+    // migrazione 999y la colonna non c'e', e lo stato 'error' qui sopra si scrive lo stesso.
+    await admin
+      .from('products')
+      .update({ external_sync_error_at: new Date().toISOString() })
+      .eq('id', id);
     return { data: null, errore: err };
   }
 }
@@ -155,7 +162,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
   const gate = await rateLimitAsync({ key: `ext-refresh:${id}`, max: 1, windowMs: 30 * 60_000 });
   // R04-011 (revisione) — Un prodotto in errore si ritenta al massimo ogni sei
   // ore, come quando il freno era scrivere «aggiornato adesso».
-  const ritentoOk = row.external_sync_status !== 'error' || (gate.allowed && (await ritentoDopoErroreConsentito(id)));
+  const inErrore = row.external_sync_status === 'error';
+  const ritentoOk = !inErrore || (gate.allowed && (await ritentoDopoErroreConsentito(id)));
   if (gate.allowed && ritentoOk) {
     const admin = getAdminSupabase();
     const { data: claimed } = await admin
@@ -172,8 +180,12 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
         row.external_source_url,
         row.external_marketplace,
         row.external_sync_status,
-        row.external_sync_status === 'error',
+        inErrore,
       );
+    } else if (inErrore) {
+      // Onda 3 (R09-003) — Il refresh l'ha preso un'altra richiesta: questa non ritenta, e il
+      // permesso di sei ore che ha appena preso torna al prodotto.
+      await restituisciRitentoDopoErrore(id);
     }
   }
 

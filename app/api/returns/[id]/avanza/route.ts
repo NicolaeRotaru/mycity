@@ -20,6 +20,7 @@ import {
   interoDelRecesso,
   motivoNienteDaRestituire,
   percheIlRecessoNonSiChiude,
+  percheIlResoTornatoNonSiChiudeSenzaMotivo,
   percheIlRimborsoDelRecessoNonBasta,
   quantoSiPuoRestituire,
   rigaResaCents,
@@ -32,10 +33,12 @@ import {
   RIMBORSO_PARTITO_MA_NON_REGISTRATO,
   titoloDelResoRimborsato,
 } from '@/lib/rimborsi/bonifici-da-fare';
-import { bonificoDellaChiave } from '@/lib/stripe/elenco-dei-rimborsi';
+import { bonificoDellaChiave, rimborsiGiaScritti } from '@/lib/stripe/elenco-dei-rimborsi';
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 import { scriviCampanella } from '@/lib/ordini/campanella';
 import { formatPriceFromCents } from '@/lib/format';
+import { sendEmail } from '@/lib/email/client';
+import { resoChiusoSenzaRimborsoAlClienteTemplate } from '@/lib/rimborsi/email-del-reso-chiuso';
 
 export const runtime = 'nodejs';
 
@@ -149,6 +152,29 @@ async function ilRimborsoDelResoGiaSullaCarta(
   }
 }
 
+/**
+ * Onda 3, R03-004 (collaudo) — Il credito MyCity del rimborso di questo reso è già a diario? (`wallet_ledger`,
+ * motivo `cod_refund`, riferimento `return_<id>`: la chiave che `refundOrder` usa per i resi.) 'guasto' se il
+ * diario non risponde: «non lo so» non è «non c'è».
+ */
+const inContanti = (o: OrdineDaRimborsare): boolean => !o.stripe_payment_intent && o.payment_method === 'cod';
+
+async function ilCreditoDelResoADiario(retId: string): Promise<boolean | 'guasto'> {
+  try {
+    const { data, error } = await getAdminSupabase()
+      .from('wallet_ledger')
+      .select('delta_cents')
+      .eq('reason', 'cod_refund')
+      .eq('ref', `return_${retId}`)
+      .maybeSingle();
+    if (error) return 'guasto';
+    return !!data;
+  } catch (err) {
+    logger.error('[returns/avanza] diario del credito non letto', { returnId: retId, err });
+    return 'guasto';
+  }
+}
+
 async function handler(req: NextRequest, user: { id: string }, params: { id: string }): Promise<NextResponse> {
   let body;
   try {
@@ -209,6 +235,21 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
         'La merce è già in viaggio o in negozio: la richiesta non si può più ritirare. Scrivi al negozio.',
       );
     }
+    /**
+     * 28/11/2026 (onda 3, R03-012) — IL RESO APPROVATO COL RIMBORSO NON SI RITIRA.
+     *
+     * «Approva» con l'importo (`decide`) scrive APPROVED e la cifra, poi emette il rimborso. Se il cliente
+     * ritirava la richiesta in quei secondi, il ritiro passava da APPROVED: al negozio arrivava «↩ Il
+     * cliente ha ritirato la richiesta di reso» mentre il rimborso partiva lo stesso, e il giro dei
+     * bonifici vedeva l'ordine senza reso aperto. Un reso APPROVED con la cifra del rimborso e senza il suo
+     * riferimento ha il rimborso in volo (o già uscito, con la scrittura sul reso caduta): non si ritira.
+     * Se il rimborso non parte, `decide` rimette il reso in attesa, e da lì si può ritirare.
+     */
+    if (ret.status === 'APPROVED' && Number(ret.refund_amount_cents ?? 0) > 0 && !ret.refund_id) {
+      return ApiErrors.conflict(
+        'Il negozio ha approvato il reso con il rimborso: la richiesta non si può più ritirare. Il rimborso lo trovi nella pagina dell’ordine.',
+      );
+    }
   }
 
   // Un «rimborsato» rimasto a meta' si riprende (vedi `ripresa`, piu' sotto).
@@ -221,6 +262,9 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
   if (body.stato === 'CANCELED' && !ritiro) {
     const perche = percheIlRecessoNonSiChiude(ret, Date.now());
     if (perche) return ApiErrors.conflict(perche);
+    // Onda 3, R14-015 — con la merce già tornata in negozio, «senza rimborso» solo col motivo scritto.
+    const senzaMotivo = percheIlResoTornatoNonSiChiudeSenzaMotivo(ret, body.note);
+    if (senzaMotivo) return ApiErrors.conflict(senzaMotivo);
   }
 
   const admin = getAdminSupabase();
@@ -251,6 +295,17 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
    * cliente senza soldi: allora «rimborsato» li finisce (vedi `manca`, piu' sotto).
    */
   let giaSullOrdine: { segno: string; centesimi: number } | null = null;
+  /**
+   * 28/11/2026 (onda 3, R03-004) — IL RIMBORSO IN CREDITO DI QUESTO RESO E' GIA' FINITO.
+   *
+   * Sui contanti pagati col credito MyCity il rimborso finito lascia sull'ordine il segno
+   * `wallet:return_<id>` (lib/stripe/payout.ts). Se poi cadeva la scrittura sul reso, coi passi normali:
+   *  · «rimborsato» su un rimborso PIENO trovava il residuo a zero e rispondeva «già rimborsato per
+   *    intero»: il reso non si chiudeva mai «rimborsato» (sulla carta lo fa `ilRimborsoDelResoGiaSullaCarta`);
+   *  · «chiudi senza rimborso» passava, e al cliente arrivava «chiuso senza rimborso» col credito in tasca.
+   * Adesso «rimborsato» lo registra (`refundOrder` riconosce il segno e non rifà niente), e «chiudi» non passa.
+   */
+  let giaColCredito = false;
 
   if (body.stato === 'REFUNDED' || body.stato === 'CANCELED') {
     const { data, error: errOrdine } = await conRipiegoSchema(
@@ -266,6 +321,20 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
         : ApiErrors.notFound('Ordine del reso non trovato');
     }
     giaSullOrdine = bonificoDellaChiave(ordine as { stripe_refund_id?: string | null }, `return_${ret.id}`);
+    giaColCredito = rimborsiGiaScritti(ordine as { stripe_refund_id?: string | null }).has(`wallet:return_${ret.id}`);
+    /**
+     * Onda 3, R03-004 (collaudo) — IL CREDITO A DIARIO VALE QUANTO IL SEGNO.
+     * Il segno nasce con la quota del negozio: se cade quella scrittura (o il processo muore dopo il
+     * credito) il segno non c'è, ma il credito di `return_<id>` è a diario. Su un contante con un rimborso
+     * deciso si guarda anche il diario: «chiudi senza rimborso» non passa, e «rimborsato» (quando il
+     * residuo non basta, più sotto) lascia a `refundOrder` di finire quota e segno. Un diario che non
+     * risponde ferma la chiusura («riprova»).
+     */
+    if (body.stato === 'CANCELED' && !giaColCredito && inContanti(ordine) && Number(ret.refund_amount_cents ?? 0) > 0) {
+      const aDiario = await ilCreditoDelResoADiario(ret.id);
+      if (aDiario === 'guasto') return ApiErrors.unavailable('Non riesco a controllare il rimborso del reso: riprova tra poco.');
+      giaColCredito = aDiario;
+    }
   }
 
   /**
@@ -280,7 +349,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     return ApiErrors.conflict(`Un reso in ${ret.status} non può passare a ${body.stato}.`);
   }
 
-  if (body.stato === 'CANCELED' && giaSullOrdine) {
+  if (body.stato === 'CANCELED' && (giaSullOrdine || giaColCredito)) {
     return ApiErrors.conflict(
       'Il rimborso di questo reso è già partito: non si può chiudere «senza rimborso». ' +
         'Segna la merce come ricevuta e poi il reso come rimborsato: il rimborso non si ripete, si registra.',
@@ -319,10 +388,17 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
     // 26/11/2026 (R04-012) — Ma non in silenzio: se il negozio aveva chiesto un'altra cifra, lo sa (campanella qui sotto).
     if (giaSullaCarta && giaSullaCarta.centesimi !== importoRimborso) cifraChiesta = importoRimborso;
     if (giaSullaCarta) importoRimborso = giaSullaCarta.centesimi;
-    if (!giaSullaCarta && rimborsabile.perche !== 'ok') {
+    // Onda 3, R03-004 — Oppure e' il rimborso in credito di questo reso, gia' uscito (vedi `giaColCredito`):
+    // col segno `refundOrder` lo restituisce senza rifarlo; senza il segno (credito a diario) finisce quota e
+    // segno. In tutti e due i casi, se la cifra e' un'altra, lo dice.
+    if (!giaSullaCarta && !giaColCredito && inContanti(ordine) && (rimborsabile.perche !== 'ok' || importoRimborso > residuoCent)) {
+      giaColCredito = (await ilCreditoDelResoADiario(ret.id)) === true;
+    }
+    const giaUscito = !!giaSullaCarta || giaColCredito;
+    if (!giaUscito && rimborsabile.perche !== 'ok') {
       return ApiErrors.conflict(motivoNienteDaRestituire(rimborsabile.perche));
     }
-    if (!giaSullaCarta && importoRimborso > residuoCent) {
+    if (!giaUscito && importoRimborso > residuoCent) {
       return ApiErrors.invalidRequest(
         `Il rimborso non può superare quello che resta dell ordine: al massimo ${formatPriceFromCents(residuoCent)}.`,
       );
@@ -334,7 +410,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
      * il motivo (merce rovinata o usata oltre la prova), che arriva al cliente.
      * Vale anche per l'amministratore.
      */
-    if (!giaSullaCarta && eUnRecesso(ret)) {
+    if (!giaUscito && eUnRecesso(ret)) {
       let righe: RigaDellOrdine[] | null = null;
       if (ret.order_item_id) {
         const { data: lette, error: errRighe } = await admin
@@ -423,7 +499,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
         });
         try {
           await notifyAdmins(
-            '⚠️ Reso bloccato: rimborso non partito',
+            'Reso bloccato: rimborso non partito',
             `Il rimborso del reso ${params.id.slice(0, 6).toUpperCase()} non è partito e il reso è rimasto «rimborsato»: ` +
               `nessun soldo è uscito. Riportalo a ${statoPrecedente} dal pannello prima di rimborsarlo.`,
             '/admin/orders',
@@ -474,9 +550,9 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
   }
 
   const TITOLO: Record<string, string> = {
-    SHIPPED_BACK: '📦 Reso: merce in viaggio',
-    RECEIVED: '📥 Reso: merce ricevuta dal negozio',
-    CANCELED: '✕ Reso chiuso senza rimborso',
+    SHIPPED_BACK: 'Reso: merce in viaggio',
+    RECEIVED: 'Reso: merce ricevuta dal negozio',
+    CANCELED: 'Reso chiuso senza rimborso',
   };
   await scriviCampanella(admin, {
     // #33 — la categoria decide se la persona vuole ancora ricevere questo
@@ -490,11 +566,33 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
       body.stato === 'REFUNDED'
         ? titoloDelResoRimborsato({ importoCents: importoRimborso, bonificoCents })
         : ritiro
-          ? '↩ Il cliente ha ritirato la richiesta di reso'
+          ? 'Il cliente ha ritirato la richiesta di reso'
           : TITOLO[body.stato],
     body: body.note ?? null,
     link: ritiro ? `/seller/orders/${ret.order_id}` : `/orders/${ret.order_id}`,
   }, { dove: 'returns-avanza', ordine: ret.order_id, reso: ret.id });
+  /**
+   * 28/11/2026 (onda 3, R14-015) — IL RESO CHIUSO SENZA RIMBORSO DAL NEGOZIO ARRIVA AL CLIENTE PER EMAIL.
+   * Prima solo la campanella, mentre il rifiuto da `decide` manda l'email col motivo. Con la merce già
+   * tornata è lo stesso rifiuto, per un'altra porta: il cliente lo legge, col motivo (obbligatorio da
+   * RECEIVED, qui sopra). Il ritiro del cliente non manda niente a lui. Best-effort, una per reso.
+   */
+  if (body.stato === 'CANCELED' && !ritiro && ret.buyer_id) {
+    try {
+      const { data: cliente } = await admin.auth.admin.getUserById(ret.buyer_id);
+      const email = cliente?.user?.email;
+      if (email) {
+        const t = resoChiusoSenzaRimborsoAlClienteTemplate({ orderId: ret.order_id, merceTornata: statoPrecedente === 'RECEIVED', nota: body.note ?? null });
+        const res = await sendEmail({
+          to: email, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale',
+          idempotencyKey: `reso-chiuso:${ret.id}`, rimandaA: ret.buyer_id,
+        });
+        if (!res.ok) logger.warn('[returns/avanza] email del reso chiuso senza rimborso non partita', { returnId: ret.id });
+      }
+    } catch (e) {
+      logger.warn('[returns/avanza] email del reso chiuso senza rimborso non partita', { returnId: ret.id, e });
+    }
+  }
   if (body.stato === 'REFUNDED' && cifraChiesta !== null && comando.autorizzato && comando.sellerOrdine) {
     await scriviCampanella(admin, {
       category: 'order',

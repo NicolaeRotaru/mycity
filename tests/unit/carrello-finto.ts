@@ -50,6 +50,8 @@ export function finto(tabelle: Record<string, Riga[]>, opzioni: { prima124?: boo
       insert: (v: Riga | Riga[]) => (righe.push(...(Array.isArray(v) ? v : [v])), q),
       eq: (c: string, v: unknown) => (filtri.push((r) => r[c] === v), q),
       neq: (c: string, v: unknown) => (filtri.push((r) => r[c] !== v), q),
+      // R18-013 — `is(colonna, null)`: la scrittura del turno sui contanti in consegna lo chiede.
+      is: (c: string, v: unknown) => (filtri.push((r) => (r[c] ?? null) === v), q),
       lt: (c: string, v: unknown) => (filtri.push((r) => String(r[c]) < String(v)), q),
       in: (c: string, vs: unknown[]) => (filtri.push((r) => vs.includes(r[c])), q),
       contains: (c: string, v: string) => {

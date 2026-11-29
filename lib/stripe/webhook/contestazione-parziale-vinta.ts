@@ -93,7 +93,7 @@ export async function restituisciLeQuoteParziali(dispute: Stripe.Dispute, orders
     const conto = (negozio as { stripe_account_id?: string | null } | null)?.stripe_account_id;
     if (!conto) {
       await notifyAdmins(
-        '⚠️ Contestazione vinta: quota del negozio da restituire a mano',
+        'Contestazione vinta: quota del negozio da restituire a mano',
         `Ordine ${o.id}: la contestazione ${dispute.id} è vinta, ma il negozio non ha un conto Stripe collegato. Vanno restituiti ${formatPriceFromCents(quota)}.`,
         '/admin/payouts',
       );
@@ -120,7 +120,7 @@ export async function restituisciLeQuoteParziali(dispute: Stripe.Dispute, orders
     } catch (e) {
       logger.error('[stripe] contestazione parziale vinta: quota del negozio non restituita', { orderId: o.id, e });
       await notifyAdmins(
-        '⚠️ Contestazione vinta: quota del negozio da restituire a mano',
+        'Contestazione vinta: quota del negozio da restituire a mano',
         `Ordine ${o.id}: la contestazione ${dispute.id} è vinta, ma il bonifico che restituisce al negozio ${formatPriceFromCents(quota)} non è partito (${e instanceof Error ? e.message : 'errore sconosciuto'}). Prima di rifarlo guarda su Stripe se c'è già.`,
         '/admin/payouts',
       );

@@ -7,6 +7,7 @@ import { writeAudit } from '@/lib/audit';
 import { cancelloEtaServer } from '@/lib/maggiore-eta';
 import { rispostaPerErroreDatabase } from '@/lib/api/errore-database';
 import { documentiObbligatoriDelFattorino } from '@/lib/admin/regole-approvazione';
+import { logger } from '@/lib/logger';
 
 export const runtime = 'nodejs';
 
@@ -35,6 +36,11 @@ const MESSAGGIO_DOCUMENTO_MANCANTE: Partial<Record<string, string>> = {
  * Onfido, il fornitore è la revisione manuale (id «manual_…»): la decisione la
  * prende una persona, e il sorvegliante (operational-alerts, punto 4) avvisa
  * l'amministratore dopo 48 ore, per i negozi e per i fattorini.
+ *
+ * 28/11/2026 (onda 3, R16-004) — La decisione di quella persona adesso chiude lo stato: «Approva» in
+ * /api/admin/users/[id]/moderate scrive APPROVED, «Rifiuta» REJECTED (solo su una revisione manuale
+ * ancora PENDING). Una verifica di Onfido resta del fornitore, e senza il suo webhook (che non c'è)
+ * resta aperta: vale solo se un giorno si accende Onfido, che al lancio non c'è.
  */
 // Rate limit: 5 check / ora — costo Onfido ~€1.5 a check, anti-abuse
 export const POST = withAuthRateLimit({ name: 'kyc-start', max: 5, windowMs: 60 * 60_000 }, async ({ user }): Promise<NextResponse> => {
@@ -44,7 +50,7 @@ export const POST = withAuthRateLimit({ name: 'kyc-start', max: 5, windowMs: 60 
   const { data: profile, error: erroreProfilo } = await admin
     .from('profiles')
     .select(`
-      id, role,
+      id, role, approval_status,
       legal_first_name, legal_last_name, legal_fiscal_code, legal_birth_date,
       business_vat_number,
       kyc_id_doc_front_url, kyc_id_doc_back_url, kyc_selfie_url,
@@ -188,6 +194,38 @@ export const POST = withAuthRateLimit({ name: 'kyc-start', max: 5, windowMs: 60 
     return rispostaPerErroreDatabase(erroreSalvataggio, 'kyc/start-check', 'Non sono riuscito a registrare la verifica: riprova tra poco');
   }
 
+  /**
+   * 28/11/2026 (onda 3, R19-002) — IL FATTORINO RESPINTO CHE RIMANDA I DOCUMENTI TORNA IN CODA.
+   *
+   * Luca viene respinto per la polizza scaduta, carica quella nuova e riavvia la verifica: qui si
+   * scrivevano solo i campi del fornitore e `approval_status` restava 'rejected'. La coda dello staff
+   * legge solo 'pending' (app/admin/users), quindi nessuno lo riesaminava; e la potatura dei respinti
+   * (migrations/320, `documenti_da_cancellare_respinti`) contava i 90 giorni dal rifiuto e cancellava
+   * anche i documenti nuovi. Per il negozio «ho mandato di nuovo» passa da /api/seller/apply; per il
+   * fattorino non esisteva.
+   *
+   * Adesso, a verifica avviata, il fattorino respinto torna «in attesa» con l'ora della nuova
+   * richiesta: lo staff lo vede in coda («Inviata il …»), e la potatura dei respinti non lo prende più.
+   * Scrittura condizionata: solo se è ancora 'rejected' (mai uno sospeso, approvato o già in attesa).
+   * Se non riesce, la verifica resta avviata e lo si scrive nel registro: non si risponde errore a chi
+   * ha già caricato tutto.
+   */
+  let rimessoInCoda = false;
+  if (profile.role === 'rider' && (profile as { approval_status?: string | null }).approval_status === 'rejected') {
+    try {
+      const { data: rimessi, error: erroreCoda } = await admin
+        .from('profiles')
+        .update({ approval_status: 'pending', approval_requested_at: new Date().toISOString() })
+        .eq('id', user.id)
+        .eq('approval_status', 'rejected')
+        .select('id');
+      if (erroreCoda) logger.error('[kyc] fattorino respinto non rimesso in coda', { userId: user.id, err: erroreCoda.message });
+      rimessoInCoda = Array.isArray(rimessi) && rimessi.length > 0;
+    } catch (e) {
+      logger.error('[kyc] fattorino respinto non rimesso in coda', { userId: user.id, err: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
   // 🟠-23: traccia in audit_logs la decisione KYC terminale. 5/11/2026 (S05): anche
   // l'INVIO (PENDING) lascia la sua riga, con l'ora: kyc_provider_checked_at si
   // sovrascrive a ogni tentativo, il registro no.
@@ -196,7 +234,10 @@ export const POST = withAuthRateLimit({ name: 'kyc-start', max: 5, windowMs: 60 
     action: result.status === 'APPROVED' ? 'kyc.approve' : 'kyc.submit',
     targetTable: 'profiles',
     targetId: user.id,
-    metadata: { role: profile.role, providerCheckId: result.providerCheckId ?? null, stato: result.status, via: 'start-check' },
+    metadata: {
+      role: profile.role, providerCheckId: result.providerCheckId ?? null, stato: result.status, via: 'start-check',
+      ...(rimessoInCoda ? { rimessoInCoda: true } : {}),
+    },
   });
 
   return NextResponse.json({ status: result.status, providerCheckId: result.providerCheckId, vatCheck }, { status: 200 });

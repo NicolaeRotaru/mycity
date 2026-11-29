@@ -29,7 +29,7 @@ export function paymentIntentDi(dispute: Stripe.Dispute): string | null {
 export async function richiestaSulBuonoSoloAvviso(dispute: Stripe.Dispute): Promise<boolean> {
   if (!eUnaRichiestaDiInformazioni(dispute)) return false;
   await notifyAdmins(
-    'ℹ️ La banca chiede informazioni su un pagamento',
+    'La banca chiede informazioni su un pagamento',
     `Richiesta di informazioni ${dispute.id} su un pagamento senza ordini (forse un buono regalo) — ${formatPriceFromCents(dispute.amount ?? 0)}. Per ora nessun soldo tolto e il buono resta valido: se la banca la trasforma in una contestazione vera, il buono va annullato a mano.`,
     '/admin/disputes',
   );
@@ -53,7 +53,7 @@ export async function buonoDaRiattivareDopoLaVittoria(dispute: Stripe.Dispute): 
   const buono = data as { code?: string; voided_cents?: number | null; void_reason?: string | null; voided_at?: string | null } | null;
   if (!buono?.voided_at || buono.void_reason !== 'disputed') return;
   await notifyAdmins(
-    '⚠️ Contestazione vinta: buono regalo da riattivare',
+    'Contestazione vinta: buono regalo da riattivare',
     `La contestazione ${dispute.id} è vinta, ma il buono ${buono.code} era stato annullato all'apertura (${formatPriceFromCents(buono.voided_cents ?? 0)} tolti fra saldo e credito). Va riattivato a mano.`,
     '/admin/disputes',
   );

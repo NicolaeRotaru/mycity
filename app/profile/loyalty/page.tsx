@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { isAuthSessionMissingError } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase/client';
 import { friendlyError } from '@/lib/errors';
-import { formatPrice } from '@/lib/format';
+import { formatPrice, pluralize } from '@/lib/format';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
@@ -201,7 +201,7 @@ export default function LoyaltyPage() {
             {next.tier && (
               <div className="text-right">
                 <p className="text-xs opacity-80">{/^[AEIOU]/i.test(TIER_META[next.tier].label) ? "All'" : 'Al '}{TIER_META[next.tier].label}</p>
-                <p className="text-sm font-bold">{NUMERO_IT.format(next.remaining)} punti</p>
+                <p className="text-sm font-bold">{pluralize(next.remaining, 'punto', 'punti', (n) => NUMERO_IT.format(n))}</p>
               </div>
             )}
           </div>
@@ -234,7 +234,7 @@ export default function LoyaltyPage() {
         </p>
         {convertiblePoints >= 100 ? (
           <Button onClick={() => convert.mutate(convertiblePoints)} loading={convert.isPending} icon={Wallet}>
-            Converti {NUMERO_IT.format(convertiblePoints)} punti in {formatPrice(convertibleEuro)}
+            Converti {pluralize(convertiblePoints, 'punto', 'punti', (n) => NUMERO_IT.format(n))} in {formatPrice(convertibleEuro)}
           </Button>
         ) : (
           <p className="text-sm text-ink-400">Ti servono almeno 100 punti per convertire.</p>

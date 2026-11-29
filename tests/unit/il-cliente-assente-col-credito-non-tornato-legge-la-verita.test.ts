@@ -73,6 +73,8 @@ const admin = {
         const c: Record<string, unknown> = {
           eq: () => c,
           neq: () => c,
+          // R18-013 — coi contanti in consegna il turno chiede anche «incasso non ancora registrato».
+          is: () => c,
           // La scrittura che prende il turno: passa solo se l'ordine non è già annullato.
           select: () => {
             if (db.ordine.delivery_status === 'CANCELED') return Promise.resolve({ data: [], error: null });

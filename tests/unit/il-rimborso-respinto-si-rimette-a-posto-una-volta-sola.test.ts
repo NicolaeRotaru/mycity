@@ -99,7 +99,7 @@ function ordineConDueRimborsi(extra: Riga = {}): Riga {
 const ordine = (id = 'o1') => stato.db.tabelle.orders!.find((r) => r.id === id)!;
 const registro = () => stato.db.tabelle.stripe_event_log?.find((r) => r.event_id === stato.evento.id);
 const avvisiAgliAmministratori = () =>
-  stato.db.tabelle.notifications!.filter((n) => n.title === '⚠️ Rimborso rifiutato dalla banca');
+  stato.db.tabelle.notifications!.filter((n) => n.title === 'Rimborso rifiutato dalla banca');
 /** Il segno «lavorato» sull'avviso va in timeout: la rotta risponde 200 lo stesso. */
 const segnoLavoratoCade = (s: { tabella: string; valori: unknown }) =>
   s.tabella === 'stripe_event_log' && (s.valori as Riga | null)?.processed === true ? TIMEOUT : null;

@@ -196,7 +196,8 @@ describe('le prove di consegna quando il cliente cancella l account', () => {
     expect(aggiornati).toEqual([
       {
         id: 'ordine-1',
-        valori: { cash_photo_url: null, delivery_photo_url: null, cash_signature_url: null },
+        // onda3 R17-004 — anche la quarta colonna, la firma della consegna.
+        valori: { cash_photo_url: null, delivery_photo_url: null, cash_signature_url: null, delivery_signature_url: null },
       },
     ]);
   });

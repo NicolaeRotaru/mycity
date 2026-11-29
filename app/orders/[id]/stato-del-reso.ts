@@ -9,7 +9,10 @@
  * Gli stati «aperti» sono gli stessi che blocca il server
  * (app/api/returns/create/route.ts): finche' uno e' aperto, un secondo reso non parte.
  */
-export type RigaReso = { id: string; status: string; created_at: string | null };
+import { percheNonSiChiedeUnAltroReso } from '@/lib/ordini/un-altro-reso';
+
+/** `order_item_id` assente (non letto) vale come reso dell'intero ordine: la lettura prudente. */
+export type RigaReso = { id: string; status: string; created_at: string | null; order_item_id?: string | null };
 
 const APERTI: Record<string, string> = {
   REQUESTED: 'Reso richiesto: il negozio deve ancora rispondere',
@@ -33,12 +36,22 @@ export type StatoDelReso = {
   aperto: boolean;
 };
 
-/** Il reso piu' recente decide cosa vede il cliente; nessun reso → `null` (si mostra il pulsante). */
-export function statoDelReso(resi: RigaReso[] | null | undefined): StatoDelReso | null {
-  if (!resi || resi.length === 0) return null;
-  const aperto = resi.find((r) => r.status in APERTI);
+/**
+ * Il reso piu' recente decide cosa vede il cliente; nessun reso → `null` (si mostra il pulsante).
+ *
+ * 28/11/2026 (onda 3, R18-004) — «Se ne puo' chiedere un altro» lo decide la stessa regola della rotta
+ * che crea il reso e del modulo (lib/ordini/un-altro-reso.ts): prima qui c'era una regola sua, e il
+ * server ne usava un'altra. `pagamento` (payment_status dell'ordine), se chi chiama lo passa: un
+ * ordine rimborsato per intero senza nessun reso (dall'amministrazione, da un reclamo) non offre
+ * piu' «Richiedi reso».
+ */
+export function statoDelReso(resi: RigaReso[] | null | undefined, pagamento?: string | null): StatoDelReso | null {
+  const elenco = resi ?? [];
+  const aperto = elenco.find((r) => r.status in APERTI);
   if (aperto) return { testo: APERTI[aperto.status], sePuoChiederne: false, aperto: true };
-  const ultimo = [...resi].sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))[0];
-  if (ultimo.status === 'REFUNDED') return { testo: CHIUSI.REFUNDED, sePuoChiederne: false, aperto: false };
-  return { testo: CHIUSI[ultimo.status] ?? 'Richiesta di reso registrata', sePuoChiederne: true, aperto: false };
+  if (pagamento === 'REFUNDED') return { testo: 'Ordine già rimborsato per intero', sePuoChiederne: false, aperto: false };
+  if (elenco.length === 0) return null;
+  const ultimo = [...elenco].sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))[0];
+  const sePuoChiederne = percheNonSiChiedeUnAltroReso({ resi: elenco, pagamento }) === null;
+  return { testo: CHIUSI[ultimo.status] ?? 'Richiesta di reso registrata', sePuoChiederne, aperto: false };
 }

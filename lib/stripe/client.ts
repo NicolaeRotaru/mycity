@@ -484,8 +484,9 @@ export async function createConnectLoginLink(accountId: string): Promise<{ url: 
 }
 
 /**
- * Aliquota commissione marketplace (10%, IVA inclusa: la regola e la frase stanno in
- * app/seller/earnings/commissione.ts, IVA_SULLA_COMMISSIONE).
+ * Aliquota commissione marketplace (10%; come si scrive l'IVA lo dice
+ * app/seller/earnings/commissione.ts, IVA_SULLA_COMMISSIONE: sospesa finché il commercialista
+ * non conferma il regime).
  * Funzione PURA: applica solo la percentuale all'importo passato. La BASE
  * imponibile (SOLO il subtotale prodotti, MAI spedizione/consegna) è decisa da
  * computeOrderSplit. La costante è centralizzata in lib/constants (client-safe)
@@ -523,6 +524,16 @@ export function computeApplicationFeeCents(amountCents: number): number {
  * dentro l'addebito, che e' quello da cui partono i due bonifici.
  *
  * Invariante: sellerPayout + applicationFee + deliveryFee + shipping === total
+ *
+ * 28/11/2026 (R13-001) — LO SCONTO DI MYCITY QUI PESA SUL NEGOZIO, E CHI LO PAGA NON È DECISO.
+ * `totalCents` arriva già scontato (codice sconto e sconto del ritiro, lib/ordini/prezzi.ts): su
+ * 20 € di pane con 5 € di codice il netto è 13,50 € e non i 18 € del «10% del venduto» che i testi
+ * del negozio promettono. Oggi non succede (codici spenti, sconto del ritiro a zero), e una prova
+ * tiene chiusa la porta finché la scelta non c'è: tests/unit/onda3-r13-001-chi-paga-lo-sconto.test.ts.
+ * Se lo paga MyCity, la base qui diventa totale + quota del codice, e con la carta il bonifico al
+ * negozio supera l'addebito della stessa charge (`source_transaction`, lib/stripe/payout.ts): la
+ * quota dello sconto va versata dal saldo della piattaforma. Se lo paga il negozio, va scritto in
+ * Guadagni, Aiuto e Termini prima di riaccendere i codici.
  */
 export function computeOrderSplit(args: {
   totalCents: number;

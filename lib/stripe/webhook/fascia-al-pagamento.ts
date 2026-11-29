@@ -34,6 +34,7 @@ import { escapeHtml } from '@/lib/html-escape';
 import { idDaChiave, notifyAdmins, provaAMandare } from './comune';
 import { scritturaFacoltativa } from './esito';
 import { merceDelCarrello } from './quadratura';
+import { chiudiLaRivendicazioneDelCarrello } from './rivendicazione-del-codice';
 
 type Admin = ReturnType<typeof getAdminSupabase>;
 
@@ -69,6 +70,15 @@ export async function rimborsaLaFasciaPersa(
   }
   logger.error('[stripe] fascia non più possibile al pagamento: rimborso', { pendingCheckoutId, motivo });
   const pagamento = typeof session.payment_intent === 'string' ? session.payment_intent : null;
+  // 28/11/2026 (onda 3, R18-002) — LA CARTA GIÀ TORNATA NON È UN GUASTO DA RITENTARE, NEANCHE QUI.
+  // Il carrello scaduto e la quadratura lo sanno già (pagamento-senza-ordine.ts, R13-014/015): se la
+  // carta è già stata rimborsata per intero (dal cruscotto, mentre questo avviso falliva) Stripe
+  // risponde `charge_already_refunded`, se è contestata in banca `charge_disputed`. Qui si lanciava:
+  // nessun ordine nasceva, ma Stripe ripeteva l'evento per tre giorni e gli amministratori non
+  // sapevano niente. Adesso sono esiti: il carrello si chiude lo stesso (merce e codice tornano),
+  // gli amministratori leggono com'è andata, e al cliente «ti abbiamo rimborsato» si scrive solo se
+  // il rimborso l'abbiamo fatto adesso. Si lancia ancora per un errore vero, che al secondo colpo può riuscire.
+  let comeEAndato: 'rimborsato' | 'gia-tornato' | 'contestato' = 'rimborsato';
   if (pagamento && (session.amount_total ?? 0) > 0) {
     try {
       await getStripe().refunds.create(
@@ -76,8 +86,15 @@ export async function rimborsaLaFasciaPersa(
         { idempotencyKey: `refund_fascia_${pendingCheckoutId}` },
       );
     } catch (err) {
-      logger.error('[stripe] rimborso per fascia non più possibile non riuscito', { pendingCheckoutId, err });
-      throw err;
+      const e = err as { code?: unknown; raw?: { code?: unknown } } | null;
+      const codice = e?.code ?? e?.raw?.code;
+      if (codice === 'charge_already_refunded') comeEAndato = 'gia-tornato';
+      else if (codice === 'charge_disputed') comeEAndato = 'contestato';
+      else {
+        logger.error('[stripe] rimborso per fascia non più possibile non riuscito', { pendingCheckoutId, err });
+        throw err;
+      }
+      logger.warn('[stripe] fascia non più possibile: la carta era già tornata, nessun rimborso nuovo', { pendingCheckoutId, comeEAndato });
     }
   }
   const esito = await admin
@@ -85,9 +102,9 @@ export async function rimborsaLaFasciaPersa(
     .update({ status: 'CANCELED' })
     .eq('id', pendingCheckoutId)
     .eq('status', 'PENDING')
-    .select('id, groups, coupon_code');
+    .select('id, groups, coupon_code, delivery');
   scritturaFacoltativa(esito, 'carrello chiuso per fascia non più possibile');
-  const carrello = (esito.data as Array<{ groups?: unknown; coupon_code?: string | null }> | null)?.[0];
+  const carrello = (esito.data as Array<{ groups?: unknown; coupon_code?: string | null; delivery?: unknown }> | null)?.[0];
   if (carrello) {
     const merce = merceDelCarrello(carrello.groups);
     if (merce.length > 0) {
@@ -98,12 +115,19 @@ export async function rimborsaLaFasciaPersa(
     if (codice) {
       const { error } = await admin.rpc('release_coupon', { p_code: codice });
       if (error) logger.warn('[stripe] fascia non più possibile: codice sconto non restituito', { pendingCheckoutId, message: error.message });
+      // Onda 3, R14-004 — e la rivendicazione del cliente si chiude, come nel carrello scaduto.
+      else await chiudiLaRivendicazioneDelCarrello(admin, carrello, pendingCheckoutId);
     }
   }
-  await diciloAlCliente(admin, session, pendingCheckoutId, motivo, cliente);
+  if (comeEAndato === 'rimborsato') await diciloAlCliente(admin, session, pendingCheckoutId, motivo, cliente);
+  const rigaDelRimborso = comeEAndato === 'gia-tornato'
+    ? 'La carta risultava già rimborsata per intero: nessun rimborso nuovo, nessun ordine creato.'
+    : comeEAndato === 'contestato'
+      ? 'La carta è contestata in banca: il rimborso automatico non è partito, va guardato su Stripe. Nessun ordine creato.'
+      : 'Rimborsato in automatico, nessun ordine creato.';
   await notifyAdmins(
-    '⚠️ Pagamento rimborsato: fascia non più possibile',
-    `Il carrello ${pendingCheckoutId} è stato pagato quando la fascia scelta non si poteva più servire (${motivo}). Rimborsato in automatico, nessun ordine creato.`,
+    comeEAndato === 'rimborsato' ? '⚠️ Pagamento rimborsato: fascia non più possibile' : 'Fascia non più possibile su una carta già tornata',
+    `Il carrello ${pendingCheckoutId} è stato pagato quando la fascia scelta non si poteva più servire (${motivo}). ${rigaDelRimborso}`,
     '/admin/orders',
     { unaVoltaPer: `fascia-persa:${pendingCheckoutId}` },
   );

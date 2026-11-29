@@ -32,6 +32,9 @@ const { stato } = vi.hoisted(() => {
         store_hours: { mon: giorno, tue: giorno, wed: giorno, thu: giorno, fri: giorno, sat: giorno, sun: [] },
         role: 'seller',
         is_approved: true,
+        // Onda 3, R14-006 — col conto Stripe verificato: la carta si paga solo ai negozi così.
+        stripe_account_id: 'acct_forno',
+        stripe_payouts_enabled: true,
       },
       /** Il forno sta nella vetrina pubblica? In modalità demo no. */
       inVetrina: false,

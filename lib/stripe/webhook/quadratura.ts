@@ -29,6 +29,7 @@ import type { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
 import { notifyAdmins } from './comune';
 import { scritturaFacoltativa } from './esito';
+import { chiudiLaRivendicazioneDelCarrello } from './rivendicazione-del-codice';
 
 /** Il vincolo sugli stati del carrello che, prima della 126, non conosce 'MISMATCH'. */
 export const VINCOLO_STATI_DEL_CARRELLO = 'pending_checkouts_status_check';
@@ -89,12 +90,12 @@ export async function chiudiIlCarrelloPerQuadratura(
       .update({ status })
       .eq('id', pendingCheckoutId)
       .eq('status', 'PENDING')
-      .select('id, groups, coupon_code');
+      .select('id, groups, coupon_code, delivery');
   const primo = await chiudi('MISMATCH');
   const esito = primo.error && mancaLoStatoMismatch(primo.error) ? await chiudi('CANCELED') : primo;
   scritturaFacoltativa(esito, 'carrello chiuso per quadratura fallita');
   if (esito.error) return;
-  const carrello = (esito.data as Array<{ groups?: unknown; coupon_code?: string | null }> | null)?.[0];
+  const carrello = (esito.data as Array<{ groups?: unknown; coupon_code?: string | null; delivery?: unknown }> | null)?.[0];
   if (!carrello) return;
 
   const merce = merceDelCarrello(carrello.groups);
@@ -104,7 +105,7 @@ export async function chiudiIlCarrelloPerQuadratura(
       // Il carrello è già chiuso: né l'avviso ripetuto né il giro lo riprendono.
       logger.error('[stripe] quadratura fallita: merce non rimessa in vendita', { pendingCheckoutId, message: errScaffale.message });
       await notifyAdmins(
-        '⚠️ Merce non rimessa in vendita',
+        'Merce non rimessa in vendita',
         `Il carrello ${pendingCheckoutId} è stato rimborsato perché l'incasso non tornava col preventivo, ma la sua merce (${merce.length} articolo/i) non è tornata in vendita: la giacenza va sistemata a mano.`,
         '/admin/orders',
       );
@@ -115,5 +116,7 @@ export async function chiudiIlCarrelloPerQuadratura(
   if (codice) {
     const { error: errCodice } = await admin.rpc('release_coupon', { p_code: codice });
     if (errCodice) logger.warn('[stripe] quadratura fallita: codice sconto non restituito', { pendingCheckoutId, message: errCodice.message });
+    // Onda 3, R14-004 — e la rivendicazione del cliente si chiude, come nel carrello scaduto.
+    else await chiudiLaRivendicazioneDelCarrello(admin, carrello, pendingCheckoutId);
   }
 }

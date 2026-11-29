@@ -111,7 +111,9 @@ describe('chi aspetta l approvazione non gira in tondo', () => {
     conProfilo('rider', false);
     const res = await middleware(richiesta('/rider/onboarding', SESSIONE_VALIDA()));
     expect(res.status).toBe(307);
-    expect(new URL(res.headers.get('location')!).pathname).toBe('/');
+    // 28/11/2026 (onda3 R07-008, R07-009) — Fuori, ma non sulla home senza una parola: sulla pagina
+    // che dice che i fattorini li cerchiamo di persona e cosa fare con l'account già creato.
+    expect(new URL(res.headers.get('location')!).pathname).toBe('/fattorini');
   });
 
   it('un amministratore promosso dal pannello entra nel pannello', async () => {

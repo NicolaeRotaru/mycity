@@ -3,6 +3,7 @@ import { FASCE_DI_DOMANI } from '@/lib/quando-arriva';
 import {
   laStradaELibera,
   rivendicaIlCodiceSconto,
+  type ClientLetturaCoupon,
   type ClientRivendica,
 } from '@/lib/ordini/rivendica-il-codice-sconto';
 
@@ -328,6 +329,7 @@ function fintoAdmin(claimRiesce: boolean) {
   return { admin, chiamate };
 }
 
+// Onda 3 (R11-001, cucitura B) — Il client ora ha il tipo vero (Pick<SupabaseClient, …>): il finto ci passa col cast.
 const letturaCoupon = (uses: number) => ({
   from: () => {
     const b: Record<string, unknown> = {
@@ -339,7 +341,7 @@ const letturaCoupon = (uses: number) => ({
     };
     return b;
   },
-});
+}) as unknown as ClientLetturaCoupon;
 
 describe('la rivendicazione del codice pretende la pulizia', () => {
   it('con il contatore già ripulito il codice si rivendica', async () => {

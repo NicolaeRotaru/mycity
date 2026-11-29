@@ -4,8 +4,10 @@ import { getAdminSupabase } from '@/lib/supabase/server';
 import { conFilaPerRichiesta } from '@/lib/api/fila-per-richiesta';
 import { annullaERimborsa, avvisaIlNegozioDellAnnullo, COLONNE_ANNULLO, type OrdineDaAnnullare } from '@/lib/ordini/annulla';
 import { withAdminAuth } from '@/lib/api/middleware';
-import { ApiErrors } from '@/lib/api/responses';
+import { ApiErrors, apiError } from '@/lib/api/responses';
 import { writeAudit } from '@/lib/audit';
+import { formatPriceFromCents } from '@/lib/format';
+import { apriIlReclamoDeiContanti, type ReclamoDeiContanti } from '@/lib/ordini/reclamo-dei-contanti';
 import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { scriviCampanella } from '@/lib/ordini/campanella';
 import { logger } from '@/lib/logger';
@@ -15,6 +17,46 @@ export const runtime = 'nodejs';
 const Body = z.object({
   reason: z.string().max(500).optional(),
 });
+
+/**
+ * 28/11/2026 (onda 3, R06-004) — Cosa legge chi amministra quando l'ordine in contanti è già pagato:
+ * l'ordine non si annulla, e il reclamo per restituire i soldi l'ha aperto il sito. Frasi intere,
+ * sotto i 200 caratteri e senza parentesi: la pagina Ordini le mostra così come sono (friendlyError).
+ * Nei dettagli l'id del reclamo, per chi vuole portarci dritto.
+ */
+function rispostaDelReclamo(esito: ReclamoDeiContanti, inizio: string) {
+  if (esito.aperto) {
+    const testo = esito.giaAperto
+      ? `${inizio} Su quest’ordine c’è già un reclamo aperto: chiudilo in Reclami col rimborso.`
+      : `${inizio} Ho aperto il reclamo per restituire al cliente ${formatPriceFromCents(esito.importoCents ?? 0)}: chiudilo in Reclami col rimborso.`;
+    return apiError(409, testo, 'CONFLICT', { reclamoId: esito.id, link: '/admin/disputes' });
+  }
+  if (esito.perche === 'niente-da-restituire') {
+    return ApiErrors.conflict(`${inizio} Non resta niente da restituire al cliente, quindi nessun reclamo.`);
+  }
+  return ApiErrors.internal(`${inizio} Non sono riuscito ad aprire il reclamo per restituire i contanti: riprova fra poco.`);
+}
+
+/** Apre (o ritrova) il reclamo dei contanti, lo scrive nel registro delle azioni e dice cosa è successo. */
+async function reclamoAlPostoDellAnnullo(
+  admin: ReturnType<typeof getAdminSupabase>,
+  order: OrdineDaAnnullare,
+  adminId: string,
+  motivo: string,
+  inizio: string,
+) {
+  const esito = await apriIlReclamoDeiContanti(admin, order, { motivo, chiAnnulla: 'amministrazione' });
+  if (esito.aperto && !esito.giaAperto) {
+    await writeAudit({
+      actorId: adminId,
+      action: 'dispute.opened_by_site',
+      targetTable: 'disputes',
+      targetId: esito.id,
+      metadata: { orderId: order.id, importoCents: esito.importoCents, motivo },
+    });
+  }
+  return rispostaDelReclamo(esito, inizio);
+}
 
 /**
  * Admin annulla un ordine.
@@ -52,11 +94,10 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
   // (Su un ordine con carta consegnato l'annullo resta la strada del rimborso.)
   // 27/11/2026 — Il reclamo lo apre solo il cliente dell'ordine (app/api/disputes/route.ts): chi
   // amministra lo chiude in Reclami col rimborso. «Apri un reclamo» era un passo che non può fare.
+  // 28/11/2026 (onda 3, R06-004) — Il reclamo lo apre il sito, come deciso il 29/10
+  // (pagamenti.rimborso-contanti): `apriIlReclamoDeiContanti`, col client di servizio.
   if (order.delivery_status === 'DELIVERED' && order.payment_method === 'cod') {
-    return ApiErrors.conflict(
-      'Ordine in contanti già consegnato: non si annulla. Chiedi i contanti al fattorino; ' +
-      'per rimborsare il cliente, fagli aprire un reclamo dalla pagina dell’ordine e chiudilo in Reclami.',
-    );
+    return reclamoAlPostoDellAnnullo(admin, order, user.id, 'ordine in contanti già consegnato, annullo chiesto dall’amministrazione', 'Ordine in contanti già consegnato: non si annulla.');
   }
 
   // 5/11/2026 (S05) — La nota scritta dall'amministratore resta nel registro, non
@@ -83,14 +124,20 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
       // che non esistono: la strada vera è il reclamo, col bonifico fatto a mano.
       // 27/11/2026 — Il reclamo lo apre il cliente, non chi amministra (app/api/disputes/route.ts):
       // chiuso in Reclami col rimborso, il bonifico da fare a mano compare in Bonifici di rimborso.
-      return ApiErrors.conflict(
-        'Ordine già incassato in contanti dal fattorino: dal pannello non si annulla. ' +
-        'Per restituire i soldi, fai aprire al cliente un reclamo dalla pagina dell’ordine e chiudilo in Reclami col rimborso.',
-      );
+      // 28/11/2026 (onda 3, R06-004) — Lo apre il sito, con la cifra (pagamenti.rimborso-contanti).
+      return reclamoAlPostoDellAnnullo(admin, order, user.id, 'ordine già incassato in contanti, annullo chiesto dall’amministrazione', 'Ordine già incassato in contanti: dal pannello non si annulla.');
     }
     // 27/8/2026 (R131) — Il secondo annullo sovrapposto non trova righe da
     // prendere: e' gia' annullato, e i soldi non si toccano una seconda volta.
-    if (esito.motivo === 'GIA_ANNULLATO') return ApiErrors.conflict('Ordine già annullato');
+    // 28/11/2026 (onda 3, R18-011) — Se invece lo stato è solo cambiato nel frattempo (il negozio ha
+    // accettato, il fattorino l'ha ritirato) l'ordine è vivo: niente «già annullato».
+    if (esito.motivo === 'GIA_ANNULLATO') {
+      return ApiErrors.conflict(
+        esito.statoAdesso
+          ? 'L’ordine è cambiato mentre lo annullavi e non è annullato: ricarica la pagina e, se va ancora annullato, riprova.'
+          : 'Ordine già annullato',
+      );
+    }
     if (esito.motivo === 'STRIPE_NON_CONFIGURATO') return ApiErrors.unavailable('Stripe non configurato');
     if (esito.motivo === 'RIMBORSO_FALLITO') {
       return ApiErrors.badGateway('Rimborso Stripe fallito: ' + (esito.dettaglio ?? 'unknown'));

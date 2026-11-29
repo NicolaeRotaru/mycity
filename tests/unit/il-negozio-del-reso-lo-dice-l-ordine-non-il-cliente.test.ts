@@ -199,7 +199,8 @@ describe('chi comanda davvero passa ancora', () => {
     stato.chiamante = 'capo';
     stato.ruoli = { ...stato.ruoli, capo: 'admin' };
 
-    const res = await chiama(AVANZA, { stato: 'CANCELED' });
+    // Onda 3, R14-015 — il reso è RECEIVED (merce tornata): «senza rimborso» vuole il motivo scritto.
+    const res = await chiama(AVANZA, { stato: 'CANCELED', note: 'Accordo col cliente: tiene il negozio la merce.' });
 
     expect(res.status).toBe(200);
     expect(refundOrderMock).not.toHaveBeenCalled();

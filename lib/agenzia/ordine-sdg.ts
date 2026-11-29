@@ -6,6 +6,7 @@ import { logger } from '@/lib/logger';
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 import { adCollegato, avviaLavoro, leggiLavoro } from '@/lib/agenti/n8n';
 import { FLUSSO } from '@/lib/agenti/compito';
+import { sitoCerto } from '@/lib/agenti/scheda';
 import { eDiSdg } from '@/lib/products/sdgSeller';
 import { FASCE, canonePrimoMese, type Abbonamento } from './preventivo';
 import { tipoDelProfilo, type TipoAttivita } from './tipi-attivita';
@@ -235,7 +236,9 @@ async function creaOrdine({ sellerId, codice, fascia, visitaIl, servizi: conferm
       notaAgente ? `Nota dell’agente: «${notaAgente}».` : '',
       `L’AD prepara: ${lavoriDaChiedere(servizi).map((l) => NOME_DEL_LAVORO[l]).join(', ') || 'niente (solo foto e video, li fa la squadra alla visita)'}.`,
     ].filter(Boolean).join(' '),
-    '/seller/ordini-sdg',
+    // 28/11/2026 — Era /seller/ordini-sdg: l'avviso va solo agli amministratori, e quel link apriva il pannello
+    // del negozio (Nicola, 15:45: «mi manda nella versione venditore»). La stessa pagina sta dentro l'admin.
+    '/admin/ordini-sdg',
     { unaVoltaPer: `ordine-sdg:${sellerId}` },
   ).catch((e: unknown) => logger.warn('[ordine-sdg] avviso a Nicola non partito', { sellerId, errore: String(e) }));
 
@@ -279,7 +282,8 @@ export async function chiediIlPianoCompleto(ordineId: string): Promise<EsitoRich
       const misura = scheda.sito?.misura;
       const dallaScheda: DatiAttivita['dallaScheda'] = {
         tipo: scheda.tipo ? scheda.tipo.slice(0, 120) : null,
-        sito: misura?.aperto && /^https?:\/\//i.test(misura.url) ? misura.url.slice(0, 300) : null,
+        // 28/11/2026 — Un sito trovato solo dal nome e mai confermato può essere di un omonimo: a SDG non va come «sito di oggi».
+        sito: sitoCerto(misura)?.slice(0, 300) ?? null,
         social: (scheda.social ?? []).filter((x) => x.stato === 'trovato').slice(0, 3).map((x) => ({ canale: x.canale, fonte: x.fonte && /^https:\/\//i.test(x.fonte) ? x.fonte.slice(0, 300) : null })),
         perche: su?.perche ? su.perche.slice(0, 400) : null,
         servizi: Object.fromEntries(Object.entries(su?.servizi ?? {}).map(([k, v]) => [k, String(v).slice(0, 360)])),
@@ -310,6 +314,7 @@ export async function chiediIlPianoCompleto(ordineId: string): Promise<EsitoRich
       fascia: o.fascia,
       piano: o.piano,
       scheda: dallaSchedaDellAgente(scheda, o.fascia),
+      tipoAttivita: o.dati_attivita?.tipo ?? null,
     });
     const prima = { nome: o.nome_attivita, lavoro: 'piano-editoriale', fascia: o.fascia, periodo: o.piano.periodo };
     const partito = await avviaLavoro(lavoroPiano, VENDITORE_DEI_PIANI, `Piano · ${o.nome_attivita}`.slice(0, 120), prima, { flusso: FLUSSO, compito: COMPITO_PIANO, schema: SCHEMA_PIANO, dati });

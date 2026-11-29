@@ -660,7 +660,7 @@ describe('bonifico partito con uno storno precedente non riuscito (riesame del 1
       'il database dice «ripresi» 1,94 € che nessuno storno ha ripreso',
     ).toBe(riprese);
     const nuovi = stato.db.tabelle.notifications!.slice(avvisiPrima).filter((n) => n.user_id === 'admin1');
-    expect(nuovi.map((n) => n.title)).toContain('⚠️ Quota del negozio da recuperare a mano');
+    expect(nuovi.map((n) => n.title)).toContain('Quota del negozio da recuperare a mano');
     expect(String(nuovi.find((n) => String(n.title).includes('a mano'))?.body)).toMatch(/1,94\s€/);
   });
 

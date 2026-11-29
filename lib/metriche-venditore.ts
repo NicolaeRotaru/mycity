@@ -30,6 +30,8 @@
  * quella grossa era quella falsa.
  */
 
+import { formatPriceFromCents } from '@/lib/format';
+
 export type OrdinePerMetriche = {
   total_price: number | string | null;
   /**
@@ -67,6 +69,8 @@ export type OrdinePerMetriche = {
    * entravano per 30, e il suo netto scendeva di 20.
    */
   wallet_applied_cents?: number | null;
+  /** 'cod' (contanti) o 'card': serve a riconoscere il contante ancora da incassare (R13-007). */
+  payment_method?: string | null;
   created_at?: string | null;
 };
 
@@ -75,6 +79,34 @@ export function ordineContaNelFatturato(o: OrdinePerMetriche): boolean {
   const annullato = o.delivery_status === 'CANCELED';
   const pagato = o.payment_status === 'PAID' || o.payment_status === 'PARTIALLY_REFUNDED';
   return !annullato && pagato;
+}
+
+/**
+ * 28/11/2026 (R13-007, onda 3) — UN ORDINE IN CONTANTI È RICEVUTO PRIMA DI ESSERE INCASSATO.
+ *
+ * Un ordine in contanti nasce PENDING e diventa PAID solo quando il fattorino conferma l'incasso (o
+ * il cliente ritira in negozio). Il cruscotto contava gli ordini con la regola del fatturato: alle 9
+ * il fornaio con tre ordini in contanti da preparare leggeva «Oggi € 0,00 · 0 ordini». Due grandezze,
+ * dette per nome: il fatturato (`ordineContaNelFatturato`, i soldi entrati) e gli ordini RICEVUTI,
+ * cioè non annullati e pagati, oppure in contanti ancora da incassare.
+ */
+export function ordineRicevuto(o: OrdinePerMetriche): boolean {
+  if (o.delivery_status === 'CANCELED') return false;
+  return ordineContaNelFatturato(o) || contantiDaIncassare(o);
+}
+
+/**
+ * La riga sotto il netto nel cruscotto: quanti ordini ricevuti e, se ci sono contanti ancora da
+ * incassare, quanto resterà al negozio su quelli. «1 ordine», non «1 ordini».
+ */
+export function sottotitoloOrdini(ricevuti: number, daIncassareCents: number): string {
+  const ordini = `${ricevuti} ${ricevuti === 1 ? 'ordine' : 'ordini'} · al netto`;
+  return daIncassareCents > 0 ? `${ordini} · ${formatPriceFromCents(daIncassareCents)} in contanti da incassare` : ordini;
+}
+
+/** Un ordine in contanti, non annullato, il cui incasso non è ancora confermato. */
+function contantiDaIncassare(o: OrdinePerMetriche): boolean {
+  return o.delivery_status !== 'CANCELED' && o.payment_method === 'cod' && o.payment_status === 'PENDING';
 }
 
 function cent(v: number | string | null | undefined): number {
@@ -102,8 +134,12 @@ export function incassatoDellOrdineCents(o: OrdinePerMetriche): number {
 }
 
 export type MetricheVenditore = {
-  /** Ordini contati. */
+  /** Ordini contati nel fatturato (pagati e non annullati). */
   ordini: number;
+  /** R13-007 — Ordini ricevuti: quelli del fatturato più i contanti ancora da incassare. */
+  ricevuti: number;
+  /** R13-007 — Quanto resterà al negozio sui contanti ancora da incassare, in centesimi. */
+  daIncassareCents: number;
   /** Totale incassato dal marketplace su quegli ordini, in centesimi. */
   incassatoCents: number;
   /** Quanto resta al negozio, in centesimi. */
@@ -146,14 +182,22 @@ export function metricheVenditore(
   let commissioneCents = 0;
   let tuoNettoCents = 0;
   let contati = 0;
+  let ricevuti = 0;
+  let daIncassareCents = 0;
 
   for (const o of ordini) {
-    if (!ordineContaNelFatturato(o)) continue;
+    if (!ordineRicevuto(o)) continue;
     if (da || a) {
       const quando = o.created_at ? new Date(o.created_at) : null;
       if (!quando) continue;
       if (da && quando < da) continue;
       if (a && quando >= a) continue;
+    }
+    ricevuti += 1;
+    if (!ordineContaNelFatturato(o)) {
+      // Contanti ancora da incassare: un ordine ricevuto, non ancora fatturato.
+      daIncassareCents += Math.max(0, nettoDelNegozioCents(o));
+      continue;
     }
     contati += 1;
     incassatoCents += incassatoDellOrdineCents(o);
@@ -163,6 +207,8 @@ export function metricheVenditore(
 
   return {
     ordini: contati,
+    ricevuti,
+    daIncassareCents,
     incassatoCents,
     commissioneCents,
     tuoNettoCents: Math.max(0, tuoNettoCents),

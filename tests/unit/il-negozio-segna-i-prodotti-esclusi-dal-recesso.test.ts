@@ -22,7 +22,11 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const CATEGORIE = [{ id: 'cat-1', name: 'Forno', slug: 'forno-di-prova', parent_id: null }];
+// 28/11/2026 (R13-002) — La spunta vale solo sugli alimenti: il forno di prova sta sotto Alimentari.
+const CATEGORIE = [
+  { id: 'cat-alimentari', name: 'Alimentari', slug: 'alimentari', parent_id: null },
+  { id: 'cat-1', name: 'Forno', slug: 'forno-di-prova', parent_id: 'cat-alimentari' },
+];
 
 function torta(extra: Riga = {}): Riga {
   return {
@@ -32,7 +36,7 @@ function torta(extra: Riga = {}): Riga {
     stock: 3,
     category_id: 'cat-1',
     images: ['https://mycity.test/torta.jpg'],
-    attributes: {},
+    attributes: { allergeni: 'Glutine, uova, latte', ingredienti: 'Farina, uova, latte, zucchero, fragole' },
     tags: [],
     status: 'available',
     ...extra,

@@ -110,7 +110,7 @@ describe('R05-010 / R05-011 — la contestazione che arriva prima dell ordine', 
     stato.carrelli.pc_1 = 'PENDING';
 
     await expect(handleDisputeCreated(contestazione('warning_needs_response'))).rejects.toThrow(/si riprova/);
-    expect(stato.avvisi.map((a) => a.titolo)).not.toContain('ℹ️ La banca chiede informazioni su un pagamento');
+    expect(stato.avvisi.map((a) => a.titolo)).not.toContain('La banca chiede informazioni su un pagamento');
   });
 
   it('carrello scaduto, l ordine non nascerà: gli amministratori lo sanno (una volta), e non passa dai buoni', async () => {
@@ -120,7 +120,7 @@ describe('R05-010 / R05-011 — la contestazione che arriva prima dell ordine', 
     await handleDisputeCreated(contestazione());
 
     expect(stato.avvisi).toEqual([
-      { titolo: '⚠️ Contestazione su un pagamento senza ordine', opzioni: { unaVoltaPer: 'contestazione-senza-ordine:dp_1:apertura' } },
+      { titolo: 'Contestazione su un pagamento senza ordine', opzioni: { unaVoltaPer: 'contestazione-senza-ordine:dp_1:apertura' } },
     ]);
     expect(stato.rpc).not.toContain('gift_card_void_for_payment');
   });

@@ -47,9 +47,13 @@ export type CoordinateNegozio = { lat: number | null; lng: number | null };
 
 export type IngressiPrezzo = {
   gruppi: GruppoDaPrezzare[];
-  /** Dove sta il negozio, per la distanza. */
+  /**
+   * Dove sta il negozio e dove va la spesa. Onda 3 (CUC-R12-002): il conto non li legge più (la
+   * spedizione non dipende dalla distanza, lib/shipping.ts); restano finché la cassa, il carrello e
+   * le due rotte che creano l'ordine li passano.
+   */
   coordinateNegozio: (sellerId: string) => CoordinateNegozio;
-  /** Dove va la spesa. Null = senza coordinate (la spedizione oggi vale zero comunque). */
+  /** Null = senza coordinate. */
   consegnaLat: number | null;
   consegnaLng: number | null;
   pickupInStore: boolean;
@@ -258,18 +262,10 @@ export function prezziDelCarrello(ing: IngressiPrezzo): EsitoPrezzo {
   const subtotali = ing.gruppi.map((g) => g.subtotalCents);
   const grandSubtotalCents = subtotali.reduce((s, x) => s + x, 0);
 
-  const shippingPerGruppo = ing.gruppi.map((g, i) => {
-    const coord = ing.coordinateNegozio(g.sellerId);
-    return shippingCentsFor({
-      subtotal: subtotali[i] / 100,
-      storeLat: coord.lat,
-      storeLng: coord.lng,
-      deliveryLat: ing.consegnaLat,
-      deliveryLng: ing.consegnaLng,
-      pickupInStore: ing.pickupInStore,
-      freeShipping: ing.couponSpedizioneGratis,
-    });
-  });
+  // Onda 3 (CUC-R12-002) — La spedizione oggi non dipende da niente (lib/shipping.ts): non le si
+  // passano più spesa, coordinate, ritiro e codice che ignorava. Resta per negozio perché la colonna
+  // `shipping_cost` di ogni ordine e la riga «Spedizione» di Stripe nascono da qui.
+  const shippingPerGruppo = ing.gruppi.map(() => shippingCentsFor());
   const grandShippingCents = shippingPerGruppo.reduce((s, x) => s + x, 0);
 
   const pickupDiscountCents = ing.pickupInStore
