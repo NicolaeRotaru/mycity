@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from 'vitest';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -129,6 +130,8 @@ describe('la notte si legge', () => {
   it('il sito di un cliente mostrato dentro MyCity resta chiaro', () => {
     expect(chiaveIsole).toContain(`${HTML} .tema-sempre-chiaro`);
     expect(SCHERMO[`${HTML} .tema-sempre-chiaro`]).toEqual({ colorScheme: 'light' });
+    // Il testo senza classe dentro l'anteprima eredita: deve ereditare il colore del giorno, non quello della notte.
+    expect(SCHERMO[`:where(${HTML} .tema-sempre-chiaro)`]).toEqual({ color: 'rgb(var(--tinta-ink-800))' });
     expect(hex(ISOLE['--fondo-white'])).toBe('#FFFFFF');
     expect(hex(ISOLE['--tinta-ink-800'])).toBe(TAVOLOZZA.get('ink-800'));
   });
@@ -142,6 +145,15 @@ describe('la notte si legge', () => {
     expect(contrasto(SCHEDA, sopra.color), 'un link sotto il puntatore').toBeGreaterThanOrEqual(4.5);
     const selezione = SCHERMO[`:where(${HTML}) body ::selection`];
     expect(contrasto(selezione.backgroundColor, selezione.color), 'il testo selezionato').toBeGreaterThanOrEqual(4.5);
+    // `body a` pesa (0,0,2): vince solo finché app/globals.css colora i link con un `a` nudo, a peso (0,0,1).
+    // Se un giorno quella regola si alza (`main a {…}`), questa prova lo deve dire.
+    const globali = readFileSync(path.resolve(process.cwd(), 'app/globals.css'), 'utf8');
+    const regoleDeiLink = [...globali.matchAll(/^([^{}\n]*\ba(?::hover)?)\s*\{\s*color:/gm)].map((m) => m[1].trim());
+    expect(regoleDeiLink, 'app/globals.css non colora più i link come prima: ricontrolla il peso della notte').toEqual(['a', 'a:hover']);
+    // Un link in un fondo chiaro dentro un'isola (il menu bianco sopra la barra scura) è di nuovo notte.
+    const dentro = Object.entries(SCHERMO).find(([k]) => k.includes(`:where(${HTML}) body :where(:is(`) && k.includes(') :where(:is(') && k.endsWith(' a'));
+    expect(dentro, 'un link nel menu bianco sopra la barra scura resta scuro su scuro').toBeTruthy();
+    expect(contrasto(SCHEDA, dentro![1].color)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('il foglio compilato non ricopia le regole della notte per ogni variante (hover:, disabled:…)', async () => {
@@ -149,7 +161,6 @@ describe('la notte si legge', () => {
     // per tutti) e di notte una pagina si disegnava da 11 a 15 volte più lenta. Qui si compila davvero.
     const postcss = richiedi('postcss');
     const tailwind = richiedi('tailwindcss');
-    const { readFileSync } = await import('node:fs');
     const sorgente = readFileSync(path.resolve(process.cwd(), 'app/globals.css'), 'utf8');
     const { css } = await postcss([tailwind(path.resolve(process.cwd(), 'tailwind.config.ts'))]).process(sorgente, { from: undefined });
     const regole = (css as string).split('}').filter((r) => r.includes('data-tema'));

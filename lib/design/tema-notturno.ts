@@ -286,6 +286,9 @@ export function foglioDellaNotte(tema: ReturnType<typeof costruisciTemaNotturno>
       // Le isole (fondi pieni che restano uguali) e il sito di un cliente: dentro tornano i colori del giorno.
       [`${html} ${isole}, ${html} ${sempreChiaro}`]: giorno,
       [`${html} ${sempreChiaro}`]: { colorScheme: 'light' },
+      // Il testo senza classe di colore, dentro il sito di un cliente, eredita il colore della pagina: di notte
+      // sarebbe chiaro su bianco (ricollaudo del 29/11). `:where` lo tiene a peso zero: una classe vince sempre.
+      [`:where(${html} ${sempreChiaro})`]: { color: 'rgb(var(--tinta-ink-800))' },
       // I collegamenti senza colore proprio e la selezione del testo. app/globals.css dice `a { color:
       // var(--primary-700) }` e `::selection {…}` DOPO questo foglio e con lo stesso peso: un `:where(html…) a`
       // perdeva (collaudo del 29/11: i link del piè di pagina restavano a 2,22:1). `body a` pesa un tag in più,
@@ -295,6 +298,9 @@ export function foglioDellaNotte(tema: ReturnType<typeof costruisciTemaNotturno>
       // Dentro un'isola e nel sito di un cliente il link torna quello del giorno (peso uguale, viene dopo).
       [`:where(${html}) body :where(${isole}, ${sempreChiaro}) a`]: { color: '#A03B25' },
       [`:where(${html}) body :where(${isole}, ${sempreChiaro}) a:hover`]: { color: '#7F2F1F' },
+      // …ma un fondo chiaro dentro un'isola è di nuovo notte, e il suo link torna chiaro (ricollaudo del 29/11).
+      [`:where(${html}) body :where(${isole}) :where(${chiari})${escludiSempreChiaro} a`]: { color: '#EE9F86' },
+      [`:where(${html}) body :where(${isole}) :where(${chiari})${escludiSempreChiaro} a:hover`]: { color: '#F5C5B6' },
       [`:where(${html}) body ::selection`]: { backgroundColor: '#7F2F1F', color: '#FFFFFF' },
     },
   };
