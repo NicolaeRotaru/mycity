@@ -5,7 +5,7 @@ import CambiaAccount from '@/components/account/CambiaAccount';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import {
+import { Archive,
   Sun, LayoutDashboard, Receipt, Users, Gavel, Banknote, Siren, Wallet, MapPin,
   TrendingUp, Ticket, Megaphone, Zap, Crown, CalendarDays,
   LayoutTemplate, FileText, FolderTree, Palette, Rss, ScrollText, LifeBuoy,
@@ -50,6 +50,8 @@ const NAV: NavGroup[] = [
     { href: '/admin/lavoro-consegnato', icon: Globe, label: 'Lavoro dei clienti' },
     // 24/11/2026 — I negozi che aspettano la bozza del sito scritta dall'AD nel suo giro.
     { href: '/admin/bozze-sito', icon: FileText, label: 'Bozze del sito' },
+    // 29/11/2026 — Le attività archiviate invece che cancellate, col loro lavoro (migrazione 999zh).
+    { href: '/admin/archivio', icon: Archive, label: 'Archivio' },
   ] },
   { group: 'Trust & Safety', items: [
     { href: '/admin/disputes', icon: Gavel, label: 'Reclami', badge: 'disputes' },

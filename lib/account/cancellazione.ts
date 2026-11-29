@@ -373,17 +373,22 @@ export const TABELLE_CON_DATI_PERSONALI: readonly TabellaConDatiPersonali[] = [
 export async function cancellaFilePersonali(
   admin: Admin,
   userId: string,
+  // 29/11/2026 — Il giro dei 6 mesi dell'archivio toglie la PERSONA e tiene il LAVORO: svuota solo i
+  // documenti d'identità (`kyc-docs`), non il logo e le foto della vetrina in `products`, che sono il
+  // lavoro del negozio. Senza opzione, come prima: tutti i secchi.
+  opzioni: { soloSecchi?: readonly string[] } = {},
 ): Promise<{ rimossi: number; errori: string[] }> {
   let rimossi = 0;
   const errori: string[] = [];
 
-  const cartelle = [
+  const tutte = [
     ...SECCHI_CON_FILE_PERSONALI.map((secchio) => ({ secchio, cartella: userId })),
     ...CARTELLE_PERSONALI_NEI_SECCHI_PUBBLICI.map(({ secchio, cartella }) => ({
       secchio,
       cartella: cartella ? `${userId}/${cartella}` : userId,
     })),
   ];
+  const cartelle = opzioni.soloSecchi ? tutte.filter((c) => opzioni.soloSecchi!.includes(c.secchio)) : tutte;
 
   for (const { secchio, cartella } of cartelle) {
     try {
