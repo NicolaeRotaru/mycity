@@ -149,7 +149,9 @@ export async function assegnaGliIndirizziMancanti(
       .eq('sito_stato', 'pronto')
       .is('sito_dominio', null)
       .order('creato_il', { ascending: true })
-      .limit(25);
+      // Collaudo 29/11: sospesi e ordini senza «Gestione sito web» si scartano dopo; con un tetto basso potevano
+      // riempire la lista e tenere fuori un sito nuovo per sempre. Gli ordini di SDG sono pochi: si leggono tutti.
+      .limit(500);
     if (letti.error) return { ...giro, spento: senzaColonna(letti.error.message) ? 'manca la migrazione 999zh' : letti.error.message };
     const ordini = ((letti.data ?? []) as unknown as OrdineDaIndirizzare[]).filter((o) => servizioScelto(leggiServiziScelti(o.dati_attivita?.servizi, null).servizi, 'sito_web'));
     if (ordini.length === 0) return giro;

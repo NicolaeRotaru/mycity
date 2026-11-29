@@ -200,13 +200,18 @@ const PAGINE = [
   { titolo: 'Il locale', percorso: '/chi-siamo', sezioni: [{ titolo: 'Il nostro locale', testo: 'Una caffetteria rosa, accogliente e ben tenuta.', stato: 'da_confermare' as const }] },
   { titolo: 'Contatti', percorso: '/dove-siamo', sezioni: [{ titolo: 'Come raggiungerci', testo: 'Siamo in Piazza Duomo, 23, a Piacenza.', stato: 'da_confermare' as const }] },
 ];
-const sito = { ordini: [] as Riga[], profilo: null as Riga | null, filtri: [] as string[] };
+const sito = { ordini: [] as Riga[], profilo: null as Riga | null, filtri: [] as string[], rigaTitolare: null as Riga | null, dominio: null as string | null };
 vi.mock('@/lib/supabase/server', () => ({
   getAdminSupabase: () => ({
     from: (t: string) => {
       const q: Record<string, unknown> = {};
       for (const m of ['select', 'eq', 'gte', 'lte', 'limit']) q[m] = (...a: unknown[]) => { sito.filtri.push(`${t}.${m}(${a.join(',')})`); return q; };
-      q.maybeSingle = async () => ({ data: t === 'profiles' ? sito.profilo : null, error: null });
+      q.maybeSingle = async () => {
+        if (t === 'profiles') return { data: sito.profilo, error: null };
+        // La pagina del titolare: prima la riga dell'ordine, poi (in una lettura a parte) il suo indirizzo.
+        const chiesto = sito.filtri.filter((f) => f.startsWith('ordini_sdg.select(')).at(-1) ?? '';
+        return { data: chiesto.includes('sito_dominio') ? { sito_dominio: sito.dominio } : sito.rigaTitolare, error: null };
+      };
       q.then = (ok: (r: unknown) => unknown) => Promise.resolve({ data: t === 'ordini_sdg' ? sito.ordini : null, error: null }).then(ok);
       return q;
     },
@@ -271,5 +276,42 @@ describe('il portiere sull’indirizzo del cliente', () => {
       expect(r.status, p).toBe(404);
       expect(r.headers.get('x-middleware-rewrite'), p).toBeNull();
     }
+  });
+});
+
+// ———————————————————————————————— collaudo 29/11: i buchi che le prove non vedevano
+
+const { paginaDelSito } = await import('@/lib/agenzia/sito-finito/costruisci');
+const { lavoroDallOrdine } = await import('@/lib/agenzia/lavoro-dell-ordine');
+
+describe('collaudo 29/11: quello che le prove non vedevano', () => {
+  const datiPagina = (piu: Record<string, unknown> = {}) => ({
+    nome: 'Raquel Cafè', sottotitolo: 'Caffetteria rosa', fascia: 'business' as const, contenuto: null, citta: 'Piacenza', indirizzo: 'Piazza Duomo, 23',
+    telefono: null, orari: null, social: [], logo: null, foto: [], colore: null, vetrina: null, nascita: '2026-11-28', pagine: PAGINE, eventi: [], base: '', ...piu,
+  });
+  it('sul suo indirizzo nessun link è vuoto e la home è «/»', () => {
+    for (const percorso of ['/', '/il-locale', '/contatti']) {
+      const html = paginaDelSito(datiPagina({ indicizza: true }), percorso);
+      if (!html) continue;
+      expect(html, percorso).not.toContain('href=""');
+      expect(html, percorso).toContain('class="marchio" href="/"');
+      // Le ancore della pagina (#contenuto, #contatti) vanno bene solo se l'elemento c'è.
+      for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) expect(html, `${percorso} #${id}`).toContain(`id="${id}"`);
+    }
+  });
+  it('l’indirizzo provvisorio porta il «noindex» anche nella pagina, non solo nell’intestazione', () => {
+    expect(paginaDelSito(datiPagina({ base: '/sito/raquel-cafe-ffb27af9' }), '/')).toContain('<meta name="robots" content="noindex">');
+    expect(paginaDelSito(datiPagina({ indicizza: true }), '/')).not.toContain('content="noindex"');
+  });
+  it('il titolare vede e manda l’indirizzo tutto suo, quando c’è; altrimenti il provvisorio', async () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://www.mycity-marketplace.com');
+    sito.rigaTitolare = { seller_id: SELLER, nome_attivita: 'Raquel 💗 Cafè', fascia: 'business', dati_attivita: { servizi: ['sito_web'] }, piano: null, piano_completo_stato: 'pronto', sito: { pagine: PAGINE, note: [] }, sito_stato: 'pronto', analisi: null, analisi_stato: 'da_collegare' };
+    sito.dominio = 'raquel-cafe.vercel.app';
+    expect((await lavoroDallOrdine(SELLER))?.sito.indirizzo).toBe('https://raquel-cafe.vercel.app');
+    sito.dominio = null;
+    expect((await lavoroDallOrdine(SELLER))?.sito.indirizzo).toBe('https://www.mycity-marketplace.com/sito/raquel-cafe-ffb27af9');
+    // Un valore che non è l'indirizzo di un cliente non si mostra mai.
+    sito.dominio = 'mycity-phi.vercel.app';
+    expect((await lavoroDallOrdine(SELLER))?.sito.indirizzo).toBe('https://www.mycity-marketplace.com/sito/raquel-cafe-ffb27af9');
   });
 });

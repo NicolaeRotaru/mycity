@@ -54,8 +54,8 @@ export function percorsoDelSitoSulSuoIndirizzo(pathname: string): string | null 
 /**
  * Gli indirizzi da provare, nell'ordine: `raquel-cafe.vercel.app`, poi `raquel-cafe-piacenza.vercel.app`, poi
  * `raquel-cafe-ffb27af9.vercel.app` (le 8 cifre dell'indirizzo provvisorio: quello è libero quasi sempre). I nomi
- * su vercel.app sono di tutto il mondo: un nome comune può essere già di qualcun altro. Un nome che comincia con
- * «mycity» non si dà (è del marketplace): si prova subito quello con le cifre.
+ * su vercel.app sono di tutto il mondo: un nome comune può essere già di qualcun altro. Un nome che è «mycity» o
+ * comincia con «mycity-» non si dà (sono gli indirizzi del marketplace): si prova subito quello con le cifre.
  */
 export function candidatiDelDominio(sellerId: string, nome: string): string[] {
   const id = typeof sellerId === 'string' ? sellerId.trim().toLowerCase() : '';
