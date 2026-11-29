@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import { leggiServiziScelti, servizioScelto } from '@/lib/agenzia/servizi-scelti';
-import { candidatiDelDominio, eUnHostDiUnSitoCliente, pulisciHost } from './dominio';
+import { candidatiDelDominio, eUnAttivitaDiProva, eUnHostDiUnSitoCliente, pulisciHost } from './dominio';
 
 /**
  * L'INDIRIZZO nome.vercel.app DI OGNI SITO PRONTO — 29/11/2026. SOLO LATO SERVER.
@@ -156,9 +156,16 @@ export async function assegnaGliIndirizziMancanti(
     const ordini = ((letti.data ?? []) as unknown as OrdineDaIndirizzare[]).filter((o) => servizioScelto(leggiServiziScelti(o.dati_attivita?.servizi, null).servizi, 'sito_web'));
     if (ordini.length === 0) return giro;
 
-    const profili = await admin.from('profiles').select('id, approval_status').in('id', ordini.map((o) => o.seller_id));
+    const profili = await admin.from('profiles').select('id, approval_status, store_name').in('id', ordini.map((o) => o.seller_id));
     if (profili.error) return { ...giro, daRiprovare: ordini.length };
-    const fuori = new Set(((profili.data ?? []) as { id: string; approval_status: string | null }[]).filter((p) => p.approval_status === 'suspended' || p.approval_status === 'rejected').map((p) => p.id));
+    // Fuori: sospesi, respinti e attività di prova («PROVA - Raquel Cafè»). L'indirizzo nome.vercel.app è pubblico e
+    // Google lo mostra: a un bar vero che non è nostro cliente non si dà (29/11, l'unico sito pronto era una prova).
+    const fuori = new Set(
+      ((profili.data ?? []) as { id: string; approval_status: string | null; store_name?: string | null }[])
+        .filter((p) => p.approval_status === 'suspended' || p.approval_status === 'rejected' || eUnAttivitaDiProva(p.store_name))
+        .map((p) => p.id),
+    );
+    for (const o of ordini) if (eUnAttivitaDiProva(o.nome_attivita)) fuori.add(o.seller_id);
     const presenti = new Set(((profili.data ?? []) as { id: string }[]).map((p) => p.id));
 
     for (const o of ordini.filter((x) => presenti.has(x.seller_id) && !fuori.has(x.seller_id)).slice(0, quanti)) {

@@ -164,6 +164,17 @@ describe('il giro degli indirizzi', () => {
     expect(g.assegnati).toEqual([]);
     expect(v.chiamate).toHaveLength(0);
   });
+  it('29/11: un’attività di prova («PROVA - Raquel Cafè») non prende l’indirizzo pubblico', async () => {
+    const v = fintoVercel(() => 200);
+    const perNegozio = fintoDatabase([ordineProto()], [{ id: SELLER, approval_status: 'approved', store_name: 'PROVA - Raquel Cafè' }]);
+    expect((await assegnaGliIndirizziMancanti(perNegozio.admin, { conf, f: v.f })).assegnati).toEqual([]);
+    const perOrdine = fintoDatabase([ordineProto({ nome_attivita: 'PROVA SDG - attività finta' })], [{ id: SELLER, approval_status: 'approved', store_name: 'Bar' }]);
+    expect((await assegnaGliIndirizziMancanti(perOrdine.admin, { conf, f: v.f })).assegnati).toEqual([]);
+    expect(v.chiamate).toHaveLength(0);
+    // «Provasco» o «La Prova» non sono prove: prendono l'indirizzo.
+    const vero = fintoDatabase([ordineProto({ nome_attivita: 'Provasco Pizzeria' })], [{ id: SELLER, approval_status: 'approved', store_name: 'Provasco Pizzeria' }]);
+    expect((await assegnaGliIndirizziMancanti(vero.admin, { conf, f: fintoVercel(() => 200).f })).assegnati).toEqual([{ ordine: 'o1', dominio: 'provasco-pizzeria.vercel.app' }]);
+  });
   it('un nome già scritto su un altro ordine non si chiede nemmeno a Vercel', async () => {
     const db = fintoDatabase([ordineProto(), ordineProto({ id: 'o9', seller_id: 'bbbbbbbb-ad17-42a5-8215-a7ad3dfe0224', sito_stato: 'pronto', sito_dominio: 'raquel-cafe.vercel.app' })], [{ id: SELLER, approval_status: 'approved' }]);
     const v = fintoVercel(() => 200);

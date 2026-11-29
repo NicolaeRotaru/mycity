@@ -44,6 +44,15 @@ export function eUnHostDiUnSitoCliente(host: string | null | undefined): boolean
   return ETICHETTA.test(nome) && !eDelMarketplace(nome);
 }
 
+/**
+ * Un'attività di prova: il nome comincia con «PROVA» («PROVA - Raquel Cafè», «PROVA SDG - attività finta»), come le
+ * iscrive il team per provare il giro. Non prende mai l'indirizzo nome.vercel.app: il sito resterebbe pubblico, col
+ * nome di un locale vero che non è nostro cliente, e il nome su vercel.app resterebbe preso.
+ */
+export function eUnAttivitaDiProva(nome: string | null | undefined): boolean {
+  return typeof nome === 'string' && /^\s*prova\b/i.test(nome);
+}
+
 /** I percorsi che l'indirizzo di un cliente lascia passare: la home e una pagina sola (`/il-locale`). */
 export function percorsoDelSitoSulSuoIndirizzo(pathname: string): string | null {
   const m = /^\/([a-z0-9-]{1,60})?\/?$/.exec(pathname.toLowerCase());
