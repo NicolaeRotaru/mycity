@@ -36,6 +36,7 @@ const nessunaCache = { 'Cache-Control': 'no-store' };
 const QUANTI_PIANI_PER_VOLTA = 5;
 
 export const GET = withAuth(async ({ user, profile }) => {
+  const inizio = Date.now();
   if (!puoLeggereGliOrdiniSdg(user.id, profile?.role)) return ApiErrors.forbidden('Questa pagina è solo per SDG Agenzia.');
   const admin = getAdminSupabase();
   type Ordine = OrdineSdg & ColonnePezzi;
@@ -57,9 +58,11 @@ export const GET = withAuth(async ({ user, profile }) => {
     const perId = new Map(aggiornati.map((o) => [o.id, o]));
     ordini = ordini.map((o) => perId.get(o.id) ?? o);
   }
-  // 29/11/2026 — I siti pronti senza il loro indirizzo nome.vercel.app lo prendono anche da qui, uno per volta e in
-  // dieci secondi al massimo (lo fa anche il lavoro a orario siti-dei-clienti). Senza la chiave di Vercel non succede niente.
-  if (!senza999h) await assegnaGliIndirizziMancanti(admin, { quanti: 1, entroMs: 10_000 });
+  // 29/11/2026 — I siti pronti senza il loro indirizzo nome.vercel.app lo prendono anche da qui, uno per volta (lo fa
+  // anche il lavoro a orario siti-dei-clienti). Senza la chiave di Vercel non succede niente.
+  // Collaudo 29/11: il tempo che resta dei 30 secondi della pagina, al massimo dieci; sotto i tre si lascia al lavoro a orario.
+  const resto = Math.min(10_000, 25_000 - (Date.now() - inizio));
+  if (!senza999h && resto >= 3_000) await assegnaGliIndirizziMancanti(admin, { quanti: 1, entroMs: resto });
   return NextResponse.json({ ok: true, data: ordini.map((o) => ({ ...o, visita: fraseVisita(o.visita_il) })) }, { headers: nessunaCache });
 });
 

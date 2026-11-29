@@ -38,13 +38,16 @@ export function configurazioneVercel(e: Record<string, string | undefined> = pro
 
 type Fetch = typeof fetch;
 
-async function chiama(conf: ConfigurazioneVercel, metodo: 'GET' | 'POST', percorso: string, corpo: unknown, f: Fetch): Promise<number> {
+async function chiama(conf: ConfigurazioneVercel, metodo: 'GET' | 'POST', percorso: string, corpo: unknown, f: Fetch, scadenza = Infinity): Promise<number> {
+  // Collaudo 29/11: ogni chiamata sta dentro il tempo del giro, non solo il primo nome.
+  const resta = Math.min(ATTESA_MS, scadenza - Date.now());
+  if (resta < 500) throw new Error('tempo finito');
   const url = `${API}${percorso}?teamId=${encodeURIComponent(conf.squadra)}`;
   const r = await f(url, {
     method: metodo,
     headers: { authorization: `Bearer ${conf.token}`, 'content-type': 'application/json' },
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
-    signal: AbortSignal.timeout(ATTESA_MS),
+    signal: AbortSignal.timeout(resta),
     cache: 'no-store',
   });
   return r.status;
@@ -57,20 +60,20 @@ export type EsitoVercel = 'ok' | 'occupato' | 'chiave' | 'riprova';
  * non va bene, si prova il nome dopo. `chiave`: la chiave non apre il progetto, inutile provare altri nomi.
  * `riprova`: Vercel non ha risposto bene, si riprova al prossimo giro.
  */
-export async function aggiungiAlProgetto(conf: ConfigurazioneVercel, dominio: string, f: Fetch = fetch): Promise<EsitoVercel> {
+export async function aggiungiAlProgetto(conf: ConfigurazioneVercel, dominio: string, f: Fetch = fetch, scadenza = Infinity): Promise<EsitoVercel> {
   const progetto = encodeURIComponent(conf.progetto);
   try {
-    const s = await chiama(conf, 'POST', `/v10/projects/${progetto}/domains`, { name: dominio }, f);
+    const s = await chiama(conf, 'POST', `/v10/projects/${progetto}/domains`, { name: dominio }, f, scadenza);
     if (s >= 200 && s < 300) return 'ok';
     if (s === 429 || s >= 500) return 'riprova';
     if (s === 401 || s === 403) {
       // Un 403 può voler dire «questo nome non è tuo»: se la chiave apre il progetto, il problema è il nome.
-      const prova = await chiama(conf, 'GET', `/v9/projects/${progetto}`, undefined, f);
+      const prova = await chiama(conf, 'GET', `/v9/projects/${progetto}`, undefined, f, scadenza);
       if (prova >= 200 && prova < 300) return 'occupato';
       return prova === 429 || prova >= 500 ? 'riprova' : 'chiave';
     }
     // 409 o 400: il nome è già usato. Se è già del nostro progetto (un giro di prima caduto a metà), va bene così.
-    const gia = await chiama(conf, 'GET', `/v9/projects/${progetto}/domains/${encodeURIComponent(dominio)}`, undefined, f);
+    const gia = await chiama(conf, 'GET', `/v9/projects/${progetto}/domains/${encodeURIComponent(dominio)}`, undefined, f, scadenza);
     if (gia >= 200 && gia < 300) return 'ok';
     return gia === 429 || gia >= 500 ? 'riprova' : 'occupato';
   } catch (e) {
@@ -87,7 +90,8 @@ export type EsitoIndirizzo =
   | { esito: 'chiave' }
   | { esito: 'riprova'; motivo: string };
 
-const senzaColonna = (m: string) => /sito_dominio|column|does not exist|schema cache/i.test(m);
+// Collaudo 29/11: solo l'errore che parla della colonna nuova vuol dire «manca la 999zh», non ogni errore con «column».
+const senzaColonna = (m: string) => /sito_dominio/i.test(m) && /does not exist|schema cache|column/i.test(m);
 
 /** Dà il suo indirizzo a un ordine col sito pronto. Non lancia mai. */
 export async function assegnaIndirizzo(admin: SupabaseClient, o: OrdineDaIndirizzare, conf: ConfigurazioneVercel, f: Fetch = fetch, scadenza = Infinity): Promise<EsitoIndirizzo> {
@@ -98,7 +102,7 @@ export async function assegnaIndirizzo(admin: SupabaseClient, o: OrdineDaIndiriz
     if (altro.error) return { esito: 'riprova', motivo: altro.error.message };
     if (altro.data && altro.data.length > 0) continue;
 
-    const v = await aggiungiAlProgetto(conf, dominio, f);
+    const v = await aggiungiAlProgetto(conf, dominio, f, scadenza);
     if (v === 'chiave') return { esito: 'chiave' };
     if (v === 'riprova') return { esito: 'riprova', motivo: 'Vercel non ha risposto' };
     if (v === 'occupato') continue;
@@ -125,7 +129,9 @@ export type GiroDegliIndirizzi = {
 
 /**
  * Il giro: i siti pronti senza indirizzo, al massimo `quanti` per volta (ogni nome è una o due chiamate a Vercel,
- * otto secondi al massimo l'una) e non oltre `entroMs`: un nome cominciato si finisce, il prossimo aspetta il giro dopo.
+ * otto secondi al massimo l'una) e non oltre `entroMs`, contando anche le chiamate dentro lo stesso nome.
+ * Un ordine senza nessun nome libero si scrive nei log come errore: tre nomi tutti occupati vogliono dire che
+ * qualcosa non va (per esempio Vercel che non accetta più quella forma di indirizzo), e il lavoro a orario risponde 500.
  * Salta i negozi sospesi o respinti e gli ordini senza «Gestione sito web». Non lancia mai.
  */
 export async function assegnaGliIndirizziMancanti(
@@ -167,6 +173,7 @@ export async function assegnaGliIndirizziMancanti(
       } else giro.daRiprovare += 1;
     }
     if (giro.chiaveRifiutata) logger.error('[indirizzo-vercel] la chiave SITI_VERCEL_TOKEN non apre il progetto del marketplace');
+    if (giro.senzaNome.length) logger.error('[indirizzo-vercel] nessun nome libero per questi ordini', { ordini: giro.senzaNome });
     if (giro.assegnati.length) logger.info('[indirizzo-vercel] indirizzi dati', { assegnati: giro.assegnati });
     return giro;
   } catch (e) {

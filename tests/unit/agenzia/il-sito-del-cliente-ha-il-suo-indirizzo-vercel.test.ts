@@ -178,6 +178,19 @@ describe('il giro degli indirizzi', () => {
     const senza = fintoDatabase([], [], { erroreLettura: 'column ordini_sdg.sito_dominio does not exist' });
     expect((await assegnaGliIndirizziMancanti(senza.admin, { conf, f: v.f })).spento).toBe('manca la migrazione 999zh');
   });
+  it('collaudo 29/11: un errore su un’altra colonna non si spaccia per «manca la 999zh»', async () => {
+    const altro = fintoDatabase([], [], { erroreLettura: 'column ordini_sdg.creato_il does not exist' });
+    expect((await assegnaGliIndirizziMancanti(altro.admin, { conf, f: fintoVercel(() => 200).f })).spento).toBe('column ordini_sdg.creato_il does not exist');
+  });
+  it('collaudo 29/11: con Vercel appeso il giro sta nel suo tempo, anche dentro lo stesso nome', async () => {
+    const appeso = ((_u: string, init: RequestInit) => new Promise((_ok, ko) => init.signal?.addEventListener('abort', () => ko(new Error('scaduto'))))) as unknown as typeof fetch;
+    const db = fintoDatabase([ordineProto()], [{ id: SELLER, approval_status: 'approved' }]);
+    const t0 = Date.now();
+    const g = await assegnaGliIndirizziMancanti(db.admin, { conf, f: appeso, entroMs: 1_500 });
+    expect(Date.now() - t0).toBeLessThan(2_500);
+    expect(g.assegnati).toEqual([]);
+    expect(g.daRiprovare).toBe(1);
+  });
 });
 
 // ———————————————————————————————— il sito al suo indirizzo

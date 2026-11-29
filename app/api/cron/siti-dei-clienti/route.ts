@@ -16,7 +16,8 @@ import { assegnaGliIndirizziMancanti } from '@/lib/agenzia/sito-finito/indirizzo
  *  1. raccoglie quello che l'AD ha finito (piano, sito, analisi): prima succedeva solo aprendo «Ordini di SDG»;
  *  2. dà l'indirizzo nome.vercel.app ai siti pronti che non ce l'hanno (lib/agenzia/sito-finito/indirizzo-vercel.ts).
  * Senza la chiave SITI_VERCEL_TOKEN il secondo passo resta spento e la risposta lo dice; la chiave rifiutata da
- * Vercel o la migrazione 999zh mancante rispondono 500, perché il semaforo dei lavori lo mostri.
+ * Vercel, la migrazione 999zh mancante o un sito senza nessun nome libero rispondono 500, perché il semaforo dei
+ * lavori lo mostri.
  */
 export const runtime = 'nodejs';
 
@@ -24,6 +25,7 @@ const QUANTI_ORDINI_PER_GIRO = 10;
 
 export const POST = withCronAuth(async (req): Promise<NextResponse> => {
   if (chiamataDelCalendarioFerma(req)) return rispostaDelFermo();
+  const inizio = Date.now();
   const admin = getAdminSupabase() as unknown as SupabaseClient;
 
   let raccolti = 0;
@@ -37,14 +39,17 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
   if (letti.error) guasto = letti.error.message;
   else {
     for (const o of (letti.data ?? []) as unknown as OrdineConIPezzi[]) {
+      // Collaudo 29/11: con n8n appeso dieci ordini fanno quattro minuti; oltre i due si lascia il resto al giro dopo.
+      if (Date.now() - inizio > 120_000) break;
       const x = await aggiornaUnOrdine(admin, o);
       if (x.sito_stato !== o.sito_stato || x.analisi_stato !== o.analisi_stato || x.piano_completo_stato !== o.piano_completo_stato) raccolti += 1;
     }
   }
 
-  const indirizzi = await assegnaGliIndirizziMancanti(admin, { quanti: 5, entroMs: 180_000 });
+  // Il lavoro ha cinque minuti in tutto (vercel.json): gli indirizzi prendono quello che resta, meno un margine.
+  const indirizzi = await assegnaGliIndirizziMancanti(admin, { quanti: 5, entroMs: Math.max(0, 270_000 - (Date.now() - inizio)) });
   const senzaMigrazione = indirizzi.spento === 'manca la migrazione 999zh';
-  const ok = !guasto && !indirizzi.chiaveRifiutata && !senzaMigrazione;
+  const ok = !guasto && !indirizzi.chiaveRifiutata && !senzaMigrazione && indirizzi.senzaNome.length === 0;
   return NextResponse.json({ ok, raccolti, guasto, indirizzi }, { status: ok ? 200 : 500 });
 });
 
