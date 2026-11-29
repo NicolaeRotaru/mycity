@@ -24,7 +24,14 @@ describe('R12-009 — il titolo col nome del negozio resta dentro la scheda', ()
   for (const file of ['components/StorePreviewCard.tsx', 'components/StoreListRow.tsx']) {
     it(file, () => {
       const { titolo, nome } = titoloDelNome(file);
-      expect(nome, 'controprova: il nome si taglia coi puntini').toContain('truncate');
+      // 29/11/2026 — Nella scheda della vetrina il nome non si taglia più: va a capo su due righe al massimo e una
+      // parola lunghissima si spezza (Nicola, «Pane Quoti…» dal telefono). Nella riga dell'elenco resta il taglio.
+      if (file === 'components/StorePreviewCard.tsx') {
+        expect(nome, 'controprova: il nome va a capo su due righe al massimo').toContain('line-clamp-2');
+        expect(nome, 'controprova: una parola lunghissima si spezza').toContain('[overflow-wrap:anywhere]');
+      } else {
+        expect(nome, 'controprova: il nome si taglia coi puntini').toContain('truncate');
+      }
       // Una scatola in linea (inline-flex) è larga quanto il suo contenuto: senza un tetto il nome lungo la allarga.
       const inLinea = titolo.includes('inline-flex') || titolo.includes('inline-block');
       const conTetto = titolo.includes('max-w-full') || titolo.includes('w-full');
