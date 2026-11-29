@@ -21,6 +21,7 @@ import PromoTicker from './PromoTicker';
 import SearchBar from './SearchBar';
 import CategoryBar from './CategoryBar';
 import CambiaAccount from '@/components/account/CambiaAccount';
+import InterruttoreNotturno from '@/components/account/InterruttoreNotturno';
 import { getAccountMenuItems } from '@/lib/account-menu';
 import { useShoppingMode, useCanPurchase } from './hooks/useShoppingMode';
 import { trackSignedOut } from '@/lib/analytics/events';
@@ -630,6 +631,8 @@ const UserMenu = ({ displayName, storeLogo, role, isSeller, isRider, isAdmin, on
             <li aria-hidden><div className="border-t border-ink-100 my-1" /></li>
             {/* 25/11/2026 — Più account, senza uscire (Nicola). */}
             <li><CambiaAccount /></li>
+            {/* 29/11/2026 — Il buio, su richiesta (Nicola): lib/design/tema-notturno.ts. */}
+            <li><InterruttoreNotturno /></li>
             <li aria-hidden><div className="border-t border-ink-100 my-1" /></li>
             <li>
               <button

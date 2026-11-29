@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import CambiaAccount from '@/components/account/CambiaAccount';
+import MenuAccountAdmin from '@/components/admin/MenuAccountAdmin';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -9,7 +9,7 @@ import {
   Sun, LayoutDashboard, Receipt, Users, Gavel, Banknote, Siren, Wallet, MapPin,
   TrendingUp, Ticket, Megaphone, Zap, Crown, CalendarDays,
   LayoutTemplate, FileText, FolderTree, Palette, Rss, ScrollText, LifeBuoy,
-  Home, LogOut, Menu, X, MessageCircle, Flag, Package, Bell,
+  Menu, X, MessageCircle, Flag, Package,
   type LucideIcon,
   UserPlus,
   ClipboardList,
@@ -186,70 +186,23 @@ function AdminNav({
 /**
  * 12/11/2026 (R03-021) — LA CAMPANELLA ANCHE DENTRO IL PANNELLO.
  *
- * Su /admin la barra del sito (con la campanella) è spenta, e né il menu né il piede né la barra
- * su telefono portavano alle notifiche. Ma `notifyAdmins` scrive solo lì, e alcuni avvisi sono
- * l'unico promemoria di un lavoro a mano sui soldi («Storno al venditore non riuscito»,
- * «Credito MyCity non restituito», «Togli X € dal prossimo bonifico»): si vedevano solo uscendo
- * dal pannello. Ora il contatore delle non lette sta nel piede, con lo stesso conto della barra del
- * sito (`useNotificationsCount`). 28/11/2026: la barra in alto ha la campanella con la tendina del
- * negozio (components/account/CampanellaConTendina.tsx).
+ * Su /admin la barra del sito (con la campanella) è spenta, e `notifyAdmins` scrive solo lì: alcuni avvisi
+ * sono l'unico promemoria di un lavoro a mano sui soldi («Storno al venditore non riuscito», «Togli X € dal
+ * prossimo bonifico»). Le notifiche si raggiungono da due posti: la campanella con la tendina nella barra in
+ * alto (components/account/CampanellaConTendina.tsx) e la voce «Notifiche» del menu dell'account qui sotto.
+ *
+ * 29/11/2026 — IL PIEDE È UN MENU, COME QUELLO DEL NEGOZIO. Nicola: «guarda in basso a sinistra dove c'è
+ * Assistenza MyCity e tutte le voci sotto, fallo diventare un menu come quello del venditore». Le sette righe
+ * sempre aperte (nome, Notifiche, Torna al sito, ogni «Passa a…», Aggiungi un altro account, Esci) sono
+ * diventate una riga sola che apre il menu (components/admin/MenuAccountAdmin.tsx). Il numero delle notifiche
+ * da leggere resta in vista anche a menu chiuso, con lo stesso conto della barra in alto.
  */
-function CampanellaAdmin({ onNavigate }: { onNavigate?: () => void }) {
-  const nonLette = useNotificationsCount();
-  const etichetta = nonLette > 0 ? `Notifiche: ${nonLette} da leggere` : 'Notifiche';
-  return (
-    <Link
-      href="/notifications"
-      onClick={onNavigate}
-      aria-label={etichetta}
-      className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-white/[0.78] transition-colors hover:bg-white/5 hover:text-white"
-    >
-      <Bell size={16} strokeWidth={2.2} aria-hidden />
-      <span>Notifiche</span>
-      {nonLette > 0 && (
-        <span
-          aria-hidden
-          className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-secondary-600 px-1 text-xs font-bold text-white"
-        >
-          {nonLette > 99 ? '99+' : nonLette}
-        </span>
-      )}
-    </Link>
-  );
-}
-
-/** Footer account condiviso (avatar + notifiche + torna al sito + logout). */
 function AdminFooter({
-  name, initials, onSignOut, onNavigate,
-}: { name: string; initials: string; onSignOut: () => void; onNavigate?: () => void }) {
+  name, initials, email, onSignOut, idMenu,
+}: { name: string; initials: string; email: string | null; onSignOut: () => void; idMenu: string }) {
   return (
-    <div className="shrink-0 border-t border-white/10 p-3">
-      <div className="mb-1 flex items-center gap-2.5 px-2 py-1.5">
-        <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-secondary-600 text-sm font-bold text-white">
-          {initials}
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-white">{name}</p>
-          <p className="text-xs text-white/50">Admin</p>
-        </div>
-      </div>
-      <CampanellaAdmin onNavigate={onNavigate} />
-      <Link
-        href="/"
-        onClick={onNavigate}
-        className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-white/[0.78] transition-colors hover:bg-white/5 hover:text-white"
-      >
-        <Home size={16} strokeWidth={2.2} aria-hidden /> Torna al sito
-      </Link>
-      {/* 25/11/2026 — Più account, senza uscire (Nicola). */}
-      <CambiaAccount tono="scuro" />
-      <button
-        type="button"
-        onClick={onSignOut}
-        className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-white/[0.78] transition-colors hover:bg-secondary-600/20 hover:text-white"
-      >
-        <LogOut size={16} strokeWidth={2.2} aria-hidden /> Esci
-      </button>
+    <div className="shrink-0 border-t border-white/10 p-3 pb-safe">
+      <MenuAccountAdmin nome={name} iniziali={initials} email={email} onEsci={onSignOut} idMenu={idMenu} />
     </div>
   );
 }
@@ -263,12 +216,12 @@ function useAdminIdentity() {
   const handleSignOut = async () => {
     await esciEVaiAllAccesso(router);
   };
-  return { name, initials, handleSignOut, profileId: profile?.id ?? null };
+  return { name, initials, handleSignOut, profileId: profile?.id ?? null, email: profile?.email || userEmail || null };
 }
 
 export default function AdminSidebar() {
   const pathname = usePathname() ?? '';
-  const { name, initials, handleSignOut } = useAdminIdentity();
+  const { name, initials, email, handleSignOut } = useAdminIdentity();
   const badges = useAdminBadgeCounts();
 
   return (
@@ -277,7 +230,7 @@ export default function AdminSidebar() {
         <AdminLogo />
       </div>
       <AdminNav pathname={pathname} badges={badges} />
-      <AdminFooter name={name} initials={initials} onSignOut={handleSignOut} />
+      <AdminFooter name={name} initials={initials} email={email} onSignOut={handleSignOut} idMenu="menu-account-admin" />
     </aside>
   );
 }
@@ -296,7 +249,7 @@ export default function AdminSidebar() {
  */
 export function AdminMobileTopbar() {
   const pathname = usePathname() ?? '';
-  const { name, initials, handleSignOut, profileId } = useAdminIdentity();
+  const { name, initials, email, handleSignOut, profileId } = useAdminIdentity();
   const badges = useAdminBadgeCounts();
   // Lo stesso conto del piede della barra laterale: i due numeri non si contraddicono (collaudo del 28/11).
   const nonLette = useNotificationsCount();
@@ -368,7 +321,8 @@ export function AdminMobileTopbar() {
               </button>
             </div>
             <AdminNav pathname={pathname} badges={badges} onNavigate={() => setOpen(false)} />
-            <AdminFooter name={name} initials={initials} onSignOut={handleSignOut} onNavigate={() => setOpen(false)} />
+            {/* Il menu dell'account si chiude da solo al cambio di pagina, e il cassetto con lui. */}
+            <AdminFooter name={name} initials={initials} email={email} onSignOut={handleSignOut} idMenu="menu-account-admin-telefono" />
           </div>
         </div>
       )}

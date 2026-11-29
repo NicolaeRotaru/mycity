@@ -71,6 +71,8 @@ export default function CookiesPage() {
           { name: 'mc_consent', purpose: 'Memorizza le tue scelte sui cookie (versione breve, leggibile dal server)', duration: '6 mesi', provider: 'Prima parte' },
           { name: 'mc_consent_v1', purpose: 'Le stesse scelte, salvate nel browser per mostrarti lo stato nel banner', duration: 'Finché non le cambi', provider: 'Prima parte (archivio locale)' },
           { name: 'NEXT_LOCALE', purpose: 'La lingua che hai scelto per il sito', duration: '1 anno', provider: 'Prima parte' },
+          // 29/11/2026 — La modalità notturna (lib/design/tema-notturno.ts): un cookie tecnico, scelto da te.
+          { name: 'mc_tema', purpose: 'Ricorda se hai acceso la modalità notturna, così la pagina arriva già scura', duration: '1 anno', provider: 'Prima parte' },
           { name: 'mycity_shopping_mode', purpose: 'Per i venditori: ricorda se stai navigando come negozio o come cliente', duration: DURATA_MODALITA_NEGOZIO, provider: 'Prima parte' },
           { name: 'mc_cid', purpose: 'Identificativo del registro dei consensi: serve solo a legare la scelta che hai fatto sui cookie a chi l\'ha fatta, quando non hai un account. Non è leggibile dal browser e non serve a profilare.', duration: '6 mesi', provider: 'Prima parte' },
           // 22/8/2026 — c'era e non era dichiarato. Un cookie tecnico non ha
