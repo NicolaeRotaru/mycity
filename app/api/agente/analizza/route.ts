@@ -1,4 +1,5 @@
-// POST /api/agente/analizza { testo } — il pulsante «Analizza» dell'agente.
+// POST /api/agente/analizza { nome?, maps?, social?, sito? } — il pulsante «Analizza» dell'agente.
+// 29/11/2026 — Quattro caselle, ne basta una (lib/agenti/caselle.ts). I campi di prima, `testo` e `canale`, valgono ancora.
 // In 2-6 secondi: legge il link di Google Maps, chiede a OpenStreetMap, misura il sito (anche indovinandone
 // l'indirizzo), compone la prima scheda e manda il lavoro all'AD (n8n → «Chiedi all'AD»). Risponde con la prima
 // scheda e il codice del lavoro. Nessun dato di Google viene salvato: del link si legge solo l'indirizzo.
@@ -11,7 +12,7 @@ import { conAgente } from '@/lib/agenti/rotta';
 import { risolviLink, cittaDa } from '@/lib/agenti/link';
 import { cercaOsm } from '@/lib/agenti/osm';
 import { misuraSito, indovinaSito, sitoIndicato, NON_E_UN_SITO } from '@/lib/agenti/sito';
-import { leggiCanaleDelVenditore } from '@/lib/agenti/canale-venditore';
+import { leggiCaselle, tutteVuote, canaleDalleCaselle, nomeDalProfilo, nomeDalTitolo, nomeDalDominio } from '@/lib/agenti/caselle';
 import { primaScheda } from '@/lib/agenti/scheda';
 import { COMPITO, SCHEMA, FLUSSO, datiPerAd } from '@/lib/agenti/compito';
 import { avviaLavoro } from '@/lib/agenti/n8n';
@@ -34,11 +35,26 @@ export const POST = conAgente({ name: 'agente-analizza', max: 20, windowMs: 60 *
     if (errore instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(errore.message);
     return ApiErrors.invalidRequest('Richiesta non leggibile');
   }
-  const testo = String((corpo as { testo?: unknown } | null)?.testo ?? '').slice(0, 2000);
-  // 28/11/2026 — Facoltativo: il sito o il profilo che il venditore vede sulla scheda Google (lib/agenti/canale-venditore.ts).
-  const canale = leggiCanaleDelVenditore((corpo as { canale?: unknown } | null)?.canale);
+  const caselle = leggiCaselle(corpo);
+  if (tutteVuote(caselle)) return ApiErrors.invalidRequest('Compila almeno una casella: il nome e la città, il link di Google Maps, un social o il sito.');
+  // 28/11/2026 — Il sito o il profilo che il venditore vede sulla scheda Google (lib/agenti/canale-venditore.ts).
+  // Dal 29/11 sono due caselle, il social e il sito: qui tornano uno solo.
+  const canale = canaleDalleCaselle(caselle);
   const profili = [canale?.instagram, canale?.tiktok].filter((p): p is string => !!p);
-  const letto = await risolviLink(testo);
+  // Da dove parte: il link di Google Maps; se manca o non si legge, il nome e la città.
+  let letto = caselle.maps ? await risolviLink(caselle.maps) : null;
+  const linkGuasto = letto?.errore && !letto.nome && letto.lat === null ? letto.errore : null;
+  if ((!letto || linkGuasto) && caselle.nome) {
+    letto = await risolviLink(caselle.nome);
+    if (linkGuasto && !letto.errore) letto.errore = `Il link di Google Maps non si legge (${linkGuasto.replace(/\.$/, '')}): ho cercato col nome.`;
+  }
+  // Con solo il social o solo il sito, il nome si ricava: dal titolo del sito, dal profilo, dal dominio. La città è Piacenza.
+  if (!letto) {
+    const titolo = canale?.sito ? (await misuraSito(canale.sito)).titolo : null;
+    const ricavato = nomeDalTitolo(titolo) ?? nomeDalProfilo(canale) ?? nomeDalDominio(canale?.sito);
+    if (!ricavato) return ApiErrors.invalidRequest('Da questa casella non capisco quale attività è: aggiungi il nome e la città, oppure il link di Google Maps.');
+    letto = await risolviLink(`${ricavato}, Piacenza`);
+  }
   if (letto.errore && !letto.nome && letto.lat === null) return ApiErrors.invalidRequest(letto.errore);
   const citta = cittaDa(letto.indirizzo);
   // La mappa libera, la ricerca del sito (gli indirizzi più probabili) e il sito scritto dal venditore partono

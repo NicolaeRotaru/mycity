@@ -1,6 +1,6 @@
 'use client';
 
-// LA PAGINA DELL'AGENTE — una casella, un pulsante, la scheda del cliente (26/11/2026).
+// LA PAGINA DELL'AGENTE — quattro caselle (ne basta una), un pulsante, la scheda del cliente (26/11/2026; caselle dal 29/11).
 // Il tempo conta (l'agente è in strada): la prima scheda arriva in pochi secondi, poi si completa da sola
 // quando l'AD ha finito (flussi n8n 14 e 14b con «Chiedi all'AD»). Le schede restano legate al suo account.
 
@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Scheda from '@/components/agenti/Scheda';
 import AggiungiAttivita from '@/components/agenti/AggiungiAttivita';
+import VociAgente from '@/components/agenti/VociAgente';
 import { sitoDaConfermare } from '@/lib/agenti/scheda';
 import st from '@/components/agenti/scheda.module.css';
 import type { Scheda as TScheda } from '@/lib/agenti/scheda';
@@ -42,9 +43,14 @@ async function chiediLeMie(): Promise<{ email: string | null; schede: Ultima[]; 
 }
 
 export default function PaginaAgente() {
+  // 29/11/2026 — Nicola: «le 2 caselle trasformale in 4 (ma basta compilare solo una per far partire l'analisi)»:
+  // nome e città, link di Google Maps, social, sito. Il server le legge in lib/agenti/caselle.ts.
+  const [nome, setNome] = useState('');
   const [testo, setTesto] = useState('');
-  // 28/11/2026 — Facoltativo: il sito o il profilo che il venditore vede sulla scheda Google (Raquel 💗 Cafè: sito non trovato).
-  const [canale, setCanale] = useState('');
+  const [social, setSocial] = useState('');
+  const [sito, setSito] = useState('');
+  const caselle = { nome: nome.trim(), maps: testo.trim(), social: social.trim(), sito: sito.trim() };
+  const qualcosa = Object.values(caselle).some(Boolean);
   const [fase, setFase] = useState<Fase>('pronto');
   const [errore, setErrore] = useState<string | null>(null);
   const [scheda, setScheda] = useState<TScheda | null>(null);
@@ -103,11 +109,11 @@ export default function PaginaAgente() {
 
   async function analizza(e?: React.FormEvent) {
     e?.preventDefault();
-    if (!testo.trim() || fase === 'leggo') return;
+    if (!qualcosa || fase === 'leggo') return;
     ferma(); setErrore(null); setScheda(null); setLavoro(null); setFase('leggo');
     inizio.current = Date.now(); setSecondi(0);
     try {
-      const r = await fetch('/api/agente/analizza', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ testo, ...(canale.trim() ? { canale: canale.trim() } : {}) }) });
+      const r = await fetch('/api/agente/analizza', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(Object.entries(caselle).filter(([, v]) => v))) });
       if (r.status === 401) { location.href = ALL_ACCESSO; return; }
       const d = await leggi<{ lavoro: string | null; scheda: TScheda }>(r);
       if (!r.ok || !d?.data) { setFase('errore'); setErrore(d?.error?.message ?? 'Qualcosa non va: riprova.'); return; }
@@ -137,26 +143,41 @@ export default function PaginaAgente() {
             <span className={c('marchio')}><b>MyCity</b> · Agenti</span>
             {email && <span className={c('nota')}>{email}</span>}
           </div>
-          {/* 28/11/2026 — La mappa dei clienti da visitare (flusso n8n 16, migrazione 999i). */}
-          <Link href="/agente/clienti" className={c('bottone secondario')}>Clienti da visitare: mappa e lista</Link>
+          {/* 29/11/2026 — Le due voci in alto, come quelle della scheda: la mappa dei clienti è a un tocco. */}
+          <VociAgente />
           <h1>Scheda del cliente</h1>
-          <p className={c('nota')}>Incolla il link di Google Maps dell’attività in cui stai per entrare e premi «Analizza». La prima parte arriva in pochi secondi, la scheda intera in circa un minuto.</p>
+          <p className={c('nota')}>Compila almeno una casella sull’attività in cui stai per entrare e premi «Analizza»: ne basta una, ma più ne compili più la scheda è precisa. La prima parte arriva in pochi secondi, la scheda intera in circa un minuto.</p>
         </div>
 
         <form className={c('cerca')} onSubmit={analizza}>
-          <label htmlFor="link">Link di Google Maps dell’attività</label>
-          <div className={c('rigaCerca')}>
-            <input id="link" className={c('campo')} type="text" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false}
-              placeholder="https://maps.app.goo.gl/…  oppure  nome e città" value={testo} onChange={(e) => setTesto(e.target.value)} />
-            <button type="button" className={c('bottone secondario')} onClick={incolla}>Incolla</button>
-            <button type="submit" className={c('bottone')} disabled={fase === 'leggo' || !testo.trim()}>{fase === 'leggo' ? 'Leggo…' : 'Analizza'}</button>
+          {/* 29/11/2026 — Le quattro caselle: due colonne sullo schermo largo, una sul telefono. Armonia: spazi di 13 px (`gap-f2`). */}
+          <div className={`${c('caselle')} gap-f2`}>
+            <div className={c('casella')}>
+              <label htmlFor="nome">Nome e città</label>
+              <input id="nome" className={c('campo')} type="text" autoComplete="off" spellCheck={false} maxLength={300}
+                placeholder="Bar Roma, Piacenza" value={nome} onChange={(e) => setNome(e.target.value)} />
+            </div>
+            <div className={c('casella')}>
+              <label htmlFor="link">Link di Google Maps</label>
+              <div className={c('rigaCerca')}>
+                <input id="link" className={c('campo')} type="text" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false}
+                  placeholder="https://maps.app.goo.gl/…" value={testo} onChange={(e) => setTesto(e.target.value)} />
+                <button type="button" className={c('bottone secondario')} onClick={incolla}>Incolla</button>
+              </div>
+            </div>
+            <div className={c('casella')}>
+              <label htmlFor="social">Social</label>
+              <input id="social" className={c('campo')} type="text" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={300}
+                placeholder="@illocale  oppure  facebook.com/illocale" value={social} onChange={(e) => setSocial(e.target.value)} />
+            </div>
+            <div className={c('casella')}>
+              <label htmlFor="sito">Sito</label>
+              <input id="sito" className={c('campo')} type="text" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={300}
+                placeholder="www.illocale.it" value={sito} onChange={(e) => setSito(e.target.value)} />
+            </div>
           </div>
-          <p className={c('nota')}>Su Google Maps: apri l’attività → «Condividi» → «Copia link». Va bene anche scrivere il nome e la città.</p>
-          {/* 28/11/2026 — Armonia, un passo: lo spazio sopra il campo nuovo è un numero di Fibonacci (13 px, `mt-f2`). */}
-          <label htmlFor="canale" className="mt-f2 block">Sito o Instagram, se li vedi sulla scheda Google (facoltativo)</label>
-          <input id="canale" className={c('campo')} type="text" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={300}
-            placeholder="www.illocale.it  oppure  @illocale" value={canale} onChange={(e) => setCanale(e.target.value)} />
-          <p className={c('nota')}>Sulla scheda Google tocca «Sito web» o il profilo social e copia l’indirizzo: così la scheda li trova di sicuro.</p>
+          <p className={c('nota')}>Il link: su Google Maps apri l’attività → «Condividi» → «Copia link». Il social e il sito li vedi sulla scheda Google: tocca «Sito web» o il profilo e copia l’indirizzo.</p>
+          <button type="submit" className={c('bottone avvia')} disabled={fase === 'leggo' || !qualcosa}>{fase === 'leggo' ? 'Leggo…' : 'Analizza'}</button>
           {errore && <p className={c('errore')} role="alert">{errore}</p>}
           {/* 27/11/2026 — Le attività che hanno confermato: la pagina «Adesso tocca a SDG» si riapre da qui. */}
           {confermate.length > 0 && fase === 'pronto' && (

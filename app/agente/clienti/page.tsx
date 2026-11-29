@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
+import VociAgente from '@/components/agenti/VociAgente';
 import type { Cliente, Stato } from '@/lib/agenti/clienti';
 import { PAROLA_STATO } from '@/lib/agenti/clienti';
 import { ICONE } from '@/components/agenti/IconaCategoria';
@@ -152,12 +152,13 @@ export default function PaginaClienti() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6">
-      <div className="flex items-center justify-between gap-2">
-        <Link href="/agente" className="text-sm font-semibold text-primary-700 underline">← Scheda del cliente</Link>
-        <span className="text-sm text-ink-600"><b>MyCity</b> · Agenti</span>
-      </div>
-      <h1 className="mt-3 font-serif text-2xl font-extrabold text-ink-900">Clienti da visitare</h1>
+    // 29/11/2026 — Larga e alta come la pagina della scheda (64rem di testo, scheda.module.css): le due voci in alto
+    // restano ferme allo stesso posto quando si passa da una pagina all'altra. Armonia: 34 e 21 px (`pt-f4`, `mt-f3`).
+    <div className="mx-auto max-w-[66rem] px-4 pb-6 pt-f4">
+      <p className="text-sm text-ink-600"><b>MyCity</b> · Agenti</p>
+      {/* 29/11/2026 — Le due voci in alto, come quelle della scheda: si passa dalla scheda alla mappa con un tocco. */}
+      <div className="mt-f3"><VociAgente /></div>
+      <h1 className="mt-f3 font-serif text-2xl font-extrabold text-ink-900">Clienti da visitare</h1>
       <p className="mt-1 text-sm text-ink-600">
         Le attività entro 5 km da Pane Quotidiano, in ordine di priorità. Tocca «Ci vado io» e il cliente è tuo: gli altri lo vedono preso.
         Il primo contatto lo fai tu, di persona o al telefono.
