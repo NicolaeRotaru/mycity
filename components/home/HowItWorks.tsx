@@ -13,6 +13,12 @@ import { QUANDO_ARRIVA_SENZA_NEGOZIO } from '@/lib/promesse-pubbliche';
  *
  * NB: il framing su account/registrazione è ONESTO — l'account serve solo
  * alla conferma dell'ordine; carrello e indirizzo si compilano da ospite.
+ *
+ * 29/11/2026 — SUL TELEFONO I TRE PASSI SONO RIGHE, NON TRE RIQUADRI ALTI. Nicola: «falla per tutta la home».
+ * Tre riquadri uno sotto l'altro, ognuno col cerchio sopra e il testo sotto, prendevano circa due terzi di
+ * schermo. Sotto md ogni passo è una riga: il cerchio a sinistra, titolo e frase a destra; i riquadri si
+ * stringono (p-f3, gap-f2). La riga cerchio + titolo resta quella di R12-007: sotto md diventa `contents`,
+ * così cerchio, titolo e frase si mettono nella griglia del riquadro. Dal computer in su, come prima.
  */
 
 type Step = {
@@ -67,16 +73,16 @@ export default function HowItWorks({ className }: { className?: string }) {
         </h2>
       </div>
 
-      <ol className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
+      <ol className="grid grid-cols-1 md:grid-cols-3 gap-f2 md:gap-6">
         {STEPS.map((s) => (
           <li key={s.n}>
-            <Card variant="elevated" padding="lg" as="article" className="h-full !p-[min(1.5rem,7vw)]">
+            <Card variant="elevated" padding="lg" as="article" className="h-full !p-[min(1.5rem,7vw)] max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)] max-md:items-center max-md:gap-x-f2 max-md:gap-y-1 max-md:!p-f3">
               {/* R12-007 — A 320 px col testo al 200% il titolo accanto al cerchio non ci stava e la home
                   scorreva di lato: ora, se non c'è posto, il titolo va sotto il cerchio e le parole vanno a capo.
                   R12-007 (giro 2) — Il margine della scheda si stringe con lo schermo (min(1.5rem, 7vw)): a 280 px
                   al 200% «Ordina» non stava nel testo e si spezzava; da 343 px in su il margine è quello di prima. */}
-              <div className="flex flex-wrap items-center gap-3 mb-4">
-                <span className={`relative shrink-0 w-12 h-12 rounded-full flex items-center justify-center ${CIRCLE[s.color]}`}>
+              <div className="flex flex-wrap items-center gap-3 mb-4 max-md:contents">
+                <span className={`relative shrink-0 w-12 h-12 rounded-full flex items-center justify-center max-md:row-span-2 max-md:self-start ${CIRCLE[s.color]}`}>
                   <s.Icon size={22} strokeWidth={2.2} />
                   <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-ink-900 text-white text-xs font-bold flex items-center justify-center ring-2 ring-white">
                     {s.n}
@@ -84,7 +90,7 @@ export default function HowItWorks({ className }: { className?: string }) {
                 </span>
                 <h3 className="min-w-0 grow basis-24 break-words font-serif font-bold text-ink-900 text-lg leading-tight">{s.title}</h3>
               </div>
-              <p className="text-sm text-ink-600 leading-relaxed">{s.desc}</p>
+              <p className="text-sm text-ink-600 leading-relaxed max-md:col-start-2">{s.desc}</p>
             </Card>
           </li>
         ))}

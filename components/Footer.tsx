@@ -5,10 +5,11 @@ import { FRASE_RESO } from '@/lib/promesse-pubbliche';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
+import { useId, useState, type ReactNode } from 'react';
 import {
   Banknote, Truck, Lock, RotateCcw, Mail, Phone, MapPin, MessageCircle,
   Shirt, Apple, Home as HomeIcon, Smartphone, BookOpen,
-  Sparkles, Leaf, Gamepad2, Trophy, LayoutGrid, Tag,
+  Sparkles, Leaf, Gamepad2, Trophy, LayoutGrid, Tag, ChevronDown,
   type LucideIcon,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
@@ -153,6 +154,44 @@ const COLONNE_DEL_PIEDE = 'grid-cols-[repeat(auto-fit,minmax(min(100%,max(8rem,c
  *  sbordano più sulla colonna accanto. */
 const COLONNE_A_CAPO = '[&>div]:min-w-0 [&_h3]:[overflow-wrap:anywhere] [&_a]:[overflow-wrap:anywhere] [&_p]:[overflow-wrap:anywhere] [&_h3]:hyphens-auto [&_a]:hyphens-auto [&_p]:hyphens-auto';
 
+/**
+ * 29/11/2026 — I GRUPPI DEL PIEDE SI APRONO E SI CHIUDONO, SUL TELEFONO.
+ *
+ * Nicola, dopo le schede di SDG e le vetrine: «falla per tutta la home». Sul telefono i quattro gruppi di link
+ * (Esplora, Categorie, Aiuto, Azienda) erano aperti uno sotto l'altro: quasi uno schermo intero di voci, su
+ * ogni pagina del sito. Ora sotto md ogni gruppo è il suo titolo con una freccia: un tocco apre le voci, un
+ * altro le richiude. Dal computer in su (md) si vede tutto, come prima, e il pulsante non c'è.
+ *
+ * Il titolo resta un h3 col suo testo (lo leggono i lettori di schermo e le prove dei titoli in ordine): il
+ * pulsante gli sta accanto, prende il nome dal titolo (aria-labelledby) e col suo «after» copre la riga, così
+ * si tocca tutta. Le voci restano nella pagina anche chiuse (nascoste alla vista con max-md:hidden): i link del
+ * piede li trova anche Google.
+ */
+function GruppoDelPiede({ titolo, children }: { titolo: string; children: ReactNode }) {
+  const [aperto, setAperto] = useState(false);
+  const id = useId();
+  return (
+    <div>
+      <div className="relative flex items-center justify-between gap-f1 max-md:min-h-[44px] md:mb-3">
+        <h3 id={`${id}-titolo`} className="font-bold text-ink-900 text-sm uppercase tracking-label">{titolo}</h3>
+        <button
+          type="button"
+          aria-expanded={aperto}
+          aria-controls={`${id}-voci`}
+          aria-labelledby={`${id}-titolo`}
+          onClick={() => setAperto((v) => !v)}
+          className="shrink-0 rounded text-ink-600 after:absolute after:inset-0 after:content-[''] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 md:hidden"
+        >
+          <ChevronDown size={18} strokeWidth={2.2} aria-hidden className={`transition-transform duration-300 ease-armonia motion-reduce:transition-none ${aperto ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      <ul id={`${id}-voci`} className={`space-y-2 text-sm ${aperto ? 'max-md:pb-f2' : 'max-md:hidden'}`}>
+        {children}
+      </ul>
+    </div>
+  );
+}
+
 const Footer = () => {
   const chiSiamo = titolare();
   const identita = rigaIdentita(chiSiamo);
@@ -252,9 +291,7 @@ const Footer = () => {
         </div>
 
         {/* Esplora */}
-        <div>
-          <h3 className="font-bold text-ink-900 mb-3 text-sm uppercase tracking-label">Esplora</h3>
-          <ul className="space-y-2 text-sm">
+        <GruppoDelPiede titolo="Esplora">
             <li><Link href="/" className="text-ink-600 hover:text-primary-700 transition-colors">Home</Link></li>
             <li><Link href="/stores" className="text-ink-600 hover:text-primary-700 transition-colors">Negozi locali</Link></li>
             <li><Link href="/near" className="text-ink-600 hover:text-primary-700 transition-colors">Vicino a te</Link></li>
@@ -262,15 +299,12 @@ const Footer = () => {
                 negozio solo erano stanze vuote («nessun negozio in classifica», «nessun evento»,
                 liste vuote). Si rimettono quando ci sono negozi e contenuti veri. */}
             <li><Link href="/search" className="text-ink-600 hover:text-primary-700 transition-colors">Tutti i prodotti</Link></li>
-          </ul>
-        </div>
+        </GruppoDelPiede>
 
         {/* Categorie — solo per buyer/guest. Per seller/rider la navigazione
             del loro mestiere è nella sidebar dedicata, niente duplicati qui. */}
         {!isSellerArea && (
-          <div>
-            <h3 className="font-bold text-ink-900 mb-3 text-sm uppercase tracking-label">Categorie</h3>
-            <ul className="space-y-2 text-sm">
+          <GruppoDelPiede titolo="Categorie">
               {madri.map((c) => {
                 const Icona = iconaDi(c.slug);
                 return (
@@ -286,14 +320,11 @@ const Footer = () => {
                   <LayoutGrid size={14} strokeWidth={2.2} />Tutte le categorie
                 </Link>
               </li>
-            </ul>
-          </div>
+          </GruppoDelPiede>
         )}
 
         {/* Aiuto */}
-        <div>
-          <h3 className="font-bold text-ink-900 mb-3 text-sm uppercase tracking-label">Aiuto</h3>
-          <ul className="space-y-2 text-sm">
+        <GruppoDelPiede titolo="Aiuto">
             <li><Link href="/help" className="text-ink-600 hover:text-primary-700 transition-colors">Centro assistenza</Link></li>
             <li><Link href="/faq" className="text-ink-600 hover:text-primary-700 transition-colors">Domande frequenti</Link></li>
             <li><Link href="/contact" className="text-ink-600 hover:text-primary-700 transition-colors">Contattaci</Link></li>
@@ -320,13 +351,10 @@ const Footer = () => {
             {isAuthenticated && (
               <li><Link href="/profile/settings" className="text-ink-600 hover:text-primary-700 transition-colors">Impostazioni account</Link></li>
             )}
-          </ul>
-        </div>
+        </GruppoDelPiede>
 
         {/* Azienda + Legale */}
-        <div>
-          <h3 className="font-bold text-ink-900 mb-3 text-sm uppercase tracking-label">Azienda</h3>
-          <ul className="space-y-2 text-sm">
+        <GruppoDelPiede titolo="Azienda">
             <li><Link href="/about" className="text-ink-600 hover:text-primary-700 transition-colors">Chi siamo</Link></li>
             <li><Link href="/come-funziona" className="text-ink-600 hover:text-primary-700 transition-colors">Come funziona</Link></li>
             {!isSellerArea && (
@@ -337,8 +365,7 @@ const Footer = () => {
             <li><Link href="/privacy" className="text-ink-600 hover:text-primary-700 transition-colors">Privacy policy</Link></li>
             <li><Link href="/cookies" className="text-ink-600 hover:text-primary-700 transition-colors">Cookie policy</Link></li>
             <li><Link href="/accessibility" className="text-ink-600 hover:text-primary-700 transition-colors">Dichiarazione accessibilità</Link></li>
-          </ul>
-        </div>
+        </GruppoDelPiede>
       </div>
 
       {/* Newsletter — 5/11/2026: con la newsletter spenta il modulo non si disegna, ma la sua
