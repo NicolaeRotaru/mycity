@@ -300,7 +300,7 @@ export default function AdminCategoriesPage() {
           <div className="flex flex-wrap items-center justify-between gap-f2">
             <p className="text-sm text-ink-600" aria-live="polite">
               {tops.length === 1 ? '1 categoria principale' : `${tops.length} categorie principali`}
-              {cats.length > tops.length ? `, ${cats.length - tops.length} sottocategorie` : ''} ·{' '}
+              {cats.length - tops.length === 1 ? ', 1 sottocategoria' : cats.length > tops.length ? `, ${cats.length - tops.length} sottocategorie` : ''} ·{' '}
               {quanteAperte === 0 ? 'tocca una categoria per aprirla' : quanteAperte === 1 ? '1 aperta' : `${quanteAperte} aperte`}
             </p>
             <div className="flex gap-f1">

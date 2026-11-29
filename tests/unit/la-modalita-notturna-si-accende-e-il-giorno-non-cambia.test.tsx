@@ -38,9 +38,14 @@ const foglio = (() => {
   throw new Error('nessun plugin di tailwind.config.ts scrive le variabili dei colori');
 })();
 const SCHERMO = foglio['@media screen'];
-const NOTTE = SCHERMO["html[data-tema='scuro']"];
-const chiaveIsole = Object.keys(SCHERMO).find((k) => k.startsWith("html[data-tema='scuro'] :is(") && !k.includes(') :is('))!;
+const HTML = "html[data-tema='scuro']";
+/** La regola della notte: su <html> e su ogni fondo chiaro (anche dentro un'isola). */
+const chiaveNotte = Object.keys(SCHERMO).find((k) => k.startsWith(`${HTML}, ${HTML} :is(`))!;
+const NOTTE = SCHERMO[chiaveNotte];
+/** La regola delle isole e del sito di un cliente: dentro, i colori del giorno. */
+const chiaveIsole = Object.keys(SCHERMO).find((k) => k.startsWith(`${HTML} :is(`) && k.endsWith(`, ${HTML} .tema-sempre-chiaro`))!;
 const ISOLE = SCHERMO[chiaveIsole];
+const classe = (nome: string) => `[class~="${nome}"]`;
 
 const hex = (canali: string) => `#${canali.split(' ').map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
 /** Il valore di una variabile di notte: se la notte non la cambia, è quello del giorno. */
@@ -98,16 +103,60 @@ describe('la notte si legge', () => {
   });
 
   it('i fondi pieni sono isole: dentro tornano i colori del giorno', () => {
-    for (const classe of ['.bg-primary-700', '.bg-ink-900', '.bg-accent-400', '.bg-secondary-600', '.from-primary-600']) {
-      expect(chiaveIsole, `${classe} non è un'isola`).toContain(`${classe},`);
+    expect(chiaveIsole, 'manca la regola delle isole').toBeTruthy();
+    for (const nome of ['bg-primary-700', 'bg-ink-900', 'bg-accent-400', 'bg-secondary-600', 'from-primary-600']) {
+      expect(chiaveIsole, `${nome} non è un'isola`).toContain(classe(nome));
     }
-    for (const classe of ['.bg-white,', '.bg-cream-100,', '.bg-surface-0,', '.bg-ink-100,']) {
-      expect(chiaveIsole, `${classe} è un fondo chiaro, non un'isola`).not.toContain(classe);
+    for (const nome of ['bg-white', 'bg-cream-100', 'bg-surface-0', 'bg-ink-100']) {
+      expect(chiaveIsole, `${nome} è un fondo chiaro, non un'isola`).not.toContain(classe(nome));
     }
     // Il testo scuro sulla pastiglia gialla resta scuro: dentro l'isola la tinta torna quella del giorno.
     expect(hex(ISOLE['--tinta-ink-900'])).toBe(TAVOLOZZA.get('ink-900'));
     expect(contrasto(TAVOLOZZA.get('accent-400')!, hex(ISOLE['--tinta-ink-900']))).toBeGreaterThanOrEqual(4.5);
   });
+
+  it('un fondo chiaro torna alla notte anche dentro un’isola (il menu bianco sopra la barra scura)', () => {
+    expect(chiaveNotte, 'manca la regola della notte').toBeTruthy();
+    for (const nome of ['bg-white', 'bg-surface-0', 'bg-cream-50', 'bg-primary-50']) {
+      expect(chiaveNotte, `${nome} non torna alla notte`).toContain(classe(nome));
+    }
+    expect(chiaveNotte, 'un fondo pieno non deve tornare alla notte').not.toContain(classe('bg-primary-700'));
+    // …ma non dentro il sito di un cliente, contenitore compreso (l'anteprima porta insieme le due classi).
+    expect(chiaveNotte).toContain(':not(.tema-sempre-chiaro, .tema-sempre-chiaro *)');
+    expect(NOTTE['--tinta-ink-900']).not.toBe(ISOLE['--tinta-ink-900']);
+  });
+
+  it('il sito di un cliente mostrato dentro MyCity resta chiaro', () => {
+    expect(chiaveIsole).toContain(`${HTML} .tema-sempre-chiaro`);
+    expect(SCHERMO[`${HTML} .tema-sempre-chiaro`]).toEqual({ colorScheme: 'light' });
+    expect(hex(ISOLE['--fondo-white'])).toBe('#FFFFFF');
+    expect(hex(ISOLE['--tinta-ink-800'])).toBe(TAVOLOZZA.get('ink-800'));
+  });
+
+  it('i link senza un colore proprio si leggono, e pesano più di `a {…}` di app/globals.css', () => {
+    const link = SCHERMO[`:where(${HTML}) body a`];
+    expect(link, 'manca il colore dei link di notte (con `body`, se no app/globals.css vince)').toBeTruthy();
+    expect(contrasto(PAGINA, link.color), 'un link sulla pagina').toBeGreaterThanOrEqual(4.5);
+    expect(contrasto(SCHEDA, link.color), 'un link su una scheda').toBeGreaterThanOrEqual(4.5);
+    const sopra = SCHERMO[`:where(${HTML}) body a:hover`];
+    expect(contrasto(SCHEDA, sopra.color), 'un link sotto il puntatore').toBeGreaterThanOrEqual(4.5);
+    const selezione = SCHERMO[`:where(${HTML}) body ::selection`];
+    expect(contrasto(selezione.backgroundColor, selezione.color), 'il testo selezionato').toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('il foglio compilato non ricopia le regole della notte per ogni variante (hover:, disabled:…)', async () => {
+    // Collaudo del 29/11: con `.bg-white` nei selettori Tailwind ricopiava il blocco 93 volte (1,3 MB di CSS
+    // per tutti) e di notte una pagina si disegnava da 11 a 15 volte più lenta. Qui si compila davvero.
+    const postcss = richiedi('postcss');
+    const tailwind = richiedi('tailwindcss');
+    const { readFileSync } = await import('node:fs');
+    const sorgente = readFileSync(path.resolve(process.cwd(), 'app/globals.css'), 'utf8');
+    const { css } = await postcss([tailwind(path.resolve(process.cwd(), 'tailwind.config.ts'))]).process(sorgente, { from: undefined });
+    const regole = (css as string).split('}').filter((r) => r.includes('data-tema'));
+    expect(regole.length, 'le regole della notte sono state ricopiate').toBeLessThanOrEqual(Object.keys(SCHERMO).length + 2);
+    expect(regole.some((r) => r.includes('\\:')), 'una regola della notte ha preso una variante (es. hover\\:)').toBe(false);
+    expect((css as string).length, 'il CSS di tutti è cresciuto troppo').toBeLessThan(400_000);
+  }, 60000);
 
   it('la notte vale solo sullo schermo: in stampa niente cambia', () => {
     const fuori = Object.keys(foglio).filter((k) => k.includes('data-tema'));

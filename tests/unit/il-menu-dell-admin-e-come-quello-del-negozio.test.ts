@@ -67,6 +67,45 @@ describe('il menu dell’account dell’admin', () => {
     premi('Escape');
     await attendi();
     expect(document.getElementById('menu-account-admin'), 'Esc non chiude il menu').toBeNull();
+    expect(document.activeElement, 'chiuso il menu, il fuoco non torna sul pulsante').toBe(account);
+
+    // Un clic fuori dal menu lo chiude.
+    account!.click();
+    await attendi();
+    expect(document.getElementById('menu-account-admin')).toBeTruthy();
+    document.body.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+    await attendi();
+    expect(document.getElementById('menu-account-admin'), 'un clic fuori non chiude il menu').toBeNull();
     s.smonta();
+  }, 60000);
+
+  // Collaudo del 29/11: sul telefono il menu si apre dentro il cassetto, e Esc chiudeva tutti e due.
+  it('sul telefono: due menu montati insieme hanno nomi diversi, ed Esc chiude il menu ma non il cassetto', async () => {
+    preparaAssistenza();
+    const mod = await monta('components/admin/AdminSidebar.tsx');
+    const barra = accendi(mod.default as never, {});
+    const telefono = accendi(mod.AdminMobileTopbar as never, {});
+    await attendi();
+    (document.querySelector('header button[aria-label="Apri menu"]') as HTMLButtonElement).click();
+    await attendi();
+    const cassetto = () => document.querySelector('[role="dialog"][aria-label="Menu admin"]');
+    expect(cassetto(), 'il cassetto non si apre').toBeTruthy();
+    const account = cassetto()!.querySelector('button[aria-controls]') as HTMLButtonElement;
+    const ids = [...document.querySelectorAll('button[aria-controls^="menu-account-admin"]')].map((b) => b.getAttribute('aria-controls'));
+    expect(ids.length, 'mancano i due menu (barra e cassetto)').toBe(2);
+    expect(new Set(ids).size, 'i due menu hanno lo stesso id').toBe(2);
+
+    account.click();
+    await attendi();
+    expect(document.getElementById(account.getAttribute('aria-controls')!), 'il menu nel cassetto non si apre').toBeTruthy();
+    premi('Escape');
+    await attendi();
+    expect(document.getElementById(account.getAttribute('aria-controls')!), 'Esc non chiude il menu').toBeNull();
+    expect(cassetto(), 'Esc ha chiuso anche il cassetto').toBeTruthy();
+    premi('Escape');
+    await attendi();
+    expect(cassetto(), 'il secondo Esc non chiude il cassetto').toBeNull();
+    telefono.smonta();
+    barra.smonta();
   }, 60000);
 });

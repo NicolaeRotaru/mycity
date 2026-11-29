@@ -154,6 +154,15 @@ function rampeConVariabili(tav: Tavolozza, insieme: 'fondo' | 'tinta'): Record<s
   );
 }
 
+/**
+ * Le classi si nominano come attributi (`[class~="bg-white"]`), mai come `.bg-white`.
+ * Collaudo del 29/11: Tailwind indicizza ogni classe che compare nei selettori di un plugin e, per ogni
+ * variante usata nel sito (`hover:bg-white`, `disabled:bg-ink-100`, `group-hover:…`), ricopiava l'intero
+ * blocco delle isole. 93 copie: il CSS di tutti, anche di giorno, da 230 KB a 1,3 MB, e di notte una pagina
+ * si disegnava 11-15 volte più lentamente. Un selettore d'attributo Tailwind non lo riconosce come classe.
+ */
+const comeAttributo = (classe: string) => `[class~="${classe}"]`;
+// Esclude il contenitore stesso e quello che ha dentro: l'anteprima del sito porta insieme `tema-sempre-chiaro` e `bg-white`.
 const escludiSempreChiaro = `:not(.${CLASSE_SEMPRE_CHIARO}, .${CLASSE_SEMPRE_CHIARO} *)`;
 
 /**
@@ -188,16 +197,16 @@ export function costruisciTemaNotturno(tavolozza: Tavolozza, prestiti: Tavolozza
   const ritornoAlGiorno = Object.fromEntries(Object.keys(notte).map((k) => [k, giorno[k]]));
 
   // Le classi che fanno da isola (fondo pieno) e quelle che, dentro un'isola, tornano alla notte.
-  const isole: string[] = ['.bg-black'];
-  const chiari: string[] = ['.bg-white'];
+  const isole: string[] = ['bg-black'];
+  const chiari: string[] = ['bg-white'];
   for (const [famiglia, rampa] of Object.entries(tutte)) {
     for (const tono of Object.keys(rampa)) {
       if (eFondoPieno(famiglia, tono)) {
-        isole.push(`.bg-${famiglia}-${tono}`);
+        isole.push(`bg-${famiglia}-${tono}`);
         // Le sfumature piene (il riquadro terracotta che va al vino) sono isole come i fondi pieni.
-        if (Number(tono) >= 500) isole.push(`.from-${famiglia}-${tono}`);
+        if (Number(tono) >= 500) isole.push(`from-${famiglia}-${tono}`);
       } else {
-        chiari.push(`.bg-${famiglia}-${tono}`);
+        chiari.push(`bg-${famiglia}-${tono}`);
       }
     }
   }
@@ -262,22 +271,31 @@ export function foglioDellaNotte(tema: ReturnType<typeof costruisciTemaNotturno>
   const notte = { ...tema.notte, ...alias, ...statiNotte };
   const giorno = { ...tema.ritornoAlGiorno, ...alias };
 
+  const isole = `:is(${tema.isole.map(comeAttributo).join(', ')})`;
+  const chiari = `:is(${tema.chiari.map(comeAttributo).join(', ')})`;
+  const sempreChiaro = `.${CLASSE_SEMPRE_CHIARO}`;
+
   return {
     ':root': tema.giorno,
     '@media screen': {
-      [html]: { ...notte, colorScheme: 'dark' },
-      // Le isole: fondi pieni che restano uguali, e dentro tornano i colori del giorno.
-      [`${html} :is(${tema.isole.join(', ')})`]: giorno,
-      // Un fondo chiaro dentro un'isola (il menu bianco sopra la barra scura) torna alla notte.
-      [`${html} :is(${tema.isole.join(', ')}) :is(${tema.chiari.join(', ')})${escludiSempreChiaro}`]: notte,
-      // Il sito di un cliente mostrato dentro MyCity resta com'è.
-      [`${html} .${CLASSE_SEMPRE_CHIARO}`]: { ...giorno, colorScheme: 'light' },
-      // I collegamenti senza colore proprio (app/globals.css: `a { color: var(--primary-700) }`) e la
-      // selezione del testo. `:where` tiene il peso al minimo: una classe di colore vince sempre.
-      [`:where(${html}) a`]: { color: '#EE9F86' },
-      [`:where(${html}) a:hover`]: { color: '#F5C5B6' },
-      [`:where(${html}) .${CLASSE_SEMPRE_CHIARO} a`]: { color: '#A03B25' },
-      [`:where(${html}) ::selection`]: { backgroundColor: '#7F2F1F', color: '#FFFFFF' },
+      // La notte: su <html>, e di nuovo su ogni fondo chiaro, così torna anche dentro un'isola (il menu
+      // bianco che si apre sopra la barra scura). Senza condizione sull'antenato: fuori dalle isole un fondo
+      // chiaro ridice i valori che già eredita, e il browser non deve risalire l'albero per ogni scheda.
+      // Il sito di un cliente mostrato dentro MyCity no.
+      [`${html}, ${html} ${chiari}${escludiSempreChiaro}`]: { ...notte, colorScheme: 'dark' },
+      // Le isole (fondi pieni che restano uguali) e il sito di un cliente: dentro tornano i colori del giorno.
+      [`${html} ${isole}, ${html} ${sempreChiaro}`]: giorno,
+      [`${html} ${sempreChiaro}`]: { colorScheme: 'light' },
+      // I collegamenti senza colore proprio e la selezione del testo. app/globals.css dice `a { color:
+      // var(--primary-700) }` e `::selection {…}` DOPO questo foglio e con lo stesso peso: un `:where(html…) a`
+      // perdeva (collaudo del 29/11: i link del piè di pagina restavano a 2,22:1). `body a` pesa un tag in più,
+      // e una classe di colore (`text-…`, `hover:text-…`) vince sempre.
+      [`:where(${html}) body a`]: { color: '#EE9F86' },
+      [`:where(${html}) body a:hover`]: { color: '#F5C5B6' },
+      // Dentro un'isola e nel sito di un cliente il link torna quello del giorno (peso uguale, viene dopo).
+      [`:where(${html}) body :where(${isole}, ${sempreChiaro}) a`]: { color: '#A03B25' },
+      [`:where(${html}) body :where(${isole}, ${sempreChiaro}) a:hover`]: { color: '#7F2F1F' },
+      [`:where(${html}) body ::selection`]: { backgroundColor: '#7F2F1F', color: '#FFFFFF' },
     },
   };
 }

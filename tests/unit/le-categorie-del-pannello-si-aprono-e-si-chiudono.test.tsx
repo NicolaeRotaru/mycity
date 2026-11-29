@@ -81,6 +81,14 @@ describe('le categorie del pannello si aprono e si chiudono', () => {
     expect(titolo('Gastronomia').textContent).toContain('Alimenti');
   });
 
+  it('il riassunto in cima conta giusto, anche al singolare', async () => {
+    mondo.righe = [riga('abb', 'Abbigliamento'), riga('abiti', 'Abiti & Gonne', { parent_id: 'abb' })];
+    await monta();
+    expect(c.textContent).toContain('1 categoria principale, 1 sottocategoria');
+    expect(titolo('Abbigliamento').textContent).toContain('1 sottocategoria');
+    expect(c.textContent).not.toMatch(/\b1 sottocategorie\b/);
+  });
+
   it('un clic sul titolo apre quella sola, e le sottocategorie stanno dentro la principale', async () => {
     treCategorie();
     await monta();
