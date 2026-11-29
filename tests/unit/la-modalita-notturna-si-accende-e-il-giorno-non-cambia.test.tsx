@@ -22,7 +22,7 @@ import { TAVOLOZZA } from './aiuti/tavolozza-del-sito';
 
 const richiedi = createRequire(import.meta.url);
 const caricaConfig = richiedi('tailwindcss/loadConfig') as (p: string) => {
-  theme: { extend: { colors: Record<string, Record<string, string>>; backgroundColor: Record<string, unknown> } };
+  theme: { extend: Record<string, Record<string, unknown>> & { colors: Record<string, Record<string, string>> } };
   plugins: Array<{ handler?: (api: { addBase: (b: unknown) => void }) => void }>;
 };
 const config = caricaConfig(path.resolve(process.cwd(), 'tailwind.config.ts'));
@@ -58,10 +58,16 @@ describe('il giorno resta com’era', () => {
     expect(hex(foglio[':root']['--fondo-white'])).toBe('#FFFFFF');
   });
 
-  it('le classi di Tailwind leggono le variabili, non gli esadecimali', () => {
-    expect(config.theme.extend.colors.ink['800']).toBe('rgb(var(--tinta-ink-800) / <alpha-value>)');
-    expect(config.theme.extend.colors.rose['700']).toBe('rgb(var(--tinta-rose-700) / <alpha-value>)');
-    expect(config.theme.extend.backgroundColor.white).toEqual({ DEFAULT: 'rgb(var(--fondo-white) / <alpha-value>)' });
+  it('le classi di Tailwind leggono le variabili; la tavolozza (`colors`) resta in esadecimale', () => {
+    const e = config.theme.extend as Record<string, Record<string, Record<string, string> | string>>;
+    expect((e.textColor.ink as Record<string, string>)['800']).toBe('rgb(var(--tinta-ink-800) / <alpha-value>)');
+    expect((e.borderColor.cream as Record<string, string>)['300']).toBe('rgb(var(--tinta-cream-300) / <alpha-value>)');
+    expect(e.borderColor.DEFAULT).toBe('rgb(var(--tinta-gray-200) / <alpha-value>)');
+    expect((e.ringColor.primary as Record<string, string>)['700']).toBe('rgb(var(--tinta-primary-700) / <alpha-value>)');
+    expect((e.fill.secondary as Record<string, string>)['500']).toBe('rgb(var(--tinta-secondary-500) / <alpha-value>)');
+    expect((e.gradientColorStops.primary as Record<string, string>)['600']).toBe('rgb(var(--fondo-primary-600) / <alpha-value>)');
+    expect(e.backgroundColor.white).toEqual({ DEFAULT: 'rgb(var(--fondo-white) / <alpha-value>)' });
+    expect(config.theme.extend.colors.primary['700']).toBe('#A03B25');
   });
 });
 
