@@ -18,6 +18,7 @@ import { AnalisiSchema, SitoSchema, SocialSchema, type Analisi, type LavoroConse
 import { lavoroConsegnatoDi } from '@/lib/agenzia/lavoro-consegnato/registro';
 import { parteDaMostrare } from '@/lib/agenzia/lavoro-consegnato/quale-parte';
 import { SDG_SELLER_ID } from '@/lib/products/sdgSeller';
+import { originiDeiSitiOnline } from '@/lib/agenzia/lavoro-consegnato/siti';
 import SitoConsegnato from '@/components/seller/lavoro-consegnato/SitoConsegnato';
 import PianoEditorialeConsegnato from '@/components/seller/lavoro-consegnato/PianoEditorialeConsegnato';
 import AnalisiConsegnata from '@/components/seller/lavoro-consegnato/AnalisiConsegnata';
@@ -29,6 +30,16 @@ describe('i tre file di SDG sono nella forma del contratto', () => {
   it.each([['analisi.json', AnalisiSchema], ['social.json', SocialSchema], ['sito.json', SitoSchema]] as const)('%s passa lo schema', (nome, schema) => {
     const r = schema.safeParse(file(nome));
     expect(r.success, r.success ? '' : JSON.stringify(r.error.issues.slice(0, 5))).toBe(true);
+  });
+
+  // 29/11/2026 — Nicola: «il sito di SDG dentro Vercel c'è, perché mi hai dato il link di GitHub invece
+  // dell'anteprima?». La scheda diceva «da pubblicare» senza indirizzo anche a sito già online: il pannello
+  // mostrava solo il codice. Se l'indirizzo torna vuoto o il portiere non lo lascia entrare, questa prova è rossa.
+  it('il sito di SDG è online: ha il suo indirizzo e il portiere lo lascia vedere dentro la pagina', () => {
+    const sito = SitoSchema.parse(file('sito.json'));
+    expect(sito.stato).toBe('online');
+    expect(sito.indirizzo).toBe('https://sdg-nine-woad.vercel.app');
+    expect(originiDeiSitiOnline()).toContain('https://sdg-nine-woad.vercel.app');
   });
 
   it('un file rotto diventa rosso: indirizzo http e giorno storto non passano', () => {
