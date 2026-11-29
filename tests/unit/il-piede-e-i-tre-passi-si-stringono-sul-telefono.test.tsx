@@ -85,11 +85,21 @@ describe('i gruppi del piede, sul telefono', () => {
 
 describe('«Come funziona», sul telefono', () => {
   const src = readFileSync('components/home/HowItWorks.tsx', 'utf8');
+  // La riga vale solo se il riquadro è largo almeno 16rem: col testo al 200% su un telefono stretto torna il
+  // disegno di R12-007, che va a capo. Misurato dal collaudo: senza questa condizione 351 punti su 280.
+  const SE_C_E_POSTO = 'max-md:[@container(min-width:16rem)]:';
   it('ogni passo è una riga: cerchio a sinistra, titolo e frase a destra, in un riquadro più stretto', () => {
     const scheda = src.match(/<Card [^>]*as="article"[^>]*className="([^"]*)"/)?.[1].split(/\s+/) ?? [];
-    expect(scheda).toEqual(expect.arrayContaining(['max-md:grid', 'max-md:grid-cols-[auto_minmax(0,1fr)]', 'max-md:!p-f3']));
+    expect(scheda).toEqual(expect.arrayContaining([`${SE_C_E_POSTO}grid`, `${SE_C_E_POSTO}grid-cols-[auto_minmax(0,1fr)]`, `${SE_C_E_POSTO}!p-f3`]));
     const riga = src.match(/<div className="([^"]*)">\s*<span className=\{`relative shrink-0/)?.[1].split(/\s+/) ?? [];
-    expect(riga, 'sotto md la riga cerchio + titolo si scioglie nella griglia del riquadro').toContain('max-md:contents');
-    expect(src).toMatch(/<p className="[^"]*max-md:col-start-2[^"]*">\{s\.desc\}<\/p>/);
+    expect(riga, 'sotto md la riga cerchio + titolo si scioglie nella griglia del riquadro').toContain(`${SE_C_E_POSTO}contents`);
+    expect(src).toContain(`<p className="text-sm text-ink-600 leading-relaxed ${SE_C_E_POSTO}col-start-2">{s.desc}</p>`);
+  });
+
+  it('la riga vale solo dove c\'è posto: ogni passo misura la sua larghezza, e senza posto niente riga', () => {
+    expect(src).toContain('<li key={s.n} className="[container-type:inline-size]">');
+    const scheda = src.match(/<Card [^>]*as="article"[^>]*className="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    // Nessuna classe della riga senza la condizione: sarebbe la riga a ogni larghezza, cioè il difetto del 29/11.
+    expect(scheda.filter((c) => c.startsWith('max-md:') && !c.startsWith(SE_C_E_POSTO))).toEqual([]);
   });
 });

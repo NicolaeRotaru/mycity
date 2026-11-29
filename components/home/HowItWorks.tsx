@@ -19,6 +19,11 @@ import { QUANDO_ARRIVA_SENZA_NEGOZIO } from '@/lib/promesse-pubbliche';
  * schermo. Sotto md ogni passo è una riga: il cerchio a sinistra, titolo e frase a destra; i riquadri si
  * stringono (p-f3, gap-f2). La riga cerchio + titolo resta quella di R12-007: sotto md diventa `contents`,
  * così cerchio, titolo e frase si mettono nella griglia del riquadro. Dal computer in su, come prima.
+ *
+ * La riga solo se c'è posto. Il collaudo l'ha misurato: a 320 punti col testo al 200% cerchio, margini e
+ * distanza crescono col testo, alla frase restavano 8 punti e la pagina scorreva di lato di 71. Ora la riga
+ * vale solo se il riquadro è largo almeno 16rem (container query: il `rem` lì dentro segue il testo vero,
+ * anche ingrandito). Sotto, torna il disegno di prima, che va a capo da solo (R12-007).
  */
 
 type Step = {
@@ -75,14 +80,14 @@ export default function HowItWorks({ className }: { className?: string }) {
 
       <ol className="grid grid-cols-1 md:grid-cols-3 gap-f2 md:gap-6">
         {STEPS.map((s) => (
-          <li key={s.n}>
-            <Card variant="elevated" padding="lg" as="article" className="h-full !p-[min(1.5rem,7vw)] max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)] max-md:items-center max-md:gap-x-f2 max-md:gap-y-1 max-md:!p-f3">
+          <li key={s.n} className="[container-type:inline-size]">
+            <Card variant="elevated" padding="lg" as="article" className="h-full !p-[min(1.5rem,7vw)] max-md:[@container(min-width:16rem)]:grid max-md:[@container(min-width:16rem)]:grid-cols-[auto_minmax(0,1fr)] max-md:[@container(min-width:16rem)]:items-center max-md:[@container(min-width:16rem)]:gap-x-f2 max-md:[@container(min-width:16rem)]:gap-y-1 max-md:[@container(min-width:16rem)]:!p-f3">
               {/* R12-007 — A 320 px col testo al 200% il titolo accanto al cerchio non ci stava e la home
                   scorreva di lato: ora, se non c'è posto, il titolo va sotto il cerchio e le parole vanno a capo.
                   R12-007 (giro 2) — Il margine della scheda si stringe con lo schermo (min(1.5rem, 7vw)): a 280 px
                   al 200% «Ordina» non stava nel testo e si spezzava; da 343 px in su il margine è quello di prima. */}
-              <div className="flex flex-wrap items-center gap-3 mb-4 max-md:contents">
-                <span className={`relative shrink-0 w-12 h-12 rounded-full flex items-center justify-center max-md:row-span-2 max-md:self-start ${CIRCLE[s.color]}`}>
+              <div className="flex flex-wrap items-center gap-3 mb-4 max-md:[@container(min-width:16rem)]:contents">
+                <span className={`relative shrink-0 w-12 h-12 rounded-full flex items-center justify-center max-md:[@container(min-width:16rem)]:row-span-2 max-md:[@container(min-width:16rem)]:self-start ${CIRCLE[s.color]}`}>
                   <s.Icon size={22} strokeWidth={2.2} />
                   <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-ink-900 text-white text-xs font-bold flex items-center justify-center ring-2 ring-white">
                     {s.n}
@@ -90,7 +95,7 @@ export default function HowItWorks({ className }: { className?: string }) {
                 </span>
                 <h3 className="min-w-0 grow basis-24 break-words font-serif font-bold text-ink-900 text-lg leading-tight">{s.title}</h3>
               </div>
-              <p className="text-sm text-ink-600 leading-relaxed max-md:col-start-2">{s.desc}</p>
+              <p className="text-sm text-ink-600 leading-relaxed max-md:[@container(min-width:16rem)]:col-start-2">{s.desc}</p>
             </Card>
           </li>
         ))}
