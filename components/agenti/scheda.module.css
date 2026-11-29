@@ -39,6 +39,13 @@
 .cerca{background:var(--carta);border:1px solid var(--riga);border-radius:18px;padding:1.1rem;display:grid;gap:.75rem;box-shadow:0 10px 30px #2c2a2810}
 .cerca label{font-weight:600}
 .rigaCerca{display:flex;gap:.6rem;flex-wrap:wrap}
+/* 29/11/2026 — Le quattro caselle (ne basta una): una colonna sul telefono, due da 45em. Lo spazio fra le caselle è
+   `gap-f2` nella pagina (13 px, Fibonacci). Il pulsante «Analizza» sta sotto: largo sul telefono, a sinistra sul largo. */
+.caselle{display:grid;grid-template-columns:minmax(0,1fr)}
+@media (min-width:45em){.caselle{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.casella{display:grid;gap:.35rem;min-width:0;align-content:start}
+.casella .rigaCerca .campo{flex-basis:10rem}
+@media (min-width:45em){.avvia{justify-self:start;min-width:13rem}}
 .campo{flex:1 1 16rem;min-width:0;font:inherit;font-size:1rem;padding:.85rem 1rem;border-radius:12px;border:1.5px solid var(--riga);background:var(--panna);color:var(--inchiostro)}
 .campo:focus{border-color:var(--cotto);outline:2px solid var(--senape-chiaro);outline-offset:1px}
 .bottone{font:inherit;font-weight:600;font-size:1.05rem;border:0;border-radius:12px;padding:.85rem 1.4rem;background:var(--cotto);color:#fff;cursor:pointer;min-height:3.1rem}
