@@ -22,6 +22,12 @@ const RESPIRO = '1.5rem';
 const SupportChatModal = dynamic(() => import('./SupportChatModal'), { ssr: false });
 
 /**
+ * ⚠️ NON È PIÙ MONTATO (30/11/2026 00:38). Nicola ha fatto togliere la cuffietta tonda in basso a
+ * destra da tutto il sito, account del cliente compreso: `app/layout.tsx` non la monta più, e
+ * `tests/unit/il-pulsante-tondo-dell-assistenza-non-c-e-piu.test.ts` diventa rossa se qualcuno la
+ * rimonta da qualche parte. Il file resta qui, con le sue prove di posizione, perché rimetterla
+ * costi una riga: per farlo serve la parola di Nicola, poi si toglie quella prova.
+ *
  * Pulsante "Assistenza" flottante. Disponibile a chi ha fatto l'accesso — compratori compresi.
  *
  * Qui c'era scritto che «per il buyer l'assistenza vive ora nella barra in basso (MobileTabBar)»:
