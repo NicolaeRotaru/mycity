@@ -2,6 +2,7 @@
 
 import PushNotificationOptIn from '@/components/PushNotificationOptIn';
 import CambiaAccount from '@/components/account/CambiaAccount';
+import InterruttoreNotturno from '@/components/account/InterruttoreNotturno';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase/client';
@@ -385,6 +386,8 @@ export default function RiderProfilePage() {
           ))}
           {/* 25/11/2026 — Più account, senza uscire (Nicola). */}
           <CambiaAccount />
+          {/* 29/11/2026 — Il buio, su richiesta (Nicola): lib/design/tema-notturno.ts. */}
+          <InterruttoreNotturno />
           <button
             type="button"
             onClick={handleSignOut}

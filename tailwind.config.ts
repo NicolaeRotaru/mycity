@@ -1,4 +1,7 @@
 import type { Config } from 'tailwindcss';
+import coloriDiSerie from 'tailwindcss/colors';
+import plugin from 'tailwindcss/plugin';
+import { costruisciTemaNotturno, foglioDellaNotte, type Tavolozza } from './lib/design/tema-notturno';
 
 /**
  * MyCity Design System — "Mediterranean Modern"
@@ -13,7 +16,7 @@ import type { Config } from 'tailwindcss';
  * Tutta scelta per evocare "caldo, locale, autentico" invece del freddo
  * "SaaS B2B" della palette indigo/grey precedente.
  */
-export default {
+const configurazione = {
   content: [
     './app/**/*.{js,ts,jsx,tsx}',
     './components/**/*.{js,ts,jsx,tsx}',
@@ -275,3 +278,51 @@ export default {
   },
   plugins: [require('tailwind-scrollbar-hide')],
 } satisfies Config;
+
+/**
+ * LA MODALITÀ NOTTURNA (29/11/2026, Nicola) — lib/design/tema-notturno.ts.
+ *
+ * Le rampe qui sopra restano la fonte dei colori, scritte in esadecimale (le prove le leggono da qui), e
+ * `theme.extend.colors` resta quella tavolozza. Le utilità invece leggono variabili: `bg-white` è
+ * `rgb(var(--fondo-white) / 1)`, `text-ink-800` è `rgb(var(--tinta-ink-800) / 1)`, e così bordi, anelli,
+ * icone e sfumature. Di giorno le variabili valgono gli stessi esadecimali, quindi il sito
+ * chiaro non cambia di un pixel; con `data-tema="scuro"` su <html> valgono la notte.
+ * Le famiglie di serie che il sito usa davvero (rose, amber, red, emerald, gray, green) seguono la stessa
+ * strada: le altre restano quelle di Tailwind.
+ */
+function conTemaNotturno(c: typeof configurazione): Config {
+  const prestiti: Tavolozza = {
+    rose: coloriDiSerie.rose, amber: coloriDiSerie.amber, red: coloriDiSerie.red,
+    emerald: coloriDiSerie.emerald, gray: coloriDiSerie.gray, green: coloriDiSerie.green,
+  };
+  const tema = costruisciTemaNotturno(c.theme.extend.colors as unknown as Tavolozza, prestiti);
+  return {
+    ...c,
+    theme: {
+      ...c.theme,
+      extend: {
+        ...c.theme.extend,
+        // `colors` resta la tavolozza del giorno, in esadecimale: la leggono le prove del contrasto e chi
+        // vuole sapere «che colore è primary-700». Le classi invece leggono le variabili, utilità per utilità.
+        backgroundColor: tema.fondi,
+        gradientColorStops: tema.fondi,
+        textColor: tema.colori,
+        borderColor: { ...tema.colori, DEFAULT: tema.colori.gray['200'] },
+        divideColor: { ...tema.colori, DEFAULT: tema.colori.gray['200'] },
+        ringColor: tema.colori,
+        ringOffsetColor: tema.colori,
+        outlineColor: tema.colori,
+        placeholderColor: tema.colori,
+        caretColor: tema.colori,
+        accentColor: tema.colori,
+        textDecorationColor: tema.colori,
+        boxShadowColor: tema.colori,
+        fill: tema.colori,
+        stroke: tema.colori,
+      },
+    },
+    plugins: [...c.plugins, plugin(({ addBase }) => addBase(foglioDellaNotte(tema)))],
+  };
+}
+
+export default conTemaNotturno(configurazione);

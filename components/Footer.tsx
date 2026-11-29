@@ -25,6 +25,7 @@ import { NEWSLETTER_ACCESA } from '@/lib/funzioni-al-lancio';
 import { FIRMA_MYCITY } from '@/lib/armonia/firma';
 import TramaNascosta from '@/components/armonia/TramaNascosta';
 import LunaDiOggi from '@/components/armonia/LunaDiOggi';
+import InterruttoreNotturno from '@/components/account/InterruttoreNotturno';
 import SigilloNascosto from '@/components/armonia/SigilloNascosto';
 
 const SOCIALS = [
@@ -437,6 +438,10 @@ const Footer = () => {
           <Link href="/terms" className="underline hover:text-primary-700">Termini</Link> ·{' '}
           <Link href="/privacy" className="underline hover:text-primary-700">Privacy</Link> ·{' '}
           <Link href="/cookies" className="underline hover:text-primary-700">Cookie</Link>
+        </div>
+        {/* 29/11/2026 — Il buio anche per chi non ha un account (chi ce l'ha lo trova nel suo menu). */}
+        <div>
+          <InterruttoreNotturno tono="piede" />
         </div>
         {/*
           LocaleSwitcher NON esposto finché la migrazione i18n non è completa.

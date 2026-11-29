@@ -24,6 +24,14 @@ import { useEffect, useState, type RefObject } from 'react';
  */
 let vociDeiPannelli = 0;
 
+/**
+ * 29/11/2026 — I pannelli aperti, dal primo all'ultimo. Esc e Tab li gestisce solo l'ultimo aperto.
+ * Collaudo del menu dell'account dell'admin: sul telefono il menu si apre dentro il cassetto, e i due
+ * ascoltano i tasti sullo stesso documento. Esc chiudeva insieme il menu e il cassetto, e il Tab del
+ * cassetto portava il fuoco fuori dal menu ancora aperto. Lo stesso vale per il menu del negozio.
+ */
+const pannelliAperti: object[] = [];
+
 /** Toglie la voce del pannello che è in cima; `tolta` parte dopo il suo popstate. */
 function tornaSottoLaVoce(tolta: () => void) {
   let fatto = false;
@@ -75,7 +83,11 @@ export function useBottomSheetA11y(
         : [];
     // All'apertura sposta il focus dentro al pannello.
     focusables()[0]?.focus();
+    const io = {};
+    pannelliAperti.push(io);
     const onKey = (e: KeyboardEvent) => {
+      // Un pannello aperto sopra questo (il menu dentro il cassetto) si prende lui i tasti.
+      if (pannelliAperti[pannelliAperti.length - 1] !== io) return;
       if (e.key === 'Escape') { onClose(); return; }
       if (e.key !== 'Tab') return;
       const els = focusables();
@@ -88,6 +100,8 @@ export function useBottomSheetA11y(
     document.addEventListener('keydown', onKey);
     if (blocca) document.body.style.overflow = 'hidden';
     return () => {
+      const posto = pannelliAperti.indexOf(io);
+      if (posto >= 0) pannelliAperti.splice(posto, 1);
       document.removeEventListener('keydown', onKey);
       if (blocca) document.body.style.overflow = '';
       trigger?.focus();

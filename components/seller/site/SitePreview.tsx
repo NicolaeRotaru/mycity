@@ -57,11 +57,14 @@ export default function SitePreview({
    * spazio. Il valore lo scrive SellerShell in `--seller-topbar-height`. I 4rem
    * di scorta servono quando l'anteprima viene usata fuori dal pannello
    * venditore, dove quella barra non c'e'.
+   *
+   * 29/11/2026 — `tema-sempre-chiaro`: l'anteprima è il sito del negozio, e resta chiara anche quando
+   * chi la guarda ha acceso la modalità notturna (lib/design/tema-notturno.ts).
    */
   return (
     <section
       data-theme={theme}
-      className="overflow-hidden rounded-2xl border border-cream-300 bg-white shadow-warm lg:sticky lg:top-[calc(var(--seller-topbar-height,4rem)+1rem)]"
+      className="tema-sempre-chiaro overflow-hidden rounded-2xl border border-cream-300 bg-white shadow-warm lg:sticky lg:top-[calc(var(--seller-topbar-height,4rem)+1rem)]"
       aria-label="Anteprima della vetrina"
     >
       {/* Barra "browser" finta: pallini, URL, toggle desktop/mobile */}

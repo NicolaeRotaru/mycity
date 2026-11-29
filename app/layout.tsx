@@ -28,6 +28,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
 import { cookies } from 'next/headers';
 import { CONSENT_COOKIE, sceltaNelCookie } from '@/lib/consent';
+import { ATTRIBUTO_TEMA, COOKIE_TEMA, TEMA_SCURO } from '@/lib/design/tema-notturno';
 import { indirizzoPubblico } from '@/lib/env';
 import { APP_INSTALLABILE_ACCESA } from '@/lib/funzioni-al-lancio';
 import { HydrationBoundary } from '@tanstack/react-query';
@@ -239,10 +240,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Un precarico non riuscito non ferma la pagina: menu, piede e vetrina leggono dal browser come prima.
   const precarico = await precaricoDelSito().catch(() => undefined);
   // Il banner dei cookie parte aperto dal server quando manca una scelta valida (components/CookieBanner.tsx).
-  const bannerCookieAperto = !sceltaNelCookie((await cookies()).get(CONSENT_COOKIE)?.value);
+  const vasoDeiCookie = await cookies();
+  const bannerCookieAperto = !sceltaNelCookie(vasoDeiCookie.get(CONSENT_COOKIE)?.value);
+  // 29/11/2026 — La modalità notturna (lib/design/tema-notturno.ts): la pagina arriva già scura, senza
+  // lampo bianco e senza uno script nel <head> (la regola di sicurezza ne accetta solo con la parola d'ordine).
+  const notte = vasoDeiCookie.get(COOKIE_TEMA)?.value === TEMA_SCURO;
 
   return (
-    <html lang={locale} suppressHydrationWarning className={`${inter.variable} ${fraunces.variable}`}>
+    <html
+      lang={locale}
+      suppressHydrationWarning
+      className={`${inter.variable} ${fraunces.variable}`}
+      {...(notte ? { [ATTRIBUTO_TEMA]: TEMA_SCURO } : {})}
+    >
       <head>
         {SUPABASE_HOST && <link rel="preconnect" href={SUPABASE_HOST} crossOrigin="anonymous" />}
         <link rel="preconnect" href="https://js.stripe.com" crossOrigin="anonymous" />
