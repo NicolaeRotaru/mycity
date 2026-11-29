@@ -1062,7 +1062,7 @@ export async function contantiAncoraDaVersare(admin: Admin, userId: string): Pro
  * raggiungerlo: il buco diventa impossibile da chiudere. Meglio un giorno di
  * ritardo e la richiesta riprovata stanotte.
  */
-async function propagaLaCancellazioneAStripe(
+export async function propagaLaCancellazioneAStripe(
   admin: Admin,
   userId: string,
 ): Promise<{ ok: true } | { ok: false; errore: string }> {

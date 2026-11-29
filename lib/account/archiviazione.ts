@@ -4,7 +4,9 @@ import { fermaInContanti } from '@/lib/agenzia/abbonamento-contanti';
 import { avvisaArchivioN8n } from '@/lib/agenzia/archivio-n8n';
 import type { EsitoFlusso } from '@/lib/agenzia/flusso-n8n';
 import { NOTA_MASSIMA, type MotivoArchivio } from './archiviazione-motivi';
-import { CAMPI_KYC_DA_AZZERARE, cancellaFilePersonali, togliDallaNewsletter } from './cancellazione';
+import {
+  CAMPI_KYC_DA_AZZERARE, cancellaFilePersonali, togliDallaNewsletter, togliLaSchedaDalFornitoreKyc, propagaLaCancellazioneAStripe,
+} from './cancellazione';
 
 /**
  * ARCHIVIARE UN'ATTIVITÀ, INVECE DI CANCELLARLA — 29/11/2026.
@@ -225,12 +227,111 @@ export function limiteDeiSeiMesi(ora: Date): Date {
 
 export type EsitoPersonaTolta = { ok: boolean; errori: string[] };
 
+/** Il segnaposto che prende il posto del nome, del telefono e dell'email del titolare nei testi del lavoro. */
+export const SEGNAPOSTO_TITOLARE = '[titolare]';
+
+const conRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * I pezzi da togliere dai testi del lavoro, in quest'ordine: email, telefoni, poi nome intero, nome e cognome (da 4 lettere, parola intera), email,
+ * e i telefoni scritti in qualunque modo (le stesse cifre, con o senza +39 e separatori).
+ */
+export function cercaDelTitolare(v: { nomi: Array<string | null | undefined>; email: Array<string | null | undefined>; telefoni: Array<string | null | undefined> }): RegExp[] {
+  const out: RegExp[] = [];
+  const nomi = new Set<string>();
+  for (const n of v.nomi) {
+    const t = String(n ?? '').trim().replace(/\s+/g, ' ');
+    if (t.length < 3) continue;
+    nomi.add(t);
+    for (const pezzo of t.split(' ')) if (pezzo.length >= 4) nomi.add(pezzo);
+  }
+  for (const e of v.email) { const t = String(e ?? '').trim(); if (t.includes('@')) out.push(new RegExp(conRegex(t), 'gi')); }
+  for (const tel of v.telefoni) {
+    const cifre = String(tel ?? '').replace(/\D/g, '').replace(/^0039|^39(?=\d{9,10}$)/, '');
+    if (cifre.length < 6) continue;
+    out.push(new RegExp(`(?:\\+?39[\\s.-]?)?${cifre.split('').join('[\\s./-]?')}`, 'g'));
+  }
+  // I nomi per ultimi: «gina» dentro gina@… deve sparire con l'email intera, non a metà. Dal più lungo al più
+  // corto: «Gina Rossi» prima di «Rossi».
+  for (const n of [...nomi].sort((a, b) => b.length - a.length)) out.push(new RegExp(`(?<![\\p{L}])${conRegex(n)}(?![\\p{L}])`, 'giu'));
+  return out;
+}
+
+/** Un valore (testo o JSON) senza i pezzi del titolare. Le chiavi del JSON non si toccano, solo i testi. */
+export function senzaIlTitolare<T>(valore: T, cerca: RegExp[]): T {
+  if (typeof valore === 'string') return cerca.reduce((t, r) => t.replace(r, SEGNAPOSTO_TITOLARE), valore as string) as T;
+  if (Array.isArray(valore)) return valore.map((x) => senzaIlTitolare(x, cerca)) as T;
+  if (valore && typeof valore === 'object') {
+    return Object.fromEntries(Object.entries(valore as Record<string, unknown>).map(([k, x]) => [k, senzaIlTitolare(x, cerca)])) as T;
+  }
+  return valore;
+}
+
+/** Dove sta il lavoro, e in quali colonne si cercano i pezzi del titolare. */
+const TESTI_DEL_LAVORO: ReadonlyArray<{ tabella: string; chiave: string; colonne: string[] }> = [
+  { tabella: 'schede_clienti', chiave: 'id_attivita', colonne: ['scheda'] },
+  { tabella: 'bozze_sito', chiave: 'id_attivita', colonne: ['bozza'] },
+  { tabella: 'analisi_negozi', chiave: 'id_attivita', colonne: ['sito', 'canali'] },
+  { tabella: 'ordini_sdg', chiave: 'seller_id', colonne: ['dati_attivita', 'sito', 'piano', 'analisi'] },
+  { tabella: 'preventivi_con_codice', chiave: 'seller_id', colonne: ['nota_agente'] },
+];
+
+/**
+ * 29/11/2026 (parere legale-privacy, prima di unire) — L'ORDINE CONTA, COME NELLA CANCELLAZIONE.
+ * ① Si leggono i dati del titolare, finché ci sono: servono per toglierli dai testi del lavoro.
+ * ② La scheda presso il fornitore della verifica d'identità e il cliente su Stripe si tolgono PRIMA di azzerare
+ *    il profilo: dopo, i codici per ritrovarli non ci sono più. Se uno dei due non riesce ci si ferma qui, la
+ *    riga non si segna e la notte dopo si riprova.
+ * ③ La newsletter (si trova dall'email), poi i testi del lavoro, poi accesso, profilo e documenti.
+ */
 export async function togliLaPersona(admin: Admin, idAttivita: string): Promise<EsitoPersonaTolta> {
   const errori: string[] = [];
 
-  // L'iscrizione alla newsletter si trova dall'email: va tolta PRIMA di sostituirla.
+  // ① Chi è, finché lo sappiamo.
+  const { data: prof, error: errLettura } = await admin
+    .from('profiles')
+    .select('full_name, phone, store_phone, legal_first_name, legal_last_name')
+    .eq('id', idAttivita)
+    .maybeSingle();
+  if (errLettura) return { ok: false, errori: [`profilo non letto: ${errLettura.message}`] };
+  const p = (prof ?? {}) as Record<string, string | null>;
+  const { data: utente } = await admin.auth.admin.getUserById(idAttivita);
+  const u = (utente?.user ?? {}) as { email?: string | null; phone?: string | null };
+  const legale = [p.legal_first_name, p.legal_last_name].filter(Boolean).join(' ');
+  const cerca = cercaDelTitolare({
+    nomi: [p.full_name, legale],
+    email: [u.email?.endsWith(`@${DOMINIO_EMAIL_TOLTA}`) ? null : u.email],
+    telefoni: [p.phone, p.store_phone, u.phone],
+  });
+
+  // ② Chi tiene una copia fuori da qui.
+  const kyc = await togliLaSchedaDalFornitoreKyc(admin, idAttivita);
+  if (kyc) errori.push(`verifica d'identità presso il fornitore: ${kyc.errore}`);
+  const stripe = await propagaLaCancellazioneAStripe(admin, idAttivita);
+  if (!stripe.ok) errori.push(`Stripe: ${stripe.errore}`);
+  if (errori.length) return { ok: false, errori };
+
+  // ③ La newsletter, dall'email: prima di sostituirla.
   const newsletter = await togliDallaNewsletter(admin, idAttivita);
   if (newsletter) errori.push(`newsletter: ${newsletter.errore}`);
+
+  // I testi del lavoro, senza nome, telefono ed email del titolare.
+  if (cerca.length) {
+    for (const t of TESTI_DEL_LAVORO) {
+      const { data: righe, error } = await admin.from(t.tabella).select([t.chiave, ...t.colonne].join(', ')).eq(t.chiave, idAttivita);
+      if (error) { errori.push(`${t.tabella}: ${error.message}`); continue; }
+      for (const riga of (righe ?? []) as unknown as Array<Record<string, unknown>>) {
+        const cambi: Record<string, unknown> = {};
+        for (const c of t.colonne) {
+          const pulito = senzaIlTitolare(riga[c], cerca);
+          if (JSON.stringify(pulito) !== JSON.stringify(riga[c])) cambi[c] = pulito;
+        }
+        if (!Object.keys(cambi).length) continue;
+        const { error: errScrivi } = await admin.from(t.tabella).update(cambi).eq(t.chiave, idAttivita);
+        if (errScrivi) errori.push(`${t.tabella}: ${errScrivi.message}`);
+      }
+    }
+  }
 
   const { error: errEmail } = await admin.auth.admin.updateUserById(idAttivita, {
     email: emailAlPostoDelTitolare(idAttivita),
@@ -280,7 +381,8 @@ export async function giroDeiSeiMesi(admin: Admin, ora: Date = new Date(), tetto
     }
     const { error: errSegno } = await admin
       .from('attivita_archiviate')
-      .update({ persona_tolta_il: ora.toISOString() })
+      // La nota libera dell'admin può contenere di tutto: con la persona se ne va anche lei, resta il motivo.
+      .update({ persona_tolta_il: ora.toISOString(), nota: null })
       .eq('id', r.id)
       .is('riaperta_il', null);
     if (errSegno) {

@@ -50,6 +50,14 @@ vi.mock('@/lib/audit', () => ({
   writeAudit: vi.fn(async (r: { action: string; targetId?: string; metadata?: Record<string, unknown> }) => { stato.audit.push(r); }),
 }));
 vi.mock('@/lib/supabase/server', () => ({ getAdminSupabase: () => stato.admin }));
+const stripe = vi.hoisted(() => ({ cancellati: [] as string[], guasto: false }));
+vi.mock('@/lib/stripe/client', () => ({
+  isStripeConfigured: () => true,
+  getStripe: () => ({ customers: { del: async (id: string) => {
+    if (stripe.guasto) throw new Error('Stripe non risponde');
+    stripe.cancellati.push(id); return { id, deleted: true };
+  } } }),
+}));
 
 import { POST as ARCHIVIA } from '@/app/api/admin/users/[id]/archivia/route';
 import { POST as RIAPRI } from '@/app/api/admin/users/[id]/riapri/route';
@@ -285,6 +293,42 @@ describe('4 · il giro dei 6 mesi toglie la persona e tiene il lavoro', () => {
     expect(esito.ripulite).toBe(0);
     expect(esito.guasti).toHaveLength(1);
     expect(m.tabelle().attivita_archiviate[0].persona_tolta_il).toBeNull();
+  });
+});
+
+describe('4bis · parere legale-privacy del 29/11: prima di segnare la persona come tolta', () => {
+  const vecchia = () => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() - 7); return d.toISOString(); };
+
+  it('nome, telefono ed email del titolare escono anche dai testi del lavoro; il resto del lavoro resta uguale', async () => {
+    const m = mondo();
+    stato.admin = m.admin;
+    m.tabelle().schede_clienti.find((r) => r.id_attivita === NEGOZIO)!.scheda = {
+      punti: ['Gina Rossi apre alle 7', 'chiamare Gina al 333 111 2222 o gina@lunarossa.it', 'forno a legna in Via Roma'],
+    };
+    m.tabelle().attivita_archiviate.push({ id: 'arc-1', id_attivita: NEGOZIO, motivo: 'prezzo', nota: 'la moglie è malata', archiviata_il: vecchia(), riaperta_il: null, persona_tolta_il: null });
+    const esito = await giroDeiSeiMesi(m.admin as never, new Date());
+    expect(esito.ripulite).toBe(1);
+    const scheda = m.tabelle().schede_clienti.find((r) => r.id_attivita === NEGOZIO)!.scheda as { punti: string[] };
+    expect(scheda.punti).toEqual(['[titolare] apre alle 7', 'chiamare [titolare] al [titolare] o [titolare]', 'forno a legna in Via Roma']);
+    expect(m.tabelle().attivita_archiviate[0].nota, 'la nota libera resta dopo i 6 mesi').toBeNull();
+    expect(m.tabelle().attivita_archiviate[0].motivo).toBe('prezzo');
+  });
+
+  it('il cliente su Stripe si toglie prima; se Stripe non risponde la persona NON si segna e il profilo resta intero', async () => {
+    const m = mondo();
+    stato.admin = m.admin;
+    m.tabelle().profiles.find((r) => r.id === NEGOZIO)!.stripe_customer_id = 'cus_luna';
+    m.tabelle().attivita_archiviate.push({ id: 'arc-1', id_attivita: NEGOZIO, motivo: 'prezzo', archiviata_il: vecchia(), riaperta_il: null, persona_tolta_il: null });
+    stripe.guasto = true;
+    const fermo = await giroDeiSeiMesi(m.admin as never, new Date());
+    stripe.guasto = false;
+    expect(fermo.ripulite).toBe(0);
+    expect(m.tabelle().attivita_archiviate[0].persona_tolta_il).toBeNull();
+    expect(m.tabelle().profiles.find((r) => r.id === NEGOZIO)).toMatchObject({ full_name: 'Gina Rossi', stripe_customer_id: 'cus_luna' });
+    stripe.cancellati.length = 0;
+    const ok = await giroDeiSeiMesi(m.admin as never, new Date());
+    expect(ok.ripulite).toBe(1);
+    expect(stripe.cancellati).toEqual(['cus_luna']);
   });
 });
 
