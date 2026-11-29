@@ -66,6 +66,14 @@ interface Props {
  * scritti a mano, che la scala non ha. Ognuna sta a un pixel da due passi, e si sale al passo
  * sopra (11 → text-xs, 13 → text-sm, 15 → text-base), come la scheda prodotto, per non
  * rimpicciolire un testo piccolo; in rem, crescono anche col testo ingrandito.
+ *
+ * 29/11/2026 — LA VETRINA SI APRE TOCCANDOLA OVUNQUE. Nicola, dal telefono su «Tutti i negozi»: «fai
+ * altrettanto con le vetrine del negozio» (come le schede degli ordini di SDG: semplici, distribuite bene).
+ * Da telefono le schede sono larghe circa 145 punti: il nome si tagliava («Pane Quoti…»), «Vedi negozio»
+ * andava su due righe dentro un blocco nero pesante, e toccare la foto dei prodotti o lo stato non apriva
+ * niente. Ora: il nome va a capo su due righe al massimo; il link del nome copre tutta la scheda (il suo
+ * «after»), così aprire la vetrina vuol dire toccarla dove capita; «Vedi negozio» è una riga sola in fondo,
+ * allineata fra le schede della stessa riga. Prova: tests/unit/la-vetrina-del-negozio-si-apre-toccandola-ovunque.test.tsx
  */
 const StorePreviewCard = ({ store, products = [], reviews, distanceKm, compact = false, posto, apertoOra }: Props) => {
   const hours = (store.store_hours ?? {}) as StoreHours;
@@ -91,7 +99,7 @@ const StorePreviewCard = ({ store, products = [], reviews, distanceKm, compact =
     // parità di livello vince chi viene dopo nella pagina. `isolate` chiude i livelli dentro la scheda:
     // il logo resta sopra la copertina, la scheda intera resta sotto la barra. Prova:
     // tests/unit/i-loghi-dei-negozi-non-passano-sopra-la-barra.test.tsx
-    <article className="group isolate flex h-full flex-col overflow-hidden rounded-2xl border border-cream-200 bg-white shadow-card transition-all ease-armonia hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-warm-lg">
+    <article className="group relative isolate flex h-full flex-col overflow-hidden rounded-2xl border border-cream-200 bg-white shadow-card transition-all ease-armonia hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-warm-lg">
       {/* Cover + logo + (distanza) → link al negozio */}
       <Link href={storeHref} aria-label={`Apri ${store.store_name}`} className="relative block">
         <StoreMediaCarousel
@@ -114,11 +122,13 @@ const StorePreviewCard = ({ store, products = [], reviews, distanceKm, compact =
       </Link>
 
       <div className="flex flex-1 flex-col px-4 pb-4 pt-7">
-        <Link href={storeHref} className="block">
+        {/* Il velo del link (after, absolute inset-0) copre tutta la scheda: si apre toccandola ovunque. */}
+        <Link href={storeHref} className="block rounded after:absolute after:inset-0 after:content-['']">
           {/* R12-009 — Senza max-w-full un nome lungo senza spazi allargava il titolo e la pagina
-              sul telefono: ora il titolo resta nella scheda e il nome si taglia coi puntini. */}
-          <h3 className="inline-flex max-w-full items-center gap-1.5 truncate text-base font-bold text-ink-900 transition-colors group-hover:text-primary-700">
-            <span className="truncate">{store.store_name}</span>
+              sul telefono: il titolo resta nella scheda. 29/11 — il nome va a capo su due righe al
+              massimo invece di tagliarsi dopo dieci lettere, e una parola lunghissima si spezza. */}
+          <h3 className="flex max-w-full items-start gap-1.5 text-base font-bold leading-snug text-ink-900 transition-colors group-hover:text-primary-700">
+            <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{store.store_name}</span>
             {isVerifiedStore(store) && <VerifiedBadge size="sm" />}
           </h3>
         </Link>
@@ -147,7 +157,7 @@ const StorePreviewCard = ({ store, products = [], reviews, distanceKm, compact =
 
         {/* 3 anteprime prodotti ordinate */}
         {thumbs.length > 0 && (
-          <div className="mt-3 grid grid-cols-3 gap-1.5">
+          <div className="mt-f2 grid grid-cols-3 gap-1.5">
             {thumbs.map((p) => (
               <div key={p.id} className="aspect-square overflow-hidden rounded-lg bg-cream-100">
                 {p.images?.[0] ? (
@@ -168,12 +178,14 @@ const StorePreviewCard = ({ store, products = [], reviews, distanceKm, compact =
           </div>
         )}
 
+        {/* In fondo e su una riga: con mt-auto le schede della stessa riga lo hanno alla stessa altezza.
+            `relative` lo tiene sopra il velo del nome, così il passaggio del mouse si vede. */}
         <Link
           href={storeHref}
-          className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-ink-900 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-ink-800"
+          className="relative mt-auto inline-flex items-center gap-0.5 self-start whitespace-nowrap pt-f2 text-sm font-bold text-primary-700 transition-colors hover:text-primary-800"
         >
           Vedi negozio
-          <ChevronRight size={15} strokeWidth={2.4} />
+          <ChevronRight size={15} strokeWidth={2.4} aria-hidden />
         </Link>
       </div>
     </article>

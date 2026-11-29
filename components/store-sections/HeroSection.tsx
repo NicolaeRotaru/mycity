@@ -2,9 +2,10 @@
 
 import { riepilogoRecensioni } from './riepilogo-recensioni';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import Image from 'next/image';
 import type { LucideIcon } from 'lucide-react';
-import { ArrowLeft, Instagram, Facebook, Globe, MessageCircle, Music2, Star, MapPin, Truck } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Instagram, Facebook, Globe, MessageCircle, Music2, Star, MapPin, Truck } from 'lucide-react';
 import StoreStoryRing from '@/components/StoreStoryRing';
 import StoreMediaCarousel, { type StoreMediaItem } from '@/components/StoreMediaCarousel';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
@@ -83,6 +84,22 @@ export default function HeroSection({ config, ctx }: { config: SectionConfig<'he
   const showBadges = config.showBadges !== false;
   const showSocials = config.showSocials !== false;
   const showDescription = config.showDescription !== false;
+
+  // 29/11/2026 — LA VETRINA DEL NEGOZIO SI APRE E SI CHIUDE. Nicola, dal telefono sulla pagina di Pane Quotidiano:
+  // «fai altrettanto con la vetrina dell'azienda». Sul telefono la descrizione e le cinque etichette prendevano
+  // tutto il primo schermo, e i prodotti cominciavano sotto. Ora, da telefono, la descrizione lunga si ferma a due
+  // righe e le etichette si vedono con «Mostra tutto»; da schermo grande c'è spazio e si vede tutto, con la
+  // descrizione a sinistra e le etichette e i social a destra, in sezione aurea (grid-cols-aurea, skill «armonia»).
+  // La descrizione intera resta nella pagina (la riga in più è nascosta solo alla vista): Google e chi usa un
+  // lettore di schermo la leggono tutta. Prova: tests/unit/la-vetrina-dell-azienda-si-apre-e-si-chiude.test.tsx
+  const [tuttoAperto, setTuttoAperto] = useState(false);
+  const descrizione = showDescription ? store.store_description : null;
+  const etichette = showBadges ? badges : [];
+  const daChiudere = (descrizione?.length ?? 0) > 90 || etichette.length > 0;
+  const chiuso = daChiudere && !tuttoAperto;
+  const conLato = etichette.length > 0 || (showSocials && socials.length > 0);
+  const idDescrizione = `descrizione-${store.id}`;
+  const idEtichette = `etichette-${store.id}`;
 
   // 5/11/2026 — media e numero veri (store_review_stats), non le ultime 20.
   const riepilogo = riepilogoRecensioni(ctx);
@@ -262,46 +279,64 @@ export default function HeroSection({ config, ctx }: { config: SectionConfig<'he
         </div>
       </div>
 
-      {/* Corpo: tagline, descrizione, badge, social */}
-      <div className="px-6 py-5">
-        {custom.tagline && <p className="italic text-ink-600">{custom.tagline}</p>}
-        {showDescription && store.store_description && (
-          <p className="mt-3 max-w-[60ch] text-base leading-relaxed text-ink-700">{store.store_description}</p>
-        )}
+      {/* Corpo: tagline, descrizione, badge, social. Da telefono si apre e si chiude; da schermo grande due colonne. */}
+      <div className={`px-f3 py-f3 ${conLato ? 'sm:grid sm:grid-cols-aurea sm:items-start sm:gap-x-f4' : ''}`}>
+        <div className="min-w-0">
+          {custom.tagline && <p className="italic text-ink-600">{custom.tagline}</p>}
+          {descrizione && (
+            <p id={idDescrizione} className={`${custom.tagline ? 'mt-3' : ''} max-w-[60ch] text-base leading-relaxed text-ink-700 ${chiuso ? 'line-clamp-2 sm:line-clamp-none' : ''}`}>{descrizione}</p>
+          )}
+          {daChiudere && (
+            <button
+              type="button"
+              aria-expanded={!chiuso}
+              aria-controls={[descrizione ? idDescrizione : null, etichette.length > 0 ? idEtichette : null].filter(Boolean).join(' ')}
+              onClick={() => setTuttoAperto((v) => !v)}
+              className="mt-f1 inline-flex items-center gap-1 rounded text-sm font-semibold text-ink-800 underline decoration-ink-300 underline-offset-4 hover:decoration-ink-800 sm:hidden"
+            >
+              {chiuso ? 'Mostra tutto' : 'Mostra meno'}
+              <ChevronDown size={16} aria-hidden className={`transition-transform duration-300 ease-armonia motion-reduce:transition-none ${chiuso ? '' : 'rotate-180'}`} />
+            </button>
+          )}
+        </div>
 
-        {showBadges && badges.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {badges.map((b) => (
-              <span
-                key={b}
-                className="inline-flex items-center gap-1.5 rounded-full border border-cream-200 bg-cream-100 px-2.5 py-1 text-xs font-medium text-ink-700"
-              >
-                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} aria-hidden />
-                {badgeLabel(b)}
-              </span>
-            ))}
-          </div>
-        )}
+        {conLato && (
+          <div className="min-w-0">
+            {etichette.length > 0 && (
+              <div id={idEtichette} className={`mt-f2 flex-wrap gap-2 sm:mt-0 ${chiuso ? 'hidden sm:flex' : 'flex'}`}>
+                {etichette.map((b) => (
+                  <span
+                    key={b}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-cream-200 bg-cream-100 px-2.5 py-1 text-xs font-medium text-ink-700"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} aria-hidden />
+                    {badgeLabel(b)}
+                  </span>
+                ))}
+              </div>
+            )}
 
-        {showSocials && socials.length > 0 && (
-          <div className="mt-4 flex items-center gap-2">
-            {socials.map((s) => {
-              const Icon = SOCIAL_ICON[s.key] ?? Globe;
-              return (
-                <a
-                  key={s.key}
-                  href={s.href}
-                  target="_blank"
-                  rel="noopener noreferrer nofollow"
-                  aria-label={s.label}
-                  title={s.label}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-cream-100 transition-colors hover:bg-cream-200"
-                  style={{ color: accent }}
-                >
-                  <Icon size={18} aria-hidden />
-                </a>
-              );
-            })}
+            {showSocials && socials.length > 0 && (
+              <div className={`flex items-center gap-2 ${etichette.length > 0 ? 'mt-f2' : 'mt-f2 sm:mt-0'}`}>
+                {socials.map((s) => {
+                  const Icon = SOCIAL_ICON[s.key] ?? Globe;
+                  return (
+                    <a
+                      key={s.key}
+                      href={s.href}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      aria-label={s.label}
+                      title={s.label}
+                      className="flex h-9 w-9 items-center justify-center rounded-full bg-cream-100 transition-colors hover:bg-cream-200"
+                      style={{ color: accent }}
+                    >
+                      <Icon size={18} aria-hidden />
+                    </a>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>
