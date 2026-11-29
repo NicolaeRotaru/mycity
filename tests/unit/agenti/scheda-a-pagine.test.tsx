@@ -50,7 +50,7 @@ afterEach(() => { for (const { root, radice } of aperti.splice(0)) { act(() => r
 
 const voci = (r) => [...r.querySelectorAll('nav[aria-label="Parti della scheda"] button[data-pagina]')];
 /** La parte aperta: la voce del menu segnata come pagina corrente. */
-const aperta = (r) => voci(r).find((b) => b.getAttribute('aria-current') === 'page')?.getAttribute('data-pagina');
+const aperta = (r) => voci(r).find((b) => b.getAttribute('aria-current') === 'true')?.getAttribute('data-pagina');
 function scegli(r, id) {
   const b = voci(r).find((x) => x.getAttribute('data-pagina') === id);
   expect(b, `la voce «${id}» del menu`).toBeTruthy();
@@ -130,7 +130,7 @@ test('il menu è comodo: tutte le parti in vista come bottoni dal nome corto, un
   for (const p of PAGINE) {
     scegli(r, p.id); // un tocco solo
     expect(aperta(r)).toBe(p.id);
-    expect(voci(r).filter((b) => b.getAttribute('aria-current') === 'page')).toHaveLength(1);
+    expect(voci(r).filter((b) => b.getAttribute('aria-current') === 'true')).toHaveLength(1);
     expect(r.textContent).toContain(`Parte della scheda · ${PAGINE.indexOf(p) + 1} di ${PAGINE.length}`);
   }
 });

@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, BadgeCheck, ChevronsUpDown, ExternalLink, LogOut, Settings } from 'lucide-react';
 import CambiaAccount from '@/components/account/CambiaAccount';
+import InterruttoreNotturno from '@/components/account/InterruttoreNotturno';
 import { useBottomSheetA11y } from '@/components/hooks/useBottomSheetA11y';
 import { CHIAVE_PREVENTIVO, leggiPreventivoAgenzia } from '@/components/seller/preventivo-agenzia';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
@@ -165,6 +166,8 @@ export default function MenuAccount({
           {/* 25/11/2026 — Più account, senza uscire (Nicola). */}
           <div className="border-t border-cream-200">
             <CambiaAccount />
+            {/* 29/11/2026 — Il buio, su richiesta (Nicola): lib/design/tema-notturno.ts. */}
+            <InterruttoreNotturno />
           </div>
           <div className="border-t border-cream-200">
             <Link href="/?shop=1" prefetch={false} className={voce}>

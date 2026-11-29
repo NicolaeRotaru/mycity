@@ -73,6 +73,7 @@ const ROTTE: Record<string, () => Promise<{ GET: unknown }>> = {
   'process-deletions': () => import('@/app/api/cron/process-deletions/route'),
   'riquadra-casse': () => import('@/app/api/cron/riquadra-casse/route'),
   'archivio-sei-mesi': () => import('@/app/api/cron/archivio-sei-mesi/route'),
+  'siti-dei-clienti': () => import('@/app/api/cron/siti-dei-clienti/route'),
 };
 const NOMI = Object.keys(ROTTE);
 

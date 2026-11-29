@@ -308,7 +308,7 @@ const catena = (tabella: string) => {
   c.then = (ok: (r: Risposta) => unknown) => Promise.resolve(fine()).then(ok);
   return c;
 };
-// 29/11/2026 — `attivita_archiviata` (migrazione 999zh): la domanda «è archiviata?» la decide la prova.
+// 29/11/2026 — `attivita_archiviata` (migrazione 999zi): la domanda «è archiviata?» la decide la prova.
 const rpc = async (nome: string) => {
   if (nome !== 'attivita_archiviata') return { data: null, error: { message: `funzione ${nome} non prevista` } };
   if (db.archiviata === 'lancia') throw new Error('rete caduta');

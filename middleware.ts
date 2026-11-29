@@ -48,6 +48,8 @@ import {
   reportingEndpoints,
 } from '@/lib/sicurezza/segnalazioni-csp';
 import { originiDeiSitiOnline } from '@/lib/agenzia/lavoro-consegnato/siti';
+import { eUnHostDiUnSitoCliente } from '@/lib/agenzia/sito-finito/dominio';
+import { portaDelSitoCliente } from '@/lib/agenzia/sito-finito/portiere';
 
 /**
  * Middleware strict: il client browser usa @supabase/ssr, la sessione
@@ -440,6 +442,15 @@ export async function middleware(req: NextRequest) {
   const nonce = generateNonce();
   const isDev = process.env.NODE_ENV !== 'production';
   const csp = buildCsp(nonce, isDev, paginaArrivataInHttps(req));
+
+  // 29/11/2026 — L'indirizzo tutto suo del sito di un cliente (raquel-cafe.vercel.app): lì si vede solo il suo sito.
+  // Passano i caratteri e i disegni del sito (/siti/…), la home e le pagine di un pezzo solo (/il-locale), che vanno
+  // alla rotta del sito; tutto il resto del marketplace lì non esiste. Perché e come: lib/agenzia/sito-finito/dominio.ts.
+  if (eUnHostDiUnSitoCliente(req.headers.get('host') ?? req.nextUrl.host)) {
+    const res = portaDelSitoCliente(req);
+    conPoliticaDiSicurezza(res.headers, csp);
+    return res;
+  }
 
   const reqHeaders = new Headers(req.headers);
   reqHeaders.set('x-nonce', nonce);

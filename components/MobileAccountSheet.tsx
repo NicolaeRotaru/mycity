@@ -7,6 +7,7 @@ import { caricatoreLogoNegozio } from '@/components/StoreAvatar';
 import { usePathname, useRouter } from 'next/navigation';
 import { Store, Bike, LogOut, X } from 'lucide-react';
 import CambiaAccount from '@/components/account/CambiaAccount';
+import InterruttoreNotturno from '@/components/account/InterruttoreNotturno';
 import { getAccountMenuItems, type MenuRole } from '@/lib/account-menu';
 import { useCloseOnBack } from './hooks/useCloseOnBack';
 import { useBottomSheetA11y } from './hooks/useBottomSheetA11y';
@@ -131,6 +132,8 @@ export default function MobileAccountSheet({ open, onClose, role, displayName, s
           <li><div className="border-t border-ink-100 my-1" /></li>
           {/* 25/11/2026 — Più account, senza uscire (Nicola). */}
           <li><CambiaAccount /></li>
+          {/* 29/11/2026 — Il buio, su richiesta (Nicola): lib/design/tema-notturno.ts. */}
+          <li><InterruttoreNotturno /></li>
           <li><div className="border-t border-ink-100 my-1" /></li>
           <li>
             <button

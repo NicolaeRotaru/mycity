@@ -1,4 +1,4 @@
--- 999zh — L'attività che non diventa cliente si archivia, non si cancella (29/11/2026).
+-- 999zi — L'attività che non diventa cliente si archivia, non si cancella (29/11/2026).
 --
 -- Nicola, 29/11 verso le 15:35: «un'attività che non diventa cliente, o che smette, si archivia, non si
 -- cancella. Il lavoro fatto si tiene per riusarlo e per imparare. Dopo 6 mesi di archivio si tolgono da soli
@@ -81,7 +81,7 @@ CREATE INDEX IF NOT EXISTS attivita_archiviate_da_ripulire
   WHERE riaperta_il IS NULL AND persona_tolta_il IS NULL;
 
 COMMENT ON TABLE public.attivita_archiviate IS
-  'Le attività archiviate invece che cancellate (Nicola, 29/11/2026): una riga per archiviazione, riaprire la chiude. La scrive solo il server. Migrazione 999zh.';
+  'Le attività archiviate invece che cancellate (Nicola, 29/11/2026): una riga per archiviazione, riaprire la chiude. La scrive solo il server. Migrazione 999zi.';
 
 ALTER TABLE public.attivita_archiviate ENABLE ROW LEVEL SECURITY;
 
@@ -115,7 +115,7 @@ REVOKE ALL ON FUNCTION public.attivita_archiviata(uuid) FROM PUBLIC, anon, authe
 GRANT EXECUTE ON FUNCTION public.attivita_archiviata(uuid) TO service_role;
 
 COMMENT ON FUNCTION public.attivita_archiviata(uuid) IS
-  'Vero se l''attività ha un''archiviazione aperta (non riaperta). Migrazione 999zh.';
+  'Vero se l''attività ha un''archiviazione aperta (non riaperta). Migrazione 999zi.';
 
 -- ②bis Il telefono e i dati personali dentro l'accesso, per il giro dei 6 mesi --------------------------
 -- L'email di accesso la sostituisce il server col servizio di accesso (updateUserById), ma quel servizio
@@ -162,7 +162,7 @@ REVOKE ALL ON FUNCTION public.togli_la_persona_dall_accesso(uuid) FROM PUBLIC, a
 GRANT EXECUTE ON FUNCTION public.togli_la_persona_dall_accesso(uuid) TO service_role;
 
 COMMENT ON FUNCTION public.togli_la_persona_dall_accesso(uuid) IS
-  'Giro dei 6 mesi dell''archivio: toglie telefono e dati personali dall''accesso di un''attività archiviata da più di 6 mesi. Solo service_role. Migrazione 999zh.';
+  'Giro dei 6 mesi dell''archivio: toglie telefono e dati personali dall''accesso di un''attività archiviata da più di 6 mesi. Solo service_role. Migrazione 999zi.';
 
 -- ③ La vetrina: la regola della 709, più «non archiviata» ----------------------------------------------
 CREATE OR REPLACE FUNCTION public.negozio_in_vetrina(p_id uuid)
@@ -189,7 +189,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.negozio_in_vetrina(uuid) IS
-  'Il negozio si vede sul marketplace: venditore approvato, non archiviato (999zh), E (già online prima del 24/11/2026 O abbonamento ai servizi active/past_due). Modalità demo, migrazione 709.';
+  'Il negozio si vede sul marketplace: venditore approvato, non archiviato (999zi), E (già online prima del 24/11/2026 O abbonamento ai servizi active/past_due). Modalità demo, migrazione 709.';
 
 -- ④ Il battito iniziale del giro dei 6 mesi: il sorvegliante dei lavori lo vede da subito (come la 250).
 INSERT INTO public.cron_heartbeats (name, last_run_at) VALUES

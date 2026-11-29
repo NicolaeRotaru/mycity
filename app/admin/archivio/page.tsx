@@ -12,7 +12,7 @@ import { ETICHETTE_MOTIVO, eMotivoArchivio } from '@/lib/account/archiviazione-m
  * L'ARCHIVIO — 29/11/2026.
  *
  * Nicola: «si archivia, non si cancella: il lavoro fatto si tiene per riusarlo e per imparare». Qui le
- * attività archiviate (migrazione 999zh), col motivo del «no» e i link al loro lavoro: è la base del riuso
+ * attività archiviate (migrazione 999zi), col motivo del «no» e i link al loro lavoro: è la base del riuso
  * (il passo dopo: l'AD che usa come esempi le archiviate dello stesso tipo). Si riaprono da Admin → Utenti,
  * scheda «Archiviati». Sola lettura.
  *

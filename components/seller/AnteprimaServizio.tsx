@@ -83,7 +83,8 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd }: { nome: string; 
         ? 'I testi li abbiamo scritti per te con quello che sappiamo del tuo locale. Ogni testo è da confermare: li correggi tu, prima che il sito vada online.'
         : 'Una prima bozza fatta con i tuoi dati: testi e foto li completiamo insieme.'}
     >
-      <div className="overflow-hidden rounded-lg border border-cream-300 bg-white shadow-warm-sm" style={tokenCss(firma)} data-armonia-numero={firma.numero}>
+      {/* 29/11/2026 — `tema-sempre-chiaro`: il sito del cliente non diventa scuro se chi lo guarda ha la modalità notturna (lib/design/tema-notturno.ts). */}
+      <div className="tema-sempre-chiaro overflow-hidden rounded-lg border border-cream-300 bg-white shadow-warm-sm" style={tokenCss(firma)} data-armonia-numero={firma.numero}>
         {/* La barra del browser: l'indirizzo è un suggerimento, da verificare se è libero. */}
         <div className="flex items-center gap-2 border-b border-cream-200 bg-cream-100 px-3 py-1.5">
           <span className="flex gap-1" aria-hidden>

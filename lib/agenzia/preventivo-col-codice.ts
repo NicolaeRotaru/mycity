@@ -158,7 +158,7 @@ async function emailDiUnAltroUtente(admin: ReturnType<typeof getAdminSupabase>, 
 }
 
 /**
- * L'attività ha un'archiviazione aperta (migrazione 999zh)? Se la funzione non c'è ancora (la 999zh non è applicata:
+ * L'attività ha un'archiviazione aperta (migrazione 999zi)? Se la funzione non c'è ancora (la 999zi non è applicata:
  * nessuna attività può essere archiviata) la risposta è no. Un altro guasto non lascia passare: meglio un «riprova»
  * che riaprire per sbaglio un'archiviata.
  */

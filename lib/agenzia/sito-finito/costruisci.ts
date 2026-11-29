@@ -52,8 +52,10 @@ export type DatiSitoFinito = {
   /** I testi a pagine del primo sito: servono quando `contenuto` non c'è. */
   pagine: PaginaDellaBozza[];
   eventi?: EventoInCitta[];
-  /** «/sito/raquel-cafe-ffb27af9»: i collegamenti ci costruiscono sopra. */
+  /** «/sito/raquel-cafe-ffb27af9»: i collegamenti ci costruiscono sopra. Vuoto sul suo indirizzo (raquel-cafe.vercel.app). */
   base: string;
+  /** 29/11/2026 — Vero solo sul suo indirizzo tutto suo: lì Google lo può mostrare. L'indirizzo provvisorio resta «noindex». */
+  indicizza?: boolean;
 };
 
 // ———————————————————————————————— i testi
@@ -493,7 +495,7 @@ export function paginaDelSito(dati: DatiSitoFinito, percorso: string, adesso = D
   const logo = https(dati.logo);
   const foto = dati.foto.filter((f) => !!https(f));
   const orari = orariDi(dati.orari, adesso);
-  const link = (perc: string) => (perc === '/' ? dati.base : `${dati.base}${perc}`);
+  const link = (perc: string) => (perc === '/' ? dati.base || '/' : `${dati.base}${perc}`);
   const ctx: Contesto = { d: dati, c, pagine, orari, foto, eventi, link };
 
   // ARMONIA NASCOSTA: la firma dal nome e dalla data che non cambia. Tono e metallo sono il secondo colore.
@@ -537,8 +539,7 @@ export function paginaDelSito(dati: DatiSitoFinito, percorso: string, adesso = D
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(titoloPagina)}</title>
 <meta name="description" content="${esc(c.sottotitolo)}">
-<meta name="robots" content="noindex">
-<meta name="theme-color" content="${esc(p.fondo)}">
+${dati.indicizza ? '' : '<meta name="robots" content="noindex">\n'}<meta name="theme-color" content="${esc(p.fondo)}">
 <meta property="og:title" content="${esc(titoloPagina)}">
 <meta property="og:description" content="${esc(c.sottotitolo)}">
 <meta property="og:type" content="website">
@@ -550,7 +551,7 @@ ${ogImmagine ? `<meta property="og:image" content="${esc(ogImmagine)}">` : ''}
 <body>
 <a class="salta" href="#contenuto">Vai al contenuto</a>
 <header class="testata"><div class="contenitore barra">
-  <a class="marchio" href="${esc(dati.base)}">${logo ? `<img src="${esc(logo)}" alt="">` : ''}<span>${esc(dati.nome)}</span></a>
+  <a class="marchio" href="${esc(dati.base || '/')}">${logo ? `<img src="${esc(logo)}" alt="">` : ''}<span>${esc(dati.nome)}</span></a>
   ${menu}
   ${inAlto}
 </div></header>

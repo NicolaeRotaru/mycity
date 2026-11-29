@@ -1,5 +1,5 @@
 -- =============================================================================
--- L'attività archiviata esce dalla vetrina e il lavoro resta (migrazione 999zh)
+-- L'attività archiviata esce dalla vetrina e il lavoro resta (migrazione 999zi)
 -- =============================================================================
 -- Nicola, 29/11/2026: un'attività che non diventa cliente si archivia, non si cancella.
 -- Controlla, sul database vero ricostruito dalle migrazioni:
@@ -10,7 +10,7 @@
 --   · un'archiviazione aperta sola per attività; un motivo sconosciuto è rifiutato;
 --     una riga con la persona già tolta non si riapre;
 --   · dal browser nessuno scrive l'archivio, e chi non è amministratore non lo legge.
--- Su un database senza la 999zh la tabella non c'è: i controlli diventano rossi, non saltano.
+-- Su un database senza la 999zi la tabella non c'è: i controlli diventano rossi, non saltano.
 -- Tutto in transazione con ROLLBACK: non lascia dati.
 -- =============================================================================
 

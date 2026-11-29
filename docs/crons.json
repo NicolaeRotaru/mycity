@@ -77,6 +77,13 @@
       "endpoint": "GET /api/cron/archivio-sei-mesi",
       "schedule": "45 4 * * *",
       "description": "Toglie i dati del titolare dalle attività archiviate da più di 6 mesi e mai riaperte (Nicola, 29/11/2026: si archivia, non si cancella; il lavoro resta, senza la persona). Niente deleteUser: la cascata porterebbe via il lavoro. Una riga con un guasto non si segna e si riprova la notte dopo."
+    },
+    {
+      "id": "siti-dei-clienti",
+      "endpoint": "GET /api/cron/siti-dei-clienti",
+      "schedule": "*/10 * * * *",
+      "soglia_sorveglianza_min": 60,
+      "description": "I siti dei clienti vanno online da soli. Due passi: raccoglie quello che l'AD ha finito dopo il sì del titolare (piano, sito, analisi: prima succedeva solo aprendo «Ordini di SDG»), poi dà l'indirizzo nome.vercel.app ai siti pronti che non ce l'hanno, aggiungendolo al progetto Vercel del marketplace e scrivendolo in ordini_sdg.sito_dominio (migrazione 999zh). Il secondo passo resta spento senza la chiave SITI_VERCEL_TOKEN. Risponde 500 se Vercel rifiuta la chiave o manca la migrazione 999zh. La soglia del sorvegliante (lib/cron-health.ts) è 60 minuti senza battito."
     }
   ]
 }

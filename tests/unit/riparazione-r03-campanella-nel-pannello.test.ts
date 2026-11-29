@@ -38,10 +38,17 @@ const campanelle = () =>
   Array.from(document.querySelectorAll('a')).filter((a) => a.getAttribute('href') === '/notifications');
 
 describe('R03-021 — la campanella dentro il pannello', () => {
-  it('la barra laterale porta alle notifiche', async () => {
+  // 29/11/2026 — Il piede della barra è un menu, come quello del negozio (Nicola): il conto si vede a menu
+  // chiuso, e la voce «Notifiche» sta dentro il menu. Si apre come lo apre una persona, col clic.
+  it('la barra laterale dice quante sono da leggere e, dal menu dell account, porta alle notifiche', async () => {
     preparaNicola();
     const mod = await monta('components/admin/AdminSidebar.tsx');
     const s = accendi(mod.default as never, {});
+    await attendi();
+    const account = document.querySelector('aside button[aria-controls="menu-account-admin"]') as HTMLButtonElement | null;
+    expect(account, 'in fondo alla barra laterale non c è il menu dell account').toBeTruthy();
+    expect(account!.getAttribute('aria-label') ?? '', 'a menu chiuso il conto delle notifiche non si vede').toMatch(/3 notifiche da leggere/);
+    account!.click();
     await attendi();
     expect(campanelle().length, 'nessuna voce del pannello porta alle notifiche').toBeGreaterThan(0);
     s.smonta();

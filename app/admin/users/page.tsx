@@ -450,8 +450,8 @@ function AdminUsersPageInner() {
 
   /**
    * 29/11/2026 — L'ARCHIVIO. Nicola: un'attività che non diventa cliente si archivia, non si cancella.
-   * Le archiviazioni aperte (migrazione 999zh): chi c'è qui ha «Riapri» al posto di «Archivia», e solo
-   * nella scheda «Archiviati» compare «Cancella per legge». Se la tabella non si legge (la 999zh non è
+   * Le archiviazioni aperte (migrazione 999zi): chi c'è qui ha «Riapri» al posto di «Archivia», e solo
+   * nella scheda «Archiviati» compare «Cancella per legge». Se la tabella non si legge (la 999zi non è
    * ancora applicata) l'elenco resta vuoto e la scheda lo dice.
    */
   const { data: archivio, error: erroreArchivio } = useQuery({

@@ -1,6 +1,6 @@
 /**
  * I motivi dell'archivio, senza niente del server: li legge anche la pagina (la finestra «Archivia»).
- * Gli stessi quattro del vincolo `attivita_archiviate_motivo_valido` (migrazione 999zh).
+ * Gli stessi quattro del vincolo `attivita_archiviate_motivo_valido` (migrazione 999zi).
  */
 export const MOTIVI_ARCHIVIO = ['prezzo', 'non_interessato', 'tempi', 'altro'] as const;
 export type MotivoArchivio = (typeof MOTIVI_ARCHIVIO)[number];

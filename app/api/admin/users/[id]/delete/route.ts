@@ -66,7 +66,7 @@ async function handler(_req: NextRequest, caller: { id: string }, { params }: { 
   // 29/11/2026 — UN'ATTIVITÀ SI CANCELLA SOLO DALL'ARCHIVIO, E SOLO PER LEGGE. Nicola: si archivia, non si cancella.
   // La cancellazione porta via in cascata il lavoro (bozza, scheda, analisi, ordine di SDG): per un venditore la
   // si accetta solo se è già archiviato («Cancella per legge», su richiesta della persona). Prima la regola stava
-  // solo nella pagina, e una chiamata diretta la scavalcava. Se la 999zh non è ancora applicata, come prima.
+  // solo nella pagina, e una chiamata diretta la scavalcava. Se la 999zi non è ancora applicata, come prima.
   if (targetProfile.role === 'seller' || targetProfile.role === 'pending_approval') {
     const { data: archiviata, error: errArchivio } = await admin.rpc('attivita_archiviata', { p_id: targetId });
     if (errArchivio && (errArchivio as { code?: string }).code !== 'PGRST202') {

@@ -18,7 +18,7 @@ import {
  * Il difetto che chiude: «Elimina» chiamava `cancellaAccount`, che chiude l'account (deleteUser) e con lui,
  * in cascata, la bozza del sito, la scheda, l'analisi, l'ordine di SDG, il preventivo. Archiviare non
  * tocca nessuna di quelle righe. Archiviare vuol dire:
- *   · una riga in `attivita_archiviate` (migrazione 999zh) col motivo — e `negozio_in_vetrina` risponde
+ *   · una riga in `attivita_archiviate` (migrazione 999zi) col motivo — e `negozio_in_vetrina` risponde
  *     falso: la vetrina sparisce dal marketplace; il sito `/sito/<indirizzo>` smette di essere servito;
  *   · l'accesso chiuso, in modo reversibile (lo stesso blocco dell'attività appena iscritta);
  *   · l'abbonamento in contanti fermato (`fermaInContanti`), ricordando com'era;
