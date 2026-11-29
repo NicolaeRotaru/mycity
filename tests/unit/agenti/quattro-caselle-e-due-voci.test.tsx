@@ -92,7 +92,49 @@ describe('le quattro caselle, lette dal server', () => {
   });
 });
 
+describe('il collaudo del 29/11: niente nomi assurdi, niente caselle sbagliate', () => {
+  it('dal dominio di un elenco o di un social non nasce un nome; da uno spazio ospitato sì, quello giusto', () => {
+    expect(nomeDalDominio('https://www.tripadvisor.it/Restaurant_Review-g187801')).toBeNull();
+    expect(nomeDalDominio('https://linktr.ee/barroma')).toBe('Barroma');
+    expect(nomeDalDominio('https://barroma.wixsite.com/barroma')).toBe('Barroma');
+    expect(nomeDalDominio('https://barroma.altervista.org/')).toBe('Barroma');
+    expect(nomeDalDominio('https://www.barroma.piacenza.it/')).toBe('Barroma');
+  });
+  it('i titoli vuoti con la punteggiatura non diventano un nome', () => {
+    expect(nomeDalTitolo('Benvenuti!')).toBeNull();
+    expect(nomeDalTitolo('Sito in costruzione')).toBeNull();
+    expect(nomeDalTitolo('Index of /')).toBeNull();
+  });
+  it('un sito o un profilo nella casella del link si sposta nella sua; un nome resta lì', () => {
+    expect(leggiCaselle({ maps: 'www.raquelcafe.it' })).toMatchObject({ maps: '', sito: 'www.raquelcafe.it' });
+    expect(leggiCaselle({ maps: '@raquel_cafe23' })).toMatchObject({ maps: '', social: '@raquel_cafe23' });
+    expect(leggiCaselle({ maps: 'Osteria' })).toMatchObject({ maps: 'Osteria', social: '' });
+  });
+  it('solo testo: un oggetto mandato a mano non fa partire niente', async () => {
+    expect(leggiCaselle({ nome: { a: 1 } }).nome).toBe('');
+    const { status } = await premi({ nome: { a: 1 } });
+    expect(status).toBe(400);
+    expect(stato.lavori).toHaveLength(0);
+  });
+});
+
 describe('/api/agente/analizza: ne basta una', () => {
+  it('il titolo che porta già la città non la ripete', async () => {
+    stato.pagine['https://www.damario.it/'] = '<title>Pizzeria Da Mario, Piacenza</title><body>Pizzeria Da Mario, Piacenza</body>';
+    await premi({ sito: 'www.damario.it' });
+    expect(stato.link).toEqual(['Pizzeria Da Mario, Piacenza']);
+  });
+  it('un sito di un elenco, da solo, non fa partire un lavoro col nome dell’elenco', async () => {
+    const { status } = await premi({ sito: 'https://www.tripadvisor.it/Restaurant_Review-g187801' });
+    expect(status).toBe(400);
+    expect(stato.lavori).toHaveLength(0);
+  });
+  it('col link guasto e il solo social si cerca col social, e lo si dice', async () => {
+    const { status, d } = await premi({ maps: 'https://maps.app.goo.gl/guasto', social: '@raquel_cafe23' });
+    expect(status).toBe(200);
+    expect(stato.link).toEqual(['https://maps.app.goo.gl/guasto', 'Raquel Cafe23, Piacenza']);
+    expect(d.data.scheda.avvisi.join(' ')).toContain('ho cercato col social');
+  });
   it('con tutte vuote dice cosa compilare, e non parte niente', async () => {
     const { status, d } = await premi({ nome: ' ', maps: '', social: '', sito: '' });
     expect(status).toBe(400);

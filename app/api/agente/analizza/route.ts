@@ -44,17 +44,18 @@ export const POST = conAgente({ name: 'agente-analizza', max: 20, windowMs: 60 *
   // Da dove parte: il link di Google Maps; se manca o non si legge, il nome e la città.
   let letto = caselle.maps ? await risolviLink(caselle.maps) : null;
   const linkGuasto = letto?.errore && !letto.nome && letto.lat === null ? letto.errore : null;
-  if ((!letto || linkGuasto) && caselle.nome) {
-    letto = await risolviLink(caselle.nome);
-    if (linkGuasto && !letto.errore) letto.errore = `Il link di Google Maps non si legge (${linkGuasto.replace(/\.$/, '')}): ho cercato col nome.`;
-  }
+  if (linkGuasto) letto = null;
+  let ripiego = '';
+  if (!letto && caselle.nome) { letto = await risolviLink(caselle.nome); ripiego = 'col nome'; }
   // Con solo il social o solo il sito, il nome si ricava: dal titolo del sito, dal profilo, dal dominio. La città è Piacenza.
-  if (!letto) {
-    const titolo = canale?.sito ? (await misuraSito(canale.sito)).titolo : null;
-    const ricavato = nomeDalTitolo(titolo) ?? nomeDalProfilo(canale) ?? nomeDalDominio(canale?.sito);
-    if (!ricavato) return ApiErrors.invalidRequest('Da questa casella non capisco quale attività è: aggiungi il nome e la città, oppure il link di Google Maps.');
-    letto = await risolviLink(`${ricavato}, Piacenza`);
+  if (!letto && canale) {
+    const titolo = canale.sito ? (await misuraSito(canale.sito)).titolo : null;
+    const ricavato = nomeDalTitolo(titolo) ?? nomeDalProfilo(canale) ?? nomeDalDominio(canale.sito);
+    // «Pizzeria Da Mario, Piacenza» porta già la città: non si aggiunge una seconda volta (collaudo del 29/11).
+    if (ricavato) { letto = await risolviLink(ricavato.includes(',') ? ricavato : `${ricavato}, Piacenza`); ripiego = canale.sito ? 'col sito' : 'col social'; }
   }
+  if (!letto) return ApiErrors.invalidRequest(linkGuasto ?? 'Da questa casella non capisco quale attività è: aggiungi il nome e la città, oppure il link di Google Maps.');
+  if (linkGuasto && !letto.errore) letto.errore = `Il link di Google Maps non si legge (${linkGuasto.replace(/\.$/, '')}): ho cercato ${ripiego}.`;
   if (letto.errore && !letto.nome && letto.lat === null) return ApiErrors.invalidRequest(letto.errore);
   const citta = cittaDa(letto.indirizzo);
   // La mappa libera, la ricerca del sito (gli indirizzi più probabili) e il sito scritto dal venditore partono

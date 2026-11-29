@@ -152,7 +152,7 @@ test('nelle tre schede ogni servizio ha la riga «Per <negozio>»: dal programma
     premium: { perche: '', foto_video: '', sito_web: '', social: '', analisi: '' },
   } });
   ridisegna(unisci(p, ad));
-  expect(radice.querySelector('button[aria-current="page"]')?.getAttribute('data-pagina'), 'la pagina scelta resta quando arriva la risposta dell’AD').toBe('abbonamenti');
+  expect(radice.querySelector('button[aria-current="true"]')?.getAttribute('data-pagina'), 'la pagina scelta resta quando arriva la risposta dell’AD').toBe('abbonamenti');
   const business = radice.querySelector('[data-fascia="business"]');
   expect(business.querySelector('[data-su-misura="perche"]').textContent).toMatch(/Cosa ci guadagna Forno Rossi: Il sabato c’è la coda/);
   const righe = [...business.querySelectorAll('[data-su-misura]:not([data-su-misura="perche"])')];

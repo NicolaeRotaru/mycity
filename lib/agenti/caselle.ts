@@ -12,10 +12,12 @@
 
 import { leggiCanaleDelVenditore, type CanaleDelVenditore } from './canale-venditore';
 import { nomeDelProfilo } from './profili';
+import { NON_E_UN_SITO } from './sito';
 
 export type Caselle = { nome: string; maps: string; social: string; sito: string };
 
-const pulita = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+// Solo testo: un oggetto mandato a mano diventerebbe «[object Object]» e farebbe partire un lavoro (collaudo del 29/11).
+const pulita = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 /** Le quattro caselle dal corpo della richiesta. */
 export function leggiCaselle(corpo: unknown): Caselle {
@@ -31,6 +33,13 @@ export function leggiCaselle(corpo: unknown): Caselle {
   // Il link di Google Maps incollato nella casella del social o del sito: si sposta nella sua.
   for (const campo of ['social', 'sito'] as const) {
     if (!k.maps && LINK_DI_MAPS.test(k[campo])) { k.maps = k[campo]; k[campo] = ''; }
+  }
+  // E il contrario (collaudo del 29/11): un sito o un profilo nella casella del link, per esempio col pulsante «Incolla».
+  // Solo se è chiaramente un indirizzo o un @profilo: una parola sola lì resta un nome da cercare.
+  if (k.maps && !LINK_DI_MAPS.test(k.maps) && /^(https?:\/\/|www\.|@)/i.test(k.maps)) {
+    const letto = leggiCanaleDelVenditore(k.maps);
+    if (letto?.sito && !k.sito) { k.sito = k.maps; k.maps = ''; }
+    else if ((letto?.instagram || letto?.facebook || letto?.tiktok) && !k.social) { k.social = k.maps; k.maps = ''; }
   }
   return k;
 }
@@ -71,28 +80,41 @@ export function nomeDalProfilo(canale: CanaleDelVenditore | null): string | null
   return nome.length >= 3 ? nome : null;
 }
 
-/** Titoli che non dicono il nome: «Home», «Benvenuti», «Pagina iniziale»… */
-const TITOLO_VUOTO = /^(home( ?page)?|benvenut[io]|welcome|pagina (iniziale|principale)|index|sito (web )?ufficiale|coming soon|in costruzione)$/i;
+/** Titoli che non dicono il nome: «Home», «Benvenuti!», «Sito in costruzione», «Index of /»… */
+const TITOLO_VUOTO = /^(home( ?page)?|benvenut[io]( (nel|sul) (nostro )?sito)?|welcome|pagina (iniziale|principale|non trovata)|index( of)?|sito (web )?ufficiale|coming soon|(sito )?in costruzione|under construction|dominio in vendita|domain for sale|account suspended|not found|errore|error|404)$/i;
+const vuoto = (p: string) => TITOLO_VUOTO.test(p.replace(/[!?.…,;:/\s]+$/u, '').replace(/^[\s/]+/, '').trim());
 
 /** Il nome dal titolo del sito: «Raquel Cafè | Caffetteria a Piacenza» → «Raquel Cafè». */
 export function nomeDalTitolo(titolo: string | null | undefined): string | null {
-  const pezzi = String(titolo ?? '').split(/\s+[|·•–—:-]\s+|\s*[|·•]\s*/).map((p) => p.trim()).filter((p) => p.length >= 3 && !TITOLO_VUOTO.test(p));
+  const pezzi = String(titolo ?? '').split(/\s+[|·•–—:-]\s+|\s*[|·•]\s*/).map((p) => p.trim()).filter((p) => p.length >= 3 && !vuoto(p));
   const nome = pezzi[0]?.slice(0, 80) ?? '';
   return nome.length >= 3 ? nome : null;
 }
 
-/** L'ultima strada: il nome dal dominio («https://www.raquelcafe.it/» → «Raquelcafe»). */
+/** Siti fatti su uno spazio altrui: il nome sta nella prima etichetta («barroma.wixsite.com» → «Barroma»). */
+const OSPITATI = /(^|\.)(wixsite\.com|altervista\.org|blogspot\.[a-z.]+|wordpress\.com|jimdofree\.com|jimdosite\.com|jimdo\.com|webnode\.[a-z.]+|weebly\.com|business\.site|netlify\.app|vercel\.app|github\.io|myshopify\.com|square\.site|carrd\.co)$/i;
+/** Pagine «tutti i link in una»: il nome sta nel percorso («linktr.ee/barroma» → «Barroma»). */
+const CON_PERCORSO: Record<string, RegExp> = {
+  'sites.google.com': /^\/view\/([^/?#]{3,60})/i,
+  'linktr.ee': /^\/([^/?#]{3,60})/,
+  'beacons.ai': /^\/([^/?#]{3,60})/,
+  'linkin.bio': /^\/([^/?#]{3,60})/,
+};
+/** Domini di città e province: «barroma.piacenza.it» → «Barroma», non «Piacenza». */
+const DI_CITTA = new Set(['pc', 'piacenza', 'pr', 'parma', 'mi', 'milano', 'lo', 'lodi', 'cr', 'cremona']);
+
+/** L'ultima strada: il nome dal dominio («https://www.raquelcafe.it/» → «Raquelcafe»). Mai da un elenco o un social. */
 export function nomeDalDominio(indirizzo: string | null | undefined): string | null {
-  let host = '';
-  try { host = new URL(String(indirizzo ?? '')).hostname.toLowerCase(); } catch { return null; }
-  // Un sito fatto con Google Sites: il nome sta nel percorso (sites.google.com/view/raquelcafe).
-  if (host === 'sites.google.com') {
-    const pezzo = String(indirizzo).match(/sites\.google\.com\/view\/([^/?#]{3,60})/i)?.[1] ?? '';
-    const nome = comeNome(pezzo.replace(/-/g, ' '));
-    return nome.length >= 3 ? nome : null;
-  }
-  const parti = host.replace(/^www\./, '').split('.');
-  const radice = parti.length >= 2 ? parti[parti.length - 2] : '';
-  const nome = comeNome(radice.replace(/-/g, ' '));
-  return nome.length >= 3 ? nome : null;
+  let u: URL;
+  try { u = new URL(String(indirizzo ?? '')); } catch { return null; }
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  const daNome = (t: string) => { const n = comeNome(t.replace(/-/g, ' ')); return n.length >= 3 ? n : null; };
+  const percorso = CON_PERCORSO[host];
+  if (percorso) { const m = u.pathname.match(percorso)?.[1]; return m ? daNome(decodeURIComponent(m)) : null; }
+  // Tripadvisor, Facebook, i giornali, i social: il nome del dominio è il loro, non quello dell'attività (collaudo del 29/11).
+  if (NON_E_UN_SITO.test(host)) return null;
+  const parti = host.split('.');
+  if (OSPITATI.test(host)) return parti.length >= 3 ? daNome(parti[0]) : null;
+  if (parti.length >= 3 && DI_CITTA.has(parti[parti.length - 2])) return daNome(parti[parti.length - 3]);
+  return parti.length >= 2 ? daNome(parti[parti.length - 2]) : null;
 }

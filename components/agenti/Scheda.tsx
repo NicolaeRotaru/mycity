@@ -149,7 +149,7 @@ export default function Scheda({ s }: { s: TScheda }) {
         <div className={c('vociMenu')}>
           {PAGINE.map((p) => {
             const aperta = p.id === pagina;
-            return <button key={p.id} type="button" data-pagina={p.id} aria-current={aperta ? 'page' : undefined} title={p.titolo}
+            return <button key={p.id} type="button" data-pagina={p.id} aria-current={aperta ? 'true' : undefined} title={p.titolo}
               className={c(`voceMenu${aperta ? ' aperta' : ''}`)} onClick={() => vai(p.id)}>{p.corto}</button>;
           })}
         </div>
