@@ -33,7 +33,7 @@ function tuttiVivi() {
   const adesso = new Date(Date.now() - 60_000).toISOString();
   return [
     'release-payouts', 'send-emails', 'send-push', 'expire-checkouts', 'expire-stale-orders', 'abandoned-carts',
-    'process-deletions', 'external-price-alerts', 'riquadra-casse', 'veloce-non-confermata', 'operational-alerts', 'siti-dei-clienti',
+    'process-deletions', 'external-price-alerts', 'riquadra-casse', 'archivio-sei-mesi', 'veloce-non-confermata', 'operational-alerts', 'siti-dei-clienti',
   ].map((name) => ({ name, last_run_at: adesso }));
 }
 

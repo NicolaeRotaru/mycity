@@ -67,6 +67,25 @@ export function eventiDelPiano(piano: PianoDelMese | null, origine: string | nul
     .map((c) => ({ data: c.data, testo: String(c.inCitta).slice(0, 160) }));
 }
 
+/**
+ * L'attività ha un'archiviazione aperta? Se la domanda non riesce (per esempio la 999zi non è ancora
+ * applicata e la funzione non c'è) si risponde «no» e lo si scrive nel log: spegnere i siti di tutti i
+ * clienti per un guasto sarebbe peggio che lasciare acceso per un'ora quello di un'archiviata.
+ */
+async function archiviata(admin: ReturnType<typeof getAdminSupabase>, sellerId: string): Promise<boolean> {
+  try {
+    const { data, error } = await admin.rpc('attivita_archiviata', { p_id: sellerId });
+    if (error) {
+      logger.warn('[sito-finito] non so se l\'attività è archiviata: il sito resta servito', { sellerId, code: error.code });
+      return false;
+    }
+    return data === true;
+  } catch (e) {
+    logger.warn('[sito-finito] non so se l\'attività è archiviata: il sito resta servito', { sellerId, errore: String(e) });
+    return false;
+  }
+}
+
 export async function leggiSitoDelCliente(pezzo: string): Promise<SitoDelCliente> {
   const letto = leggiIndirizzo(pezzo);
   if (!letto) return { stato: 'nessuno' };
@@ -136,6 +155,9 @@ async function sitoDalProfilo(admin: ReturnType<typeof getAdminSupabase>, o: Rig
   const prof = p.data as unknown as RigaProfilo;
   // Collaudo 28/11: sospeso o respinto (anche il ripiego della cancellazione dell'account mette «rejected»): niente sito.
   if (prof.approval_status === 'suspended' || prof.approval_status === 'rejected') return { stato: 'nessuno' };
+  // 29/11/2026 — L'attività archiviata (migrazione 999zi, l'archivio) non ha più il sito online, a nessuno dei due
+  // indirizzi: il lavoro resta nell'Archivio, l'indirizzo pubblico risponde «non c'è». Riaprendola torna com'era.
+  if (await archiviata(admin, o.seller_id)) return { stato: 'nessuno' };
   const pers = normalizeCustomization(prof.store_customization);
 
   return {

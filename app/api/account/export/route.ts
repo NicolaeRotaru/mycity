@@ -217,6 +217,9 @@ const scarica = withAuthRateLimit(
     analisi_del_negozio: tutta((da, a) => admin.from('analisi_negozi').select('*').eq('id_attivita', userId).order('id_attivita').range(da, a)),
     bozza_del_sito: tutta((da, a) => admin.from('bozze_sito').select('*').eq('id_attivita', userId).order('id_attivita').range(da, a)),
     preventivo_col_link: tutta((da, a) => admin.from('preventivi_con_codice').select('seller_id, stato, fascia_scelta, creato_il, accettato_il, condizioni_accettate_il').eq('seller_id', userId).order('seller_id').range(da, a)),
+    // 29/11/2026 — Le archiviazioni dell'attività (migrazione 999zi): quando, il motivo e la nota scritti dall'admin,
+    // quando è stata riaperta e quando sono stati tolti i dati dopo 6 mesi. Senza chi ha premuto il tasto (è un'altra persona).
+    archiviazioni: tutta((da, a) => admin.from('attivita_archiviate').select('id_attivita, archiviata_il, motivo, nota, riaperta_il, persona_tolta_il').eq('id_attivita', userId).order('archiviata_il').range(da, a)),
     // 27/11/2026 — L'ordine di servizio per SDG (migrazione 999c): abbonamento, canone, visita e date. Senza l'email
     // dell'agente (è di un'altra persona) e senza il piano editoriale (è il lavoro di SDG, non un dato della persona).
     ordine_di_servizio_sdg: tutta((da, a) => admin.from('ordini_sdg').select('seller_id, nome_attivita, fascia, canone_centesimi, primo_mese_centesimi, visita_il, accettato_il, creato_il').eq('seller_id', userId).order('seller_id').range(da, a)),

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { LoadingState } from '@/components/ui/LoadingState';
 import SitoConsegnato from '@/components/seller/lavoro-consegnato/SitoConsegnato';
@@ -29,6 +29,11 @@ async function leggi(): Promise<NegozioConLavoro[]> {
 export default function LavoroDeiClienti() {
   const { data: negozi, isLoading, isError, refetch } = useQuery({ queryKey: ['admin', 'lavoro-consegnato'], queryFn: leggi });
   const [scelto, setScelto] = useState<string | null>(null);
+  // 29/11/2026 — Dall'Archivio si arriva qui col negozio già scelto (?negozio=<id>).
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('negozio');
+    if (id) setScelto(id);
+  }, []);
   const [parte, setParte] = useState<Parte>('sito');
 
   const negozio = negozi?.find((n) => n.negozioId === scelto) ?? negozi?.[0] ?? null;

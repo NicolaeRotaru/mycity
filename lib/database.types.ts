@@ -269,6 +269,48 @@ export interface Database {
         };
         Relationships: [];
       };
+      attivita_archiviate: {
+        Row: {
+          id: string;
+          id_attivita: string;
+          archiviata_il: string;
+          archiviata_da: string | null;
+          motivo: string;
+          nota: string | null;
+          accesso_bloccato_prima: boolean;
+          contanti_fermati: Json;
+          riaperta_il: string | null;
+          riaperta_da: string | null;
+          persona_tolta_il: string | null;
+        };
+        Insert: {
+          id?: string;
+          id_attivita: string;
+          archiviata_il?: string;
+          archiviata_da?: string | null;
+          motivo: string;
+          nota?: string | null;
+          accesso_bloccato_prima?: boolean;
+          contanti_fermati?: Json;
+          riaperta_il?: string | null;
+          riaperta_da?: string | null;
+          persona_tolta_il?: string | null;
+        };
+        Update: {
+          id?: string;
+          id_attivita?: string;
+          archiviata_il?: string;
+          archiviata_da?: string | null;
+          motivo?: string;
+          nota?: string | null;
+          accesso_bloccato_prima?: boolean;
+          contanti_fermati?: Json;
+          riaperta_il?: string | null;
+          riaperta_da?: string | null;
+          persona_tolta_il?: string | null;
+        };
+        Relationships: [];
+      };
       audit_logs: {
         Row: {
           id: string;
