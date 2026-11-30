@@ -132,7 +132,7 @@ export default function MenuAccount({
           id="menu-account-venditore"
           role="dialog"
           aria-label="Il tuo account"
-          className="absolute bottom-full left-0 z-modal mb-2 w-[240px] overflow-hidden rounded-xl border border-cream-200 bg-surface-0 text-ink-900 shadow-warm-xl"
+          className="absolute bottom-full left-0 z-modal mb-2 w-[240px] max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain rounded-xl border border-cream-200 bg-surface-0 text-ink-900 shadow-warm-xl"
         >
           <div className="border-b border-cream-200 px-4 py-3">
             <p className="truncate text-sm font-bold">{nome}</p>
@@ -165,7 +165,8 @@ export default function MenuAccount({
           )}
           {/* 25/11/2026 — Più account, senza uscire (Nicola). */}
           <div className="border-t border-cream-200">
-            <CambiaAccount />
+            {/* 30/11/2026 — Il menu cresce verso l'alto: la finestra degli account si apre sopra la riga. */}
+            <CambiaAccount apertura="sopra" />
             {/* 29/11/2026 — Il buio, su richiesta (Nicola): lib/design/tema-notturno.ts. */}
             <InterruttoreNotturno />
           </div>
