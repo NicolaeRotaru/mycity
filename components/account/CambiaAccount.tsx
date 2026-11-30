@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { ArrowLeftRight, UserPlus } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ArrowLeftRight, ChevronDown, UserPlus } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { fondiCarrelli, getCart, type CartItem } from '@/lib/cart';
 import {
@@ -23,7 +23,24 @@ import {
  * Un blocco solo, uguale ovunque: gli altri account salvati su questo dispositivo (un clic e si passa)
  * e «Aggiungi un altro account». Sta nel menu del cliente (computer e telefono), del negozio, del
  * fattorino e dell'admin. `tono="scuro"` per i menu su fondo scuro.
+ *
+ * 30/11/2026 — Nicola: «vedi i link degli altri account a sinistra? mettili in una sola finestra che si
+ * può aprire». Con altri account salvati il blocco è UNA riga, «Cambia account · N altri account»: un
+ * clic apre la finestrella con gli account e «Aggiungi un altro account», un altro clic la richiude.
+ * Senza altri account resta solo «Aggiungi un altro account», senza finestra: aprire per una voce sola
+ * sarebbe un clic in più per niente. L'avviso di un cambio non riuscito sta fuori dalla finestra, perché
+ * se l'account scaduto era l'ultimo la finestra sparisce e l'avviso deve restare.
+ * `apertura="sopra"` per i menu che si aprono verso l'alto (negozio e admin, in fondo alla barra): lì il
+ * menu cresce in su, e una finestra sotto la riga la farebbe saltare via da sotto il mouse, con
+ * «Aggiungi un altro account» al suo posto (un doppio clic lo premeva). Aperta sopra, la riga resta ferma.
+ * Nel codice la finestra viene sempre dopo la riga: col tasto Tab si entra nella lista appena aperta.
+ * Collaudo del 30/11: sul telefono il foglio può essere già alto al massimo, e allora qualunque lato
+ * sposta qualcosa sotto il dito. Per questo, appena aperta, la finestra ignora i clic per 377 ms
+ * (`ATTESA_DOPO_APERTURA_MS`): un doppio tocco sulla riga non preme l'account o «Aggiungi» arrivato lì.
  */
+
+/** Per quanto, appena aperta la finestra, i clic sulle sue voci non valgono (un doppio tocco dura meno). */
+export const ATTESA_DOPO_APERTURA_MS = 377;
 
 const mondo: MondoDelCambio = {
   sessioneAttuale: async () => {
@@ -60,13 +77,33 @@ const mondo: MondoDelCambio = {
 
 const etichetta = (a: AccountSalvato) => a.nome ?? a.email ?? 'Account senza nome';
 
-export default function CambiaAccount({ tono = 'chiaro' }: { tono?: 'chiaro' | 'scuro' }) {
+/** Le iniziali nel tondo della finestra: le prime lettere delle prime due parole («PROVA - Raquel» → PR). */
+const iniziali = (a: AccountSalvato) =>
+  etichetta(a)
+    .split(/\s+/)
+    .map((p) => p.match(/\p{L}|\d/u)?.[0] ?? '')
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase() || '?';
+
+export default function CambiaAccount({
+  tono = 'chiaro',
+  apertura = 'sotto',
+}: {
+  tono?: 'chiaro' | 'scuro';
+  /** Da che parte si apre la finestra degli account: «sopra» nei menu che crescono verso l'alto. */
+  apertura?: 'sotto' | 'sopra';
+}) {
   const [lista, setLista] = useState<AccountSalvato[]>([]);
   // undefined finché non si sa chi è attivo: fino ad allora niente «Passa a…», se no compariva anche
   // l'account attivo, e passarci rinnovava la sua chiave vecchia (collaudo del 25/11).
   const [attivo, setAttivo] = useState<string | null | undefined>(undefined);
   const [inCorso, setInCorso] = useState<string | null>(null);
   const [avviso, setAvviso] = useState<string | null>(null);
+  const [finestra, setFinestra] = useState(false);
+  const idFinestra = useId();
+  const apertaIl = useRef(0);
 
   useEffect(() => {
     const aggiorna = () => setLista(leggiAccount());
@@ -87,8 +124,20 @@ export default function CambiaAccount({ tono = 'chiaro' }: { tono?: 'chiaro' | '
 
   const altri = attivo === undefined ? [] : lista.filter((a) => a.id !== attivo);
   const pieno = lista.length >= MASSIMO_ACCOUNT;
+  // Se l'ultimo altro account se ne va (scaduto, tolto da un'altra scheda) la finestra si richiude: se ne
+  // arriva uno nuovo, la riga ricompare chiusa e non già aperta (collaudo del 30/11).
+  const nessunAltro = altri.length === 0;
+  useEffect(() => {
+    if (nessunAltro) setFinestra(false);
+  }, [nessunAltro]);
+  const appenaAperta = () => Date.now() - apertaIl.current < ATTESA_DOPO_APERTURA_MS;
+  function apriOChiudi() {
+    if (!finestra) apertaIl.current = Date.now();
+    setFinestra(!finestra);
+  }
 
   async function passa(a: AccountSalvato) {
+    if (appenaAperta()) return;
     setAvviso(null);
     setInCorso(a.id);
     const esito = await cambiaAccount(a.id, mondo).catch(() => ({ ok: false as const, motivo: 'rete' as const, email: a.email }));
@@ -107,6 +156,7 @@ export default function CambiaAccount({ tono = 'chiaro' }: { tono?: 'chiaro' | '
   }
 
   async function aggiungi() {
+    if (appenaAperta()) return;
     setInCorso('aggiungi');
     // Carrello e bozze di chi c'è si mettono da parte: il nuovo account parte pulito (collaudo del 25/11).
     const dove = await preparaAggiunta(mondo).catch(() => '/sign-in?aggiungi=1');
@@ -117,34 +167,92 @@ export default function CambiaAccount({ tono = 'chiaro' }: { tono?: 'chiaro' | '
   const voce = scuro
     ? 'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-white/[0.78] transition-colors hover:bg-white/5 hover:text-white disabled:opacity-60'
     : 'flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-ink-800 hover:bg-cream-50 disabled:opacity-60';
+  const fioco = scuro ? 'text-white/50' : 'text-ink-500';
+
+  const vocePieno = (
+    <p className={`px-4 py-2 text-xs ${scuro ? 'text-white/60' : 'text-ink-500'}`}>
+      Hai già {MASSIMO_ACCOUNT} account salvati su questo dispositivo, il massimo. Per aggiungerne un altro serve «Esci», che però toglie tutti gli account salvati.
+    </p>
+  );
+  const voceAggiungi = (classe: string) => (
+    <button type="button" onClick={aggiungi} disabled={inCorso !== null} className={classe}>
+      <UserPlus size={16} className={`shrink-0 ${scuro ? '' : 'text-ink-500'}`} aria-hidden />
+      Aggiungi un altro account
+    </button>
+  );
+
+  // La finestra: le voci un po' più strette, dentro un riquadro che si distingue dal menu.
+  const voceInFinestra = scuro
+    ? 'flex w-full items-center gap-2 px-2.5 py-2 text-left text-sm font-medium text-white/[0.78] transition-colors hover:bg-white/5 hover:text-white disabled:opacity-60'
+    : 'flex w-full items-center gap-2 px-2.5 py-2 text-left text-sm font-medium text-ink-800 hover:bg-surface-0 disabled:opacity-60';
 
   return (
     <div role="group" aria-label="Cambia account" data-testid="cambia-account">
-      {altri.map((a) => (
-        <button
-          key={a.id}
-          type="button"
-          onClick={() => passa(a)}
-          disabled={inCorso !== null}
-          aria-label={`Passa all’account ${etichetta(a)}${a.email && a.nome ? ` (${a.email})` : ''}`}
-          className={voce}
-        >
-          <ArrowLeftRight size={16} className={`shrink-0 ${scuro ? '' : 'text-ink-500'}`} aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate">{inCorso === a.id ? 'Cambio account…' : `Passa a ${etichetta(a)}`}</span>
-            {a.email && a.nome && <span className={`block truncate text-xs ${scuro ? 'text-white/50' : 'text-ink-500'}`}>{a.email}</span>}
-          </span>
-        </button>
-      ))}
-      {pieno ? (
-        <p className={`px-4 py-2 text-xs ${scuro ? 'text-white/60' : 'text-ink-500'}`}>
-          Hai già {MASSIMO_ACCOUNT} account salvati su questo dispositivo, il massimo. Per aggiungerne un altro serve «Esci», che però toglie tutti gli account salvati.
-        </p>
+      {altri.length === 0 ? (
+        pieno ? vocePieno : voceAggiungi(voce)
       ) : (
-        <button type="button" onClick={aggiungi} disabled={inCorso !== null} className={voce}>
-          <UserPlus size={16} className={`shrink-0 ${scuro ? '' : 'text-ink-500'}`} aria-hidden />
-          Aggiungi un altro account
-        </button>
+        <div className="flex flex-col">
+          <button
+            type="button"
+            onClick={apriOChiudi}
+            disabled={inCorso !== null}
+            aria-expanded={finestra}
+            aria-controls={idFinestra}
+            className={voce}
+          >
+            <ArrowLeftRight size={16} className={`shrink-0 ${scuro ? '' : 'text-ink-500'}`} aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">Cambia account</span>
+              <span className={`block truncate text-xs ${fioco}`}>
+                {altri.length === 1 ? '1 altro account' : `${altri.length} altri account`}
+              </span>
+            </span>
+            {/* Armonia: la curva 0,382/0,618 e 233 ms, un numero di Fibonacci (skill «armonia»). */}
+            <ChevronDown
+              size={16}
+              className={`shrink-0 ${fioco} transition-transform duration-[233ms] ease-armonia motion-reduce:transition-none ${
+                finestra !== (apertura === 'sopra') ? 'rotate-180' : ''
+              }`}
+              aria-hidden
+            />
+          </button>
+          {finestra && (
+            <div
+              id={idFinestra}
+              data-apertura={apertura}
+              className={`mx-1.5 ${apertura === 'sopra' ? '-order-1 mt-f1' : 'mb-f1'} max-h-[min(18rem,45vh)] overflow-y-auto rounded-lg border py-1 ${
+                scuro ? 'border-white/10 bg-white/5' : 'border-cream-200 bg-cream-50'
+              }`}
+            >
+              {altri.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => passa(a)}
+                  disabled={inCorso !== null}
+                  aria-label={`Passa all’account ${etichetta(a)}${a.email && a.nome ? ` (${a.email})` : ''}`}
+                  className={voceInFinestra}
+                >
+                  <span
+                    className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                      scuro ? 'bg-white/15 text-white' : 'bg-primary-700 text-white'
+                    }`}
+                    aria-hidden
+                  >
+                    {iniziali(a)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{inCorso === a.id ? 'Cambio account…' : etichetta(a)}</span>
+                    {a.email && a.nome && <span className={`block truncate text-xs ${fioco}`}>{a.email}</span>}
+                  </span>
+                </button>
+              ))}
+              <div className={`mt-1 border-t pt-1 ${scuro ? 'border-white/10' : 'border-cream-200'}`}>
+                {pieno ? vocePieno : voceAggiungi(voceInFinestra)}
+              </div>
+            </div>
+          )}
+        </div>
       )}
       {avviso && (
         <p role="alert" className={`px-4 py-2 text-xs ${scuro ? 'text-amber-200' : 'text-amber-800'}`}>{avviso}</p>

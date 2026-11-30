@@ -131,7 +131,8 @@ export default function MobileAccountSheet({ open, onClose, role, displayName, s
           })}
           <li><div className="border-t border-ink-100 my-1" /></li>
           {/* 25/11/2026 — Più account, senza uscire (Nicola). */}
-          <li><CambiaAccount /></li>
+          {/* 30/11/2026 — Il foglio cresce verso l'alto: la finestra degli account si apre sopra la riga. */}
+          <li><CambiaAccount apertura="sopra" /></li>
           {/* 29/11/2026 — Il buio, su richiesta (Nicola): lib/design/tema-notturno.ts. */}
           <li><InterruttoreNotturno /></li>
           <li><div className="border-t border-ink-100 my-1" /></li>
