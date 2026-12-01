@@ -293,6 +293,11 @@ const SignInForm = () => {
               ([ruolo, area]) => ruolo !== prof?.role && (percorso === area || percorso.startsWith(`${area}/`)),
             );
             if (percorso === '/' || inAreaAltrui) dest = casa;
+          } else if (percorsoRisolto(returnTo) === '/') {
+            // 1/12/2026 — Nicola: l'agente entra nella sua pagina «quando vuole, senza dover aprire ogni volta il
+            // link». Senza un ritorno chiesto, un agente attivo atterra sulla sua pagina e non sulla home.
+            const io = await fetch('/api/agente/io', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null), () => null) as { data?: { agente?: boolean } } | null;
+            if (io?.data?.agente === true) dest = '/agente';
           }
         } catch { /* fallback: returnTo */ }
       }

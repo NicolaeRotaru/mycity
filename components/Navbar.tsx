@@ -5,8 +5,9 @@ import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell, MessageCircle, ShoppingCart, Heart, Bike, Shield, Store, LogOut,
-  Package, ChevronDown, UserPlus,
+  Package, ChevronDown, UserPlus, ClipboardList,
 } from 'lucide-react';
+import { useSonoAgente } from '@/components/agenti/useSonoAgente';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { esciEVaiAllAccesso } from '@/lib/auth/uscita';
@@ -165,6 +166,8 @@ export default function Navbar() {
   const router = useRouter();
   const pathname = usePathname();
   const { profile, userEmail, isAuthenticated, isLoading, isSeller, isRider, isAdmin } = useProfile();
+  // 1/12/2026 — Nicola: l'agente entra nella sua pagina quando vuole, senza il link d'invito (components/agenti/useSonoAgente.ts).
+  const agente = useSonoAgente(profile?.id, isAuthenticated && !isAdmin);
   const shoppingMode = useShoppingMode(isSeller);
   const canPurchase = useCanPurchase(isAdmin, isSeller, shoppingMode);
   const cartCount = useCartCount();
@@ -372,6 +375,7 @@ export default function Navbar() {
                       isSeller={isSeller}
                       isRider={isRider}
                       isAdmin={isAdmin}
+                      agente={agente}
                       onSignOut={handleSignOut}
                     />
                   </>
@@ -505,13 +509,15 @@ const CartButton = ({ count }: { count: number }) => (
   </Link>
 );
 
-const UserMenu = ({ displayName, storeLogo, role, isSeller, isRider, isAdmin, onSignOut }: {
+const UserMenu = ({ displayName, storeLogo, role, isSeller, isRider, isAdmin, agente = false, onSignOut }: {
   displayName: string;
   storeLogo?: string | null;
   role: Role;
   isSeller: boolean;
   isRider: boolean;
   isAdmin: boolean;
+  /** 1/12/2026 — Agente attivo: in cima al menu la sua pagina. */
+  agente?: boolean;
   onSignOut: () => void;
 }) => {
   const [open, setOpen] = useState(false);
@@ -621,6 +627,7 @@ const UserMenu = ({ displayName, storeLogo, role, isSeller, isRider, isAdmin, on
             </div>
           </div>
           <ul className="py-1 text-ink-700">
+            {agente && <MenuLink href="/agente" icon={ClipboardList} label="Pagina dell’agente" />}
             {getAccountMenuItems(role).map((it) => (
               <MenuLink key={it.href} href={it.href} icon={it.icon} label={it.label} />
             ))}
