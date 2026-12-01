@@ -12,6 +12,7 @@ import { pagamentoOnlineAttivo } from '@/lib/agenzia/pagamento-servizi';
 import { sbloccaInContanti, sbloccoRiuscito } from '@/lib/agenzia/abbonamento-contanti';
 import { ORA_GIA_PRESA, scriviVisita } from '@/lib/agenzia/visita-sdg';
 import { creaOrdineSdg } from '@/lib/agenzia/ordine-sdg';
+import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, entraGratis, eSoloMyCity, type SceltaIngresso } from '@/lib/agenzia/solo-mycity';
 import { ETICHETTE_SERVIZI, leggiServiziScelti, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
 import { fraseDellaPasswordRifiutata } from '@/lib/agenzia/password-dal-link';
 
@@ -77,6 +78,8 @@ export type PreventivoColCodice = {
   nomeAttivita: string;
   /** 28/11 — I servizi segnati dal venditore (999h), o `null` se non li ha segnati o la colonna non c'è. */
   serviziScelti?: ServizioAgenzia[] | null;
+  /** 1/12/2026 — L'agente ha scelto «Solo MyCity»: il link offre l'ingresso gratis (lib/agenzia/solo-mycity.ts). */
+  soloMyCity?: boolean;
 };
 
 /** Il preventivo di un codice, o `null` se il codice non è nella forma giusta o non esiste. */
@@ -105,7 +108,8 @@ export async function leggiPreventivoColCodice(codice: string): Promise<Preventi
   } catch {
     serviziScelti = null;
   }
-  return { sellerId: riga.seller_id, stato: riga.stato, fasciaScelta: riga.fascia_scelta, nomeAttivita: String(profilo?.store_name ?? '').trim() || 'La tua attività', serviziScelti };
+  const soloMyCity = await entraGratis(admin, riga.seller_id);
+  return { sellerId: riga.seller_id, stato: riga.stato, fasciaScelta: riga.fascia_scelta, nomeAttivita: String(profilo?.store_name ?? '').trim() || 'La tua attività', serviziScelti, soloMyCity };
 }
 
 export type EsitoAccettazione =
@@ -177,7 +181,8 @@ export async function accettaPreventivoColCodice(input: {
   preventivo: PreventivoColCodice;
   codice: string;
   email: string;
-  fascia: Abbonamento;
+  /** 1/12/2026 — o «Solo MyCity»: niente abbonamento, niente visita, niente ordine a SDG. Chi chiama controlla che l'agente l'abbia scelto. */
+  fascia: SceltaIngresso;
   /** L'inizio della visita di SDG scelto dal titolare (ISO, già controllato da chi chiama). */
   visita?: string;
   /** 28/11 — I servizi confermati dal titolare (già controllati da chi chiama). Assenti: restano quelli del venditore. */
@@ -187,8 +192,10 @@ export async function accettaPreventivoColCodice(input: {
   /** Apre la sessione del titolare col gettone monouso; vero se è entrato. Assente: entra dall'email. */
   entraSubito?: (gettone: string) => Promise<boolean>;
 }): Promise<EsitoAccettazione> {
-  const { preventivo, codice, email, fascia, visita } = input;
-  const servizi = input.servizi?.length ? leggiServiziScelti(input.servizi, null).servizi : null;
+  const { preventivo, codice, email, fascia } = input;
+  const gratis = eSoloMyCity(fascia);
+  const visita = gratis ? undefined : input.visita;
+  const servizi = !gratis && input.servizi?.length ? leggiServiziScelti(input.servizi, null).servizi : null;
   if (preventivo.stato === 'accettato') {
     return { ok: false, motivo: 'GIA_ACCETTATO', messaggio: 'Questo preventivo è già stato accettato: controlla la tua email per entrare.' };
   }
@@ -208,7 +215,8 @@ export async function accettaPreventivoColCodice(input: {
   // Il preventivo si prende per primo, e solo se è ancora aperto: due invii insieme non fanno due account.
   // Con la visita di SDG nella stessa scrittura: l'indice unico della 999b non dà la stessa ora a due attività.
   const ora = new Date().toISOString();
-  const valori = { stato: 'accettato', fascia_scelta: fascia, accettato_il: ora, condizioni_accettate_il: ora };
+  // «Solo MyCity» non è una fascia (la colonna accetta solo le tre): resta vuota.
+  const valori = { stato: 'accettato', fascia_scelta: gratis ? null : fascia, accettato_il: ora, condizioni_accettate_il: ora };
   // Anche il ritentativo senza la visita prende il preventivo solo se è ancora aperto, e conta le righe tornate.
   const prendi = (v: Record<string, unknown>) =>
     admin.from('preventivi_con_codice').update(v).eq('codice', codice).eq('stato', 'aperto').select('seller_id');
@@ -325,18 +333,19 @@ export async function accettaPreventivoColCodice(input: {
   // si ritirano al primo servizio. Con il pagamento online acceso la sblocca il webhook di Stripe, come prima.
   // 28/11/2026 (onda 3, R11-004) — Se è il primo abbonamento del negozio (l'agente non l'aveva già sbloccato),
   // scheda e pagella si aprono come col primo pagamento online: il negozio c'era già, il flusso 16 è già passato.
-  const sblocco = pagamentoOnlineAttivo() ? null : await sbloccaInContanti(admin, id, fascia, { apriSchedaEPagella: true });
+  const sblocco = gratis || pagamentoOnlineAttivo() ? null : await sbloccaInContanti(admin, id, fascia, { apriSchedaEPagella: true });
   if (sblocco && !sbloccoRiuscito(sblocco)) logger.error('[preventivo-codice] pagina non sbloccata', { sellerId: id, fascia, dettaglio: sblocco.dettaglio });
 
+  const nomeFascia = gratis ? NOME_SOLO_MYCITY : FASCE[fascia].nome;
   // 3) Gli avvisi: a Nicola sempre, al titolare il link per entrare.
   // L'email non è verificata prima di collegarla: chi ha il link può darne una sua. Per questo l'avviso
   // a Nicola la dice, così la controlla col titolare prima di approvare (collaudo del 24/11).
   await notifyAdmins(
     `${preventivo.nomeAttivita} ha accettato il preventivo`,
     [
-      `Abbonamento ${FASCE[fascia].nome}. Email data dal titolare: ${email} — controlla col titolare che sia la sua.`,
-      serviziValidi ? `Servizi confermati: ${serviziValidi.map((x) => ETICHETTE_SERVIZI[x]).join(', ')}.` : 'Servizi: tutti e quattro (nessuna scelta).',
-      ...(visita
+      `${gratis ? `${NOME_SOLO_MYCITY}, gratis: nessun abbonamento e nessun servizio; approvato, si vede anche senza abbonamento e vende col ${PERCENTO_SUL_VENDUTO}.` : `Abbonamento ${FASCE[fascia].nome}.`} Email data dal titolare: ${email} — controlla col titolare che sia la sua.`,
+      ...(gratis ? [] : [serviziValidi ? `Servizi confermati: ${serviziValidi.map((x) => ETICHETTE_SERVIZI[x]).join(', ')}.` : 'Servizi: tutti e quattro (nessuna scelta).']),
+      ...(gratis ? [] : visita
         ? [`Il team di SDG passa da lui ${scriviVisita(visita)} (piano editoriale, foto e video)${visitaSalvata ? '.' : ': ATTENZIONE, il giorno NON è salvato nel database (manca la migrazione 999b), segnalo a mano a SDG.'}`]
         : ['Non ha scelto il giorno della visita di SDG: chiamalo per fissarlo.']),
       profiloCompilato
@@ -348,15 +357,15 @@ export async function accettaPreventivoColCodice(input: {
         : sblocco.esito === 'gia-online'
           ? [`Ha già un abbonamento ${FASCE[sblocco.fascia].nome} pagato online: resta quello.`]
           : sbloccoRiuscito(sblocco)
-            ? [`La sua pagina è sbloccata col ${FASCE[fascia].nome}${sblocco.esito === 'cambiata' ? ` (l'agente aveva scelto il ${FASCE[sblocco.da].nome})` : ''}, fino alla disdetta. Pagamento in contanti, al primo servizio: accordati col titolare per incassarlo.`]
-            : [`ATTENZIONE: la sua pagina NON si è sbloccata col ${FASCE[fascia].nome}: sistemalo a mano. Pagamento in contanti, di persona.`]),
+            ? [`La sua pagina è sbloccata col ${nomeFascia}${sblocco.esito === 'cambiata' ? ` (l'agente aveva scelto il ${FASCE[sblocco.da].nome})` : ''}, fino alla disdetta. Pagamento in contanti, al primo servizio: accordati col titolare per incassarlo.`]
+            : [`ATTENZIONE: la sua pagina NON si è sbloccata col ${nomeFascia}: sistemalo a mano. Pagamento in contanti, di persona.`]),
     ].join(' '),
     '/admin/preventivi',
     { unaVoltaPer: `preventivo-codice:${id}` },
   ).catch((e: unknown) => logger.warn('[preventivo-codice] avviso a Nicola non partito', { sellerId: id, errore: String(e) }));
   // 27/11/2026 — L'ordine di servizio arriva a SDG (lib/agenzia/ordine-sdg.ts): non lancia mai. Collaudo 28/11: i
   // servizi confermati passano anche qui, così valgono loro anche se la scrittura qui sopra non è riuscita.
-  await creaOrdineSdg({ sellerId: id, codice, fascia, visitaIl: visita ?? null, servizi });
+  if (!gratis) await creaOrdineSdg({ sellerId: id, codice, fascia, visitaIl: visita ?? null, servizi });
 
   // 4) Il titolare entra subito, se chi chiama lo sa fare. Se non riesce, resta l'email qui sotto.
   let entrato = false;

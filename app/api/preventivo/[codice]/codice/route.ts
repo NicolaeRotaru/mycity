@@ -6,7 +6,8 @@ import { rateLimitAsync, getClientIp } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
 import { sendEmail } from '@/lib/email/client';
 import { codiceDelPreventivoTemplate } from '@/lib/email/templates';
-import { ABBONAMENTI, FASCE } from '@/lib/agenzia/preventivo';
+import { FASCE } from '@/lib/agenzia/preventivo';
+import { SCELTE_INGRESSO, eSoloMyCity } from '@/lib/agenzia/solo-mycity';
 import { CODICE_VALIDO, leggiPreventivoColCodice } from '@/lib/agenzia/preventivo-col-codice';
 import { creaCodice } from '@/lib/agenzia/codice-dal-link';
 import { richiestaDalSito } from '@/lib/agenzia/richiesta-dal-sito';
@@ -27,7 +28,7 @@ export const runtime = 'nodejs';
 
 const Richiesta = z.object({
   email: z.string().trim().toLowerCase().max(254).email('Scrivi un’email valida'),
-  abbonamento: z.enum(ABBONAMENTI, { message: 'Scegli uno dei tre abbonamenti' }),
+  abbonamento: z.enum(SCELTE_INGRESSO, { message: 'Scegli uno dei tre abbonamenti' }),
 });
 
 const QUARTO_D_ORA = 15 * 60_000;
@@ -78,7 +79,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
     logger.error('[preventivo-codice] codice non creato: manca il segreto sul server');
     return ApiErrors.unavailable('Non riesco a mandarti il codice in questo momento. Riprova fra poco.');
   }
-  const posta = codiceDelPreventivoTemplate({ negozio: preventivo.nomeAttivita, codice: nuovo.codice, abbonamento: FASCE[abbonamento].nome });
+  const posta = codiceDelPreventivoTemplate({ negozio: preventivo.nomeAttivita, codice: nuovo.codice, abbonamento: eSoloMyCity(abbonamento) ? null : FASCE[abbonamento].nome });
   const inviata = await sendEmail({ to: email, ...posta }).catch(() => ({ ok: false }));
   if (!inviata.ok) {
     logger.error('[preventivo-codice] codice non mandato', { sellerId: preventivo.sellerId });

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
 import type { Abbonamento } from '@/lib/agenzia/preventivo';
+import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, SOLO_MYCITY, type SceltaIngresso } from '@/lib/agenzia/solo-mycity';
 import { ETICHETTE_SERVIZI, SERVIZI_AGENZIA, SPIEGAZIONE_AL_TITOLARE, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
 import { FRASE_CONTANTI, PAGAMENTO_ONLINE_SERVIZI } from '@/lib/agenzia/pagamento-servizi';
 import { DURATA_VISITA, GIORNO_NON_PIU_VALIDO, ORA_GIA_PRESA, type GiornoVisita } from '@/lib/agenzia/visita-sdg';
@@ -67,13 +68,14 @@ export default function ConfermaAbbonamento({
   dalVenditore,
   giorni,
   serviziDelVenditore = null,
+  soloMyCity = false,
 }: {
   codice: string;
   fasce: FasciaDaConfermare[];
-  /** La fascia detta al venditore; senza, la consigliata. */
-  iniziale: Abbonamento;
+  /** La fascia detta al venditore («Solo MyCity» se l'ha scelto); senza, la consigliata. */
+  iniziale: SceltaIngresso;
   /** La fascia con l'etichetta: quella detta al venditore, o la consigliata. */
-  segnata: Abbonamento;
+  segnata: SceltaIngresso;
   /** Vero se `segnata` l'ha scelta il titolare davanti al venditore: l'etichetta dice «La tua scelta». */
   dalVenditore: boolean;
   /** I giorni e le ore in cui SDG può passare, già senza quelli pieni. */
@@ -83,8 +85,16 @@ export default function ConfermaAbbonamento({
    * titolare li trova già segnati e li può cambiare. `null` = nessuno segnato: li sceglie da sé.
    */
   serviziDelVenditore?: ServizioAgenzia[] | null;
+  /**
+   * 1/12/2026 — Nicola: «si può inserire solamente il negozio dentro My City senza dover offrire i servizi». Se
+   * l'agente ha scelto «Solo MyCity», sopra i tre abbonamenti c'è l'ingresso gratis: niente servizi, niente visita,
+   * niente contanti (lib/agenzia/solo-mycity.ts).
+   */
+  soloMyCity?: boolean;
 }) {
-  const [fascia, setFascia] = useState<Abbonamento>(iniziale);
+  // «Solo MyCity» si sceglie solo dove l'agente l'ha offerto.
+  const [fascia, setFascia] = useState<SceltaIngresso>(iniziale === SOLO_MYCITY && !soloMyCity ? 'base' : iniziale);
+  const gratis = soloMyCity && fascia === SOLO_MYCITY;
   const [servizi, setServizi] = useState<ServizioAgenzia[]>(serviziDelVenditore ?? []);
   const scegliServizio = (s: ServizioAgenzia) => setServizi((x) => (x.includes(s) ? x.filter((y) => y !== s) : SERVIZI_AGENZIA.filter((y) => y === s || x.includes(y))));
   const [email, setEmail] = useState('');
@@ -159,11 +169,11 @@ export default function ConfermaAbbonamento({
   async function conferma(e: React.FormEvent) {
     e.preventDefault();
     setErrore(null);
-    if (servizi.length === 0) {
+    if (!gratis && servizi.length === 0) {
       setErrore('Scegli almeno un servizio di cui hai bisogno.');
       return;
     }
-    if (cePosto && !visita) {
+    if (!gratis && cePosto && !visita) {
       setErrore('Scegli il giorno e l’ora in cui passiamo da te.');
       return;
     }
@@ -188,7 +198,7 @@ export default function ConfermaAbbonamento({
     setErrore(null);
     setInvio(true);
     try {
-      const r = await chiedi('accetta', { email, password, abbonamento: fascia, accettoCondizioni: true, codice: codiceEmail, gettone, servizi, ...(visita ? { visita } : {}) });
+      const r = await chiedi('accetta', { email, password, abbonamento: fascia, accettoCondizioni: true, codice: codiceEmail, gettone, ...(gratis ? {} : { servizi, ...(visita ? { visita } : {}) }) });
       if (r) {
         const dove = r.data?.url ?? r.data?.entra ?? null;
         if (dove) {
@@ -207,7 +217,7 @@ export default function ConfermaAbbonamento({
   if (fatto) {
     return (
       <div role="status" className="mt-6 rounded-2xl border-2 border-olive-300 bg-olive-50 p-5">
-        <p className="font-semibold text-ink-900">Fatto, il {scelta.nome} è confermato.{quando ? ` Ci vediamo ${quando.charAt(0).toLowerCase()}${quando.slice(1)}.` : ''}</p>
+        <p className="font-semibold text-ink-900">{gratis ? 'Fatto, sei su MyCity.' : `Fatto, il ${scelta.nome} è confermato.`}{!gratis && quando ? ` Ci vediamo ${quando.charAt(0).toLowerCase()}${quando.slice(1)}.` : ''}</p>
         <p className="mt-1 text-sm text-ink-700">
           {fatto.accessoInviato
             ? `Ti abbiamo scritto a ${email}: da lì entri nella tua pagina. Dopo, entri da «Accedi» con questa email e la password che hai scelto.`
@@ -221,8 +231,8 @@ export default function ConfermaAbbonamento({
     return (
       <form onSubmit={entra} className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-primary-200 bg-surface-0 p-5" aria-label="Scrivi il codice">
         <p className="text-sm text-ink-700">
-          Hai scelto il <strong className="text-ink-900">{scelta.nome}</strong> · {scelta.canone}
-          {quando && <> · visita <strong className="text-ink-900">{quando.charAt(0).toLowerCase()}{quando.slice(1)}</strong></>}{' '}
+          {gratis ? <>Hai scelto <strong className="text-ink-900">{NOME_SOLO_MYCITY}</strong> · gratis</> : <>Hai scelto il <strong className="text-ink-900">{scelta.nome}</strong> · {scelta.canone}</>}
+          {!gratis && quando && <> · visita <strong className="text-ink-900">{quando.charAt(0).toLowerCase()}{quando.slice(1)}</strong></>}{' '}
           <button type="button" onClick={() => { setFase('scelta'); setErrore(null); }} className="font-semibold text-primary-700 underline">Cambia</button>
         </p>
         <h2 className="mt-3 text-lg font-bold text-ink-900">{rimandato ? 'Ti abbiamo mandato un codice nuovo' : 'Ti abbiamo mandato un codice'}</h2>
@@ -263,8 +273,22 @@ export default function ConfermaAbbonamento({
   return (
     <form onSubmit={conferma} className="mt-6" aria-label="Conferma l’abbonamento">
       <fieldset>
-        <legend className="text-lg font-bold text-ink-900">I tre abbonamenti</legend>
-        <p className="mt-1 text-sm text-ink-600">Ognuno comprende tutti i servizi: cambia quanto.</p>
+        <legend className="text-lg font-bold text-ink-900">{soloMyCity ? 'Come entri su MyCity' : 'I tre abbonamenti'}</legend>
+        <p className="mt-1 text-sm text-ink-600">{soloMyCity ? 'Su MyCity entri gratis. Con un abbonamento hai anche i servizi: ognuno li comprende tutti, cambia quanto.' : 'Ognuno comprende tutti i servizi: cambia quanto.'}</p>
+        {soloMyCity && (
+          <label data-fascia={SOLO_MYCITY} className="mt-3 block cursor-pointer">
+            <input type="radio" name="fascia" value={SOLO_MYCITY} checked={gratis} onChange={() => setFascia(SOLO_MYCITY)} className="peer sr-only" />
+            <span className={`flex flex-col rounded-2xl border-2 p-4 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-2 ${gratis ? 'border-primary-700 bg-primary-50' : 'border-cream-200 bg-surface-0'}`}>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="font-serif text-xl font-bold text-ink-900">{NOME_SOLO_MYCITY}</span>
+                {segnata === SOLO_MYCITY && <span className="rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">{dalVenditore ? 'La tua scelta' : 'Consigliato'}</span>}
+                {gratis && <Check size={18} className="ml-auto text-primary-700" aria-hidden />}
+              </span>
+              <span className="mt-1 block text-lg font-extrabold text-ink-900">Gratis</span>
+              <span className="mt-2 block text-sm text-ink-700">Il tuo negozio su MyCity, senza servizi: metti i tuoi prodotti e li vendi. Paghi solo il {PERCENTO_SUL_VENDUTO} su quello che vendi tramite MyCity.</span>
+            </span>
+          </label>
+        )}
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           {fasce.map((f) => {
             const attiva = f.id === fascia;
@@ -303,6 +327,7 @@ export default function ConfermaAbbonamento({
         </div>
       </fieldset>
 
+      {!gratis && (<>
       <fieldset className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5" aria-describedby="servizi-cosa">
         <legend className="px-1 text-lg font-bold text-ink-900">Di quali servizi hai bisogno?</legend>
         <p id="servizi-cosa" className="text-sm text-ink-700">
@@ -383,6 +408,7 @@ export default function ConfermaAbbonamento({
           </>
         )}
       </fieldset>
+      </>)}
 
       <div className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5">
         <label className="block text-sm font-medium text-ink-800" htmlFor="email-titolare">La tua email</label>
@@ -418,6 +444,13 @@ export default function ConfermaAbbonamento({
         </label>
         <div className="mt-4 rounded-xl bg-cream-50 p-4">
           <p className="text-sm font-bold text-ink-900">Cosa succede dopo</p>
+          {gratis ? (
+          <ol className="mt-2 space-y-2 text-sm text-ink-700">
+            <li><strong className="text-ink-900">Adesso.</strong> Ti mandiamo un codice per email: lo scrivi qui ed entri nella tua pagina, dove metti i tuoi prodotti.</li>
+            <li><strong className="text-ink-900">Poi.</strong> Controlliamo la tua vetrina e la mettiamo online su MyCity.</li>
+            <li><strong className="text-ink-900">Quando vuoi.</strong> Se ti servono foto e video, i social o il sito, scegli un abbonamento dalla tua pagina.</li>
+          </ol>
+          ) : (
           <ol className="mt-2 space-y-2 text-sm text-ink-700">
             <li>
               <strong className="text-ink-900">Adesso.</strong> Ti mandiamo un codice per email: lo scrivi qui ed entri nella tua pagina
@@ -430,6 +463,7 @@ export default function ConfermaAbbonamento({
             )}
             <li><strong className="text-ink-900">Nei giorni dopo.</strong> Prepariamo i primi post e te li facciamo vedere prima di pubblicarli.</li>
           </ol>
+          )}
         </div>
         {errore && <p role="alert" className="mt-3 text-sm text-secondary-700">{errore}</p>}
         <button
@@ -437,9 +471,9 @@ export default function ConfermaAbbonamento({
           disabled={invio}
           className="mt-4 w-full rounded-lg bg-primary-700 py-3 text-lg font-bold text-white hover:bg-primary-800 disabled:opacity-60"
         >
-          {invio ? 'Un momento…' : cePosto ? `Confermo il ${scelta.nome} e la visita` : `Confermo il ${scelta.nome}`}
+          {invio ? 'Un momento…' : gratis ? 'Entro su MyCity' : cePosto ? `Confermo il ${scelta.nome} e la visita` : `Confermo il ${scelta.nome}`}
         </button>
-        {!PAGAMENTO_ONLINE_SERVIZI && <p className="mt-2 text-center text-xs text-ink-600">{FRASE_CONTANTI}</p>}
+        {!gratis && !PAGAMENTO_ONLINE_SERVIZI && <p className="mt-2 text-center text-xs text-ink-600">{FRASE_CONTANTI}</p>}
       </div>
     </form>
   );

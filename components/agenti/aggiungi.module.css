@@ -13,3 +13,7 @@
 .fascia input{margin:0;width:1.1rem;height:1.1rem;accent-color:var(--oliva)}
 .scelta{border:2px solid var(--oliva)}
 .fasce:disabled .fascia{cursor:default;opacity:.7}
+/* 1/12/2026 — Nicola: «la scritta dei servizi esce fuori in verticale». Con tre colonne la spiegazione lunga
+   schiacciava il nome del servizio (a 360 px: 43-70 px, una parola per riga). Qui due colonne: la spiegazione va sotto. */
+.voce{grid-template-columns:auto minmax(0,1fr)}
+.voce>:nth-child(3){grid-column:2}

@@ -1131,21 +1131,22 @@ export function avvisoCancellazioneTemplate(args: { titolo: string; corpoHtml: s
  * entrare subito nella sua pagina, scrive lì il codice che arriva qui. Così entra solo chi possiede
  * l'email (collaudo della sicurezza del 27/11). Niente pulsanti: il codice si scrive nella pagina.
  */
-export function codiceDelPreventivoTemplate(args: { negozio: string; codice: string; abbonamento: string }) {
+/** `abbonamento` null = «Solo MyCity» (1/12/2026): il titolare entra gratis, senza abbonamento. */
+export function codiceDelPreventivoTemplate(args: { negozio: string; codice: string; abbonamento: string | null }) {
   const negozio = escapeHtml(args.negozio);
   const codice = escapeHtml(args.codice);
-  const abbonamento = escapeHtml(args.abbonamento);
+  const cosa = args.abbonamento === null ? 'Stai entrando su MyCity, gratis.' : `Stai confermando l'abbonamento ${escapeHtml(args.abbonamento)} ai servizi di MyCity.`;
   const body = `
     <h1 style="margin:0 0 21px;font-size:26px;font-weight:700;color:${COLORI.titolo}">Il tuo codice per ${negozio}</h1>
-    <p style="margin:0 0 12px;line-height:1.6">Stai confermando l'abbonamento ${abbonamento} ai servizi di MyCity. Scrivi questo codice nella pagina dove hai premuto «Confermo»:</p>
+    <p style="margin:0 0 12px;line-height:1.6">${cosa} Scrivi questo codice nella pagina dove hai premuto «Confermo»:</p>
     <p style="margin:24px 0;font-size:32px;font-weight:800;letter-spacing:8px;color:${COLORI.titolo}">${codice}</p>
     <p style="margin:0 0 12px;line-height:1.6;font-size:13px">Il codice vale 10 minuti. Se non sei stato tu a chiederlo, ignora questa email: senza il codice non entra nessuno.</p>
   `;
   return {
     // Il codice non va nell'oggetto: si leggerebbe sulle notifiche del telefono (collaudo del 27/11).
-    subject: `${args.negozio}: il tuo codice per confermare l'abbonamento`,
+    subject: args.abbonamento === null ? `${args.negozio}: il tuo codice per entrare su MyCity` : `${args.negozio}: il tuo codice per confermare l'abbonamento`,
     html: shell('Il tuo codice', body),
-    text: `Il tuo codice per confermare l'abbonamento ${args.abbonamento} di ${args.negozio}: ${args.codice}. Scrivilo nella pagina dove hai premuto «Confermo». Vale 10 minuti.`,
+    text: `${args.abbonamento === null ? `Il tuo codice per entrare su MyCity con ${args.negozio}` : `Il tuo codice per confermare l'abbonamento ${args.abbonamento} di ${args.negozio}`}: ${args.codice}. Scrivilo nella pagina dove hai premuto «Confermo». Vale 10 minuti.`,
   };
 }
 

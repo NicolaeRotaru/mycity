@@ -105,7 +105,7 @@ describe('il pulsante sotto la scheda', () => {
     expect(chiamate).toHaveLength(0);
     // Nessuna fascia scelta in partenza, nemmeno la consigliata: il «Sì» è spento.
     expect(r.textContent).toContain('Che abbonamento ha scelto?');
-    expect([...r.querySelectorAll('input[type="radio"]')].map((x) => (x as HTMLInputElement).value)).toEqual(['base', 'business', 'premium']);
+    expect([...r.querySelectorAll('input[type="radio"]')].map((x) => (x as HTMLInputElement).value)).toEqual(['gratis', 'base', 'business', 'premium']);
     expect([...r.querySelectorAll('input[type="radio"]')].some((x) => (x as HTMLInputElement).checked)).toBe(false);
     expect(r.textContent).toContain('consigliato');
     expect(bottone(r, 'Sì, aggiungi').disabled).toBe(true);
@@ -122,6 +122,38 @@ describe('il pulsante sotto la scheda', () => {
     expect(r.textContent).toContain('L’avviso a Nicola non è partito');
     expect(r.textContent).not.toContain('Nicola ha ricevuto l’avviso');
     expect(bottone(r, 'Copia il link')).toBeTruthy();
+  });
+
+  it('1/12: «Solo MyCity» parte senza servizi, la schermata dice gratis e niente contanti; il segno mancato si legge', async () => {
+    const chiamate: string[] = [];
+    let segnato = true;
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, o: { body: string }) => {
+      chiamate.push(o.body);
+      return new Response(JSON.stringify({ ok: true, data: { nome: 'Ora del Gusto', nuova: true, link: 'https://www.mycity-marketplace.com/preventivo/abc', avvisato: true, avvisoDovuto: true, fascia: 'gratis', sbloccata: false, giaOnline: false, segnato } }), { status: 201 });
+    }));
+    const r = await monta();
+    await act(async () => { bottone(r, 'Aggiungi attività').click(); });
+    await scegli(r, 'gratis', null);
+    // Niente servizi da scegliere, e il «Sì» si accende subito.
+    expect(r.textContent).not.toContain('Di quali servizi ha bisogno?');
+    expect(r.querySelector('input[type="checkbox"][value="sito_web"]')).toBeNull();
+    expect(bottone(r, 'Sì, aggiungi').disabled).toBe(false);
+    await act(async () => { bottone(r, 'Sì, aggiungi').click(); });
+    expect(chiamate).toEqual([JSON.stringify({ lavoro: '11111111-2222-4333-8444-555555555555', fascia: 'gratis' })]);
+    expect(r.textContent).toContain('Entra gratis, senza servizi');
+    expect(r.textContent).toContain('«Solo MyCity» già segnato');
+    expect(r.textContent).not.toContain('contanti');
+    expect(r.textContent).not.toContain('tocca a SDG');
+    expect(r.textContent).not.toContain('sbloccata');
+
+    // Se il segno «visibile senza abbonamento» non si scrive, l'agente lo legge.
+    act(() => root?.unmount()); document.body.innerHTML = '';
+    segnato = false;
+    const r2 = await monta();
+    await act(async () => { bottone(r2, 'Aggiungi attività').click(); });
+    await scegli(r2, 'gratis', null);
+    await act(async () => { bottone(r2, 'Sì, aggiungi').click(); });
+    expect(r2.textContent).toContain('Non sono riuscito a segnarla come gratis');
   });
 
   it('«Non ancora» torna indietro senza chiamare il server; un errore si legge', async () => {
