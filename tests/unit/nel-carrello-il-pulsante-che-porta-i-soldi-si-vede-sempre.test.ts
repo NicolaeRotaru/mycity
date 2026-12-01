@@ -90,7 +90,7 @@ describe('il carrello, dal telefono', () => {
 
     // Qui non si cercano parole: si esegue il registro vero e si guarda cosa dice.
     const partenza = fondoDellaBarra(corsieSotto(CORSIA!));
-    expect(partenza, 'sotto la barra a schede il pulsante d\'ordine non si preme').toContain('--tabbar-height');
+    expect(partenza, 'sotto la barra a schede il pulsante d\'ordine non si preme').toContain('--tabbar-altezza-vera');
     expect(partenza, 'col banner dei cookie sopra, il pulsante d\'ordine resta coperto').toContain('--altezza-banner-cookie');
     expect(partenza, 'la barra gestuale dell\'iPhone va scavalcata').toContain('safe-area-inset-bottom');
   });

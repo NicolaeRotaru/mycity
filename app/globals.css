@@ -124,32 +124,24 @@
   --space-0:0; --space-1:0.25rem; --space-2:0.5rem; --space-3:0.75rem; --space-4:1rem; --space-5:1.25rem;
   --space-6:1.5rem; --space-8:2rem; --space-10:2.5rem; --space-12:3rem; --space-16:4rem; --space-20:5rem;
   --container-max: 1280px; --container-pad: 1rem;
-  /* 6/9/2026 — QUESTO NUMERO E' PIU' ALTO DELLA BARRA VERA DI 14 PIXEL, E PER
-     ORA NON SI PUO' ABBASSARE. Lascio qui la misura e il motivo, perche' il
-     prossimo non rifaccia il giro da capo.
-     L'altezza vera si conta da components/MobileTabBar.tsx: bordo di sopra (1)
-     + py-2 (8+8) + icona da 22 + gap-0.5 (2) + etichetta text-[11px] con
-     l'interlinea 1,5 che Tailwind mette su <html> (16,5) = 57,5 pixel. I 14 di
-     troppo si vedono come una striscia vuota in fondo a ogni pagina del
-     telefono (il padding del body, piu' sotto).
-     PERCHE' NON BASTA CAMBIARE IL NUMERO. --fondo-minimo qui sotto vale 96
-     pixel, ed e' 72+24: il pavimento e questa misura sono stati tarati insieme.
-     `fondoDiChiGalleggia` in lib/ui/barra-in-fondo.ts applica quel pavimento a
-     OGNI elemento per conto suo, con un `max(...)`: se questa misura scende
-     sotto 72, il banner «Metti MyCity in schermata Home» viene alzato dal
-     pavimento e il pulsante tondo dell'assistenza no — e gli finisce sopra. Lo
-     dimostra tests/unit/i-pulsanti-che-galleggiano-non-coprono-chi-compra.test.ts,
-     che diventa rosso con qualunque valore sotto 72.
-     Si sblocca facendo applicare il pavimento UNA volta in fondo alla pila
-     invece che a ogni elemento — cioe' in lib/ui/barra-in-fondo.ts, che non e'
-     di questo pacchetto. */
+  /* 1/12/2026 — QUESTO 72 NON E' PIU' L'ALTEZZA DI NIENTE CHE SI POSIZIONA.
+     La barra a schede vera e' alta 57,5 pixel (conto qui sotto, in
+     --tabbar-altezza-vera). Il 72 era tenuto alto per il pavimento dei
+     pulsanti che galleggiano; il 1/12 quel pavimento si applica una volta sola
+     alla base della pila (lib/ui/barra-in-fondo.ts, `fondoDiChiGalleggia`) e
+     la corsia della barra a schede usa l'altezza vera. Prima le barre che ci
+     poggiano sopra (il totale del carrello, «Aggiungi al carrello», il banner
+     dei cookie) restavano sospese 14,5 pixel, con la pagina che passava in
+     mezzo. Qui resta solo il margine dello scorrimento (scroll-padding-bottom,
+     piu' sotto), dove qualche pixel in piu' non si vede. Per mettere qualcosa
+     in fondo allo schermo si usa il registro delle corsie, non questo numero. */
   --tabbar-height: 72px;
   /* 12/11/2026 (R04-022) — L'ALTEZZA VERA DELLA BARRA A SCHEDE, PER IL FONDO
-     DELLA PAGINA. --tabbar-height resta 72 (il motivo e' qui sopra: il
-     pavimento di lib/ui/barra-in-fondo.ts); ma il padding in fondo al body
+     DELLA PAGINA. Dal 1/12/2026 e' anche la corsia della barra a schede in
+     lib/ui/barra-in-fondo.ts: chi poggia sulla barra somma questa. Il padding in fondo al body
      non galleggia, deve solo far finire la pagina dove finisce la barra. Con 72
      restava una striscia vuota di ~14px in fondo a ogni pagina del telefono.
-     57,5 pixel arrotondati per eccesso (conto qui sopra, components/MobileTabBar.tsx).
+     57,5 pixel, contati da components/MobileTabBar.tsx (il conto e' qui sotto).
      R12-003 — Scritta in pixel fissi restava 58 anche col testo al 200%, quando
      py-2 e gap-0.5 (in rem) raddoppiano e la barra arriva a 75,5: l'ultima parte
      della pagina finiva sotto la barra. Ora la somma segue le unita' della barra:
@@ -390,7 +382,7 @@ h3 { font-size: var(--text-lg); font-weight: var(--weight-bold); line-height: va
  * schermata intera». Ma sopra di lui, nello stesso flusso, c'e' la barra in
  * alto (striscia annunci + riga logo e ricerca + barra categorie, circa 144px:
  * --header-height) e sotto di lui c'e' il pie' di pagina piu' lo spazio
- * riservato alla barra a schede del telefono (--tabbar-height). Somma: il
+ * riservato alla barra a schede del telefono (--tabbar-altezza-vera). Somma: il
  * documento superava SEMPRE l'altezza dello schermo, anche su una pagina con
  * due righe dentro — il carrello vuoto, la pagina non trovata, la conferma
  * d'ordine. Si scorreva attraverso una fascia di fondo vuoto per arrivare al
@@ -402,7 +394,7 @@ h3 { font-size: var(--text-lg); font-weight: var(--weight-bold); line-height: va
  *
  * PERCHE' UNA CLASSE QUI E NON UN VALORE FRA PARENTESI IN layout.tsx. La
  * misura e' fatta di due variabili che vivono in questo file e cambiano con la
- * larghezza (--tabbar-height vale 0 da 768px in su): scritta qui sta accanto
+ * larghezza (--tabbar-altezza-vera vale 0 da 768px in su): scritta qui sta accanto
  * a loro, si legge, e non dipende da come lo strumento delle classi interpreta
  * un `calc` fra parentesi quadre.
  *
