@@ -13,7 +13,7 @@
     {
       "titolo": "Abbonamenti",
       "percorso": "/abbonamenti",
-      "cosa_contiene": "Base 300 €, Business 600 €, Premium 900 € al mese (primo mese a metà: 150, 300, 450 €) con tutto ciò che comprende ognuno, Premium in evidenza, e le condizioni: nessun vincolo, disdetta con 30 giorni di preavviso."
+      "cosa_contiene": "Base 100 €, Business 200 €, Premium 300 € al mese (primo mese a metà: 50, 100, 150 €) con tutto ciò che comprende ognuno, Premium in evidenza, e le condizioni: nessun vincolo, disdetta con 30 giorni di preavviso."
     },
     {
       "titolo": "Servizi",
@@ -48,7 +48,7 @@
   ],
   "cosa_ha_di_premium": [
     "Scritto per tutte le attività locali di Piacenza (negozi, bar e ristoranti, artigiani, estetiste e parrucchieri, palestre, studi, B&B), con la loro lingua e il loro problema",
-    "Pagina Abbonamenti con i tre prezzi (300, 600, 900 € al mese) e Premium in evidenza",
+    "Pagina Abbonamenti con i tre prezzi (100, 200, 300 € al mese) e Premium in evidenza",
     "Niente di inventato: tolti lavori finti, clienti, numeri, email e contatti segnaposto",
     "Dati strutturati per Google (ProfessionalService con area Piacenza e le tre offerte), sitemap e robots aggiornati, titoli e descrizioni in italiano per ogni pagina, anteprima social coerente",
     "Accessibilità: contrasti alzati, focus visibile da tastiera, collegamento «Vai al contenuto», animazioni ferme per chi le disattiva",
@@ -82,7 +82,7 @@
     },
     {
       "voce": "Prezzi con o senza IVA",
-      "perche": "il sito dice 300, 600 e 900 € al mese ma non se l'IVA è inclusa; i testi degli abbonamenti sul sito vanno allineati a MyCity"
+      "perche": "il sito dice 100, 200 e 300 € al mese ma non se l'IVA è inclusa; i testi degli abbonamenti sul sito vanno allineati a MyCity"
     }
   ],
   "prossimi_passi": [

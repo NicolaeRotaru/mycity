@@ -59,9 +59,9 @@ const DI_LISTINO = leggiImpostazioniAgenzia({});
 const ADESSO = new Date('2026-11-22T10:00:00Z');
 
 describe('i tre abbonamenti sono quelli di Nicola (24/11/2026)', () => {
-  it('Base 300 €, Business 600 €, Premium 900 € al mese', () => {
+  it('Base 100 €, Business 200 €, Premium 300 € al mese (02/12/2026)', () => {
     expect(ABBONAMENTI).toEqual(['base', 'business', 'premium']);
-    expect(DI_LISTINO.prezzi).toEqual({ base: 30000, business: 60000, premium: 90000 });
+    expect(DI_LISTINO.prezzi).toEqual({ base: 10000, business: 20000, premium: 30000 });
     expect(DI_LISTINO.nome).toBe(NOME_AGENZIA_DI_RISERVA);
     expect(NOME_AGENZIA_DI_RISERVA).toBe('MyCity'); // il preventivo lo firma MyCity (Nicola, 23/11)
     // 24/11: tutti i servizi li realizza SDG Agenzia, nominata una volta sola
@@ -126,7 +126,7 @@ describe('cosa manca alla vetrina', () => {
 describe('il preventivo', () => {
   it('porta i canoni delle tre fasce e cosa manca, senza prezzi per servizio', () => {
     const p = costruisciPreventivo({ idAttivita: 'abc123-def', nomeAttivita: 'Bar Roma', tipoAttivita: 'bar', dati: VUOTA, impostazioni: DI_LISTINO, adesso: ADESSO });
-    expect(p.prezzi).toEqual({ base: 30000, business: 60000, premium: 90000 });
+    expect(p.prezzi).toEqual({ base: 10000, business: 20000, premium: 30000 });
     expect(p.righe.map((r) => r.id)).toEqual(['foto_video', 'sito_web', 'social', 'analisi']);
     expect(p.righe.some((r) => 'prezzo' in r)).toBe(false);
     expect(p.scelto).toBeNull();
@@ -148,7 +148,7 @@ describe('il preventivo', () => {
     expect(imp.nome).toBe('Studio Prova');
     expect(imp.prezzi.base).toBe(25000);
     expect(imp.prezzi.premium).toBeNull(); // null scritto = su richiesta
-    expect(imp.prezzi.business).toBe(60000); // non scritto = listino
+    expect(imp.prezzi.business).toBe(20000); // non scritto = listino
     expect('social' in imp.prezzi).toBe(false); // la vecchia chiave «prezzi» si ignora
   });
 
@@ -182,7 +182,7 @@ describe('il preventivo', () => {
       dati: VUOTA, impostazioni: DI_LISTINO, adesso: ADESSO, scelto: 'premium',
     });
     expect(testoAvvisoPreventivo(p, '3331234567')).toMatch(
-      /^Bar Roma sceglie l'abbonamento Premium \(900,00\s€ al mese, il primo mese 450,00\s€\), preventivo P-20261122-A1B2C3\. Alla vetrina mancano: Foto e video, Sito web professionale, Gestione dei social e di Google Maps, Analisi del business\. Telefono: 3331234567\.$/,
+      /^Bar Roma sceglie l'abbonamento Premium \(300,00\s€ al mese, il primo mese 150,00\s€\), preventivo P-20261122-A1B2C3\. Alla vetrina mancano: Foto e video, Sito web professionale, Gestione dei social e di Google Maps, Analisi del business\. Telefono: 3331234567\.$/,
     );
   });
 });
@@ -191,7 +191,7 @@ describe('le condizioni e il pareggio (24/11/2026)', () => {
   it('nessun vincolo, 30 giorni di preavviso, primo mese a metà prezzo', () => {
     expect(CONDIZIONI).toEqual({ preavvisoGiorni: 30, primoMeseFrazione: 0.5 });
     expect(FRASE_CONDIZIONI).toBe('Nessun vincolo di durata: disdici quando vuoi, con 30 giorni di preavviso. Il primo mese costa la metà.');
-    expect([30000, 60000, 90000].map(canonePrimoMese)).toEqual([15000, 30000, 45000]);
+    expect([10000, 20000, 30000].map(canonePrimoMese)).toEqual([5000, 10000, 15000]);
     expect(canonePrimoMese(null)).toBeNull();
   });
 
