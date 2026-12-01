@@ -1,4 +1,4 @@
-import { Home, Search, MessageCircle, ShoppingCart, User, Package, Bike, Shield, Plus, Eye, type LucideIcon } from 'lucide-react';
+import { Home, Search, MessageCircle, ShoppingCart, User, Package, Bike, Shield, Plus, Eye, ClipboardList, type LucideIcon } from 'lucide-react';
 
 /**
  * QUALI SCHEDE STANNO IN FONDO ALLO SCHERMO, E QUANDO SERVE IL PULSANTE «TU».
@@ -42,6 +42,12 @@ export type ChiGuarda = {
   isAdmin: boolean;
   /** Il venditore ha premuto «vai a fare la spesa»: qui è un cliente. */
   sellerShopping: boolean;
+  /**
+   * 1/12/2026 — Nicola: «mettere dentro l'account di chi ha aperto il link del venditore una nuova pagina dentro il menù
+   * principale». Un agente attivo (components/agenti/useSonoAgente.ts) ha «Agente» nella barra in basso, al posto di
+   * «Cerca»: la ricerca resta nella testata.
+   */
+  isAgente?: boolean;
 };
 
 export type ContiInFondo = {
@@ -91,7 +97,9 @@ export function schedeInFondo(chi: ChiGuarda, t: Etichette, conti: ContiInFondo 
   if (chi.isAuthenticated) {
     return [
       { href: '/',        icon: Home,         label: t('home') },
-      { href: '/search',  icon: Search,       label: t('search') },
+      chi.isAgente
+        ? { href: '/agente', icon: ClipboardList, label: t('agent') }
+        : { href: '/search',  icon: Search,       label: t('search') },
       { href: '/stores',  icon: Package,      label: t('stores') },
       { href: '/cart',    icon: ShoppingCart, label: t('cart'), badge: carrello, badgeUnita: 'articoli' },
       { href: '/profile', icon: User,         label: t('me'), isAccount: true },
