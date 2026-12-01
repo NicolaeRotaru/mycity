@@ -14,6 +14,7 @@ import VociAgente from '@/components/agenti/VociAgente';
 import type { Cliente, Stato } from '@/lib/agenti/clienti';
 import { PAROLA_STATO } from '@/lib/agenti/clienti';
 import { ICONE } from '@/components/agenti/IconaCategoria';
+import { Check } from 'lucide-react';
 import { CATEGORIE, COLORI, ORDINI, categoriaDi, coloreDi, daMostrare, metri, ordina, telDaChiamare, STATI_DOPO_LA_VISITA, type Ordine } from '@/lib/agenti/clienti-vista';
 
 const MappaClienti = dynamic(() => import('@/components/agenti/MappaClienti'), {
@@ -25,12 +26,30 @@ const ALL_ACCESSO = `/sign-in?returnTo=${encodeURIComponent('/agente/clienti')}`
 const PER_PAGINA = 40;
 type Risposta<T> = { ok?: boolean; data?: T; error?: { message?: string } } | null;
 
-function Pallino({ c }: { c: Pick<Cliente, 'stato' | 'presa' | 'tipo' | 'segmento'> }) {
-  const Icona = ICONE[categoriaDi(c)];
+function Pallino({ c }: { c: Pick<Cliente, 'stato' | 'presa' | 'tipo' | 'segmento' | 'suMyCity'> }) {
+  const Icona = c.suMyCity ? Check : ICONE[categoriaDi(c)];
   return (
     <span aria-hidden="true" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-white shadow-warm" style={{ background: COLORI[coloreDi(c)].tinta }}>
       <Icona size={14} color="#FFFFFF" strokeWidth={2.25} />
     </span>
+  );
+}
+
+/** 1/12/2026 — Un negozio già su MyCity: scheda semplice, niente «Ci vado io» né «Lascio»: non serve visitarlo. */
+function SchedaMyCity({ c }: { c: Cliente }) {
+  return (
+    <article className="rounded-2xl border border-surface-200 bg-white p-f3 shadow-warm-sm" aria-label={`Scheda di ${c.nome}`}>
+      <div className="flex items-start gap-f2">
+        <Pallino c={c} />
+        <div className="min-w-0">
+          <h2 className="font-serif text-lg font-extrabold leading-tight text-ink-900">{c.nome}</h2>
+          {c.tipo && <p className="text-sm text-ink-600">{c.tipo}</p>}
+        </div>
+      </div>
+      {c.indirizzo && <p className="mt-f2 text-sm text-ink-700">{c.indirizzo}</p>}
+      <p className="mt-f2 text-sm text-ink-700"><b>Già su MyCity:</b> non serve visitarlo.</p>
+      {c.vetrina && <a href={c.vetrina} className="mt-f2 inline-block rounded-full border border-ink-900 px-4 py-2 text-sm font-semibold text-ink-900">Apri la vetrina</a>}
+    </article>
   );
 }
 
@@ -143,7 +162,8 @@ export default function PaginaClienti() {
   const scheda = useMemo(() => visibili.find((c) => c.osm === scelto) ?? null, [visibili, scelto]);
   const conti = useMemo(() => ({
     mie: visibili.filter((c) => c.presa === 'mia').length,
-    libere: visibili.filter((c) => c.presa === 'libera' && c.stato === 'da_visitare').length,
+    libere: visibili.filter((c) => !c.suMyCity && c.presa === 'libera' && c.stato === 'da_visitare').length,
+    suMyCity: visibili.filter((c) => c.suMyCity).length,
   }), [visibili]);
 
   async function tocca(osm: string, azione: Azione, stato?: Stato) {
@@ -176,7 +196,7 @@ export default function PaginaClienti() {
         Le attività entro 5 km da Pane Quotidiano, in ordine di priorità. Tocca «Ci vado io» e il cliente è tuo: gli altri lo vedono preso.
         Il primo contatto lo fai tu, di persona o al telefono.
       </p>
-      {clienti && <p className="mt-1 text-sm text-ink-700">{visibili.length} attività · {conti.libere} libere · {conti.mie} tue</p>}
+      {clienti && <p className="mt-1 text-sm text-ink-700">{visibili.length} attività · {conti.libere} libere · {conti.mie} tue{conti.suMyCity > 0 && ` · ${conti.suMyCity} già su MyCity`}</p>}
 
       <div className="mt-4 flex gap-2" role="tablist" aria-label="Come vederle">
         {(['mappa', 'lista'] as const).map((v) => (
@@ -207,7 +227,7 @@ export default function PaginaClienti() {
             })}
           </ul>
           <p className="mt-1 text-xs text-ink-500">La lista mostra le stesse attività, una sotto l’altra.</p>
-          {scheda ? <div className="mt-4"><Scheda c={scheda} admin={admin} occupato={occupato} onAzione={(a, s) => tocca(scheda.osm, a, s)} /></div>
+          {scheda ? <div className="mt-4">{scheda.suMyCity ? <SchedaMyCity c={scheda} /> : <Scheda c={scheda} admin={admin} occupato={occupato} onAzione={(a, s) => tocca(scheda.osm, a, s)} />}</div>
             : <p className="mt-3 text-sm text-ink-600">Tocca un puntino per aprire la scheda dell’attività.</p>}
         </div>
       )}
@@ -237,7 +257,7 @@ export default function PaginaClienti() {
                   </span>
                   {c.punteggio !== null && <span className="shrink-0 text-xs text-ink-500" title="Priorità (punteggio della macchina)">{c.punteggio.toLocaleString('it-IT')}</span>}
                 </button>
-                {scelto === c.osm && <div className="px-3 pb-3"><Scheda c={c} admin={admin} occupato={occupato} onAzione={(a, s) => tocca(c.osm, a, s)} /></div>}
+                {scelto === c.osm && <div className="px-3 pb-3">{c.suMyCity ? <SchedaMyCity c={c} /> : <Scheda c={c} admin={admin} occupato={occupato} onAzione={(a, s) => tocca(c.osm, a, s)} />}</div>}
               </li>
             ))}
           </ol>

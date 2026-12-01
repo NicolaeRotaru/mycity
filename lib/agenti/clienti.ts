@@ -53,6 +53,10 @@ export type Cliente = {
   presa: Presa;
   /** Solo per l'admin: l'email dell'agente che l'ha presa. */
   presaDa?: string | null;
+  /** 1/12/2026 — Vero se l'attività è già un negozio iscritto a MyCity: non serve visitarla (vedi `suMyCity`). */
+  suMyCity?: boolean;
+  /** Il link alla vetrina pubblica, solo se il negozio si vede in pubblico (`/store/<id>`). */
+  vetrina?: string | null;
 };
 
 const COLONNE = 'osm, nome, tipo, segmento, indirizzo, telefono, sito, lat, lon, distanza_m, punteggio, perche, offerta, mappa, dossier, settimana, in_fila, prenotata_da, stato';
@@ -89,6 +93,65 @@ export function perIlTelefono(r: Riga, chi: Chi, emailDi: Map<string, string> = 
   return c;
 }
 
+/**
+ * «GIÀ SU MYCITY» — 1/12/2026. Nicola: la strategia ora è inserire tutte le attività di Piacenza (MyCity gratis); l'agente
+ * deve vedere chi è già dentro per non tornarci, e Nicola vede quanti ne sono entrati. Si leggono dalla tabella `profiles`
+ * (role = seller), con le stesse coordinate che usa la pagina «Vicino a te» (store_lat, store_lng).
+ *  · «Già su MyCity» = ogni negozio iscritto e non archiviato, anche se nascosto o in attesa di approvazione (entrato con
+ *    «Solo MyCity»): così nessuno lo reinserisce due volte. Un negozio rifiutato non è entrato, e non c'è.
+ *  · I negozi di prova (le 16 semine di seeds/001, con id `11111111-1111-1111-1111-…`: Casa Linda e gli altri) non contano.
+ *    È l'unico segno sicuro: nella tabella non c'è una colonna «demo».
+ *  · Niente dati personali: solo nome, tipo, indirizzo e coordinate del negozio. Il link alla vetrina c'è solo se la regola
+ *    unica `negozio_in_vetrina` (migrazione 709) la mostra: approvato, e col segno «visibile senza abbonamento» o
+ *    un abbonamento attivo.
+ */
+export const ID_NEGOZI_DI_PROVA = '11111111-1111-1111-1111-';
+
+export function suMyCity(r: Riga, inVetrina: boolean): Cliente | null {
+  const id = typeof r.id === 'string' ? r.id : '';
+  const nome = testo(r.store_name);
+  if (!id || !nome) return null;
+  if (id.startsWith(ID_NEGOZI_DI_PROVA)) return null;
+  if (r.role !== 'seller' || r.approval_status === 'rejected') return null;
+  let lat = numero(r.store_lat), lon = numero(r.store_lng);
+  if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) { lat = null; lon = null; }
+  return {
+    osm: `mycity/${id}`, nome, tipo: testo(r.business_type_detail) ?? testo(r.business_type), segmento: null,
+    indirizzo: testo(r.store_address), telefono: null, sito: null, lat, lon, distanzaM: null, punteggio: null,
+    perche: null, offerta: null, mappa: null, dossier: null, settimana: null, inFila: true,
+    stato: 'iscritta', presa: 'libera', suMyCity: true,
+    vetrina: inVetrina && r.is_approved === true ? `/store/${id}` : null,
+  };
+}
+
+/** Non fa cadere la mappa: se questa lettura non riesce, la pagina resta quella di prima, senza i verdi. */
+export async function leggiSuMyCity(db: SupabaseClient): Promise<Cliente[]> {
+  try {
+    const righe: Riga[] = [];
+    for (let da = 0; da < 20000; da += 1000) {
+      const { data, error } = await db.from('profiles')
+        .select('id, role, store_name, store_address, store_lat, store_lng, business_type, business_type_detail, is_approved, approval_status, visibile_senza_abbonamento')
+        .eq('role', 'seller').order('id', { ascending: true }).range(da, da + 999);
+      if (error) throw new Error(error.message);
+      const pagina = (data ?? []) as Riga[];
+      righe.push(...pagina);
+      if (pagina.length < 1000) break;
+    }
+    const archiviate = new Set<string>();
+    const { data: arch } = await db.from('attivita_archiviate').select('id_attivita').is('riaperta_il', null);
+    for (const a of (arch ?? []) as Riga[]) archiviate.add(String(a.id_attivita));
+    const conAbbonamento = new Set<string>();
+    const { data: abb } = await db.from('abbonamenti_servizi').select('seller_id, stato').in('stato', ['active', 'past_due']);
+    for (const a of (abb ?? []) as Riga[]) conAbbonamento.add(String(a.seller_id));
+    return righe
+      .filter((r) => !archiviate.has(String(r.id)))
+      .map((r) => suMyCity(r, r.visibile_senza_abbonamento === true || conAbbonamento.has(String(r.id))))
+      .filter((c): c is Cliente => c !== null);
+  } catch {
+    return [];
+  }
+}
+
 /** Tutta la mappa, per un agente o per l'admin. Lancia per un guasto (tabella mancante, database giù). */
 export async function leggiClienti(db: SupabaseClient, chi: Chi): Promise<Cliente[]> {
   const righe: Riga[] = [];
@@ -108,7 +171,7 @@ export async function leggiClienti(db: SupabaseClient, chi: Chi): Promise<Client
       emailDi = new Map(((data ?? []) as Riga[]).map((a) => [String(a.user_id), String(a.email)]));
     }
   }
-  return righe.map((r) => perIlTelefono(r, chi, emailDi));
+  return [...righe.map((r) => perIlTelefono(r, chi, emailDi)), ...(await leggiSuMyCity(db))];
 }
 
 /** Per l'admin, la riga dopo un'azione con l'email di chi l'ha presa (senza, la pagina scriverebbe «un agente»). */

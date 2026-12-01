@@ -7,9 +7,10 @@ import type { Cliente, Stato } from './clienti';
  *  2. altrimenti la prenotazione: presa da me (terracotta), presa da un altro (grigio), libera (blu inchiostro chiaro).
  */
 
-export type Colore = 'si' | 'no' | 'visitata' | 'mia' | 'altro' | 'libera';
+export type Colore = 'mycity' | 'si' | 'no' | 'visitata' | 'mia' | 'altro' | 'libera';
 
-export function coloreDi(c: Pick<Cliente, 'stato' | 'presa'>): Colore {
+export function coloreDi(c: Pick<Cliente, 'stato' | 'presa'> & { suMyCity?: boolean }): Colore {
+  if (c.suMyCity) return 'mycity';
   if (c.stato === 'si' || c.stato === 'iscritta') return 'si';
   if (c.stato === 'no') return 'no';
   if (c.stato === 'visitata') return 'visitata';
@@ -24,6 +25,8 @@ export const COLORI: Record<Colore, { tinta: string; parola: string }> = {
   altro: { tinta: '#8A8580', parola: 'presa da un altro' },
   visitata: { tinta: '#E8A33D', parola: 'visitata' },
   si: { tinta: '#5A7C42', parola: 'sì / iscritta' },
+  // 1/12/2026: lo stesso verde di «sì / iscritta», ma col segno di spunta nel segnaposto: è già dentro, non si visita.
+  mycity: { tinta: '#5A7C42', parola: 'già su MyCity' },
   no: { tinta: '#651C1A', parola: 'no' },
 };
 
@@ -38,8 +41,8 @@ export const ORDINI: { valore: Ordine; parola: string }[] = [
   { valore: 'mie', parola: 'Le mie per prime' },
 ];
 
-const PESO_STATO: Record<Colore, number> = { mia: 0, libera: 1, visitata: 2, si: 3, no: 4, altro: 5 };
-const perPriorita = (a: Cliente, b: Cliente) => (b.punteggio ?? -1) - (a.punteggio ?? -1) || (a.distanzaM ?? 1e9) - (b.distanzaM ?? 1e9) || a.nome.localeCompare(b.nome, 'it');
+const PESO_STATO: Record<Colore, number> = { mia: 0, libera: 1, visitata: 2, si: 3, no: 4, altro: 5, mycity: 6 };
+const perPriorita = (a: Cliente, b: Cliente) => Number(Boolean(a.suMyCity)) - Number(Boolean(b.suMyCity)) || (b.punteggio ?? -1) - (a.punteggio ?? -1) || (a.distanzaM ?? 1e9) - (b.distanzaM ?? 1e9) || a.nome.localeCompare(b.nome, 'it');
 
 /** Metri fra due punti (formula dell'emisenoverso), come nel flusso 16. */
 export function metriFra(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
