@@ -113,7 +113,7 @@ DECLARE
   ];
   -- Il limite di anon in produzione, e quante volte la cura deve battere la copia lenta quando la
   -- macchina è più lenta della produzione (perché due: vedi l'intestazione).
-  limite_ms constant numeric := 3000;
+  limite_ms constant numeric := 0;  -- TEMPORANEO: forza il confronto alternato sulla CI, da annullare
   volte constant numeric := 2;
   f_pagato constant oid := 'public.prezzo_pagato(public.products)'::regprocedure;
   f_sconto constant oid := 'public.sconto_che_si_paga(uuid, uuid, uuid)'::regprocedure;
