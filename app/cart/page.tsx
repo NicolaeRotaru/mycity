@@ -953,7 +953,7 @@ export default function CartPage() {
           telefono e sul tablet: da 1024 pixel in su il riepilogo è già appiccicato a destra. */}
       <div
         ref={barraRef}
-        className="lg:hidden fixed left-0 right-0 z-30 bg-white border-t border-cream-300 shadow-warm-lg px-4 py-3 flex items-center gap-3"
+        className="lg:hidden fixed left-0 right-0 z-30 bg-white border-t border-cream-300 shadow-warm-lg px-4 py-f2 flex items-center gap-f2"
         // Sopra la barra a schede e, quando c'è, sopra il banner dei cookie. La safe-area
         // dell'iPhone la conta `bottom` e nessun altro: contata due volte, la barra galleggia
         // staccata dal fondo.

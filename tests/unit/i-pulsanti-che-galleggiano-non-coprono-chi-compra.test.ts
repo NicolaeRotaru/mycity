@@ -55,11 +55,30 @@ const SAFE_AREA = [0, 34];
 
 const GLOBALS = readFileSync('app/globals.css', 'utf8');
 
-/** L'altezza della barra a schede, letta dal foglio di stile vero. */
+/**
+ * Una misura del foglio di stile in pixel: `72px`, `6rem` o un `calc` con + e * (testo normale).
+ * 1/12/2026 — serve perché la corsia della barra a schede è `--tabbar-altezza-vera`, un calc.
+ */
+function misuraCss(valore: string): number {
+  const espressione = valore
+    .trim()
+    .replace(/^calc\((.*)\)$/, '$1')
+    .replace(/(\d*\.?\d+)rem/g, '($1*16)')
+    .replace(/(\d*\.?\d+)px/g, '$1');
+  if (!/^[\d.\s+*()]+$/.test(espressione)) return Number.NaN;
+  return Number(new Function(`return (${espressione});`)());
+}
+
+/**
+ * L'altezza della barra a schede, letta dal foglio di stile vero. 1/12/2026: è quella VERA
+ * (57,5), non più i 72 di `--tabbar-height`, che lasciavano una striscia sotto le barre.
+ */
 function altezzaBarraSchede(): number {
-  const m = GLOBALS.match(/--tabbar-height:\s*(\d+)px/);
-  expect(m, 'in globals.css non c\'è più --tabbar-height: questa prova non misura niente').toBeTruthy();
-  return Number(m![1]);
+  const m = GLOBALS.match(/--tabbar-altezza-vera:\s*([^;]+);/);
+  expect(m, 'in globals.css non c\'è più --tabbar-altezza-vera: questa prova non misura niente').toBeTruthy();
+  const altezza = misuraCss(m![1]);
+  expect(Number.isFinite(altezza) && altezza > 0, `--tabbar-altezza-vera non si risolve: «${m![1]}»`).toBe(true);
+  return altezza;
 }
 
 /** Il pavimento sotto cui chi galleggia non scende, sul telefono. */
@@ -108,10 +127,11 @@ function inPixel(pezzo: Pezzo, valori: Record<string, number>, safe: number): nu
     'è tornato a un numero scritto a mano, e chi sta sotto torna coperto';
   const conPavimento = t.match(/^max\(\s*([\s\S]+?)\s*,\s*(calc\([\s\S]*\))\s*\)$/);
   if (conPavimento) {
-    return Math.max(
-      pezzoInPixel(conPavimento[1], valori, safe),
-      calcInPixel(conPavimento[2], valori, safe),
-    );
+    // 1/12/2026 — il pavimento si somma alle corsie sopra la base: può essere un calc.
+    const pavimento = conPavimento[1].startsWith('calc(')
+      ? calcInPixel(conPavimento[1], valori, safe)
+      : pezzoInPixel(conPavimento[1], valori, safe);
+    return Math.max(pavimento, calcInPixel(conPavimento[2], valori, safe));
   }
   expect(t.startsWith('calc('), errore).toBe(true);
   return calcInPixel(t, valori, safe);
@@ -216,7 +236,7 @@ describe('sul telefono niente galleggia sopra il pulsante che fa comprare', () =
   function scenario(altezzaBarra: number, altezzaBanner: number, safe: number) {
     const valori: Record<string, number> = {
       '--fondo-minimo': pavimento,
-      '--tabbar-height': barraSchede,
+      '--tabbar-altezza-vera': barraSchede,
       '--altezza-banner-cookie': 0,
       '--altezza-barra-acquisto': altezzaBarra,
       '--altezza-banner-installa': altezzaBanner,
@@ -270,7 +290,7 @@ describe('sul telefono niente galleggia sopra il pulsante che fa comprare', () =
   it('dove nessuna barra dichiara la propria corsia (la cassa) non scende più di prima', () => {
     const valori = {
       '--fondo-minimo': pavimento,
-      '--tabbar-height': 0, // in cassa la barra a schede è nascosta: body.senza-tabbar
+      '--tabbar-altezza-vera': 0, // in cassa la barra a schede è nascosta: body.senza-tabbar
       '--altezza-banner-cookie': 0,
       '--altezza-barra-acquisto': 0,
       '--altezza-banner-installa': 0,
@@ -386,7 +406,7 @@ describe('il pavimento arriva fin dove arriva la barra che deve proteggere', () 
     type Aperto = { da: number; fino: number; selettore: string };
     const pila: Aperto[] = [];
     const eventi = new RegExp(
-      `@(\\w+)([^{;]*)\\{|([^{}@;]*)\\{|\\}|${variabile}:\\s*([\\d.]+)(rem|px)`,
+      `@(\\w+)([^{;]*)\\{|([^{}@;]*)\\{|\\}|${variabile}:\\s*([^;}]+)`,
       'g',
     );
     let e: RegExpExecArray | null;
@@ -408,7 +428,7 @@ describe('il pavimento arriva fin dove arriva la barra che deve proteggere', () 
         trovate.push({
           da: Math.max(0, ...pila.map((a) => a.da)),
           fino: Math.min(Infinity, ...pila.map((a) => a.fino)),
-          valore: Number(e[4]) * (e[5] === 'rem' ? 16 : 1),
+          valore: misuraCss(e[4]),
         });
       }
     }
@@ -479,7 +499,7 @@ describe('il pavimento arriva fin dove arriva la barra che deve proteggere', () 
     for (const larghezza of [768, 820, 834, larghezzaSenzaBarreNonDichiarate() - 1]) {
       const valori = {
         '--fondo-minimo': valoreA('--fondo-minimo', larghezza),
-        '--tabbar-height': valoreA('--tabbar-height', larghezza),
+        '--tabbar-altezza-vera': valoreA('--tabbar-altezza-vera', larghezza),
         '--altezza-banner-cookie': 0,
         '--altezza-barra-acquisto': 0,
         '--altezza-banner-installa': 0,
@@ -503,12 +523,12 @@ describe('il pavimento arriva fin dove arriva la barra che deve proteggere', () 
     const soglia = MISURE_TAILWIND[misura as MisuraTailwind];
     expect(soglia, `«${misura}» non è una misura di Tailwind conosciuta`).toBeGreaterThan(0);
     expect(
-      valoreA('--tabbar-height', soglia),
+      valoreA('--tabbar-altezza-vera', soglia),
       `la barra a schede sparisce da ${soglia}px ma la sua corsia lì vale ancora ` +
-        `${valoreA('--tabbar-height', soglia)}px: chi la somma resta alzato sopra il vuoto`,
+        `${valoreA('--tabbar-altezza-vera', soglia)}px: chi la somma resta alzato sopra il vuoto`,
     ).toBe(0);
     expect(
-      valoreA('--tabbar-height', soglia - 1),
+      valoreA('--tabbar-altezza-vera', soglia - 1),
       `a ${soglia - 1}px la barra a schede c'è ancora, ma la sua corsia vale zero: chi le sta sopra ` +
         'le finisce addosso',
     ).toBeGreaterThan(0);
