@@ -166,6 +166,22 @@ describe('le prenotazioni: ognuno le sue', () => {
     const { getAdminSupabase } = await import('@/lib/supabase/server');
     expect((await statiPerIlFlusso(getAdminSupabase() as never)).conti).toMatchObject({ visitate: 0, escluse: 1 });
   });
+  it('1/12: «Chiusa per sempre» la toglie anche un agente, se è libera o sua; quella di un collega no', async () => {
+    // Nicola: «tutte e 5 le ho beccate chiuse […] quelle che sono chiuse toglile» (Google Maps: «chiuso definitivamente»).
+    come(ANNA, 'anna@esempio.it');
+    expect((await tocca({ osm: 'node/2', azione: 'chiusa' })).status).toBe(409);
+    expect(riga('node/2')).toMatchObject({ stato: 'da_visitare', prenotata_da: BRUNO });
+    const r = await tocca({ osm: 'node/1', azione: 'chiusa' });
+    expect(r.status).toBe(200);
+    expect(riga('node/1')).toMatchObject({ stato: 'esclusa', stato_da: ANNA, prenotata_da: null });
+    come(BRUNO, 'bruno@esempio.it');
+    expect((await tocca({ osm: 'node/2', azione: 'chiusa' })).status).toBe(200);
+    expect(riga('node/2')).toMatchObject({ stato: 'esclusa', stato_da: BRUNO, prenotata_da: null });
+    expect((await tocca({ osm: 'node/999', azione: 'chiusa' })).status).toBe(404);
+    const { statiPerIlFlusso } = await import('@/lib/agenti/clienti');
+    const { getAdminSupabase } = await import('@/lib/supabase/server');
+    expect((await statiPerIlFlusso(getAdminSupabase() as never)).conti).toMatchObject({ visitate: 0, escluse: 2 });
+  });
   it('un identificativo storto o un cliente che non c è: 400 o 404', async () => {
     come(ANNA, 'anna@esempio.it');
     expect((await tocca({ osm: "node/1' or 1=1", azione: 'prendi' })).status).toBe(400);

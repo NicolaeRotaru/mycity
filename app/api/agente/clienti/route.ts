@@ -11,7 +11,7 @@ import { CorpoTroppoGrande, jsonRichiesta } from '@/lib/api/corpo';
 import { logger } from '@/lib/logger';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { conAgente } from '@/lib/agenti/rotta';
-import { leggiClienti, prendi, lascia, segnaStato, statoValido, OSM, type Chi, type Esito } from '@/lib/agenti/clienti';
+import { leggiClienti, prendi, lascia, segnaChiusa, segnaStato, statoValido, OSM, type Chi, type Esito } from '@/lib/agenti/clienti';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -58,6 +58,9 @@ export const POST = conAgente({ name: 'agente-clienti-tocca', max: 600, windowMs
       // «esclusa» toglie l'attività dalla mappa di tutti: la decide l'admin, non un agente.
       if (corpo.stato === 'esclusa' && !chi.admin) return ApiErrors.forbidden('Togliere un’attività dalla mappa lo decide Nicola.');
       esito = await segnaStato(db, osm, corpo.stato, chi);
+    } else if (corpo.azione === 'chiusa') {
+      // 1/12/2026 — «Chiusa per sempre» (Google Maps: «chiuso definitivamente»): la segna anche un agente, se è libera o sua.
+      esito = await segnaChiusa(db, osm, chi);
     } else return ApiErrors.invalidRequest('Azione non valida.');
     if (!esito.ok) return PERCHE[esito.perche]();
     return NextResponse.json({ ok: true, data: esito.cliente }, { headers: nessunaCache });

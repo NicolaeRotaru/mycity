@@ -171,6 +171,27 @@ export async function segnaStato(db: SupabaseClient, osm: string, stato: Stato, 
   return { ok: false, perche: r ? 'non_tua' : 'non_trovato' };
 }
 
+/**
+ * «Chiusa per sempre» — 1/12/2026. Nicola: «tutte e 5 le ho beccate chiuse […] quelle che sono chiuse toglile», perché
+ * su Google Maps c'era scritto «chiuso definitivamente». Un'attività chiusa per sempre non è una scelta ma un fatto che
+ * si vede su Google Maps: la toglie dalla mappa di tutti anche un agente, se è libera o sua (l'admin sempre). Diventa
+ * «esclusa», lo stato che già la nasconde agli agenti; chi e quando restano in stato_da e stato_il, e la prenotazione
+ * si libera. Niente si cancella: la riga resta, e l'admin la può rimettere.
+ */
+export async function segnaChiusa(db: SupabaseClient, osm: string, chi: Chi): Promise<Esito> {
+  if (!OSM.test(osm)) return { ok: false, perche: 'non_trovato' };
+  let q = db.from('clienti_da_visitare')
+    .update({ stato: 'esclusa', stato_da: chi.id, stato_il: new Date().toISOString(), prenotata_da: null, prenotata_il: null })
+    .eq('osm', osm);
+  if (!chi.admin) q = q.or(`prenotata_da.is.null,prenotata_da.eq.${chi.id}`);
+  const { data, error } = await q.select(COLONNE);
+  if (error) throw new Error(error.message);
+  const fatte = (data ?? []) as Riga[];
+  if (fatte.length) return { ok: true, cliente: await perChi(db, fatte[0], chi) };
+  const r = await rileggi(db, osm);
+  return { ok: false, perche: r ? 'presa' : 'non_trovato' };
+}
+
 // ── La porta di n8n ──────────────────────────────────────────────────────────
 
 // Il carattere nullo Postgres non lo accetta in un testo: uno solo farebbe fallire tutto il giro (collaudo del 28/11).

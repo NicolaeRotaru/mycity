@@ -8,6 +8,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { linkAnalizza } from '@/lib/agenti/analizza-dal-link';
 import VociAgente from '@/components/agenti/VociAgente';
 import type { Cliente, Stato } from '@/lib/agenti/clienti';
 import { PAROLA_STATO } from '@/lib/agenti/clienti';
@@ -32,9 +34,17 @@ function Pallino({ c }: { c: Pick<Cliente, 'stato' | 'presa' | 'tipo' | 'segment
   );
 }
 
-function Scheda({ c, admin, occupato, onAzione }: { c: Cliente; admin: boolean; occupato: boolean; onAzione: (azione: 'prendi' | 'lascia' | 'stato', stato?: Stato) => void }) {
+type Azione = 'prendi' | 'lascia' | 'stato' | 'chiusa';
+
+function Scheda({ c, admin, occupato, onAzione }: { c: Cliente; admin: boolean; occupato: boolean; onAzione: (azione: Azione, stato?: Stato) => void }) {
   const tel = telDaChiamare(c.telefono);
   const puoCambiare = c.presa === 'mia' || admin;
+  // 1/12/2026 — Nicola: le attività che Google Maps dà «chiuse definitivamente» vanno tolte. La toglie chi la trova chiusa,
+  // se è libera o sua (l'admin sempre), dopo una conferma: sparisce dalla mappa di tutti (lib/agenti/clienti.ts, segnaChiusa).
+  const puoTogliere = c.presa !== 'altro' || admin;
+  const chiusa = () => {
+    if (window.confirm(`Togli «${c.nome}» dalla mappa di tutti? Fallo solo se su Google Maps c’è scritto «Chiuso definitivamente».`)) onAzione('chiusa');
+  };
   return (
     <article className="rounded-2xl border border-surface-200 bg-white p-4 shadow-warm-sm" aria-label={`Scheda di ${c.nome}`}>
       <div className="flex items-start gap-2">
@@ -55,6 +65,8 @@ function Scheda({ c, admin, occupato, onAzione }: { c: Cliente; admin: boolean; 
         {tel ? <a href={`tel:${tel}`} className="rounded-full bg-ink-900 px-4 py-2 text-sm font-semibold text-white">Chiama {c.telefono}</a>
           : <span className="rounded-full bg-surface-100 px-4 py-2 text-sm text-ink-600">Telefono da trovare</span>}
         {c.mappa && <a href={c.mappa} target="_blank" rel="noopener noreferrer" className="rounded-full border border-ink-900 px-4 py-2 text-sm font-semibold text-ink-900">Apri su Google Maps</a>}
+        {/* 1/12/2026 — Nicola: «il pulsante analizza che ti porta poi nella pagina analizza con tutti»: caselle già piene, l'analisi parte da sola. */}
+        <Link href={linkAnalizza(c)} className="rounded-full bg-primary-600 px-4 py-2 text-sm font-bold text-white">Analizza</Link>
       </div>
       {c.perche && <p className="mt-3 text-sm text-ink-700"><b>Perché è in lista:</b> {c.perche}.</p>}
       {c.offerta && <p className="mt-1 text-sm text-ink-700"><b>Cosa proporre:</b> {c.offerta} <span className="text-ink-500">(da verificare: la mappa può essere vecchia)</span>.</p>}
@@ -68,6 +80,7 @@ function Scheda({ c, admin, occupato, onAzione }: { c: Cliente; admin: boolean; 
         {c.presa === 'libera' && <button type="button" disabled={occupato} onClick={() => onAzione('prendi')} className="rounded-full bg-primary-600 px-5 py-2 text-sm font-bold text-white disabled:opacity-60">Ci vado io</button>}
         {(c.presa === 'mia' || (admin && c.presa === 'altro')) && <button type="button" disabled={occupato} onClick={() => onAzione('lascia')} className="rounded-full border border-primary-600 px-5 py-2 text-sm font-bold text-primary-700 disabled:opacity-60">{c.presa === 'mia' ? 'Lascio' : 'Libera'}</button>}
         {c.presa === 'altro' && !admin && <span className="rounded-full bg-surface-100 px-4 py-2 text-sm text-ink-600">L’ha presa un altro agente</span>}
+        {puoTogliere && <button type="button" disabled={occupato} onClick={chiusa} className="rounded-full border border-secondary-600 px-4 py-2 text-sm font-semibold text-secondary-700 disabled:opacity-60">Chiusa per sempre</button>}
       </div>
       {puoCambiare && (
         <div className="mt-3" role="group" aria-label="Com’è andata la visita">
@@ -133,7 +146,7 @@ export default function PaginaClienti() {
     libere: visibili.filter((c) => c.presa === 'libera' && c.stato === 'da_visitare').length,
   }), [visibili]);
 
-  async function tocca(osm: string, azione: 'prendi' | 'lascia' | 'stato', stato?: Stato) {
+  async function tocca(osm: string, azione: Azione, stato?: Stato) {
     setOccupato(true);
     try {
       const r = await fetch('/api/agente/clienti', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ osm, azione, stato }) });
