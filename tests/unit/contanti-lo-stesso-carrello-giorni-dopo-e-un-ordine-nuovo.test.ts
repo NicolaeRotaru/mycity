@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { FASCE_DI_DOMANI } from '@/lib/quando-arriva';
 import { logger } from '@/lib/logger';
 import { chiaveTentativo } from '@/lib/ordini/tentativo';
@@ -261,6 +261,19 @@ describe('lunedi la risposta si perde al forno, mercoledi lo stesso pane nella s
 });
 
 describe('un ritocco vero, poco dopo, resta lo stesso tentativo', () => {
+  // 2/12/2026 — L'ORA DOPO NON SCAVALCA LA MEZZANOTTE. La fascia è «domani»: un ordine nato alle
+  // 23:19 e ritoccato alle 00:19 chiede due giorni diversi, e la cassa giustamente risponde 409
+  // («già ordinato con un'altra consegna», R19-006). Così la prova cadeva solo se girava fra
+  // mezzanotte e l'una di Piacenza (CI della mycity#400, 2/12 alle 00:19). L'orologio si ferma a
+  // mezzogiorno: l'ora prima e l'ora dopo cadono nello stesso giorno, e si prova solo il ritocco.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T12:00:00+01:00'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("la risposta si perde e dopo un'ora lo stesso pane: la cassa restituisce l'ordine di prima, non ne fa un altro", async () => {
     const chiave = laScheda();
     const primo = await ordina(chiave());
