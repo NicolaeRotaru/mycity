@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { TIPI_ATTIVITA } from './tipi-attivita';
 import { indirizzoWebPubblico } from '@/lib/indirizzi-pubblici';
+import { dentroLAreaServita } from '@/lib/ordini/zona-di-consegna';
 
 /**
  * UN CLIENTE NUOVO DAL MODULO 12 ENTRA IN MYCITY — 25/11/2026.
@@ -276,7 +277,7 @@ async function utenteDellAttivita(admin: SupabaseClient, email: string): Promise
   return prima.id ? { utente: { id: prima.id, bloccato: false, delSito: true }, cercato: true } : trovato;
 }
 
-export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): Promise<EsitoIscrizione> {
+export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita, posizione?: { lat: number; lon: number } | null): Promise<EsitoIscrizione> {
   const email = emailDiSistema(a);
   const guasto = (dettaglio: string): EsitoIscrizione => ({ ok: false, motivo: 'guasto', dettaglio });
 
@@ -365,6 +366,10 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): 
   if (a.dettaglio || nuova) valori.business_type_detail = accorciaDettaglio(a.dettaglio) ?? null;
   if (a.indirizzo) valori.store_address = a.citta && !a.indirizzo.toLowerCase().includes(a.citta.toLowerCase()) ? `${a.indirizzo}, ${a.citta}` : a.indirizzo;
   if (a.citta) valori.city = a.citta;
+  // 1/12/2026 — La posizione sulla mappa (store_lat, store_lng): la manda solo il server, riletta dalla riga della mappa dei
+  // clienti (lib/agenti/clienti.ts, posizioneDallaMappa). Senza, un negozio iscritto dall'agente non diventava mai verde.
+  // Solo dentro l'area servita (migrazione 999q): fuori il database rifiuterebbe l'intero profilo.
+  if (posizione && dentroLAreaServita(posizione.lat, posizione.lon)) { valori.store_lat = posizione.lat; valori.store_lng = posizione.lon; }
   // Il sito va nei canali della vetrina solo se è un indirizzo pubblico https, e solo alla nascita del
   // negozio: una vetrina che esiste già ha i canali scritti dal titolare, e non si toccano.
   const sito = indirizzoWebPubblico(a.sito);

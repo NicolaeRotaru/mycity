@@ -29,6 +29,7 @@ import { normalizza, pulisci, unisci } from '@/lib/agenti/scheda';
 import { attivitaDallaScheda, linkDelPreventivo, nomeNonValido, segnaChiHaPortatoIlCliente, segnaIServiziScelti, stessoIndirizzo } from '@/lib/agenti/aggiungi';
 import { ETICHETTE_SERVIZI, ServiziInArrivo } from '@/lib/agenzia/servizi-scelti';
 
+import { posizioneDallaMappa } from '@/lib/agenti/clienti';
 import { attivitaGiaIscritta, iscriviAttivita } from '@/lib/agenzia/nuova-attivita';
 import { avviaDopoLIscrizione } from '@/lib/agenzia/dopo-iscrizione';
 import { instagramDelTitolare, schedaGoogleDelTitolare } from '@/lib/agenzia/indizi-del-titolare';
@@ -122,7 +123,7 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   if (gia && !stessoIndirizzo(gia.indirizzo, attivita.indirizzo)) {
     return ApiErrors.conflict(`Su MyCity c’è già un’attività «${attivita.nome}» con un altro indirizzo (${gia.indirizzo}). Per non mescolare due negozi diversi, scrivi a Nicola.`);
   }
-  const fatto = await iscriviAttivita(admin, attivita);
+  const fatto = await iscriviAttivita(admin, attivita, await posizioneDallaMappa(admin, scheda.linkMaps));
   if (!fatto.ok) {
     if (fatto.motivo === 'gia-con-accesso') {
       // 28/11/2026 (onda 3, R11-002) — Un preventivo chiuso da Nicola non è «già accettato»: il titolare non è dentro.

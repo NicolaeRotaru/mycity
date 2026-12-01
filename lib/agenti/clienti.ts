@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { logger } from '@/lib/logger';
+import { dentroLAreaServita } from '@/lib/ordini/zona-di-consegna';
 
 /**
  * LA MAPPA DEI CLIENTI DA VISITARE — 28/11/2026 (migrazione 999i).
@@ -99,22 +101,29 @@ export function perIlTelefono(r: Riga, chi: Chi, emailDi: Map<string, string> = 
  * (role = seller), con le stesse coordinate che usa la pagina «Vicino a te» (store_lat, store_lng).
  *  · «Già su MyCity» = ogni negozio iscritto e non archiviato, anche se nascosto o in attesa di approvazione (entrato con
  *    «Solo MyCity»): così nessuno lo reinserisce due volte. Un negozio rifiutato non è entrato, e non c'è.
- *  · I negozi di prova (le 16 semine di seeds/001, con id `11111111-1111-1111-1111-…`: Casa Linda e gli altri) non contano.
- *    È l'unico segno sicuro: nella tabella non c'è una colonna «demo».
+ *  · I negozi di prova non contano: le 16 semine di seeds/001 (id `11111111-1111-1111-1111-…`: Casa Linda e gli altri) e
+ *    quelli che Nicola chiama «PROVA - …» (nome che inizia con «prova»). Nella tabella non c'è una colonna «demo»: sono i
+ *    due soli segni sicuri. (Regola più larga: a collaudo del 1/12 sui dati veri c'era «PROVA - Raquel Cafè», approvato.)
+ *  · Una posizione fuori dall'area servita (migrazione 999q: 0/0, latitudine e longitudine invertite) non va sulla mappa:
+ *    il negozio resta solo in lista, e non sposta l'inquadratura.
  *  · Niente dati personali: solo nome, tipo, indirizzo e coordinate del negozio. Il link alla vetrina c'è solo se la regola
- *    unica `negozio_in_vetrina` (migrazione 709) la mostra: approvato, e col segno «visibile senza abbonamento» o
- *    un abbonamento attivo.
+ *    unica `negozio_in_vetrina` (709 e 999zi) la mostra: `is_approved` vero (anche con `approval_status` «rejected»: la
+ *    regola guarda solo `is_approved`), non archiviato, e col segno «visibile senza abbonamento» o un abbonamento attivo.
  */
 export const ID_NEGOZI_DI_PROVA = '11111111-1111-1111-1111-';
+
+/** «PROVA - Raquel Cafè»: un negozio fatto per provare, non un'attività vera. */
+const NOME_DI_PROVA = /^\s*prova\b/i;
 
 export function suMyCity(r: Riga, inVetrina: boolean): Cliente | null {
   const id = typeof r.id === 'string' ? r.id : '';
   const nome = testo(r.store_name);
   if (!id || !nome) return null;
-  if (id.startsWith(ID_NEGOZI_DI_PROVA)) return null;
-  if (r.role !== 'seller' || r.approval_status === 'rejected') return null;
+  if (id.startsWith(ID_NEGOZI_DI_PROVA) || NOME_DI_PROVA.test(nome)) return null;
+  // Rifiutato e mai approvato = non è entrato. Approvato (is_approved) è in vetrina anche se rifiutato dopo: è dentro.
+  if (r.role !== 'seller' || (r.approval_status === 'rejected' && r.is_approved !== true)) return null;
   let lat = numero(r.store_lat), lon = numero(r.store_lng);
-  if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) { lat = null; lon = null; }
+  if (lat === null || lon === null || !dentroLAreaServita(lat, lon)) { lat = null; lon = null; }
   return {
     osm: `mycity/${id}`, nome, tipo: testo(r.business_type_detail) ?? testo(r.business_type), segmento: null,
     indirizzo: testo(r.store_address), telefono: null, sito: null, lat, lon, distanzaM: null, punteggio: null,
@@ -124,7 +133,14 @@ export function suMyCity(r: Riga, inVetrina: boolean): Cliente | null {
   };
 }
 
-/** Non fa cadere la mappa: se questa lettura non riesce, la pagina resta quella di prima, senza i verdi. */
+/**
+ * Non fa cadere la mappa, ma i guasti si scrivono nel registro (prima erano muti) e si cade dalla parte prudente:
+ *  · profili illeggibili: nessun verde (la pagina resta quella di prima);
+ *  · archivio illeggibile: nessun verde, perché non si sa quali negozi sono archiviati e uno archiviato non deve tornare
+ *    verde né avere il link alla vetrina; meglio nessun verde che uno falso;
+ *  · abbonamenti illeggibili: i verdi restano, ma il link alla vetrina c'è solo per chi ha il segno «visibile senza
+ *    abbonamento» (che da solo basta a metterlo in vetrina).
+ */
 export async function leggiSuMyCity(db: SupabaseClient): Promise<Cliente[]> {
   try {
     const righe: Riga[] = [];
@@ -132,24 +148,42 @@ export async function leggiSuMyCity(db: SupabaseClient): Promise<Cliente[]> {
       const { data, error } = await db.from('profiles')
         .select('id, role, store_name, store_address, store_lat, store_lng, business_type, business_type_detail, is_approved, approval_status, visibile_senza_abbonamento')
         .eq('role', 'seller').order('id', { ascending: true }).range(da, da + 999);
-      if (error) throw new Error(error.message);
+      if (error) { logger.error('[agente-clienti] negozi su MyCity: lettura dei profili non riuscita', { errore: error.message }); return []; }
       const pagina = (data ?? []) as Riga[];
       righe.push(...pagina);
       if (pagina.length < 1000) break;
     }
     const archiviate = new Set<string>();
-    const { data: arch } = await db.from('attivita_archiviate').select('id_attivita').is('riaperta_il', null);
-    for (const a of (arch ?? []) as Riga[]) archiviate.add(String(a.id_attivita));
+    const arch = await db.from('attivita_archiviate').select('id_attivita').is('riaperta_il', null);
+    if (arch.error) { logger.error('[agente-clienti] negozi su MyCity: lettura dell\'archivio non riuscita, nessun verde', { errore: arch.error.message }); return []; }
+    for (const a of (arch.data ?? []) as Riga[]) archiviate.add(String(a.id_attivita));
     const conAbbonamento = new Set<string>();
-    const { data: abb } = await db.from('abbonamenti_servizi').select('seller_id, stato').in('stato', ['active', 'past_due']);
-    for (const a of (abb ?? []) as Riga[]) conAbbonamento.add(String(a.seller_id));
+    const abb = await db.from('abbonamenti_servizi').select('seller_id, stato').in('stato', ['active', 'past_due']);
+    if (abb.error) logger.error('[agente-clienti] negozi su MyCity: lettura degli abbonamenti non riuscita, link alla vetrina solo per chi è visibile senza abbonamento', { errore: abb.error.message });
+    for (const a of (abb.data ?? []) as Riga[]) conAbbonamento.add(String(a.seller_id));
     return righe
       .filter((r) => !archiviate.has(String(r.id)))
       .map((r) => suMyCity(r, r.visibile_senza_abbonamento === true || conAbbonamento.has(String(r.id))))
       .filter((c): c is Cliente => c !== null);
-  } catch {
+  } catch (e) {
+    logger.error('[agente-clienti] negozi su MyCity: lettura non riuscita', { errore: String(e) });
     return [];
   }
+}
+
+/**
+ * La posizione di un'attività, riletta dal server dalla riga della mappa (mai dal browser). L'agente apre la scheda dal
+ * pulsante «Analizza» della mappa, che porta il link di Google Maps: quel link è la chiave della riga di
+ * `clienti_da_visitare`. Una riga sola e dentro l'area servita (999q), altrimenti niente: non si inventa.
+ */
+export async function posizioneDallaMappa(db: SupabaseClient, linkMaps: string | null | undefined): Promise<{ lat: number; lon: number } | null> {
+  if (!linkMaps || !linkMaps.startsWith('https://www.google.com/maps/')) return null;
+  const { data, error } = await db.from('clienti_da_visitare').select('lat, lon').eq('mappa', linkMaps).limit(2);
+  if (error) { logger.error('[agente-aggiungi] posizione dalla mappa non letta', { errore: error.message }); return null; }
+  const righe = (data ?? []) as Riga[];
+  if (righe.length !== 1) return null;
+  const lat = numero(righe[0].lat), lon = numero(righe[0].lon);
+  return lat !== null && lon !== null && dentroLAreaServita(lat, lon) ? { lat, lon } : null;
 }
 
 /** Tutta la mappa, per un agente o per l'admin. Lancia per un guasto (tabella mancante, database giù). */

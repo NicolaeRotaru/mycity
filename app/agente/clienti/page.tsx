@@ -15,7 +15,7 @@ import type { Cliente, Stato } from '@/lib/agenti/clienti';
 import { PAROLA_STATO } from '@/lib/agenti/clienti';
 import { ICONE } from '@/components/agenti/IconaCategoria';
 import { Check } from 'lucide-react';
-import { CATEGORIE, COLORI, ORDINI, categoriaDi, coloreDi, daMostrare, metri, ordina, telDaChiamare, STATI_DOPO_LA_VISITA, type Ordine } from '@/lib/agenti/clienti-vista';
+import { CATEGORIE, COLORI, ORDINI, categoriaDi, coloreDi, conti as contiDi, daMostrare, forseGiaSuMyCity, metri, ordina, telDaChiamare, STATI_DOPO_LA_VISITA, type Ordine } from '@/lib/agenti/clienti-vista';
 
 const MappaClienti = dynamic(() => import('@/components/agenti/MappaClienti'), {
   ssr: false,
@@ -55,7 +55,7 @@ function SchedaMyCity({ c }: { c: Cliente }) {
 
 type Azione = 'prendi' | 'lascia' | 'stato' | 'chiusa';
 
-function Scheda({ c, admin, occupato, onAzione }: { c: Cliente; admin: boolean; occupato: boolean; onAzione: (azione: Azione, stato?: Stato) => void }) {
+function Scheda({ c, admin, occupato, forse, onAzione }: { c: Cliente; admin: boolean; occupato: boolean; forse?: string; onAzione: (azione: Azione, stato?: Stato) => void }) {
   const tel = telDaChiamare(c.telefono);
   const puoCambiare = c.presa === 'mia' || admin;
   // 1/12/2026 — Nicola: le attività che Google Maps dà «chiuse definitivamente» vanno tolte. La toglie chi la trova chiusa,
@@ -79,6 +79,7 @@ function Scheda({ c, admin, occupato, onAzione }: { c: Cliente; admin: boolean; 
         {admin && c.presaDa && ` · ${c.presaDa}`}
         {!c.inFila && ' · non è più nella fila del lunedì'}
       </p>
+      {forse && <p className="mt-2 rounded-xl bg-secondary-50 px-3 py-2 text-sm font-semibold text-secondary-700" role="note">Forse è già su MyCity: {forse}. Controlla prima di andarci.</p>}
       {c.indirizzo && <p className="mt-2 text-sm text-ink-700">{c.indirizzo}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {tel ? <a href={`tel:${tel}`} className="rounded-full bg-ink-900 px-4 py-2 text-sm font-semibold text-white">Chiama {c.telefono}</a>
@@ -160,11 +161,8 @@ export default function PaginaClienti() {
   }, [visibili, ordine, io, cerca]);
   const senzaPosizione = useMemo(() => visibili.filter((c) => c.lat === null || c.lon === null).length, [visibili]);
   const scheda = useMemo(() => visibili.find((c) => c.osm === scelto) ?? null, [visibili, scelto]);
-  const conti = useMemo(() => ({
-    mie: visibili.filter((c) => c.presa === 'mia').length,
-    libere: visibili.filter((c) => !c.suMyCity && c.presa === 'libera' && c.stato === 'da_visitare').length,
-    suMyCity: visibili.filter((c) => c.suMyCity).length,
-  }), [visibili]);
+  const conti = useMemo(() => contiDi(visibili), [visibili]);
+  const forse = useMemo(() => forseGiaSuMyCity(visibili), [visibili]);
 
   async function tocca(osm: string, azione: Azione, stato?: Stato) {
     setOccupato(true);
@@ -227,7 +225,7 @@ export default function PaginaClienti() {
             })}
           </ul>
           <p className="mt-1 text-xs text-ink-500">La lista mostra le stesse attività, una sotto l’altra.</p>
-          {scheda ? <div className="mt-4">{scheda.suMyCity ? <SchedaMyCity c={scheda} /> : <Scheda c={scheda} admin={admin} occupato={occupato} onAzione={(a, s) => tocca(scheda.osm, a, s)} />}</div>
+          {scheda ? <div className="mt-4">{scheda.suMyCity ? <SchedaMyCity c={scheda} /> : <Scheda c={scheda} admin={admin} occupato={occupato} forse={forse.get(scheda.osm)} onAzione={(a, s) => tocca(scheda.osm, a, s)} />}</div>
             : <p className="mt-3 text-sm text-ink-600">Tocca un puntino per aprire la scheda dell’attività.</p>}
         </div>
       )}
@@ -254,10 +252,11 @@ export default function PaginaClienti() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold text-ink-900">{c.nome}</span>
                     <span className="block truncate text-xs text-ink-600">{[c.tipo, metri(c.distanzaM), COLORI[coloreDi(c)].parola].filter(Boolean).join(' · ')}</span>
+                    {forse.has(c.osm) && <span className="block truncate text-xs font-semibold text-secondary-700">Forse è già su MyCity: {forse.get(c.osm)}</span>}
                   </span>
                   {c.punteggio !== null && <span className="shrink-0 text-xs text-ink-500" title="Priorità (punteggio della macchina)">{c.punteggio.toLocaleString('it-IT')}</span>}
                 </button>
-                {scelto === c.osm && <div className="px-3 pb-3">{c.suMyCity ? <SchedaMyCity c={c} /> : <Scheda c={c} admin={admin} occupato={occupato} onAzione={(a, s) => tocca(c.osm, a, s)} />}</div>}
+                {scelto === c.osm && <div className="px-3 pb-3">{c.suMyCity ? <SchedaMyCity c={c} /> : <Scheda c={c} admin={admin} occupato={occupato} forse={forse.get(c.osm)} onAzione={(a, s) => tocca(c.osm, a, s)} />}</div>}
               </li>
             ))}
           </ol>

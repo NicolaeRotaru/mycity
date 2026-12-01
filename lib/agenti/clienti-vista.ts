@@ -123,3 +123,54 @@ export function categoriaDi(c: Pick<Cliente, 'tipo' | 'segmento'>): Categoria {
   for (const [re, cat] of PER_TIPO) if (tipo && re.test(tipo)) return cat;
   return PER_SEGMENTO[(c.segmento ?? '').trim().toLowerCase()] ?? 'altri';
 }
+
+/**
+ * I conti in cima alla pagina (1/12/2026). I negozi già su MyCity non sono «da visitare»: non entrano nelle libere.
+ */
+export function conti(visibili: Cliente[]) {
+  return {
+    mie: visibili.filter((c) => c.presa === 'mia').length,
+    libere: visibili.filter((c) => !c.suMyCity && c.presa === 'libera' && c.stato === 'da_visitare').length,
+    suMyCity: visibili.filter((c) => c.suMyCity).length,
+  };
+}
+
+/**
+ * «FORSE È GIÀ SU MYCITY» — 1/12/2026. Il caso vero: «Torrefazione Pelizzeni» è ancora libera nella fila di n8n, a 8 m da
+ * Pane Quotidiano, e su MyCity c'è «Pelizzeni Andrea» senza posizione. Regola prudente, solo un avviso (la voce non si
+ * nasconde e non si accorpa niente): è la stessa attività se
+ *  (a) distano al massimo 40 m, quando hanno tutte e due la posizione; oppure
+ *  (b) i nomi hanno in comune una parola di almeno 6 lettere che non sia un mestiere o un luogo generico.
+ */
+export const DISTANZA_DOPPIONE_M = 40;
+const GENERICHE = new Set([
+  'pasticceria', 'macelleria', 'ristorante', 'torrefazione', 'alimentari', 'gastronomia', 'panetteria', 'panificio', 'caffetteria',
+  'salumeria', 'gelateria', 'pizzeria', 'trattoria', 'osteria', 'rosticceria', 'tabaccheria', 'ferramenta', 'drogheria', 'ortofrutta',
+  'frutteria', 'latteria', 'formaggi', 'enoteca', 'fioraio', 'fiorista', 'parrucchiere', 'parrucchieri', 'barbiere', 'estetica',
+  'farmacia', 'libreria', 'cartoleria', 'gioielleria', 'profumeria', 'erboristeria', 'abbigliamento', 'calzature', 'ristoro',
+  'paninoteca', 'pescheria', 'bottega', 'negozio', 'laboratorio', 'artigiano', 'artigianale', 'piacenza', 'piacentina', 'piacentino',
+  'centro', 'storico', 'mycity', 'casalinghi', 'giocattoli', 'lavanderia', 'ottica', 'vivaio', 'cucina', 'tradizione', 'italiana',
+]);
+const parole = (nome: string) =>
+  new Set(nome.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 6 && !GENERICHE.has(w)));
+
+/** Per ogni voce della fila ancora da visitare: il nome del negozio su MyCity che forse è lo stesso. */
+export function forseGiaSuMyCity(clienti: Cliente[]): Map<string, string> {
+  const dentro = clienti.filter((c) => c.suMyCity);
+  const trovati = new Map<string, string>();
+  if (!dentro.length) return trovati;
+  const paroleDentro = dentro.map((d) => parole(d.nome));
+  for (const c of clienti) {
+    if (c.suMyCity || c.stato === 'esclusa') continue;
+    const mie = parole(c.nome);
+    let migliore: { nome: string; m: number } | null = null;
+    dentro.forEach((d, i) => {
+      const vicino = c.lat !== null && c.lon !== null && d.lat !== null && d.lon !== null
+        ? metriFra({ lat: c.lat, lon: c.lon }, { lat: d.lat, lon: d.lon }) : null;
+      const stesso = (vicino !== null && vicino <= DISTANZA_DOPPIONE_M) || [...mie].some((w) => paroleDentro[i].has(w));
+      if (stesso && (!migliore || (vicino ?? 1e9) < migliore.m)) migliore = { nome: d.nome, m: vicino ?? 1e9 };
+    });
+    if (migliore) trovati.set(c.osm, (migliore as { nome: string }).nome);
+  }
+  return trovati;
+}
