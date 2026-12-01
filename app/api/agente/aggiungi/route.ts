@@ -35,6 +35,7 @@ import { instagramDelTitolare, schedaGoogleDelTitolare } from '@/lib/agenzia/ind
 import { confermaQuelloCheHaTrovatoLAd, instagramPerIlFlusso } from '@/lib/agenti/conferma-ad';
 import { ABBONAMENTI, FASCE } from '@/lib/agenzia/preventivo';
 import { sbloccaInContanti, sbloccoRiuscito, segnaLaSceltaSulPreventivo } from '@/lib/agenzia/abbonamento-contanti';
+import { PERCENTO_SUL_VENDUTO, SOLO_MYCITY, segnaSoloMyCity } from '@/lib/agenzia/solo-mycity';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -50,6 +51,14 @@ const Richiesta = z.object({
   // 28/11/2026 — Il sito trovato solo dal nome che il titolare ha confermato davanti all'agente («è il nostro»).
   sitoConfermato: z.string().trim().max(600).optional(),
 }).and(ServiziInArrivo);
+
+// 1/12/2026 — Nicola: «si può inserire solamente il negozio dentro My City senza dover offrire i servizi». Con
+// «Solo MyCity» niente abbonamento e niente servizi (lib/agenzia/solo-mycity.ts).
+const RichiestaSoloMyCity = z.object({
+  lavoro: z.string().uuid('Codice del lavoro non valido.'),
+  fascia: z.literal(SOLO_MYCITY),
+  sitoConfermato: z.string().trim().max(600).optional(),
+});
 
 const stessoSito = (a: string, b: string) => {
   try { return new URL(a).hostname.replace(/^www\./, '').toLowerCase() === new URL(b).hostname.replace(/^www\./, '').toLowerCase(); } catch { return false; }
@@ -72,8 +81,10 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
     if (errore instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(errore.message);
     return ApiErrors.invalidRequest('Richiesta non leggibile');
   }
-  const esito = Richiesta.safeParse(corpo);
+  const gratis = (corpo as { fascia?: unknown } | null)?.fascia === SOLO_MYCITY;
+  const esito = gratis ? RichiestaSoloMyCity.safeParse(corpo) : Richiesta.safeParse(corpo);
   if (!esito.success) return ApiErrors.invalidRequest(esito.error.issues[0]?.message ?? 'Dati non validi');
+  const dati = esito.data;
 
   // 1. La scheda di quel lavoro, letta dal server, e solo se è dell'agente (o di Nicola).
   const r = await leggiLavoro(esito.data.lavoro);
@@ -125,15 +136,48 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   }
   const link = await linkDelPreventivo(admin, fatto.id);
 
+  // 27/11/2026 — Chi l'ha portato (999c): la pagina dell'agente sa quando il titolare conferma, l'ordine di SDG dice l'agente.
+  const portato = await segnaChiHaPortatoIlCliente(admin, fatto.id, { lavoro: dati.lavoro, agenteEmail: email });
+  if (!portato) logger.warn('[agente-aggiungi] agente non scritto sul preventivo: controlla la migrazione 999c', { id: fatto.id });
+
+  // Gli stessi passi del modulo 12 (passo 3). 28/11/2026 — Il profilo Instagram e il link della scheda Google vanno al
+  // flusso 16 come indizi, come quelli del modulo /sell.
+  const avvia = () => {
+    const instagram = instagramDelTitolare(instagramPerIlFlusso(scheda));
+    const googleMaps = schedaGoogleDelTitolare(scheda.linkMaps);
+    const indizi = { ...(instagram ? { instagram } : {}), ...(googleMaps ? { google_maps: googleMaps } : {}) };
+    avviaDopoLIscrizione(admin, fatto, attivita, { dalModulo12: false, dopo: dopoLaRisposta, indizi });
+  };
+
+  // 1/12/2026 — «Solo MyCity»: nessun abbonamento da sbloccare, nessun servizio. Il negozio si vedrà anche senza
+  // abbonamento, dopo l'approvazione di Nicola; il titolare entra confermando dal link.
+  if (dati.fascia === SOLO_MYCITY) {
+    const segnato = await segnaSoloMyCity(admin, fatto.id);
+    avvia();
+    logger.info('[agente-aggiungi] attività aggiunta solo su MyCity, gratis', { id: fatto.id, nuova: fatto.nuova, conLink: Boolean(link), segnato });
+    const avvisatoGratis = await notifyAdmins(
+      `${attivita.nome}: entra su MyCity gratis, senza servizi`,
+      `L'agente ${email} ha premuto «Aggiungi attività» e ha scelto «Solo MyCity»: nessun abbonamento, nessun servizio. `
+        + `Quando il titolare conferma dal link, il negozio arriva fra quelli da approvare; approvato, si vede sul marketplace anche senza abbonamento e vende col ${PERCENTO_SUL_VENDUTO}.`
+        + (segnato ? '' : ' ATTENZIONE: il segno «visibile senza abbonamento» non si è scritto: sistemalo a mano, sennò il negozio resta nascosto anche dopo l’approvazione.'),
+      '/admin/preventivi',
+      { unaVoltaPer: fatto.nuova ? `agente-aggiungi:${fatto.id}` : `agente-aggiungi:${fatto.id}:${SOLO_MYCITY}:${new Date().toISOString()}` },
+    ).then(() => true, (e: unknown) => {
+      logger.warn('[agente-aggiungi] avviso a Nicola non partito', { id: fatto.id, errore: String(e) });
+      return false;
+    });
+    return NextResponse.json(
+      { ok: true, data: { nome: attivita.nome, nuova: fatto.nuova, link, avvisato: avvisatoGratis, avvisoDovuto: true, fascia: SOLO_MYCITY, sbloccata: false, giaOnline: false, segnato } },
+      { status: fatto.nuova ? 201 : 200, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
   // 2-bis. L'abbonamento scelto: sul preventivo, e la pagina del negozio si sblocca in quella fascia.
-  const fascia = esito.data.fascia;
+  const fascia = dati.fascia;
   const segnata = await segnaLaSceltaSulPreventivo(admin, fatto.id, fascia);
   if (!segnata) logger.warn('[agente-aggiungi] scelta non scritta sul preventivo', { id: fatto.id, fascia });
-  // 27/11/2026 — Chi l'ha portato (999c): la pagina dell'agente sa quando il titolare conferma, l'ordine di SDG dice l'agente.
-  const portato = await segnaChiHaPortatoIlCliente(admin, fatto.id, { lavoro: esito.data.lavoro, agenteEmail: email });
-  if (!portato) logger.warn('[agente-aggiungi] agente non scritto sul preventivo: controlla la migrazione 999c', { id: fatto.id });
   // 28/11/2026 — Quali servizi gli servono (999h): passano nell'ordine di SDG all'accettazione.
-  const scelti = { servizi: esito.data.servizi, nota: esito.data.nota };
+  const scelti = { servizi: dati.servizi, nota: dati.nota };
   const serviziSegnati = await segnaIServiziScelti(admin, fatto.id, scelti);
   if (!serviziSegnati) logger.warn('[agente-aggiungi] servizi scelti non scritti sul preventivo: controlla la migrazione 999h', { id: fatto.id });
   // 28/11/2026 (onda 3, R11-004) — Al primo abbonamento di un'attività che c'era già, scheda e pagella si aprono
@@ -143,11 +187,7 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   logger.info('[agente-aggiungi] attività aggiunta', { id: fatto.id, nuova: fatto.nuova, conLink: Boolean(link), fascia, sblocco: sblocco.esito });
 
   // 3. Gli stessi passi del modulo 12, e l'avviso a Nicola (una volta per attività).
-  // 28/11/2026 — Il profilo Instagram e il link della scheda Google vanno al flusso 16 come indizi, come quelli del modulo /sell.
-  const instagram = instagramDelTitolare(instagramPerIlFlusso(scheda));
-  const googleMaps = schedaGoogleDelTitolare(scheda.linkMaps);
-  const indizi = { ...(instagram ? { instagram } : {}), ...(googleMaps ? { google_maps: googleMaps } : {}) };
-  avviaDopoLIscrizione(admin, fatto, attivita, { dalModulo12: false, dopo: dopoLaRisposta, indizi });
+  avvia();
   let avvisato = false;
   const nomeFascia = FASCE[fascia].nome;
   const fasciaCambiata = sblocco.esito === 'cambiata';

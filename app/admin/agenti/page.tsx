@@ -84,17 +84,20 @@ export default function Agenti() {
 
       <section className="mt-6">
         <h2 className="font-semibold text-ink-900">Agenti ({data?.agenti.length ?? 0})</h2>
+        {/* 1/12/2026 — Nicola: «devo visualizzare dentro admin chi è venditore, quindi se voglio posso eliminarlo». Non si
+            cancella niente (regola del 26/11): si toglie l'accesso, e la riga resta con la data per ridarlo. */}
+        <p className="mt-1 text-sm text-ink-600">Ogni agente entra nella sua pagina quando vuole, col suo account: il link d’invito serve solo la prima volta. «Togli l’accesso» lo chiude subito; non si cancella niente, e puoi ridarlo.</p>
         {data && data.agenti.length === 0 && <p className="mt-2 text-sm text-ink-600">Nessun agente, per ora.</p>}
         <ul className="mt-2 space-y-2">
           {data?.agenti.map((a) => (
             <li key={a.user_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cream-200 bg-surface-0 p-3">
               <div>
                 <p className="font-semibold text-ink-900">{a.email}</p>
-                <p className="text-xs text-ink-600">{a.attivo ? 'Attivo' : `Sospeso ${quando(a.sospeso_il)}`} · entrato {quando(a.creato_il)}</p>
+                <p className="text-xs text-ink-600">{a.attivo ? 'Attivo' : `Accesso tolto ${quando(a.sospeso_il)}`} · entrato {quando(a.creato_il)}</p>
               </div>
               {a.attivo
-                ? <button type="button" className="rounded-lg border border-cream-300 px-3 py-1.5 text-xs font-bold text-ink-900" onClick={() => modifica({ azione: 'sospendi', userId: a.user_id }, 'Agente sospeso')}>Sospendi</button>
-                : <button type="button" className="rounded-lg bg-ink-900 px-3 py-1.5 text-xs font-bold text-white" onClick={() => modifica({ azione: 'riattiva', userId: a.user_id }, 'Agente riattivato')}>Riattiva</button>}
+                ? <button type="button" className="rounded-lg border border-cream-300 px-3 py-1.5 text-xs font-bold text-ink-900" onClick={() => modifica({ azione: 'sospendi', userId: a.user_id }, 'Accesso tolto')}>Togli l’accesso</button>
+                : <button type="button" className="rounded-lg bg-ink-900 px-3 py-1.5 text-xs font-bold text-white" onClick={() => modifica({ azione: 'riattiva', userId: a.user_id }, 'Accesso ridato')}>Ridai l’accesso</button>}
             </li>
           ))}
         </ul>

@@ -102,7 +102,17 @@ export default function InvitoAgente({ emailCollegata, giaDentro }: { emailColle
       ) : stato !== 'valido' ? (
         <div className={riquadro}>
           <p className="text-sm text-ink-900">{CHIUSO[stato]}</p>
-          <p className="mt-1 text-sm text-ink-600">Chiedi a Nicola un link nuovo.</p>
+          {/* 1/12/2026 — Nicola: «uno sbatti gigantesco dover ogni volta aprire un nuovo link». Chi è già agente non
+              ne ha bisogno: entra col suo account e va dritto alla sua pagina (la porta resta per sempre). */}
+          {emailCollegata ? (
+            <p className="mt-1 text-sm text-ink-600">Questo account non è un agente: chiedi a Nicola un link nuovo.</p>
+          ) : (
+            <>
+              <p className="mt-1 text-sm text-ink-600">Sei già un agente? Non ti serve un link nuovo: entra col tuo account e ti porto alla tua pagina.</p>
+              <Link href={`/sign-in?returnTo=${encodeURIComponent('/agente')}`} className={`mt-3 ${bottone}`}>Entra nella mia pagina</Link>
+              <p className="mt-3 text-sm text-ink-600">Non sei ancora un agente? Chiedi a Nicola un link nuovo.</p>
+            </>
+          )}
         </div>
       ) : emailCollegata ? (
         <div className={riquadro}>

@@ -286,6 +286,15 @@ describe('senza il codice giusto niente si accetta e il negozio non si tocca', (
     expect(db.avvisi).toEqual([]);
   };
 
+  it('1/12: «Solo MyCity» su un link dove l agente non l ha scelto → rifiutato, niente cambia', async () => {
+    const c = await chiediCodice();
+    const r = await conferma(c, { abbonamento: 'gratis' });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.message).toContain('non prevede l’ingresso gratis');
+    expect(r.headers.get('set-cookie')).toBeNull();
+    nienteCambia();
+  });
+
   it('un codice sbagliato', async () => {
     const c = await chiediCodice();
     const sbagliato = c.codice === '000000' ? '111111' : '000000';

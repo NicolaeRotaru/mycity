@@ -5,7 +5,8 @@ import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { rateLimitAsync, getClientIp } from '@/lib/rate-limit';
 import { isStripeConfigured } from '@/lib/stripe/client';
 import { logger } from '@/lib/logger';
-import { ABBONAMENTI, SERVIZI_AGENZIA } from '@/lib/agenzia/preventivo';
+import { SERVIZI_AGENZIA } from '@/lib/agenzia/preventivo';
+import { SCELTE_INGRESSO, eSoloMyCity } from '@/lib/agenzia/solo-mycity';
 import { apriCassaDalLink } from '@/lib/agenzia/cassa-dal-link';
 import { pagamentoOnlineAttivo } from '@/lib/agenzia/pagamento-servizi';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
@@ -54,7 +55,8 @@ export const runtime = 'nodejs';
 
 const Richiesta = z.object({
   email: z.string().trim().toLowerCase().max(254).email('Scrivi un’email valida'),
-  abbonamento: z.enum(ABBONAMENTI, { message: 'Scegli uno dei tre abbonamenti' }),
+  // 1/12/2026 — o «Solo MyCity» (gratis), solo se l'ha scelto l'agente: lo controlla il passo 2.
+  abbonamento: z.enum(SCELTE_INGRESSO, { message: 'Scegli uno dei tre abbonamenti' }),
   accettoCondizioni: z.literal(true, { message: 'Per continuare accetta le condizioni e l’informativa privacy' }),
   codice: z.string().trim().regex(/^[0-9]{6}$/, 'Scrivi il codice di 6 cifre che ti è arrivato per email'),
   gettone: z.string().min(10).max(2000),
@@ -126,6 +128,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
     return ApiErrors.unavailable('Non riesco a leggere il preventivo in questo momento. Riprova fra poco.');
   }
   if (!preventivo) return ApiErrors.notFound('Preventivo non trovato');
+  // «Solo MyCity» vale solo dove l'ha scelto l'agente davanti al titolare (lib/agenzia/solo-mycity.ts).
+  if (eSoloMyCity(abbonamento) && !preventivo.soloMyCity) return ApiErrors.conflict('Questo link non prevede l’ingresso gratis: scegli uno dei tre abbonamenti.');
 
   // 2-3) Si accetta, e si entra se in questo browser non c'è dentro un altro account.
   const sessione = sessioneDalLink(req.headers.get('cookie'));
@@ -147,7 +151,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
   // Non la dashboard, che a un negozio in revisione mostra solo «in attesa di approvazione» (collaudo del 27/11).
   const base = { accessoInviato: accettato.accessoInviato, entra: accettato.entrato ? PERCORSO_ABBONAMENTO : null };
 
-  if (!pagamentoOnlineAttivo() || !isStripeConfigured()) {
+  if (eSoloMyCity(abbonamento) || !pagamentoOnlineAttivo() || !isStripeConfigured()) {
     return conLaSessione({ ok: true, data: { url: null, ...base } }, sessione);
   }
   const cassa = await apriCassaDalLink({ codice, sellerId: accettato.sellerId, email, fascia: abbonamento });
