@@ -73,6 +73,12 @@
       "description": "Anonimizza dati personali (GDPR) dopo 14 mesi: IP, UA, anon_id, path, referrer, city, country"
     },
     {
+      "id": "archivio-sei-mesi",
+      "endpoint": "GET /api/cron/archivio-sei-mesi",
+      "schedule": "45 4 * * *",
+      "description": "Toglie i dati del titolare dalle attività archiviate da più di 6 mesi e mai riaperte (Nicola, 29/11/2026: si archivia, non si cancella; il lavoro resta, senza la persona). Niente deleteUser: la cascata porterebbe via il lavoro. Una riga con un guasto non si segna e si riprova la notte dopo."
+    },
+    {
       "id": "siti-dei-clienti",
       "endpoint": "GET /api/cron/siti-dei-clienti",
       "schedule": "*/10 * * * *",

@@ -59,7 +59,7 @@ vi.mock('@/lib/logger', () => ({
 
 type Gestore = (req: Request) => Promise<Response>;
 
-/** Le undici rotte del calendario, una per una: la prova sotto controlla che siano tutte quelle di vercel.json. */
+/** Le dodici rotte del calendario, una per una: la prova sotto controlla che siano tutte quelle di vercel.json. */
 const ROTTE: Record<string, () => Promise<{ GET: unknown }>> = {
   'send-push': () => import('@/app/api/cron/send-push/route'),
   'send-emails': () => import('@/app/api/cron/send-emails/route'),
@@ -72,6 +72,7 @@ const ROTTE: Record<string, () => Promise<{ GET: unknown }>> = {
   'external-price-alerts': () => import('@/app/api/cron/external-price-alerts/route'),
   'process-deletions': () => import('@/app/api/cron/process-deletions/route'),
   'riquadra-casse': () => import('@/app/api/cron/riquadra-casse/route'),
+  'archivio-sei-mesi': () => import('@/app/api/cron/archivio-sei-mesi/route'),
   'siti-dei-clienti': () => import('@/app/api/cron/siti-dei-clienti/route'),
 };
 const NOMI = Object.keys(ROTTE);

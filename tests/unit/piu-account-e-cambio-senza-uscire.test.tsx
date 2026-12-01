@@ -39,7 +39,7 @@ import {
   type MondoDelCambio, type SessioneMinima,
 } from '@/lib/account/piu-account';
 import { useFormAutosave } from '@/lib/hooks/useFormAutosave';
-import CambiaAccount from '@/components/account/CambiaAccount';
+import CambiaAccount, { ATTESA_DOPO_APERTURA_MS } from '@/components/account/CambiaAccount';
 import RicordaAccount from '@/components/account/RicordaAccount';
 
 const sess = (id: string, giro = 1): SessioneMinima => ({
@@ -400,32 +400,182 @@ describe('il rinnovo a parte', () => {
 });
 
 describe('il blocco nel menu', () => {
-  async function monta() {
+  async function monta(props: Record<string, unknown> = {}) {
     (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
     const div = document.createElement('div');
     document.body.appendChild(div);
     const root = createRoot(div);
     accesi.push(root);
-    await act(async () => { root.render(createElement(CambiaAccount)); });
+    await act(async () => { root.render(createElement(CambiaAccount, props)); });
     await act(async () => { await Promise.resolve(); });
     return div;
   }
+
+  const etichette = (r: HTMLElement) => [...r.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+  const interruttore = (r: HTMLElement) =>
+    [...r.querySelectorAll('button')].find((b) => b.hasAttribute('aria-expanded')) as HTMLButtonElement | undefined;
 
   it('mostra gli altri account, non quello attivo, e «Aggiungi un altro account»', async () => {
     ricordaSessione(sess('b'));
     ricordaSessione(sess('a'));
     finto.sessione = { ...sess('a'), user: { id: 'a', email: 'a@esempio.it' } };
     const r = await monta();
-    const testi = [...r.querySelectorAll('button')].map((b) => b.textContent);
-    expect(testi).toContain('Passa a Nome bb@esempio.it');
+    await act(async () => { interruttore(r)!.click(); });
+    const testi = etichette(r);
+    expect(testi).toContain('Passa all’account Nome b (b@esempio.it)');
     expect(testi.some((t) => t?.includes('Nome a'))).toBe(false);
     expect(testi).toContain('Aggiungi un altro account');
+  });
+
+  // 30/11/2026 — Nicola: «mettili in una sola finestra che si può aprire».
+  it('gli altri account stanno in una finestra sola: chiusa è una riga, un clic la apre, un altro la chiude', async () => {
+    for (const id of ['a', 'b', 'c', 'd']) ricordaSessione(sess(id));
+    finto.sessione = { ...sess('a'), user: { id: 'a', email: 'a@esempio.it' } };
+    const r = await monta();
+    const riga = interruttore(r);
+    expect(riga, 'manca la riga «Cambia account»').toBeTruthy();
+    expect(riga!.textContent).toContain('Cambia account');
+    expect(riga!.textContent).toContain('3 altri account');
+    expect(riga!.getAttribute('aria-expanded')).toBe('false');
+    // Chiusa: nessun «Passa a…» e nessun «Aggiungi» in vista, una riga sola.
+    expect(r.querySelectorAll('button')).toHaveLength(1);
+    expect(etichette(r).some((t) => t?.startsWith('Passa all’account'))).toBe(false);
+
+    await act(async () => { riga!.click(); });
+    expect(riga!.getAttribute('aria-expanded')).toBe('true');
+    const finestra = document.getElementById(riga!.getAttribute('aria-controls')!);
+    expect(finestra, 'la finestra non si apre').not.toBeNull();
+    const dentro = [...finestra!.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    for (const id of ['b', 'c', 'd']) expect(dentro).toContain(`Passa all’account Nome ${id} (${id}@esempio.it)`);
+    expect(dentro).toHaveLength(4);
+    expect(dentro[3]).toBe('Aggiungi un altro account');
+    expect(finestra!.textContent).toContain('ND');
+
+    await act(async () => { riga!.click(); });
+    expect(riga!.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById(riga!.getAttribute('aria-controls')!)).toBeNull();
+  });
+
+  // Nei menu che crescono verso l'alto (negozio, admin) la finestra si apre sopra la riga, così la riga
+  // non salta via da sotto il mouse; nel codice resta dopo la riga, e col Tab si entra nella lista.
+  it('con apertura «sopra» la finestra si disegna sopra la riga ma resta dopo nel giro del Tab', async () => {
+    for (const id of ['a', 'b']) ricordaSessione(sess(id));
+    finto.sessione = { ...sess('a'), user: { id: 'a', email: 'a@esempio.it' } };
+    const r = await monta({ apertura: 'sopra' });
+    const riga = interruttore(r)!;
+    await act(async () => { riga.click(); });
+    const finestra = document.getElementById(riga.getAttribute('aria-controls')!)!;
+    expect(finestra.getAttribute('data-apertura')).toBe('sopra');
+    expect(finestra.className).toContain('-order-1');
+    expect(riga.compareDocumentPosition(finestra) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const sotto = await monta();
+    await act(async () => { interruttore(sotto)!.click(); });
+    const finestraSotto = document.getElementById(interruttore(sotto)!.getAttribute('aria-controls')!)!;
+    expect(finestraSotto.className).not.toContain('-order-1');
+  });
+
+  // Collaudo del 30/11: le voci della finestra appena aperta non valgono per un attimo. Qui l'attimo si salta.
+  const dopoLAttesa = () => {
+    const ora = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(ora + ATTESA_DOPO_APERTURA_MS + 1);
+  };
+  const freccia = (r: HTMLElement) => interruttore(r)!.querySelector('svg:last-of-type')!.getAttribute('class') ?? '';
+  const conAssign = async (prova: (vai: ReturnType<typeof vi.fn>) => Promise<void>) => {
+    const vai = vi.fn();
+    const originale = window.location;
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...originale, assign: vai } });
+    try { await prova(vai); } finally { Object.defineProperty(window, 'location', { configurable: true, value: originale }); }
+  };
+
+  it('un doppio tocco sulla riga non preme quello che arriva sotto il dito: per un attimo la finestra non risponde', async () => {
+    for (const id of ['a', 'b']) ricordaSessione(sess(id));
+    finto.sessione = { ...sess('a'), user: { id: 'a', email: 'a@esempio.it' } };
+    // Il rinnovo non risponde mai: un cambio partito per sbaglio resterebbe in vista («Cambio account…»).
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    try {
+      await conAssign(async (vai) => {
+        const r = await monta({ apertura: 'sopra' });
+        await act(async () => { interruttore(r)!.click(); });
+        const aggiungi = () => [...r.querySelectorAll('button')].find((b) => b.textContent === 'Aggiungi un altro account')!;
+        const passaB = () => [...r.querySelectorAll('button')].find((b) => b.getAttribute('aria-label')?.startsWith('Passa all’account Nome b'))!;
+        await act(async () => { aggiungi().click(); });
+        expect(vai, 'il secondo tocco ha premuto «Aggiungi» appena aperta la finestra').not.toHaveBeenCalled();
+        await act(async () => { passaB().click(); });
+        expect(passaB().textContent, 'il secondo tocco ha fatto partire il cambio account').not.toContain('Cambio account…');
+        expect(interruttore(r)!.disabled).toBe(false);
+        expect(leggiAccount().map((x) => x.id).sort()).toEqual(['a', 'b']);
+        dopoLAttesa();
+        await act(async () => { aggiungi().click(); });
+        expect(vai).toHaveBeenCalledWith('/sign-in?aggiungi=1');
+      });
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); }
+  });
+
+  it('se scade l ultimo altro account la finestra sparisce ma l avviso resta, e un account nuovo la ritrova chiusa', async () => {
+    ricordaSessione(sess('b'));
+    ricordaSessione(sess('a'));
+    finto.sessione = { ...sess('a'), user: { id: 'a', email: 'a@esempio.it' } };
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 }));
+    try {
+      const r = await monta();
+      await act(async () => { interruttore(r)!.click(); });
+      dopoLAttesa();
+      const b = [...r.querySelectorAll('button')].find((x) => x.getAttribute('aria-label')?.startsWith('Passa all’account'))!;
+      await act(async () => { b.click(); });
+      await act(async () => { await new Promise((ok) => setTimeout(ok, 20)); });
+      expect(leggiAccount().map((x) => x.id)).toEqual(['a']);
+      const avviso = r.querySelector('[role="alert"]');
+      expect(avviso?.textContent).toContain('scaduto');
+      expect(interruttore(r)).toBeUndefined();
+      expect(etichette(r)).toEqual(['Aggiungi un altro account']);
+      // Arriva un account da un'altra scheda: la riga torna, chiusa.
+      await act(async () => { ricordaSessione(sess('c')); });
+      expect(interruttore(r)?.getAttribute('aria-expanded')).toBe('false');
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); }
+  });
+
+  it('mentre un cambio è in corso anche la riga è ferma, e la finestra resta aperta', async () => {
+    for (const id of ['a', 'b', 'c']) ricordaSessione(sess(id));
+    finto.sessione = { ...sess('a'), user: { id: 'a', email: 'a@esempio.it' } };
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    try {
+      const r = await monta();
+      await act(async () => { interruttore(r)!.click(); });
+      dopoLAttesa();
+      const b = [...r.querySelectorAll('button')].find((x) => x.getAttribute('aria-label')?.startsWith('Passa all’account Nome b'))!;
+      await act(async () => { b.click(); });
+      expect(b.textContent).toContain('Cambio account…');
+      expect(interruttore(r)!.disabled).toBe(true);
+      expect([...r.querySelectorAll('button')].every((x) => x.disabled)).toBe(true);
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); }
+  });
+
+  it('la freccia dice da che parte si apre: sotto giù e poi su, sopra su e poi giù', async () => {
+    for (const id of ['a', 'b']) ricordaSessione(sess(id));
+    finto.sessione = { ...sess('a'), user: { id: 'a', email: 'a@esempio.it' } };
+    const sotto = await monta();
+    expect(freccia(sotto)).not.toContain('rotate-180');
+    await act(async () => { interruttore(sotto)!.click(); });
+    expect(freccia(sotto)).toContain('rotate-180');
+    const sopra = await monta({ apertura: 'sopra' });
+    expect(freccia(sopra)).toContain('rotate-180');
+    await act(async () => { interruttore(sopra)!.click(); });
+    expect(freccia(sopra)).not.toContain('rotate-180');
+  });
+
+  it('senza altri account niente finestra: c è solo «Aggiungi un altro account»', async () => {
+    ricordaSessione(sess('a'));
+    finto.sessione = { ...sess('a'), user: { id: 'a', email: 'a@esempio.it' } };
+    const r = await monta();
+    expect(interruttore(r)).toBeUndefined();
+    expect(etichette(r)).toEqual(['Aggiungi un altro account']);
   });
 
   it('con 5 account salvati «Aggiungi» non c è, e lo dice', async () => {
     for (const id of ['a', 'b', 'c', 'd', 'e']) ricordaSessione(sess(id));
     finto.sessione = { ...sess('a'), user: { id: 'a', email: 'a@esempio.it' } };
     const r = await monta();
+    await act(async () => { interruttore(r)!.click(); });
     expect([...r.querySelectorAll('button')].some((b) => b.textContent === 'Aggiungi un altro account')).toBe(false);
     expect(r.textContent).toContain('Hai già 5 account salvati');
   });

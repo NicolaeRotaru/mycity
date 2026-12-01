@@ -179,7 +179,7 @@ describe('la zona sicura dello schermo, adesso che la pagina se lo prende tutto'
       atteso,
       'La corsia del banner dei cookie non somma piu\' la barra gestuale dell\'iPhone',
     ).toContain('env(safe-area-inset-bottom');
-    expect(atteso, 'La corsia del banner non scavalca piu\' la barra a schede').toContain('--tabbar-height');
+    expect(atteso, 'La corsia del banner non scavalca piu\' la barra a schede').toContain('--tabbar-altezza-vera');
 
     expect(
       /bottom:\s*fondoDellaBarra\(\s*corsieSotto\(/.test(src),

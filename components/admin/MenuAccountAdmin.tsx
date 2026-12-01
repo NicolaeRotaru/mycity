@@ -104,7 +104,7 @@ export default function MenuAccountAdmin({
           id={idMenu}
           role="dialog"
           aria-label="Il tuo account"
-          className="absolute bottom-full left-0 right-0 z-modal mb-f1 min-w-[220px] overflow-hidden rounded-xl border border-cream-200 bg-surface-0 text-ink-900 shadow-warm-xl"
+          className="absolute bottom-full left-0 right-0 z-modal mb-f1 min-w-[220px] max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain rounded-xl border border-cream-200 bg-surface-0 text-ink-900 shadow-warm-xl"
         >
           <div className="border-b border-cream-200 px-4 py-3">
             <p className="truncate text-sm font-bold">{nome}</p>
@@ -125,7 +125,8 @@ export default function MenuAccountAdmin({
           </Link>
           {/* 25/11/2026 — Più account, senza uscire (Nicola). 29/11 — e il buio. */}
           <div className="border-t border-cream-200">
-            <CambiaAccount />
+            {/* 30/11/2026 — Il menu cresce verso l'alto: la finestra degli account si apre sopra la riga. */}
+            <CambiaAccount apertura="sopra" />
             <InterruttoreNotturno />
           </div>
           <div className="border-t border-cream-200">

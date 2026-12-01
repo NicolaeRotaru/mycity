@@ -299,7 +299,7 @@ describe('l’indirizzo del sito', () => {
 // ———————————————————————————————— chi ha un sito online: la lettura dal database
 
 type Risposta = { data: unknown; error: null | { message: string } };
-const db: { ordini: Risposta; profilo: Risposta; filtri: string[] } = { ordini: { data: [], error: null }, profilo: { data: null, error: null }, filtri: [] };
+const db: { ordini: Risposta; profilo: Risposta; filtri: string[]; archiviata: Risposta | 'lancia' } = { ordini: { data: [], error: null }, profilo: { data: null, error: null }, filtri: [], archiviata: { data: false, error: null } };
 const catena = (tabella: string) => {
   const c: Record<string, unknown> = {};
   const fine = () => (tabella === 'ordini_sdg' ? db.ordini : db.profilo);
@@ -308,7 +308,13 @@ const catena = (tabella: string) => {
   c.then = (ok: (r: Risposta) => unknown) => Promise.resolve(fine()).then(ok);
   return c;
 };
-vi.mock('@/lib/supabase/server', () => ({ getAdminSupabase: () => ({ from: (t: string) => catena(t) }) }));
+// 29/11/2026 — `attivita_archiviata` (migrazione 999zi): la domanda «è archiviata?» la decide la prova.
+const rpc = async (nome: string) => {
+  if (nome !== 'attivita_archiviata') return { data: null, error: { message: `funzione ${nome} non prevista` } };
+  if (db.archiviata === 'lancia') throw new Error('rete caduta');
+  return db.archiviata;
+};
+vi.mock('@/lib/supabase/server', () => ({ getAdminSupabase: () => ({ from: (t: string) => catena(t), rpc }) }));
 const { leggiSitoDelCliente, eventiDelPiano } = await import('@/lib/agenzia/sito-finito/leggi');
 
 const PIANO = { origine: 'ad', contenuti: [
@@ -320,7 +326,19 @@ const ordine = (piu: Record<string, unknown> = {}) => ({ seller_id: SELLER, nome
 const profilo = (piu: Record<string, unknown> = {}) => ({ id: SELLER, store_phone: null, store_address: 'Piazza Duomo, 23, 29121 Piacenza PC', store_logo: null, store_media: [], store_hours: null, store_customization: {}, is_approved: true, approval_status: 'approved', created_at: '2026-11-28T09:19:08Z', ...piu });
 
 describe('leggiSitoDelCliente', () => {
-  beforeEach(() => { db.ordini = { data: [ordine()], error: null }; db.profilo = { data: profilo(), error: null }; db.filtri = []; });
+  beforeEach(() => { db.ordini = { data: [ordine()], error: null }; db.profilo = { data: profilo(), error: null }; db.filtri = []; db.archiviata = { data: false, error: null }; });
+  it('l’attività archiviata → nessun sito; riaperta → di nuovo online (Nicola, 29/11: si archivia, non si cancella)', async () => {
+    db.archiviata = { data: true, error: null };
+    expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('nessuno');
+    db.archiviata = { data: false, error: null };
+    expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('online');
+  });
+  it('se non si sa se è archiviata (funzione assente, rete caduta) il sito resta servito: un guasto non spegne i siti di tutti', async () => {
+    db.archiviata = { data: null, error: { message: 'Could not find the function public.attivita_archiviata' } };
+    expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('online');
+    db.archiviata = 'lancia';
+    expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('online');
+  });
   it('ordine col sito pronto e il sito fra i servizi → online, con fascia, appuntamenti con la fonte e nessun colore imposto', async () => {
     const r = await leggiSitoDelCliente('raquel-cafe-ffb27af9');
     expect(r.stato).toBe('online');

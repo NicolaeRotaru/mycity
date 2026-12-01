@@ -1,12 +1,13 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ShoppingCart, Store, Bike, Shield, AlertTriangle, Clock, Trash2,
   PauseCircle, PlayCircle, User, ReceiptText,
-  X, CheckCircle2, type LucideIcon,
+  X, CheckCircle2, Archive, ArchiveRestore, type LucideIcon,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { toast } from 'sonner';
@@ -16,6 +17,8 @@ import { LoadingState } from '@/components/ui/LoadingState';
 import { AdminPageTitle } from '@/components/admin/AdminUI';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import ArchiviaAttivita from '@/components/admin/ArchiviaAttivita';
+import { ETICHETTE_MOTIVO, eMotivoArchivio, type MotivoArchivio } from '@/lib/account/archiviazione-motivi';
 import { friendlyError, apiErrorMessage } from '@/lib/errors';
 import { queryKeys } from '@/lib/queries/keys';
 import { logger } from '@/lib/logger';
@@ -244,6 +247,8 @@ function AdminUsersPageInner() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editUser, setEditUser] = useState<Profile | null>(null);
   const [esportando, setEsportando] = useState(false);
+  // 29/11/2026 — L'attività che si sta archiviando (la finestra col motivo è aperta).
+  const [archiviando, setArchiviando] = useState<Profile | null>(null);
 
   const { data: profiles = [], isLoading, error } = useQuery({
     queryKey: queryKeys.admin.users(),
@@ -443,6 +448,83 @@ function AdminUsersPageInner() {
     onError: (err: unknown) => toast.error(friendlyError(err)),
   });
 
+  /**
+   * 29/11/2026 — L'ARCHIVIO. Nicola: un'attività che non diventa cliente si archivia, non si cancella.
+   * Le archiviazioni aperte (migrazione 999zi): chi c'è qui ha «Riapri» al posto di «Archivia», e solo
+   * nella scheda «Archiviati» compare «Cancella per legge». Se la tabella non si legge (la 999zi non è
+   * ancora applicata) l'elenco resta vuoto e la scheda lo dice.
+   */
+  const { data: archivio, error: erroreArchivio } = useQuery({
+    queryKey: ['admin', 'attivita-archiviate'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('attivita_archiviate')
+        .select('id_attivita, motivo, nota, archiviata_il, persona_tolta_il')
+        .is('riaperta_il', null);
+      if (error) throw error;
+      return new Map(
+        ((data ?? []) as Array<{ id_attivita: string; motivo: string; nota: string | null; archiviata_il: string; persona_tolta_il: string | null }>)
+          .map((r) => [r.id_attivita, r]),
+      );
+    },
+  });
+  // Solo una Map vera: una lettura che risponde con altro (una prova, una cache vecchia) vale «nessuna archiviata».
+  const archiviate = archivio instanceof Map
+    ? archivio
+    : new Map<string, { motivo: string; nota: string | null; archiviata_il: string; persona_tolta_il: string | null }>();
+
+  const chiamaArchivio = async (id: string, azione: 'archivia' | 'riapri', corpo?: unknown) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token) throw new Error('Sessione scaduta');
+    const res = await fetch(azione === 'archivia' ? `/api/admin/users/${id}/archivia` : `/api/admin/users/${id}/riapri`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(corpo ?? {}),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(apiErrorMessage(body, azione === 'archivia' ? 'Archiviazione non riuscita' : 'Riapertura non riuscita'));
+    return body;
+  };
+
+  const archivia = useMutation({
+    mutationFn: (v: { id: string; motivo: MotivoArchivio; nota: string }) =>
+      chiamaArchivio(v.id, 'archivia', { motivo: v.motivo, nota: v.nota || null }),
+    onSuccess: () => {
+      setArchiviando(null);
+      qc.invalidateQueries({ queryKey: ['admin', 'attivita-archiviate'] });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.users() });
+      toast.success('Attività archiviata: il lavoro resta nell’Archivio');
+    },
+    onError: (err: unknown) => toast.error(friendlyError(err)),
+  });
+
+  const riapri = useMutation({
+    mutationFn: (id: string) => chiamaArchivio(id, 'riapri'),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'attivita-archiviate'] });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.users() });
+      toast.success('Attività riaperta: è tornato tutto com’era');
+    },
+    onError: (err: unknown) => toast.error(friendlyError(err)),
+  });
+
+  /** Si archiviano le attività; gli altri account hanno ancora «Elimina». */
+  const eAttivita = (p: Profile) => p.role === 'seller' || p.role === 'pending_approval';
+
+  /** «Cancella per legge»: la vecchia cancellazione, solo su richiesta della persona e con una conferma esplicita. */
+  const cancellaPerLegge = async (p: Profile) => {
+    const name = p.store_name ?? p.business_legal_name ?? p.full_name ?? `Utente ${p.id.slice(0, 6)}`;
+    const ok = await confirmDialog({
+      title: 'Cancellare per legge?',
+      message: `Solo se ${name} ha chiesto di essere cancellato. L'account e TUTTO il lavoro fatto (bozza del sito, scheda, analisi, ordine di SDG) spariscono per sempre e non si possono riaprire. Gli ordini storici restano per obblighi fiscali.`,
+      confirmLabel: 'Sì, l’ha chiesto: cancella',
+      danger: true,
+      icon: Trash2,
+    });
+    if (ok) deleteAccount.mutate(p.id);
+  };
+
   const suspend = useMutation({
     // 5/11/2026 (S05) — Il motivo si chiede anche per la sospensione: arriva al
     // negozio o al fattorino, che altrimenti spariva dal sito senza sapere perché.
@@ -527,7 +609,9 @@ function AdminUsersPageInner() {
   const inMano = ricerca ? ricerca.righe : profiles;
 
   const filtered = inMano.filter((p) => {
-    if (filter === 'pending') {
+    if (filter === 'archiviati') {
+      if (!archiviate.has(p.id)) return false;
+    } else if (filter === 'pending') {
       if (!(siPuoModerare(p.role) && p.approval_status === 'pending')) return false;
     } else if (filter !== 'all' && p.role !== filter) {
       return false;
@@ -748,6 +832,7 @@ function AdminUsersPageInner() {
           { key: 'seller',  label: 'Venditori' },
           { key: 'rider',   label: 'Rider' },
           { key: 'admin',   label: 'Admin' },
+          { key: 'archiviati', label: `Archiviati${archiviate.size > 0 ? ` (${archiviate.size})` : ''}` },
         ].map((opt) => (
           <button
             key={opt.key}
@@ -797,6 +882,15 @@ function AdminUsersPageInner() {
         </p>
       )}
 
+      {filter === 'archiviati' && (
+        <p role="status" className="bg-cream-50 border border-cream-300 text-ink-700 rounded-xl px-f3 py-f2 text-sm">
+          {erroreArchivio
+            ? 'L’archivio non si legge adesso (forse la migrazione dell’archivio non è ancora applicata). Riprova fra poco.'
+            : 'Le attività archiviate: il loro lavoro resta, e si riaprono quando vuoi. Dopo 6 mesi i dati del titolare si tolgono da soli. «Cancella per legge» solo se la persona l’ha chiesto.'}{' '}
+          <Link href="/admin/archivio" className="font-semibold text-primary-700 underline underline-offset-2">Apri l’Archivio</Link>
+        </p>
+      )}
+
       {/* DESKTOP: tabella */}
       <div className="hidden md:block bg-white border rounded-xl overflow-hidden overflow-x-auto">
         <table className="w-full text-sm min-w-[700px]">
@@ -841,6 +935,11 @@ function AdminUsersPageInner() {
                     </span>
                   </td>
                   <td className="p-3">
+                    {archiviate.has(p.id) && (
+                      <span className="inline-block px-2 py-0.5 rounded-full text-xs font-semibold bg-cream-200 text-ink-700 mr-1" title={archiviate.get(p.id)?.nota ?? undefined}>
+                        Archiviata · {eMotivoArchivio(archiviate.get(p.id)?.motivo) ? ETICHETTE_MOTIVO[archiviate.get(p.id)!.motivo as MotivoArchivio] : 'altro'}
+                      </span>
+                    )}
                     {(moderabile || isSuspended) && a && (
                       <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${a.color}`}>
                         {a.label}
@@ -894,7 +993,40 @@ function AdminUsersPageInner() {
                           Riattiva
                         </button>
                       )}
-                      {p.role !== 'admin' && (
+                      {archiviate.has(p.id) && !archiviate.get(p.id)?.persona_tolta_il && (
+                        <button
+                          onClick={async () => {
+                            const ok = await confirmDialog({
+                              title: `Riaprire ${comeSiChiama(p).cosa}?`,
+                              message: 'Torna tutto com’era: vetrina, sito, accesso e abbonamento in contanti.',
+                              confirmLabel: 'Sì, riapri',
+                              cancelLabel: tActions('cancel'),
+                              icon: ArchiveRestore,
+                            });
+                            if (ok) riapri.mutate(p.id);
+                          }}
+                          className="text-xs bg-olive-100 hover:bg-olive-200 text-olive-800 px-2 py-1 rounded font-semibold"
+                        >
+                          Riapri
+                        </button>
+                      )}
+                      {eAttivita(p) && !archiviate.has(p.id) && (
+                        <button
+                          onClick={() => setArchiviando(p)}
+                          className="text-xs bg-cream-100 hover:bg-cream-200 text-ink-700 px-2 py-1 rounded font-semibold"
+                        >
+                          Archivia
+                        </button>
+                      )}
+                      {eAttivita(p) && filter === 'archiviati' && archiviate.has(p.id) && (
+                        <button
+                          onClick={() => cancellaPerLegge(p)}
+                          className="text-[11px] text-rose-700 underline underline-offset-2 px-1 py-1"
+                        >
+                          Cancella per legge
+                        </button>
+                      )}
+                      {p.role !== 'admin' && !eAttivita(p) && (
                         <button
                           onClick={async () => {
                             const name = p.store_name ?? p.business_legal_name ?? p.full_name ?? `Utente ${p.id.slice(0, 6)}`;
@@ -951,6 +1083,9 @@ function AdminUsersPageInner() {
                 </span>
               </div>
               <div className="flex items-center gap-2 mt-1.5 flex-wrap text-xs text-ink-500">
+                {archiviate.has(p.id) && (
+                  <span className="inline-block px-2 py-0.5 rounded-full font-semibold bg-cream-200 text-ink-700">Archiviata</span>
+                )}
                 {(moderabile || isSuspended) && a && (
                   <span className={`inline-block px-2 py-0.5 rounded-full font-semibold ${a.color}`}>{a.label}</span>
                 )}
@@ -996,7 +1131,39 @@ function AdminUsersPageInner() {
                     Riattiva
                   </button>
                 )}
-                {p.role !== 'admin' && (
+                {archiviate.has(p.id) && !archiviate.get(p.id)?.persona_tolta_il && (
+                  <button
+                    onClick={async () => {
+                      const ok = await confirmDialog({
+                        title: `Riaprire ${comeSiChiama(p).cosa}?`,
+                        message: 'Torna tutto com’era: vetrina, sito, accesso e abbonamento in contanti.',
+                        confirmLabel: 'Sì, riapri', cancelLabel: tActions('cancel'), icon: ArchiveRestore,
+                      });
+                      if (ok) riapri.mutate(p.id);
+                    }}
+                    className="flex-1 min-w-[80px] text-center bg-olive-100 text-olive-800 font-semibold py-2 rounded-lg text-sm"
+                  >
+                    Riapri
+                  </button>
+                )}
+                {eAttivita(p) && !archiviate.has(p.id) && (
+                  <button
+                    onClick={() => setArchiviando(p)}
+                    aria-label="Archivia"
+                    className="px-3 py-2 text-ink-700 bg-cream-100 rounded-lg"
+                  >
+                    <Archive size={16} strokeWidth={2.2} aria-hidden />
+                  </button>
+                )}
+                {eAttivita(p) && filter === 'archiviati' && archiviate.has(p.id) && (
+                  <button
+                    onClick={() => cancellaPerLegge(p)}
+                    className="text-xs text-rose-700 underline underline-offset-2 px-1 py-2"
+                  >
+                    Cancella per legge
+                  </button>
+                )}
+                {p.role !== 'admin' && !eAttivita(p) && (
                   <button
                     onClick={async () => {
                       const name = p.store_name ?? p.business_legal_name ?? p.full_name ?? `Utente ${p.id.slice(0, 6)}`;
@@ -1018,6 +1185,15 @@ function AdminUsersPageInner() {
           );
         })}
       </div>
+
+      {archiviando && (
+        <ArchiviaAttivita
+          nome={archiviando.store_name ?? archiviando.full_name ?? 'questa attività'}
+          inCorso={archivia.isPending}
+          onClose={() => setArchiviando(null)}
+          onConferma={({ motivo, nota }) => archivia.mutate({ id: archiviando.id, motivo, nota })}
+        />
+      )}
 
       {/* Modale modifica utente */}
       {editUser && (

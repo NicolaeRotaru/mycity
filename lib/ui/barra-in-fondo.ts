@@ -71,8 +71,18 @@ export type Corsia = {
 };
 
 /** Le corsie, dal pavimento in su. L'ordine di questo elenco È la gerarchia. */
+/*
+ * 1/12/2026 — LA BARRA A SCHEDE SI CONTA CON LA SUA ALTEZZA VERA.
+ * Qui c'era `--tabbar-height`, cioè 72 pixel, mentre la barra a schede vera è
+ * alta 57,5 (il conto è in app/globals.css). Chi ci poggia sopra — il totale
+ * del carrello, «Aggiungi al carrello», il banner dei cookie — restava sospeso
+ * 14,5 pixel più in alto, e in mezzo si vedeva passare la pagina. Il 72 era
+ * tenuto alto per i pulsanti che galleggiano: adesso il loro pavimento si
+ * applica una volta sola alla base della pila (`fondoDiChiGalleggia`, più
+ * sotto), e la corsia può dire la verità.
+ */
 export const CORSIE_IN_FONDO: readonly Corsia[] = [
-  { nome: 'la barra a schede', variabile: '--tabbar-height', quandoNonCe: '0px' },
+  { nome: 'la barra a schede', variabile: '--tabbar-altezza-vera', quandoNonCe: '0px' },
   { nome: 'il banner dei cookie', variabile: '--altezza-banner-cookie', quandoNonCe: '0px' },
   { nome: 'la barra «Aggiungi al carrello»', variabile: '--altezza-barra-acquisto', quandoNonCe: '0px' },
   { nome: 'il banner «Metti MyCity in schermata Home»', variabile: '--altezza-banner-installa', quandoNonCe: '0px' },
@@ -175,6 +185,32 @@ export function larghezzaSenzaBarreNonDichiarate(): number {
  * dichiarano la propria altezza, il pavimento tiene la misura che il pulsante
  * aveva già.
  */
+/*
+ * 1/12/2026 — IL PAVIMENTO SI APPLICA UNA VOLTA SOLA, ALLA BASE DELLA PILA.
+ *
+ * Prima era `max(pavimento, tutta la somma)`, applicato a ogni elemento per
+ * conto suo. Con la barra a schede alla sua altezza vera (57,5) il pavimento
+ * alzava il banner «Installa MyCity» e non il pulsante dell'assistenza, che gli
+ * finiva sopra: per questo la corsia restava finta a 72.
+ *
+ * Adesso il pavimento prende il posto della sola base — la barra a schede più
+ * il respiro — e sopra si sommano le altre corsie: `max(pavimento + resto,
+ * base + resto + respiro)`, cioè `max(pavimento, base + respiro) + resto`.
+ * Due elementi che galleggiano uno sopra l'altro ricevono lo stesso pavimento,
+ * e non si coprono più. Sul telefono senza barra gestuale non si muove niente
+ * (prima 96 + resto, adesso 96 + resto). In cassa, col banner dei cookie a
+ * video, il pulsante tondo sale anche lui sopra il banner, come «Conferma
+ * ordine» che ci poggia. Resta vero il limite di prima: su un iPhone con la
+ * barra gestuale (34 pixel) il pavimento di 96 copre ancora una decina di
+ * pixel di «Conferma ordine». Si chiude quando quella barra dichiara la sua
+ * corsia (`BARRE_SENZA_CORSIA`, qui sopra).
+ */
+
+/** La corsia su cui poggia la pila: la barra a schede. Il pavimento ne prende il posto. */
+const BASE_DELLA_PILA = misuraDi(CORSIE_IN_FONDO[0]);
+
 export function fondoDiChiGalleggia(sopra: string[], respiro: string): string {
-  return `max(${FONDO_MINIMO}, ${fondoDellaBarra([...sopra, respiro])})`;
+  const sopraLaBase = sopra.filter((p) => p.trim().length > 0 && p.trim() !== BASE_DELLA_PILA);
+  const pavimento = `calc(${[FONDO_MINIMO, ...sopraLaBase].join(' + ')})`;
+  return `max(${pavimento}, ${fondoDellaBarra([...sopra, respiro])})`;
 }

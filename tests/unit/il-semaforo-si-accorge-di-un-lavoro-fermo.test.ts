@@ -57,6 +57,7 @@ function tuttiVivi(): Battito[] {
     'process-deletions',
     'external-price-alerts',
     'riquadra-casse',
+    'archivio-sei-mesi',
     'veloce-non-confermata',
     'operational-alerts',
     'siti-dei-clienti',
