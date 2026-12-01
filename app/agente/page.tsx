@@ -11,6 +11,7 @@ import AggiungiAttivita from '@/components/agenti/AggiungiAttivita';
 import VociAgente from '@/components/agenti/VociAgente';
 import { sitoDaConfermare } from '@/lib/agenti/scheda';
 import st from '@/components/agenti/scheda.module.css';
+import { caselleDalLink, type CaselleAnalisi } from '@/lib/agenti/analizza-dal-link';
 import type { Scheda as TScheda } from '@/lib/agenti/scheda';
 
 type Fase = 'pronto' | 'leggo' | 'cerca' | 'fatto' | 'errore';
@@ -59,6 +60,8 @@ export default function PaginaAgente() {
   const [ultime, setUltime] = useState<Ultima[]>([]);
   const [confermate, setConfermate] = useState<Confermata[]>([]);
   const [email, setEmail] = useState<string | null>(null);
+  /** 1/12/2026 — Dal pulsante «Analizza» della mappa dei clienti: le caselle arrivano dal link e l'analisi parte da sola. */
+  const [daAvviare, setDaAvviare] = useState<CaselleAnalisi | null>(null);
   const inizio = useRef(0);
   const giro = useRef(0);
 
@@ -98,8 +101,22 @@ export default function PaginaAgente() {
   useEffect(() => {
     chiediLeMie().then((x) => { setUltime(x.schede); setEmail(x.email); setConfermate(x.confermate); });
     const id = new URLSearchParams(location.search).get('lavoro');
-    if (id && /^[0-9a-f-]{36}$/i.test(id)) riapri(id);
+    if (id && /^[0-9a-f-]{36}$/i.test(id)) { riapri(id); return; }
+    const dalLink = caselleDalLink(location.search);
+    if (dalLink) {
+      setNome(dalLink.nome); setTesto(dalLink.maps); setSocial(dalLink.social); setSito(dalLink.sito);
+      // Tolte dall'indirizzo: ricaricare la pagina non fa partire una seconda analisi.
+      history.replaceState(null, '', location.pathname);
+      setDaAvviare(dalLink);
+    }
   }, [riapri]);
+
+  useEffect(() => {
+    if (!daAvviare) return;
+    setDaAvviare(null);
+    void analizza(undefined, daAvviare);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [daAvviare]);
 
   useEffect(() => {
     if (fase !== 'leggo' && fase !== 'cerca') return;
@@ -107,13 +124,13 @@ export default function PaginaAgente() {
     return () => clearInterval(t);
   }, [fase]);
 
-  async function analizza(e?: React.FormEvent) {
+  async function analizza(e?: React.FormEvent, dati: CaselleAnalisi = caselle) {
     e?.preventDefault();
-    if (!qualcosa || fase === 'leggo') return;
+    if (!Object.values(dati).some(Boolean) || fase === 'leggo') return;
     ferma(); setErrore(null); setScheda(null); setLavoro(null); setFase('leggo');
     inizio.current = Date.now(); setSecondi(0);
     try {
-      const r = await fetch('/api/agente/analizza', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(Object.entries(caselle).filter(([, v]) => v))) });
+      const r = await fetch('/api/agente/analizza', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(Object.entries(dati).filter(([, v]) => v))) });
       if (r.status === 401) { location.href = ALL_ACCESSO; return; }
       const d = await leggi<{ lavoro: string | null; scheda: TScheda }>(r);
       if (!r.ok || !d?.data) { setFase('errore'); setErrore(d?.error?.message ?? 'Qualcosa non va: riprova.'); return; }

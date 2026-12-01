@@ -103,6 +103,16 @@ export function supabaseFinto(db: DbFinto) {
         in(k: string, v: unknown[]) { filtri.push((r) => v.includes(r[k])); return q; },
         // 28/11/2026 — Per la mappa dei clienti: «is null» (prendere solo un cliente libero) e le pagine (range).
         is(k: string, v: unknown) { filtri.push((r) => (v === null ? r[k] === null || r[k] === undefined : r[k] === v)); return q; },
+        // 1/12/2026 — «Chiusa per sempre»: un «or» con le due forme che usa il sito (col.is.null, col.eq.valore).
+        or(f: string) {
+          const prove = f.split(',').map((p) => {
+            const [k, op, ...resto] = p.split('.');
+            const v = resto.join('.');
+            return (r: Riga) => (op === 'is' && v === 'null' ? r[k] === null || r[k] === undefined : op === 'eq' ? String(r[k]) === v : false);
+          });
+          filtri.push((r) => prove.some((t) => t(r)));
+          return q;
+        },
         range(da: number, a: number) { limite = a + 1; inizio = da; return q; },
         not(k: string, op: string, v: unknown) { if (op === 'is' && v === null) filtri.push((r) => r[k] !== null && r[k] !== undefined); return q; },
         order(k: string, o: { ascending?: boolean } = {}) { ordini.push({ k, asc: o.ascending !== false }); return q; },
