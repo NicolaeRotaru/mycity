@@ -6,7 +6,6 @@ import Navbar from '@/components/Navbar';
 import SellerShoppingBanner from '@/components/SellerShoppingBanner';
 import Footer from '@/components/Footer';
 import MobileTabBar from '@/components/MobileTabBar';
-import SupportChatButton from '@/components/SupportChatButton';
 import QueryProvider from '@/components/providers/QueryProvider';
 import ToastProvider from '@/components/providers/ToastProvider';
 import { ConfirmDialogHost } from '@/components/ConfirmDialog';
@@ -305,7 +304,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <main id="main-content" className="contenuto-almeno-una-schermata">{children}</main>
             <Footer />
             <MobileTabBar />
-            <SupportChatButton />
+            {/* 30/11/2026 00:38 — Qui c'era il pulsante tondo dell'assistenza (la cuffietta in
+                basso a destra, sopra la barra delle schede). Nicola lo ha fatto togliere da
+                tutto il sito, account del cliente compreso. Chi deve scrivere ha la pagina
+                Contatti (modulo e WhatsApp) e l'Aiuto. La prova che non torni da solo:
+                tests/unit/il-pulsante-tondo-dell-assistenza-non-c-e-piu.test.ts */}
             <DailyCheckIn />
             <CartCrossDeviceSync />
             {/* 25/11/2026 — Più account sullo stesso dispositivo (lib/account/piu-account.ts). */}
