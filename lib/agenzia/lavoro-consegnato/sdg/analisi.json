@@ -1,6 +1,6 @@
 {
   "titolo": "Analisi del business di SDG Agenzia",
-  "aggiornata_il": "2026-11-27T16:40:00+01:00",
+  "aggiornata_il": "2026-12-02T00:50:00+01:00",
   "sintesi": "SDG è un'agenzia di Piacenza che gestisce tutta la presenza online delle attività locali: negozi, bar e ristoranti, artigiani, estetiste e parrucchieri, palestre, studi professionali, B&B e strutture. Fa sito, social, scheda Google, foto e video, analisi e vetrina MyCity, a un canone fisso: Base 100 €, Business 200 €, Premium 300 € al mese, senza vincolo. Il punto forte è il prezzo chiaro e il fatto di fare tutto insieme, con una tecnologia che prepara i contenuti e li fa approvare al titolare su Telegram o WhatsApp. Il punto debole è che oggi SDG non si trova sul web aperto: non abbiamo trovato né un sito né profili social intestati a SDG né a scattiDG. Le agenzie locali trovate non pubblicano prezzi: SDG con prezzi in chiaro si distingue. Il bacino sono tutte le attività della provincia (25.649 imprese attive). La mossa numero uno è portare in 2-4 settimane i primi clienti paganti con la diagnosi gratuita, partendo da attività che SDG già conosce, e rendere SDG visibile online.",
   "numeri_chiave": [
     {
@@ -68,7 +68,7 @@
     },
     {
       "titolo": "Quanto costa oggi in Italia farsi gestire i social e il sito",
-      "testo": "Un social media manager freelance costa in Italia indicativamente 300-1.500 € al mese; un'agenzia può superare i 2.000 € al mese (Cronoshare, cifre indicative). Una guida per piccole imprese indica pacchetti base da 300 a 700 € al mese. Un sito web costa da 500 a 10.000 € una tantum, secondo una stima di un fornitore di siti (Shopify). La pubblicità a pagamento è un costo a parte: per le piccole attività locali si indicano in media 150-300 € al mese (PMI.it, dicembre 2025). Il prezzo di SDG (100 / 200 / 300 € al mese con sito, foto e video inclusi) sta nella parte bassa del mercato. Premium a 300 € costa quanto il pacchetto base più economico di un freelance, ed è circa un settimo delle agenzie complete oltre 2.000 €, con molto di più dei soli post.",
+      "testo": "Un social media manager freelance costa in Italia indicativamente 300-1.500 € al mese; un'agenzia può superare i 2.000 € al mese (Cronoshare, cifre indicative). Una guida per piccole imprese indica pacchetti base da 300 a 700 € al mese. Un sito web costa da 500 a 10.000 € una tantum, secondo una stima di un fornitore di siti (Shopify). La pubblicità a pagamento è un costo a parte: per le piccole attività locali si indicano in media 150-300 € al mese (PMI.it, dicembre 2025). Il prezzo di SDG (100 / 200 / 300 € al mese con sito, foto e video inclusi) sta nella parte bassa del mercato. Premium a 300 € costa quanto il pacchetto d'agenzia più economico indicato dalla guida per piccole imprese, ed è circa un settimo delle agenzie complete oltre 2.000 €, con molto di più dei soli post.",
       "fonti": [
         "https://www.cronoshare.it/quanto-costa/social-media-manager",
         "https://www.kontentino.com/it/blog/pacchetti-social-media-piccole-imprese-prezzi/",
@@ -292,7 +292,7 @@
   "prezzi": [
     {
       "voce": "Base 100 € · Business 200 € · Premium 300 € al mese. Nessun vincolo, disdetta con 30 giorni, primo mese a metà prezzo.",
-      "confronto": "Un freelance costa 300-1.500 € al mese solo per i post (Cronoshare); le agenzie oltre 2.000 € al mese. Base a 100 € costa meno di qualunque freelance e include sito e scheda Google; Business a 200 € sta sotto i pacchetti base da 300-700 €; Premium a 300 € costa quanto il pacchetto base più economico e include foto e video ogni mese. Il rischio non è più il prezzo per il cliente: è il margine di SDG, perché foto, video e visite costano ore di lavoro."
+      "confronto": "Un freelance costa 300-1.500 € al mese solo per i post (Cronoshare); le agenzie oltre 2.000 € al mese. Base a 100 € costa meno della cifra più bassa indicata per un freelance (300 €) e include sito e scheda Google; Business a 200 € sta sotto i pacchetti base da 300-700 €; Premium a 300 € costa quanto il pacchetto base più economico e include foto e video ogni mese. Il rischio non è più il prezzo per il cliente: è il margine di SDG, perché foto, video e visite costano ore di lavoro."
     },
     {
       "voce": "Il 10% sui prodotti venduti tramite MyCity con consegna",
