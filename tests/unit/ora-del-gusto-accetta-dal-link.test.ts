@@ -32,6 +32,13 @@ const db = vi.hoisted(() => ({
 // 26/11/2026 — Il pagamento online è spento (lib/agenzia/pagamento-servizi.ts, Nicola: per ora contanti).
 // Queste prove guardano la cassa Stripe per quando si riaccende: qui l'interruttore è acceso apposta.
 // Lo stato di oggi, spento, lo provano tests/unit/l-abbonamento-si-paga-in-contanti.test.tsx.
+// 2/12/2026 — Il giorno dell'appuntamento è obbligatorio finché ce n'è uno libero (app/api/preventivo/[codice]/accetta).
+// Qui il calendario è pieno, come chi non lo sceglie perché non può: resta la prova di prima. Libero solo dove si dice.
+const calendario = vi.hoisted(() => ({ pieno: true }));
+vi.mock('@/lib/agenzia/orari-presi', async () => {
+  const { giorniDellaVisita } = await import('@/lib/agenzia/visita-sdg');
+  return { orariGiaPresi: async () => (calendario.pieno ? giorniDellaVisita(new Date()).flatMap((g) => g.orari.map((o) => o.id)) : []) };
+});
 vi.mock('@/lib/agenzia/pagamento-servizi', async (originale) => ({
   ...(await originale<typeof import('@/lib/agenzia/pagamento-servizi')>()),
   PAGAMENTO_ONLINE_SERVIZI: true,

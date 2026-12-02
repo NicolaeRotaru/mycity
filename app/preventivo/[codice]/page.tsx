@@ -9,9 +9,9 @@ import { fasciaDaIndirizzo } from '@/lib/agenzia/indirizzi-servizi';
 import { descriviAttivita } from '@/lib/agenzia/tipi-attivita';
 import { formatPriceFromCents } from '@/lib/format';
 import { fasciaValida } from '@/lib/agenzia/abbonamento-contanti';
-import { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
 import { giorniDellaVisita } from '@/lib/agenzia/visita-sdg';
+import { orariGiaPresi } from '@/lib/agenzia/orari-presi';
 import ConfermaAbbonamento, { type FasciaDaConfermare } from './ConfermaAbbonamento';
 import { SOLO_MYCITY } from '@/lib/agenzia/solo-mycity';
 import SitoPronto from '@/components/seller/lavoro-consegnato/SitoPronto';
@@ -39,21 +39,6 @@ import { sitoConsegnatoDi } from '@/lib/agenzia/lavoro-consegnato/registro';
  */
 
 export const dynamic = 'force-dynamic';
-
-/** Le ore già fissate da altre attività, da oggi in poi. Se non si leggono (o manca la 999b), nessuna. */
-async function orariGiaPresi(): Promise<string[]> {
-  try {
-    const { data, error } = await getAdminSupabase()
-      .from('preventivi_con_codice')
-      .select('visita_il')
-      .gte('visita_il', new Date().toISOString());
-    if (error) throw new Error(error.message);
-    return ((data ?? []) as { visita_il: string | null }[]).map((r) => r.visita_il).filter((v): v is string => Boolean(v));
-  } catch (errore) {
-    logger.warn('[preventivo-codice] ore della visita già prese non lette: tutte libere', { errore: String(errore) });
-    return [];
-  }
-}
 
 export default async function ConfermaDalLink({
   params,

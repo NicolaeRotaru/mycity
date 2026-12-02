@@ -54,6 +54,13 @@ const db = vi.hoisted(() => ({
   },
 }));
 
+// 2/12/2026 — Il giorno dell'appuntamento è obbligatorio finché ce n'è uno libero (app/api/preventivo/[codice]/accetta).
+// Qui il calendario è pieno, come chi non lo sceglie perché non può: resta la prova di prima. Libero solo dove si dice.
+const calendario = vi.hoisted(() => ({ pieno: true }));
+vi.mock('@/lib/agenzia/orari-presi', async () => {
+  const { giorniDellaVisita } = await import('@/lib/agenzia/visita-sdg');
+  return { orariGiaPresi: async () => (calendario.pieno ? giorniDellaVisita(new Date()).flatMap((g) => g.orari.map((o) => o.id)) : []) };
+});
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 // Il tetto vero, contato in memoria: serve alla prova dei troppi tentativi.
 vi.mock('@/lib/rate-limit', () => ({
@@ -197,6 +204,7 @@ beforeEach(() => {
   db.ordine = [];
   db.contatori = new Map();
   db.sessione = { altro: false, gettoni: [], scritti: [] };
+  calendario.pieno = true;
 });
 
 afterEach(() => {
@@ -504,6 +512,22 @@ describe('la visita di SDG scelta nel link', () => {
     expect(db.preventivo?.visita_il).toBeUndefined();
     expect(String(db.posta.at(-1)?.html ?? '')).toContain('ti contattiamo noi per fissare l');
     expect(db.testiAvvisi[0]).toContain('Non ha scelto il giorno della visita di SDG: chiamalo per fissarlo.');
+  });
+
+  // 2/12/2026 — Nicola: «prima ancora per poter accedere deve anche selezionare il giorno dell'appuntamento».
+  it('col calendario libero, senza giorno non si entra: 400 prima del codice, niente si accetta', async () => {
+    calendario.pieno = false;
+    const c = await chiediCodice();
+    const r = await conferma(c);
+    expect(r.status).toBe(400);
+    const { GIORNO_DA_SCEGLIERE } = await import('@/lib/agenzia/visita-sdg');
+    expect((await r.json()).error?.message).toBe(GIORNO_DA_SCEGLIERE);
+    expect(db.preventivo?.stato).toBe('aperto');
+    expect(db.utente).toHaveLength(0);
+    // Il codice non si è consumato: col giorno scelto si entra con lo stesso codice.
+    const r2 = await conferma(c, { visita: await orarioProposto() });
+    expect(r2.status).toBe(200);
+    expect(db.preventivo?.visita_il).toBe(await orarioProposto());
   });
 });
 

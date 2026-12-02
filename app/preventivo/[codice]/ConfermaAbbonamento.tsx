@@ -7,7 +7,7 @@ import type { Abbonamento } from '@/lib/agenzia/preventivo';
 import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, SOLO_MYCITY, type SceltaIngresso } from '@/lib/agenzia/solo-mycity';
 import { ETICHETTE_SERVIZI, SERVIZI_AGENZIA, SPIEGAZIONE_AL_TITOLARE, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
 import { FRASE_CONTANTI, PAGAMENTO_ONLINE_SERVIZI } from '@/lib/agenzia/pagamento-servizi';
-import { DURATA_VISITA, GIORNO_NON_PIU_VALIDO, ORA_GIA_PRESA, type GiornoVisita } from '@/lib/agenzia/visita-sdg';
+import { APPUNTAMENTO_GRATIS, DURATA_VISITA, GIORNO_DA_SCEGLIERE, GIORNO_NON_PIU_VALIDO, ORA_GIA_PRESA, type GiornoVisita } from '@/lib/agenzia/visita-sdg';
 import { PasswordInput } from '@/components/ui/Field';
 import { byteDellaPassword, eFraseDellaPassword, PASSWORD_MASSIMA, PASSWORD_MINIMA, PASSWORD_TROPPO_LUNGA } from '@/lib/agenzia/password-dal-link';
 
@@ -34,6 +34,10 @@ import { byteDellaPassword, eFraseDellaPassword, PASSWORD_MASSIMA, PASSWORD_MINI
  * scelta va al server con la conferma (`visita`). Se non c'è nessun giorno libero si conferma lo stesso e lo
  * chiamiamo noi. Se il server risponde che l'ora l'ha appena presa un altro, o che quel giorno non vale più (pagina
  * rimasta aperta oltre la mezzanotte), si torna alla scelta e quell'ora (o quel giorno) si barra (collaudo del 27/11).
+ *
+ * 2/12/2026 — Nicola: l'appuntamento si prende anche con «Solo MyCity», gratis, ed è obbligatorio: prima di entrare,
+ * insieme a email e password, il titolare sceglie il giorno. Con «Solo MyCity» all'appuntamento si mette online il
+ * negozio (prodotti, prezzi, foto); coi servizi passa il team di SDG. Il calendario è lo stesso.
  */
 
 /** «Lunedì 30 novembre alle 10:00», dall'orario scelto. */
@@ -130,6 +134,7 @@ export default function ConfermaAbbonamento({
     if (!r.ok || !letto?.ok) {
       const messaggio = letto?.error?.message ?? 'Non ci sono riuscito. Riprova fra un momento.';
       setErrore(messaggio);
+      if (messaggio === GIORNO_DA_SCEGLIERE) setFase('scelta');
       if (visita && (messaggio === ORA_GIA_PRESA || messaggio === GIORNO_NON_PIU_VALIDO)) {
         // Quell'ora (o tutto quel giorno) non si può più scegliere: si barra e si torna alla scelta.
         const giornata = giorni.find((g) => g.orari.some((o) => o.id === visita));
@@ -173,8 +178,8 @@ export default function ConfermaAbbonamento({
       setErrore('Scegli almeno un servizio di cui hai bisogno.');
       return;
     }
-    if (!gratis && cePosto && !visita) {
-      setErrore('Scegli il giorno e l’ora in cui passiamo da te.');
+    if (cePosto && !visita) {
+      setErrore(gratis ? 'Scegli il giorno e l’ora dell’appuntamento.' : 'Scegli il giorno e l’ora in cui passiamo da te.');
       return;
     }
     if (password.length < PASSWORD_MINIMA) {
@@ -198,7 +203,7 @@ export default function ConfermaAbbonamento({
     setErrore(null);
     setInvio(true);
     try {
-      const r = await chiedi('accetta', { email, password, abbonamento: fascia, accettoCondizioni: true, codice: codiceEmail, gettone, ...(gratis ? {} : { servizi, ...(visita ? { visita } : {}) }) });
+      const r = await chiedi('accetta', { email, password, abbonamento: fascia, accettoCondizioni: true, codice: codiceEmail, gettone, ...(gratis ? {} : { servizi }), ...(visita ? { visita } : {}) });
       if (r) {
         const dove = r.data?.url ?? r.data?.entra ?? null;
         if (dove) {
@@ -217,7 +222,7 @@ export default function ConfermaAbbonamento({
   if (fatto) {
     return (
       <div role="status" className="mt-6 rounded-2xl border-2 border-olive-300 bg-olive-50 p-5">
-        <p className="font-semibold text-ink-900">{gratis ? 'Fatto, sei su MyCity.' : `Fatto, il ${scelta.nome} è confermato.`}{!gratis && quando ? ` Ci vediamo ${quando.charAt(0).toLowerCase()}${quando.slice(1)}.` : ''}</p>
+        <p className="font-semibold text-ink-900">{gratis ? 'Fatto, sei su MyCity.' : `Fatto, il ${scelta.nome} è confermato.`}{quando ? ` Ci vediamo ${quando.charAt(0).toLowerCase()}${quando.slice(1)}.` : ''}</p>
         <p className="mt-1 text-sm text-ink-700">
           {fatto.accessoInviato
             ? `Ti abbiamo scritto a ${email}: da lì entri nella tua pagina. Dopo, entri da «Accedi» con questa email e la password che hai scelto.`
@@ -232,7 +237,7 @@ export default function ConfermaAbbonamento({
       <form onSubmit={entra} className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-primary-200 bg-surface-0 p-5" aria-label="Scrivi il codice">
         <p className="text-sm text-ink-700">
           {gratis ? <>Hai scelto <strong className="text-ink-900">{NOME_SOLO_MYCITY}</strong> · gratis</> : <>Hai scelto il <strong className="text-ink-900">{scelta.nome}</strong> · {scelta.canone}</>}
-          {!gratis && quando && <> · visita <strong className="text-ink-900">{quando.charAt(0).toLowerCase()}{quando.slice(1)}</strong></>}{' '}
+          {quando && <> · {gratis ? 'appuntamento' : 'visita'} <strong className="text-ink-900">{quando.charAt(0).toLowerCase()}{quando.slice(1)}</strong></>}{' '}
           <button type="button" onClick={() => { setFase('scelta'); setErrore(null); }} className="font-semibold text-primary-700 underline">Cambia</button>
         </p>
         <h2 className="mt-3 text-lg font-bold text-ink-900">{rimandato ? 'Ti abbiamo mandato un codice nuovo' : 'Ti abbiamo mandato un codice'}</h2>
@@ -343,15 +348,17 @@ export default function ConfermaAbbonamento({
           ))}
         </div>
       </fieldset>
+      </>)}
 
       <fieldset className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5" aria-describedby="visita-cosa">
-        <legend className="px-1 text-lg font-bold text-ink-900">Quando passiamo da te?</legend>
+        <legend className="px-1 text-lg font-bold text-ink-900">{gratis ? 'Quando ci vediamo?' : 'Quando passiamo da te?'}</legend>
         <p id="visita-cosa" className="text-sm text-ink-700">
-          Il team creativo di SDG viene da te, nella tua attività. Con te scriviamo il piano dei contenuti del primo mese,
-          poi il fotografo e il videomaker fanno subito le prime foto e i primi video. Ci vuole {DURATA_VISITA}.
+          {gratis ? APPUNTAMENTO_GRATIS : <>Il team creativo di SDG viene da te, nella tua attività. Con te scriviamo il piano dei contenuti del primo mese,
+          poi il fotografo e il videomaker fanno subito le prime foto e i primi video. Ci vuole {DURATA_VISITA}.</>}
+          {cePosto && ' Scegli il giorno e l’ora: senza, non si entra.'}
         </p>
         {!cePosto ? (
-          <p className="mt-3 text-sm font-semibold text-ink-900">In queste due settimane siamo al completo: conferma lo stesso, ti chiamiamo noi per fissare il giorno.</p>
+          <p className="mt-3 text-sm font-semibold text-ink-900">In queste due settimane siamo al completo: {gratis ? 'entra lo stesso' : 'conferma lo stesso'}, ti chiamiamo noi per fissare il giorno.</p>
         ) : (
           <>
             <p className="mt-4 text-sm font-medium text-ink-800" id="visita-giorno">Il giorno</p>
@@ -408,7 +415,6 @@ export default function ConfermaAbbonamento({
           </>
         )}
       </fieldset>
-      </>)}
 
       <div className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5">
         <label className="block text-sm font-medium text-ink-800" htmlFor="email-titolare">La tua email</label>
@@ -447,6 +453,11 @@ export default function ConfermaAbbonamento({
           {gratis ? (
           <ol className="mt-2 space-y-2 text-sm text-ink-700">
             <li><strong className="text-ink-900">Adesso.</strong> Ti mandiamo un codice per email: lo scrivi qui ed entri nella tua pagina, dove metti i tuoi prodotti.</li>
+            {cePosto ? (
+              <li><strong className="text-ink-900">{quando ?? 'Il giorno che scegli'}.</strong> Passiamo da te e carichiamo insieme i prodotti, i prezzi e le foto.</li>
+            ) : (
+              <li><strong className="text-ink-900">Nei prossimi giorni.</strong> Ti chiamiamo per fissare quando passiamo da te a mettere online il negozio.</li>
+            )}
             <li><strong className="text-ink-900">Poi.</strong> Controlliamo la tua vetrina e la mettiamo online su MyCity.</li>
             <li><strong className="text-ink-900">Quando vuoi.</strong> Se ti servono foto e video, i social o il sito, scegli un abbonamento dalla tua pagina.</li>
           </ol>
@@ -471,7 +482,7 @@ export default function ConfermaAbbonamento({
           disabled={invio}
           className="mt-4 w-full rounded-lg bg-primary-700 py-3 text-lg font-bold text-white hover:bg-primary-800 disabled:opacity-60"
         >
-          {invio ? 'Un momento…' : gratis ? 'Entro su MyCity' : cePosto ? `Confermo il ${scelta.nome} e la visita` : `Confermo il ${scelta.nome}`}
+          {invio ? 'Un momento…' : gratis ? (cePosto ? 'Entro su MyCity e fisso l’appuntamento' : 'Entro su MyCity') : cePosto ? `Confermo il ${scelta.nome} e la visita` : `Confermo il ${scelta.nome}`}
         </button>
         {!gratis && !PAGAMENTO_ONLINE_SERVIZI && <p className="mt-2 text-center text-xs text-ink-600">{FRASE_CONTANTI}</p>}
       </div>

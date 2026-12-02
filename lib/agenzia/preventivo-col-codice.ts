@@ -181,9 +181,9 @@ export async function accettaPreventivoColCodice(input: {
   preventivo: PreventivoColCodice;
   codice: string;
   email: string;
-  /** 1/12/2026 — o «Solo MyCity»: niente abbonamento, niente visita, niente ordine a SDG. Chi chiama controlla che l'agente l'abbia scelto. */
+  /** 1/12/2026 — o «Solo MyCity»: niente abbonamento, niente ordine a SDG. Chi chiama controlla che l'agente l'abbia scelto. 2/12: l'appuntamento sì. */
   fascia: SceltaIngresso;
-  /** L'inizio della visita di SDG scelto dal titolare (ISO, già controllato da chi chiama). */
+  /** L'inizio della visita scelto dal titolare (ISO, già controllato da chi chiama). 2/12/2026: anche con «Solo MyCity», dove si mette online il negozio. */
   visita?: string;
   /** 28/11 — I servizi confermati dal titolare (già controllati da chi chiama). Assenti: restano quelli del venditore. */
   servizi?: ServizioAgenzia[];
@@ -194,7 +194,8 @@ export async function accettaPreventivoColCodice(input: {
 }): Promise<EsitoAccettazione> {
   const { preventivo, codice, email, fascia } = input;
   const gratis = eSoloMyCity(fascia);
-  const visita = gratis ? undefined : input.visita;
+  // 2/12/2026 — Nicola: l'appuntamento vale anche per «Solo MyCity» (stesso calendario, stessa colonna).
+  const visita = input.visita;
   const servizi = !gratis && input.servizi?.length ? leggiServiziScelti(input.servizi, null).servizi : null;
   if (preventivo.stato === 'accettato') {
     return { ok: false, motivo: 'GIA_ACCETTATO', messaggio: 'Questo preventivo è già stato accettato: controlla la tua email per entrare.' };
@@ -345,9 +346,13 @@ export async function accettaPreventivoColCodice(input: {
     [
       `${gratis ? `${NOME_SOLO_MYCITY}, gratis: nessun abbonamento e nessun servizio; approvato, si vede anche senza abbonamento e vende col ${PERCENTO_SUL_VENDUTO}.` : `Abbonamento ${FASCE[fascia].nome}.`} Email data dal titolare: ${email} — controlla col titolare che sia la sua.`,
       ...(gratis ? [] : [serviziValidi ? `Servizi confermati: ${serviziValidi.map((x) => ETICHETTE_SERVIZI[x]).join(', ')}.` : 'Servizi: tutti e quattro (nessuna scelta).']),
-      ...(gratis ? [] : visita
-        ? [`Il team di SDG passa da lui ${scriviVisita(visita)} (piano editoriale, foto e video)${visitaSalvata ? '.' : ': ATTENZIONE, il giorno NON è salvato nel database (manca la migrazione 999b), segnalo a mano a SDG.'}`]
-        : ['Non ha scelto il giorno della visita di SDG: chiamalo per fissarlo.']),
+      ...(gratis
+        ? visita
+          ? [`Appuntamento ${scriviVisita(visita)}: si passa da lui a mettere online il negozio (prodotti, prezzi, foto)${visitaSalvata ? '.' : ': ATTENZIONE, il giorno NON è salvato nel database (manca la migrazione 999b), segnalo a mano.'}`]
+          : ['Non ha scelto il giorno dell’appuntamento (calendario pieno): chiamalo per fissarlo.']
+        : visita
+          ? [`Il team di SDG passa da lui ${scriviVisita(visita)} (piano editoriale, foto e video)${visitaSalvata ? '.' : ': ATTENZIONE, il giorno NON è salvato nel database (manca la migrazione 999b), segnalo a mano a SDG.'}`]
+          : ['Non ha scelto il giorno della visita di SDG: chiamalo per fissarlo.']),
       profiloCompilato
         ? 'Il negozio è in revisione, ma arriva dal preventivo: mancano i dati dell’iscrizione (IBAN, documenti). Non approvarlo prima di averli.'
         : 'ATTENZIONE: il profilo non si è aggiornato (non è in revisione): sistemalo a mano.',
@@ -389,6 +394,7 @@ export async function accettaPreventivoColCodice(input: {
       negozio: preventivo.nomeAttivita,
       link: azione,
       visita: visita ? scriviVisita(visita) : null,
+      gratis,
       conPassword: Boolean(input.password),
     });
     const inviata = await sendEmail({ to: email, ...posta });
