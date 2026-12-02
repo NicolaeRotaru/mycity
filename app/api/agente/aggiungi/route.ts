@@ -65,13 +65,18 @@ const RichiestaSoloMyCity = z.object({
   sitoConfermato: z.string().trim().max(600).optional(),
 });
 
-/** L'attività già iscritta è nata da questa stessa scheda? (lo stesso agente che preme di nuovo). Nel dubbio, no. */
-async function stessaScheda(admin: ReturnType<typeof getAdminSupabase>, idAttivita: string, lavoro: string): Promise<boolean> {
+/**
+ * Da dove viene l'attività già iscritta: dalla stessa scheda (lo stesso agente che preme di nuovo), da un'iscrizione
+ * rimasta a metà (nessun link), o da un'altra parte (un'altra scheda, il modulo 12). Nel dubbio, «altra».
+ */
+async function schedaDelGia(admin: ReturnType<typeof getAdminSupabase>, idAttivita: string, lavoro: string): Promise<'stessa' | 'senza-link' | 'altra'> {
   try {
     const { data, error } = await admin.from('preventivi_con_codice').select('lavoro').eq('seller_id', idAttivita).maybeSingle();
-    return !error && String((data as { lavoro?: unknown } | null)?.lavoro ?? '').toLowerCase() === lavoro.toLowerCase();
+    if (error) return 'altra';
+    if (!data) return 'senza-link';
+    return String((data as { lavoro?: unknown }).lavoro ?? '').toLowerCase() === lavoro.toLowerCase() ? 'stessa' : 'altra';
   } catch {
-    return false;
+    return 'altra';
   }
 }
 
@@ -131,9 +136,10 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   if (gia && indirizzoCerto(gia.indirizzo) && indirizzoCerto(attivita.indirizzo) && !stessoIndirizzo(gia.indirizzo, attivita.indirizzo)) {
     return ApiErrors.conflict(`Su MyCity c’è già un’attività «${attivita.nome}» con un altro indirizzo (${gia.indirizzo}). Per non mescolare due negozi diversi, scrivi a Nicola.`);
   }
-  // 2/12/2026 (collaudo) — Senza la via da una delle due parti non si sa se è lo stesso posto: si va avanti solo se è la
-  // stessa scheda (lo stesso agente che preme di nuovo). Prima «Piacenza» bastava a fondere due «Bar Sport».
-  if (gia && !(indirizzoCerto(gia.indirizzo) && indirizzoCerto(attivita.indirizzo)) && !(await stessaScheda(admin, gia.id, dati.lavoro))) {
+  // 2/12/2026 (collaudo) — Senza la via da una delle due parti non si sa se è lo stesso posto. Prima «Piacenza» bastava a
+  // fondere due «Bar Sport». Si va avanti se è la stessa scheda (lo stesso agente che preme di nuovo), o se l'iscrizione
+  // è rimasta a metà, senza link: allora decide `iscriviAttivita` (la finisce, o dice che l'ha rifiutata Nicola, R11-007).
+  if (gia && !(indirizzoCerto(gia.indirizzo) && indirizzoCerto(attivita.indirizzo)) && (await schedaDelGia(admin, gia.id, dati.lavoro)) === 'altra') {
     return ApiErrors.conflict(`Su MyCity c’è già un’attività «${attivita.nome}», e senza la via non so se è la stessa. Rifai la scheda col link di Google Maps, oppure scrivi a Nicola.`);
   }
   const fatto = await iscriviAttivita(admin, attivita);
