@@ -245,6 +245,11 @@ export default function NewReturnPage() {
           secchio,
           cartella: cartellaDelleFotoDelReso(secchio, params.id),
           etichetta: file.name,
+          // 2/12/2026 (ondata 1, privacy) — Di serie la porta tiene in cache UN ANNO. Sul secchio
+          // pubblico la foto del pacco (nome e indirizzo sull'etichetta) restava servita dalle copie
+          // in cache anche dopo che la cancellazione dell'account aveva tolto il file. Un'ora, come
+          // il link a scadenza della foto privata: non resta in giro più di quella.
+          cacheControl: String(DURATA_LINK_FOTO_RESO),
         });
       let secchio = secchioDelleFotoDelReso();
       let esito: Awaited<ReturnType<typeof carica>>;
