@@ -134,7 +134,15 @@ export default function ConfermaAbbonamento({
     if (!r.ok || !letto?.ok) {
       const messaggio = letto?.error?.message ?? 'Non ci sono riuscito. Riprova fra un momento.';
       setErrore(messaggio);
-      if (messaggio === GIORNO_DA_SCEGLIERE) setFase('scelta');
+      if (messaggio === GIORNO_DA_SCEGLIERE) {
+        // La pagina crede il calendario pieno, ma il server ha trovato un'ora libera (passata la mezzanotte, o pagina
+        // aperta prima del 2/12): senza ricaricare non la vedrebbe mai e chiederebbe codici a vuoto (collaudo del 2/12).
+        if (!cePosto) {
+          window.location.reload();
+          return null;
+        }
+        setFase('scelta');
+      }
       if (visita && (messaggio === ORA_GIA_PRESA || messaggio === GIORNO_NON_PIU_VALIDO)) {
         // Quell'ora (o tutto quel giorno) non si può più scegliere: si barra e si torna alla scelta.
         const giornata = giorni.find((g) => g.orari.some((o) => o.id === visita));
