@@ -16,12 +16,16 @@
  *  - il riquadro chiede un tocco (la prova interattiva di Cloudflare): la persona deve toccarlo;
  *  - passano ATTESA_GETTONE_MS senza niente.
  *
- * Qui solo la logica, senza React: le prove la guidano a mano. Il riquadro (components/Turnstile.tsx)
- * la tiene aggiornata da solo quando gliela si passa con `inArrivo`.
+ * Qui solo la logica, senza React: le prove la guidano a mano. La pagina dice quando il gettone arriva
+ * (nel suo `onVerify`) e quando il riquadro si rompe (nel suo `onError`); il riquadro, se gliela si passa
+ * con `inArrivo`, dice quando il gettone scade o riparte e quando la prova chiede un tocco.
  */
 
 /** Quanto si aspetta il gettone dopo il tocco: Cloudflare di solito risponde in 1-5 secondi. */
 export const ATTESA_GETTONE_MS = 15_000;
+
+/** Perché si è smesso di aspettare: il riquadro si è rotto, oppure chiede un tocco. */
+export type PercheSmesso = 'rotto' | 'tocco';
 
 export type GettoneInArrivo = {
   /** Il riquadro ha dato un gettone: chi aspetta lo riceve subito. */
@@ -29,14 +33,26 @@ export type GettoneInArrivo = {
   /** Il gettone non vale più (scaduto, speso, riquadro ripartito): il prossimo si aspetta. */
   tolto: () => void;
   /** Il riquadro si è rotto o chiede un tocco: chi aspetta smette subito, e chi arriva dopo non aspetta. */
-  smetti: () => void;
+  smetti: (perche?: PercheSmesso) => void;
+  /** Vero se si è smesso perché il riquadro si è rotto: la pagina dice «ricarica», non «tocca il riquadro». */
+  rotto: () => boolean;
+  /**
+   * La pagina si smonta (si cambia pagina durante l'attesa): chi aspetta riceve '' subito, il timer si
+   * spegne, e `chiusa()` dice alla pagina di non mostrare niente. Collaudo del 2/12: senza, quindici
+   * secondi dopo «Registrati» l'avviso dell'accesso compariva sulla pagina di iscrizione.
+   */
+  chiudi: () => void;
+  /** Riapre dopo `chiudi()` (React in sviluppo monta, smonta e rimonta). */
+  apri: () => void;
+  chiusa: () => boolean;
   /** Il gettone: subito se c'è, altrimenti appena arriva; '' se non arriva entro `ms` o se si è smesso. */
   attendi: (ms?: number) => Promise<string>;
 };
 
 export function creaGettoneInArrivo(): GettoneInArrivo {
   let ultimo = '';
-  let fermo = false;
+  let fermo: PercheSmesso | null = null;
+  let chiusa = false;
   const attese = new Set<(gettone: string) => void>();
   const chiudiLeAttese = (gettone: string) => {
     const tutte = [...attese];
@@ -47,20 +63,33 @@ export function creaGettoneInArrivo(): GettoneInArrivo {
     arrivato(gettone) {
       if (!gettone) return;
       ultimo = gettone;
-      fermo = false;
+      fermo = null;
       chiudiLeAttese(gettone);
     },
     tolto() {
       ultimo = '';
-      fermo = false;
+      fermo = null;
     },
-    smetti() {
-      fermo = true;
+    smetti(perche = 'tocco') {
+      fermo = perche;
       chiudiLeAttese('');
+    },
+    rotto() {
+      return fermo === 'rotto';
+    },
+    chiudi() {
+      chiusa = true;
+      chiudiLeAttese('');
+    },
+    apri() {
+      chiusa = false;
+    },
+    chiusa() {
+      return chiusa;
     },
     attendi(ms = ATTESA_GETTONE_MS) {
       if (ultimo) return Promise.resolve(ultimo);
-      if (fermo) return Promise.resolve('');
+      if (fermo || chiusa) return Promise.resolve('');
       return new Promise<string>((risolvi) => {
         const quandoArriva = (gettone: string) => {
           clearTimeout(scadenza);

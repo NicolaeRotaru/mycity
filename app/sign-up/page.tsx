@@ -108,6 +108,9 @@ function SignUpInner() {
    * dal sito: onda3 R07-008.)
    */
   const senzaGoogle = role === 'seller';
+  /** Cosa si dice quando il riquadro anti-robot si rompe: il motivo di Turnstile e la strada che resta. */
+  const riquadroRotto = (motivo: string) =>
+    `${motivo} Senza questo controllo l'iscrizione con email non può partire: ${senzaGoogle ? `ricarica la pagina o scrivici a ${indirizzoContatto('info')}.` : 'ricarica la pagina o registrati con Google.'}`;
   const [captchaToken, setCaptchaToken] = useState('');
   /**
    * 22/8/2026 — IL GETTONE ANTI-BOT SI CONSUMA AL PRIMO TENTATIVO.
@@ -136,6 +139,8 @@ function SignUpInner() {
   const [captchaRotto, setCaptchaRotto] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [aspettoGettone, setAspettoGettone] = useState(false);
+  /** Il motivo dell'ultimo guasto del riquadro: dopo l'attesa lo stato della pagina è quello di prima del tocco. */
+  const motivoRotto = useRef('Il controllo anti-bot non ha risposto.');
   // S10 (5/11/2026) — Gli errori restano accanto al campo (con aria-invalid e
   // role=alert dal componente), non solo nell'avviso che sparisce in 4 secondi.
   const [erroreConsenso, setErroreConsenso] = useState<string | undefined>();
@@ -156,7 +161,7 @@ function SignUpInner() {
       // da Turnstile: «non ha risposto», «non si è aperto»…), non un altro nome e un'altra causa.
       // 20/11/2026 (R03-020) — A chi ha scelto Venditore non si consiglia Google: con Google nasce un
       // account cliente (vedi sotto, vicino ad AuthAlternatives).
-      toast.error(`${captchaRotto} Senza questo controllo l'iscrizione con email non può partire: ${senzaGoogle ? `ricarica la pagina o scrivici a ${indirizzoContatto('info')}.` : 'ricarica la pagina o registrati con Google.'}`);
+      toast.error(riquadroRotto(captchaRotto));
       return;
     }
     if (isLoading) return;
@@ -171,7 +176,10 @@ function SignUpInner() {
           setAspettoGettone(false);
         }
         if (!gettone) {
-          toast.error(ANTI_ROBOT_IN_RITARDO);
+          // Si è cambiata pagina durante l'attesa: niente avvisi sulla pagina dopo.
+          if (inArrivo.chiusa()) return;
+          // Il riquadro si è rotto durante l'attesa: lo stesso messaggio del riquadro, non «toccalo».
+          toast.error(inArrivo.rotto() ? riquadroRotto(motivoRotto.current) : ANTI_ROBOT_IN_RITARDO);
           return;
         }
       }
@@ -378,7 +386,7 @@ function SignUpInner() {
               onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(null); inArrivo.arrivato(t); }}
               onExpire={() => setCaptchaToken('')}
               inArrivo={inArrivo}
-              onError={(motivo) => setCaptchaRotto(motivo)}
+              onError={(motivo) => { setCaptchaRotto(motivo); motivoRotto.current = motivo; inArrivo.smetti('rotto'); }}
             />
           </div>
         )}

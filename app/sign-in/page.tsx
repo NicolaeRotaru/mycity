@@ -28,6 +28,8 @@ import {
 import { chiediLinkDiRecupero, LINK_INVIATO_OVUNQUE, LINK_INVIATO_STESSO_BROWSER } from '@/lib/auth/chiedi-link-di-recupero';
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
+const RIQUADRO_ROTTO_ACCESSO = 'Il controllo anti-robot non si è caricato: ricarica la pagina o entra con Google.';
+const RIQUADRO_ROTTO_LINK = 'Il controllo anti-robot non si è caricato: ricarica la pagina e riprova.';
 
 // Traduzioni dei messaggi più comuni che Supabase restituisce in inglese.
 // Tutto ciò che non matcha cade nel fallback generico.
@@ -215,17 +217,22 @@ const SignInForm = () => {
     // mancante»): se il riquadro non si e' caricato non si promette «prova lo
     // stesso», si dice cosa fare.
     if (TURNSTILE_SITE_KEY && !captchaToken && captchaRotto) {
-      toast.error('Il controllo anti-robot non si è caricato: ricarica la pagina o entra con Google.');
+      toast.error(RIQUADRO_ROTTO_ACCESSO);
       return;
     }
-    if (attesa > 0 || isLoading) return;
+    // Collaudo del 2/12 — Un invio alla volta: «Accedi» e «Password dimenticata?» spendono lo stesso
+    // gettone, e il server ne accetta uno solo.
+    if (attesa > 0 || isLoading || sendingReset) return;
     setErroreAccesso(undefined);
     setIsLoading(true);
     try {
       // 2/12/2026 — Senza gettone non si manda niente: si aspetta che il riquadro lo dia.
       const gettone = TURNSTILE_SITE_KEY ? await gettoneDaMandare() : captchaToken;
       if (TURNSTILE_SITE_KEY && !gettone) {
-        toast.error(ANTI_ROBOT_IN_RITARDO);
+        // Si è cambiata pagina durante l'attesa: niente avvisi sulla pagina dopo.
+        if (inArrivo.chiusa()) return;
+        // Il riquadro si è rotto durante l'attesa: lo stesso messaggio del riquadro, non «toccalo».
+        toast.error(inArrivo.rotto() ? RIQUADRO_ROTTO_ACCESSO : ANTI_ROBOT_IN_RITARDO);
         return;
       }
       /**
@@ -351,18 +358,19 @@ const SignInForm = () => {
     // CUC-R16-010 — Senza gettone anche la richiesta del link non può riuscire: si dice prima cosa fare,
     // come per «Accedi», invece di mandarla e leggere un errore sul gettone.
     if (TURNSTILE_SITE_KEY && !captchaToken && captchaRotto) {
-      toast.error('Il controllo anti-robot non si è caricato: ricarica la pagina e riprova.');
+      toast.error(RIQUADRO_ROTTO_LINK);
       return;
     }
-    if (sendingReset) return;
+    if (sendingReset || isLoading) return;
     setSendingReset(true);
     // R23-013 — Col CAPTCHA acceso su Supabase anche la richiesta del link vuole il gettone; vale una
     // volta sola, quindi dopo averlo mandato se ne chiede uno nuovo per l'accesso.
     // 2/12/2026 — Se il riquadro non l'ha ancora dato, lo si aspetta come per «Accedi».
     const gettone = (TURNSTILE_SITE_KEY ? await gettoneDaMandare() : captchaToken) || undefined;
     if (TURNSTILE_SITE_KEY && !gettone) {
-      toast.error(ANTI_ROBOT_IN_RITARDO);
       setSendingReset(false);
+      if (inArrivo.chiusa()) return;
+      toast.error(inArrivo.rotto() ? RIQUADRO_ROTTO_LINK : ANTI_ROBOT_IN_RITARDO);
       return;
     }
     // Si toglie subito dallo stato: un «Accedi» premuto mentre la richiesta è in corso non lo rimanda.
@@ -448,7 +456,7 @@ const SignInForm = () => {
             <button
               type="button"
               onClick={handleResetPassword}
-              disabled={sendingReset}
+              disabled={sendingReset || isLoading}
               // R10-003 — Era alto 16 px (solo text-xs): troppo piccolo per il pollice, e a 4 px dal
               // campo. L'area di tocco arriva a 44 px e cresce verso l'alto (-mt-3), non sopra il campo:
               // fra il bottone e il campo restano 8 px (mb-1 piu' lo spazio dell'etichetta).
@@ -465,7 +473,7 @@ const SignInForm = () => {
               siteKey={TURNSTILE_SITE_KEY}
               onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(null); inArrivo.arrivato(t); }}
               onExpire={() => setCaptchaToken('')}
-              onError={(motivo) => setCaptchaRotto(motivo)}
+              onError={(motivo) => { setCaptchaRotto(motivo); inArrivo.smetti('rotto'); }}
               inArrivo={inArrivo}
             />
           </div>
@@ -477,7 +485,7 @@ const SignInForm = () => {
             <a className="underline" href={`mailto:${indirizzoContatto('info')}`}>{indirizzoContatto('info')}</a>.
           </p>
         )}
-        <Button type="submit" size="lg" loading={isLoading} disabled={attesa > 0} iconRight={ArrowRight} fullWidth>
+        <Button type="submit" size="lg" loading={isLoading} disabled={attesa > 0 || sendingReset} iconRight={ArrowRight} fullWidth>
           {isLoading
             ? aspettoGettone ? 'Controllo anti-robot…' : 'Accesso in corso…'
             : attesa > 0

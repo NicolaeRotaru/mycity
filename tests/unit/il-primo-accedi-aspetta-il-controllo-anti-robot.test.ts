@@ -176,6 +176,55 @@ describe('il primo «Accedi» aspetta il gettone invece di dare errore', () => {
   }, 30000);
 });
 
+/** Collaudo del 2/12: tre casi che la prima versione sbagliava. */
+describe('i casi trovati dal collaudo', () => {
+  it('«Password dimenticata?» e «Accedi» non spendono lo stesso gettone: un invio alla volta', async () => {
+    const riquadro = riquadroFinto();
+    const chiamate: Array<{ dove: string; gettone: unknown }> = [];
+    vi.stubGlobal('fetch', async (dove: unknown, init?: RequestInit) => {
+      chiamate.push({ dove: String(dove), gettone: JSON.parse(String(init?.body ?? '{}')).captchaToken });
+      return new Promise(() => {}); // la richiesta resta in volo
+    });
+    const s = await apriEPremi(); // «Accedi» prima del gettone: aspetta
+    await aspettaChe(() => testoVisibile(pulsante(s.radice)).includes('anti-robot'), 1000);
+    const dimenticata = [...s.radice.querySelectorAll('button')].find((b) => /Password dimenticata/.test(b.textContent ?? ''))!;
+    expect(dimenticata.disabled, 'durante l’accesso «Password dimenticata?» si può premere').toBe(true);
+    await act(async () => { dimenticata.click(); });
+    await act(async () => { riquadro.opzioni!.callback('UNO-SOLO'); });
+    await aspettaChe(() => chiamate.length > 0);
+    await aspettaChe(() => false, 200);
+    expect(chiamate.filter((c) => c.gettone === 'UNO-SOLO'), 'lo stesso gettone è partito due volte').toHaveLength(1);
+  }, 30000);
+
+  it('cambiata pagina durante l’attesa, l’avviso non compare sulla pagina dopo', async () => {
+    riquadroFinto();
+    rottaDiAccesso();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const s = await apriEPremi();
+      await aspettaChe(() => testoVisibile(pulsante(s.radice)).includes('anti-robot'), 1000);
+      montate.splice(montate.indexOf(s), 1);
+      s.smonta(); // «Registrati»: la pagina di accesso se ne va
+      await act(async () => { await vi.advanceTimersByTimeAsync(16_000); });
+      expect(avvisi.errori, 'quindici secondi dopo, l’avviso dell’accesso esce su un’altra pagina').toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 30000);
+
+  it('il riquadro che si rompe durante l’attesa dice «ricarica», non «toccalo»', async () => {
+    const riquadro = riquadroFinto();
+    const corpi = rottaDiAccesso();
+    const s = await apriEPremi();
+    await aspettaChe(() => testoVisibile(pulsante(s.radice)).includes('anti-robot'), 1000);
+    await act(async () => { riquadro.opzioni!['error-callback'](); });
+    await aspettaChe(() => avvisi.errori.length > 0, 1000);
+    expect(avvisi.errori.at(-1)).toMatch(/non si è caricato: ricarica la pagina/);
+    expect(avvisi.errori.at(-1)).not.toBe(ANTI_ROBOT_IN_RITARDO);
+    expect(corpi).toHaveLength(0);
+  }, 30000);
+});
+
 describe('l’attesa del gettone, da sola', () => {
   it('chi aspetta riceve il gettone quando arriva; dopo il tempo massimo riceve vuoto', async () => {
     vi.useFakeTimers();
@@ -193,6 +242,15 @@ describe('l’attesa del gettone, da sola', () => {
       await expect(a.attendi(1000), 'dopo «smetti» si aspetta lo stesso').resolves.toBe('');
       a.arrivato('g2');
       await expect(a.attendi(1000)).resolves.toBe('g2');
+      a.tolto();
+      a.smetti('rotto');
+      expect(a.rotto()).toBe(true);
+      a.tolto();
+      const chiusa = a.attendi(1000);
+      a.chiudi();
+      await expect(chiusa, 'chiusa la pagina, chi aspetta resta appeso').resolves.toBe('');
+      expect(a.chiusa()).toBe(true);
+      expect(vi.getTimerCount(), 'chiusa la pagina, il timer resta acceso').toBe(0);
     } finally {
       vi.useRealTimers();
     }

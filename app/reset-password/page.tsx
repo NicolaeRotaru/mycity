@@ -285,8 +285,10 @@ function ResetPasswordInner() {
       gettone = (await inArrivo.attendi()) || undefined;
       setAspettoGettone(false);
       if (!gettone) {
-        toast.error(ANTI_ROBOT_IN_RITARDO);
         setSendingLink(false);
+        // Si è cambiata pagina durante l'attesa: niente avvisi sulla pagina dopo.
+        if (inArrivo.chiusa()) return;
+        toast.error(inArrivo.rotto() ? ANTI_ROBOT_NON_COMPLETATO : ANTI_ROBOT_IN_RITARDO);
         return;
       }
     }
@@ -394,7 +396,7 @@ function ResetPasswordInner() {
                 siteKey={TURNSTILE_SITE_KEY}
                 onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(false); inArrivo.arrivato(t); }}
                 onExpire={() => setCaptchaToken('')}
-                onError={() => { setCaptchaToken(''); setCaptchaRotto(true); }}
+                onError={() => { setCaptchaToken(''); setCaptchaRotto(true); inArrivo.smetti('rotto'); }}
                 inArrivo={inArrivo}
               />
             </div>

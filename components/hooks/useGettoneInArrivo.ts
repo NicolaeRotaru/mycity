@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { creaGettoneInArrivo, type GettoneInArrivo } from '@/lib/auth/gettone-in-arrivo';
 
 /**
@@ -11,5 +11,10 @@ import { creaGettoneInArrivo, type GettoneInArrivo } from '@/lib/auth/gettone-in
  */
 export function useGettoneInArrivo(): GettoneInArrivo {
   const [inArrivo] = useState(creaGettoneInArrivo);
+  // Smontata la pagina, chi aspetta smette e la pagina non mostra più niente (vedi `chiudi`).
+  useEffect(() => {
+    inArrivo.apri();
+    return () => inArrivo.chiudi();
+  }, [inArrivo]);
   return inArrivo;
 }

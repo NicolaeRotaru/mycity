@@ -75,7 +75,7 @@ function TurnstileConReset(
 
     const fallito = (motivo: string) => {
       if (!vivo) return;
-      richiami.current.inArrivo?.smetti();
+      richiami.current.inArrivo?.smetti('rotto');
       richiami.current.onError?.(motivo);
     };
 
@@ -95,7 +95,7 @@ function TurnstileConReset(
           },
           'error-callback': () => fallito('Il controllo anti-bot non ha risposto.'),
           // La prova chiede un tocco nel riquadro: chi aspetta il gettone smette, e la pagina dice di toccarlo.
-          'before-interactive-callback': () => richiami.current.inArrivo?.smetti(),
+          'before-interactive-callback': () => richiami.current.inArrivo?.smetti('tocco'),
         });
       } catch {
         fallito('Il controllo anti-bot non si è aperto.');

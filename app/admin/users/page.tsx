@@ -656,10 +656,14 @@ function AdminUsersPageInner() {
    * vuoto — escono tutte da qui: e' la funzione che sa dove si e' guardato
    * davvero (`lib/admin/elenco-utenti.ts`).
    */
+  // 2/12/2026 (collaudo) — Fuori da «Archiviati» le archiviate non si contano: con 2 attive e 2 archiviate
+  // il sottotitolo diceva «2 di 4 utenti», come un elenco tagliato.
+  const fuoriArchivio = filter !== 'archiviati';
+  const archiviateCaricate = fuoriArchivio ? profiles.filter(eArchiviata).length : 0;
   const etichette = etichetteElenco({
     mostrati: filtered.length,
-    caricati: profiles.length,
-    totale: totaleUtenti,
+    caricati: profiles.length - archiviateCaricate,
+    totale: fuoriArchivio && typeof totaleUtenti === 'number' ? Math.max(0, totaleUtenti - archiviate.size) : totaleUtenti,
     tetto: TETTO_UTENTI,
     ricerca: termineMostrato,
     ambito: ambitoRicerca,

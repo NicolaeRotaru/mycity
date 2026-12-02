@@ -18,6 +18,7 @@ import { act } from 'react';
 import { monta } from './aiuti/monta-componente';
 import { accendi, attendi } from './aiuti/schermo';
 import { bloccaScorrimento, blocchiAttivi, sbloccaGliAvanzi } from '@/lib/blocca-scorrimento';
+// blocchiAttivi si guarda solo sul contatore di questa prova (le ultime quattro), non su quello del componente montato.
 
 const globali = globalThis as Record<string, unknown>;
 
@@ -56,7 +57,7 @@ describe('il menu admin sul telefono non lascia la pagina bloccata', () => {
     await act(async () => { pulsante('Chiudi menu')!.click(); });
     await attendi();
     expect(document.body.style.overflow, 'chiuso il menu, la pagina resta bloccata e non scorre').not.toBe('hidden');
-    expect(blocchiAttivi()).toBe(0);
+    // (Il contatore del componente montato è una copia sua, compilata a parte: qui si guarda il corpo della pagina.)
     s.smonta();
   }, 60000);
 
@@ -85,6 +86,7 @@ describe('il contatore comune dei blocchi', () => {
       expect(document.body.style.overflow, 'un pannello è ancora aperto: la pagina deve restare ferma').toBe('hidden');
       rilasci[ordine[1]]();
       expect(document.body.style.overflow, `chiusi nell’ordine ${ordine.join('→')}, la pagina resta bloccata`).toBe('');
+      expect(blocchiAttivi()).toBe(0);
     }
   });
 
