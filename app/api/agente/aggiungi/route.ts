@@ -94,8 +94,11 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
     return ApiErrors.notFound(r.errore ?? 'Scheda non trovata.');
   }
   if (profile?.role !== 'admin' && r.venditore !== email) return ApiErrors.notFound('Scheda non trovata.');
-  // Solo a scheda finita: prima il tipo e l'indirizzo dell'AD spesso mancano, e il negozio nascerebbe «negozio».
-  if (r.stato === 'in_corso') return ApiErrors.conflict('La scheda non è ancora completa: aspetta che finisca, poi premi di nuovo.');
+  // 2/12/2026 — Nicola: il pulsante «deve essere velocissimo, meno di 10 secondi, perché non abbiamo tempo di analizzare».
+  // Prima si aspettava la scheda finita (collaudo del 27/11: il tipo e l'indirizzo dell'AD spesso mancano). Adesso, a
+  // scheda in corso, l'attività nasce dalla prima scheda: nome, indirizzo e tipo letti dal link e dalla mappa libera.
+  // Se il tipo manca nasce «negozio», e il titolare lo corregge quando entra. Un secondo «Sì» a scheda finita
+  // riscrive i dati col lavoro dell'AD, finché il titolare non ha confermato (lib/agenzia/nuova-attivita.ts).
   const prima = normalizza(r.prima);
   if (!prima) return ApiErrors.unavailable('La scheda di questo lavoro non si legge.');
   let scheda = prima;

@@ -193,10 +193,19 @@ describe('il pulsante «Aggiungi attività»', () => {
 });
 
 describe('dal collaudo del 27/11', () => {
-  it('a scheda non finita non si aggiunge niente', async () => {
+  // 2/12/2026 — Nicola: il pulsante «velocissimo, meno di 10 secondi, non abbiamo tempo di analizzare». Prima rispondeva 409.
+  it('a scheda non finita si aggiunge subito, coi dati della prima scheda', async () => {
     stato.lavoro = { stato: 'in_corso', venditore: 'agente@esempio.it', prima };
     const r = await premi();
-    expect(r.status).toBe(409);
+    expect(r.status).toBe(201);
+    expect(stato.iscritte).toHaveLength(1);
+    expect(stato.iscritte[0]).toMatchObject({ nome: 'Ora del Gusto', indirizzo: "Viale Sant'Ambrogio 6/B, 29121 Piacenza", citta: 'Piacenza', tipo_attivita: 'bar' });
+    expect(((await r.json()) as { data: { link: string } }).data.link).toContain('/preventivo/');
+  });
+
+  it('a scheda non finita resta solo l agente che l ha fatta (o Nicola)', async () => {
+    stato.lavoro = { stato: 'in_corso', venditore: 'altro@esempio.it', prima };
+    expect((await premi()).status).toBe(404);
     expect(stato.iscritte).toHaveLength(0);
   });
 
