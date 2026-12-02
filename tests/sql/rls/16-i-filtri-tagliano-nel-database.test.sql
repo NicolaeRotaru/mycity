@@ -23,12 +23,14 @@ INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
   ('bbbbbbbb-0000-0000-0000-00000000000b', 'chiuso@test.it', '{"role":"seller"}'),
   ('cccccccc-0000-0000-0000-00000000000c', 'senzaorari@test.it', '{"role":"seller"}');
 
--- Un negozio aperto ORA: la fascia copre l'intera giornata di oggi.
+-- Un negozio aperto ORA: la fascia copre l'intera giornata di oggi. «24:00» e non «23:59»: le fasce
+-- sono [apre, chiude), e con «23:59» il negozio era chiuso nell'ultimo minuto (la CI delle 23:59 del
+-- 1/12/2026 è uscita rossa per questo). La 231 legge «24:00» come mezzanotte, come lib/store-hours.ts.
 UPDATE public.profiles
    SET is_approved = true, visibile_senza_abbonamento = true, approval_status = 'approved', store_name = 'Sempre Aperto',
        store_hours = jsonb_build_object(
          lower(to_char(now() AT TIME ZONE 'Europe/Rome', 'Dy')),
-         '[["00:00","23:59"]]'::jsonb
+         '[["00:00","24:00"]]'::jsonb
        )
  WHERE id = 'aaaaaaaa-0000-0000-0000-00000000000a';
 
