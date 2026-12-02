@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { cosaMancaDopoLaModifica, type ProdottoAttuale } from '@/lib/products/prontoPerLaVendita';
@@ -30,6 +30,8 @@ vi.mock('@/lib/supabase/client', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'tok' } } }), getUser: async () => ({ data: { user: { id: 's1' } } }) } },
 }));
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+// jsdom non sa scorrere la pagina: il modulo ci prova quando qualcosa manca.
+Element.prototype.scrollIntoView = function scrollIntoView() {} as never;
 
 const FRASE_ALLERGENI = 'Per salvare aggiungi gli allergeni. Se non ne contiene, scrivi «Nessuno dei 14 allergeni».';
 const FRASE_INGREDIENTI = 'Per salvare aggiungi gli ingredienti.';
@@ -115,12 +117,16 @@ const FOCACCIA_NEL_MODULO = (attributes: Record<string, unknown>) => ({
   attributes, tags: [], status: 'available', variants: [],
 });
 
+const montati: { unmount: () => void }[] = [];
+afterEach(() => { while (montati.length > 0) montati.pop()!.unmount(); });
+
 async function monta(attributes: Record<string, unknown>) {
   const onSubmit = vi.fn();
   const { default: ProductForm } = await import('@/components/seller/ProductForm');
   const div = document.createElement('div');
   document.body.appendChild(div);
   const root = createRoot(div);
+  montati.push(root);
   await act(async () => {
     root.render(createElement(ProductForm, {
       mode: 'edit', categories: CATEGORIE as never, aiAccesa: false, sellerOffersExpress: false,
@@ -129,7 +135,7 @@ async function monta(attributes: Record<string, unknown>) {
   });
   const salva = [...div.querySelectorAll('button')].find((b) => /Salva modifiche/.test(b.textContent ?? ''));
   expect(salva, 'controprova: il tasto «Salva modifiche» deve essere a video').toBeTruthy();
-  return { div, root, onSubmit, salva: salva! };
+  return { div, onSubmit, salva: salva! };
 }
 
 const attesa = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
@@ -140,6 +146,7 @@ async function premi(b: HTMLElement) {
 }
 
 async function scrivi(el: HTMLInputElement, valore: string) {
+  expect(el, 'controprova: il campo deve essere a video').toBeTruthy();
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, valore);
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -147,6 +154,7 @@ async function scrivi(el: HTMLInputElement, valore: string) {
 }
 
 async function scegli(sel: HTMLSelectElement, valore: string) {
+  expect(sel, 'controprova: la sottocategoria deve essere a video').toBeTruthy();
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, valore);
     sel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -155,7 +163,7 @@ async function scegli(sel: HTMLSelectElement, valore: string) {
 
 describe('il modulo: dice cosa aggiungere e non manda quello che il database rifiuterebbe', () => {
   it('focaccia in vendita senza allergeni, cambio solo del prezzo: si salva, e gli attributi non partono cambiati', async () => {
-    const { div, root, onSubmit, salva } = await monta({ peso: '300 g' });
+    const { div, onSubmit, salva } = await monta({ peso: '300 g' });
     await scrivi(div.querySelector('input[name="price"]') as HTMLInputElement, '4.2');
     // Una casella spuntata e tolta: lascia `bio: false`, che per il database e' un cambio.
     const bio = div.querySelector('#attr-bio') as HTMLInputElement;
@@ -168,42 +176,37 @@ describe('il modulo: dice cosa aggiungere e non manda quello che il database rif
     expect(Number(payload.price)).toBe(4.2);
     if ('attributes' in payload) expect(payload.attributes).toStrictEqual({ peso: '300 g' });
     expect(div.textContent).not.toContain('Per salvare');
-    root.unmount();
   });
 
   it('stessa focaccia spostata da «Pane» a «Dolci»: il modulo dice di aggiungere gli allergeni e non manda niente', async () => {
-    const { div, root, onSubmit, salva } = await monta({ peso: '300 g' });
+    const { div, onSubmit, salva } = await monta({ peso: '300 g' });
     await scegli(div.querySelector('#sottocategoria-prodotto') as HTMLSelectElement, 'dolci');
     await premi(salva);
     expect(onSubmit).not.toHaveBeenCalled();
     expect(div.textContent).toContain(FRASE_ALLERGENI);
-    root.unmount();
   });
 
   it('stessa focaccia col peso cambiato: il modulo dice di aggiungere gli allergeni e non manda niente', async () => {
-    const { div, root, onSubmit, salva } = await monta({ peso: '300 g' });
+    const { div, onSubmit, salva } = await monta({ peso: '300 g' });
     await scrivi(div.querySelector('#attr-peso') as HTMLInputElement, '500 g');
     await premi(salva);
     expect(onSubmit).not.toHaveBeenCalled();
     expect(div.textContent).toContain(FRASE_ALLERGENI);
-    root.unmount();
   });
 
   it('con «Nessuno dei 14 allergeni» ma senza ingredienti: dice di aggiungere gli ingredienti', async () => {
-    const { div, root, onSubmit, salva } = await monta({ allergeni: 'Nessuno dei 14 allergeni' });
+    const { div, onSubmit, salva } = await monta({ allergeni: 'Nessuno dei 14 allergeni' });
     await scegli(div.querySelector('#sottocategoria-prodotto') as HTMLSelectElement, 'dolci');
     await premi(salva);
     expect(onSubmit).not.toHaveBeenCalled();
     expect(div.textContent).toContain(FRASE_INGREDIENTI);
-    root.unmount();
   });
 
   it('con «Nessuno dei 14 allergeni» e gli ingredienti: lo spostamento si salva', async () => {
-    const { div, root, onSubmit, salva } = await monta({ allergeni: 'Nessuno dei 14 allergeni', ingredienti: 'Farina, acqua, olio, sale' });
+    const { div, onSubmit, salva } = await monta({ allergeni: 'Nessuno dei 14 allergeni', ingredienti: 'Farina, acqua, olio, sale' });
     await scegli(div.querySelector('#sottocategoria-prodotto') as HTMLSelectElement, 'dolci');
     await premi(salva);
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect((onSubmit.mock.calls[0][0] as Record<string, unknown>).category_id).toBe('dolci');
-    root.unmount();
   });
 });
