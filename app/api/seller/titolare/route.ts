@@ -7,6 +7,7 @@ import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { logger } from '@/lib/logger';
 import { controlloEta } from '@/lib/maggiore-eta';
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
+import { cosaMancaAlNegozioPerLApprovazione, inUnaFrase } from '@/lib/admin/regole-approvazione';
 
 export const runtime = 'nodejs';
 
@@ -67,7 +68,7 @@ export const PATCH = withAuthRateLimit(
     const admin = getAdminSupabase();
     const { data: attuale, error: errLettura } = await admin
       .from('profiles')
-      .select(`role, approval_status, store_name, ${Object.values(COLONNE).join(', ')}`)
+      .select(`role, approval_status, store_name, business_vat_number, ${Object.values(COLONNE).join(', ')}`)
       .eq('id', user.id)
       .maybeSingle();
     if (errLettura) {
@@ -121,10 +122,15 @@ export const PATCH = withAuthRateLimit(
     const primaVoltaInAttesa =
       att.approval_status === 'pending' && Object.keys(nuovi).some((k) => String(att[k] ?? '').trim() === '');
     if (primaVoltaInAttesa) {
+      // 2/12/2026 — «ora si può approvare» solo se è vero: al negozio entrato dal link manca spesso la partita
+      // IVA, e Nicola premeva «Approva» per leggere «manca la partita IVA» (lib/admin/regole-approvazione.ts).
+      const ancora = cosaMancaAlNegozioPerLApprovazione({ ...att, ...nuovi });
       try {
         await notifyAdmins(
           'Dati del titolare inseriti',
-          `${att.store_name ?? 'Un negozio in attesa'} ha scritto i dati di chi firma: ora si può approvare da Utenti.`,
+          ancora.length === 0
+            ? `${att.store_name ?? 'Un negozio in attesa'} ha scritto i dati di chi firma: ora si può approvare da Utenti.`
+            : `${att.store_name ?? 'Un negozio in attesa'} ha scritto i dati di chi firma. Per approvarlo manca ancora ${inUnaFrase(ancora)}: glielo chiede la sua pagina.`,
           '/admin/users',
         );
       } catch (errore) {

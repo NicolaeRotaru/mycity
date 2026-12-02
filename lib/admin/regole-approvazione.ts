@@ -139,6 +139,43 @@ export function partitaIvaValida(grezza: string | null | undefined): boolean {
 
 const presente = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
 
+/** Chi firma per il negozio: le quattro colonne che l'approvazione pretende, col nome detto a voce. */
+type ColonnaDiChiFirma = 'legal_first_name' | 'legal_last_name' | 'legal_fiscal_code' | 'legal_birth_date';
+const DATI_DI_CHI_FIRMA: ReadonlyArray<[ColonnaDiChiFirma, string]> = [
+  ['legal_first_name', 'nome'],
+  ['legal_last_name', 'cognome'],
+  ['legal_fiscal_code', 'codice fiscale'],
+  ['legal_birth_date', 'data di nascita'],
+];
+
+/**
+ * 2/12/2026 — COSA MANCA AL NEGOZIO PER ESSERE APPROVATO, DETTO AL NEGOZIANTE.
+ *
+ * Nicola, 2/12: «occupati di tutto il filone», dall'agente che inserisce il negozio fino al cliente che
+ * compra. Nel database vero il titolare che conferma dal link poi non torna: «Te La Do Io La Merenda» ha
+ * confermato il 30/11 alle 14:35 ed è fermo senza partita IVA né dati di chi firma. La sua pagina d'attesa
+ * gli diceva «Ultimo passo: i dati di chi firma» e non chiedeva la partita IVA, che l'approvazione pretende
+ * prima di tutto: scritti i dati, Nicola premeva «Approva» e leggeva «manca la partita IVA».
+ *
+ * Qui la stessa regola di `motivoPerNonApprovare`, in parole per chi la deve riempire: un elenco vuoto vuol
+ * dire che per quel lato Nicola può approvare. Le due funzioni leggono le stesse colonne (una prova le tiene
+ * d'accordo), così la pagina del negozio non può più promettere «ultimo passo» quando ne manca un altro.
+ */
+export function cosaMancaAlNegozioPerLApprovazione(p: Pick<ProfiloDaApprovare, 'business_vat_number' | ColonnaDiChiFirma>): string[] {
+  const manca: string[] = [];
+  if (!presente(p.business_vat_number)) manca.push('la partita IVA');
+  else if (!partitaIvaValida(p.business_vat_number)) manca.push('una partita IVA valida (11 cifre: quella scritta non torna)');
+  const firma = DATI_DI_CHI_FIRMA.filter(([c]) => !presente(p[c])).map(([, nome]) => nome);
+  if (firma.length > 0) manca.push(`i dati di chi firma (${firma.join(', ')})`);
+  return manca;
+}
+
+/** L'elenco detto in una frase: «la partita IVA e i dati di chi firma (nome, cognome)». */
+export function inUnaFrase(voci: readonly string[]): string {
+  if (voci.length <= 1) return voci[0] ?? '';
+  return `${voci.slice(0, -1).join(', ')} e ${voci[voci.length - 1]}`;
+}
+
 export type AzioneCheApprova = 'approve' | 'reactivate';
 
 /**
@@ -192,13 +229,7 @@ export function motivoPerNonApprovare(
      * I dati il negoziante li scrive subito dopo l'invio, nella pagina «Richiesta in valutazione»
      * di /sell (components/seller/DatiDelTitolare, PATCH /api/seller/titolare, col controllo dei 18 anni).
      */
-    const titolare: Array<[keyof ProfiloDaApprovare, string]> = [
-      ['legal_first_name', 'nome'],
-      ['legal_last_name', 'cognome'],
-      ['legal_fiscal_code', 'codice fiscale'],
-      ['legal_birth_date', 'data di nascita'],
-    ];
-    const mancaDelTitolare = titolare.filter(([c]) => !presente(p[c])).map(([, nome]) => nome);
+    const mancaDelTitolare = DATI_DI_CHI_FIRMA.filter(([c]) => !presente(p[c])).map(([, nome]) => nome);
     if (mancaDelTitolare.length > 0) {
       // Secondo collaudo: un negozio sospeso non apre /sell né la rotta del titolare, quindi da solo
       // non li può scrivere. Il messaggio non lo manda in un posto che per lui è chiuso.

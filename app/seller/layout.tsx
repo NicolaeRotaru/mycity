@@ -16,6 +16,7 @@ import { Store, Mail, Home, Pencil, X, PauseCircle, Clock, ArrowLeft } from 'luc
 // tratteniamo davvero, cosi' il giorno che cambia questa pagina non resta indietro.
 import { FRASE_PREZZO_NEGOZI } from '@/app/seller/earnings/commissione';
 import { percorsoInRevisione } from '@/lib/auth/decisione-portiere';
+import { cosaMancaAlNegozioPerLApprovazione, inUnaFrase } from '@/lib/admin/regole-approvazione';
 import { PERCORSO_ABBONAMENTO, hrefServizio } from '@/lib/agenzia/indirizzi-servizi';
 import { SERVIZI_AGENZIA } from '@/lib/agenzia/preventivo';
 import { ETICHETTE_SERVIZI } from '@/components/seller/servizi-nel-menu';
@@ -36,6 +37,12 @@ type StatoRichiestaNegozio = {
   approval_status: string | null;
   approval_requested_at: string | null;
   rejection_reason: string | null;
+  // 2/12/2026 — Per dire al negozio in attesa cosa manca all'approvazione (lib/admin/regole-approvazione.ts).
+  business_vat_number?: string | null;
+  legal_first_name?: string | null;
+  legal_last_name?: string | null;
+  legal_fiscal_code?: string | null;
+  legal_birth_date?: string | null;
 };
 
 export default function SellerLayout({ children }: { children: React.ReactNode }) {
@@ -54,7 +61,7 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
     queryFn: async (): Promise<StatoRichiestaNegozio> => {
       const { data, error } = await supabase
         .from('profiles')
-        .select('approval_status, approval_requested_at, rejection_reason')
+        .select('approval_status, approval_requested_at, rejection_reason, business_vat_number, legal_first_name, legal_last_name, legal_fiscal_code, legal_birth_date')
         .eq('id', profileId)
         .single();
       if (error) throw error;
@@ -70,6 +77,8 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
   // pausa (né in caricamento né in errore) e il dato è vuoto, e la frase
   // definitiva «non ci è ancora arrivata» sarebbe una notizia falsa.
   const statoIllegibile = daLeggereLaRichiesta && richiesta.status !== 'success' && !statoRichiesta;
+  // 2/12/2026 — Cosa manca per approvarlo, letto davvero; se la lettura non riesce non si dice niente (lato prudente).
+  const mancaPerApprovare = statoRichiesta ? cosaMancaAlNegozioPerLApprovazione(statoRichiesta) : null;
   // 28/11/2026 — Chi ha accettato il preventivo ha già l'abbonamento mentre aspetta l'approvazione: il pulsante
   // «Scegli l'abbonamento» si mostra solo a chi risulta senza. Se la lettura non riesce non si mostra (lato prudente).
   const { data: preventivoInAttesa } = useQuery({
@@ -269,6 +278,8 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
         <p className="mb-4 rounded-xl border border-accent-200 bg-accent-50 px-3 py-2 text-sm text-ink-700">
           Il tuo negozio è in verifica: intanto prepari i tuoi prodotti e scegli l’abbonamento ai servizi. Sul marketplace
           non si vede niente finché non è approvato e attivo.{' '}
+          <Link href="/seller/profile" className="font-semibold underline">Dati del negozio</Link>
+          {' · '}
           <Link href="/seller/products" className="font-semibold underline">I tuoi prodotti</Link>
           {' · '}
           <Link href={PERCORSO_ABBONAMENTO} className="font-semibold underline">L’abbonamento</Link>
@@ -279,9 +290,7 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
             </span>
           ))}
           {' · '}
-          {/* 25/11/2026 — Il modulo corto non chiede chi firma: si scrive sotto «Richiesta in valutazione». */}
-          <Link href="/sell" className="font-semibold underline">Dati di chi firma</Link>
-          {' · '}
+          {/* 2/12/2026 — Chi firma si scrive in «Dati del negozio», insieme alla partita IVA (prima il link era /sell). */}
           <Link href="/seller/dashboard" className="font-semibold underline">Pagina d’attesa</Link>
         </p>
         {children}
@@ -302,15 +311,17 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
             Stiamo verificando i dati della tua attività. La dashboard sarà disponibile non appena
             il nostro team avrà approvato la richiesta (entro 48 ore lavorative).
           </p>
-          {isPending && richiestaInviata && (
-            <p className="text-sm text-ink-600 mb-4 max-w-md mx-auto">
-              Se non l&apos;hai ancora fatto, scrivi i dati di chi firma per l&apos;attività: senza quelli non possiamo approvare.
+          {/* 2/12/2026 — Prima: «se non l'hai fatto, scrivi i dati di chi firma». Al titolare entrato dal link
+              manca anche la partita IVA, che l'approvazione pretende: adesso l'elenco vero, dalla regola di chi approva. */}
+          {isPending && richiestaInviata && mancaPerApprovare && mancaPerApprovare.length > 0 && (
+            <p className="text-sm font-semibold text-ink-900 mb-f3 max-w-md mx-auto rounded-lg bg-accent-50 border border-accent-200 px-f2 py-f1">
+              Per approvare il tuo negozio ci manca {inUnaFrase(mancaPerApprovare)}. Li scrivi in «Dati del negozio».
             </p>
           )}
           <div className="flex flex-wrap gap-2 justify-center text-sm mt-4">
+            {isPending && richiestaInviata && <Button href="/seller/profile">Dati del negozio</Button>}
             {isPending && richiestaInviata && <Button href="/seller/products">Prepara i tuoi prodotti</Button>}
             {isPending && richiestaInviata && senzaAbbonamento && <Button href={PERCORSO_ABBONAMENTO}>Scegli l’abbonamento</Button>}
-            {isPending && richiestaInviata && <Button href="/sell" variant="secondary" icon={Pencil}>Dati di chi firma</Button>}
             <Button href="/sell" variant="secondary" icon={Pencil}>Modifica richiesta</Button>
             <Button href="/?shop=1" icon={Home}>Vai al marketplace</Button>
             <Button href="/contact" variant="secondary" icon={Mail}>Contatti</Button>

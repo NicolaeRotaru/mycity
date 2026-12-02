@@ -4,7 +4,7 @@ import { withAuthRateLimit } from '@/lib/api/middleware';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { ApiErrors } from '@/lib/api/responses';
 import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
-import { normalizzaPartitaIva, partitaIvaValida } from '@/lib/admin/regole-approvazione';
+import { cosaMancaAlNegozioPerLApprovazione, inUnaFrase, normalizzaPartitaIva, partitaIvaValida } from '@/lib/admin/regole-approvazione';
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 import { logger } from '@/lib/logger';
 
@@ -27,11 +27,17 @@ export const runtime = 'nodejs';
  *  · la scrittura si rifà condizionata (ruolo e colonna vuota): due invii insieme
  *    ne scrivono uno solo.
  * Gli amministratori ricevono un avviso, così la possono guardare.
+ *
+ * 2/12/2026 — Anche il negozio IN ATTESA che ha già mandato la richiesta: è il titolare entrato dal link
+ * del preventivo, che l'agente ha iscritto senza partita IVA (la scheda non la trova). Il modulo /sell gli
+ * mostra «Richiesta in valutazione» e la partita IVA, che l'approvazione pretende, non gliela chiedeva da
+ * nessuna parte se non rimandando tutta la richiesta. Le stesse regole: una volta sola, solo se manca.
+ * Chi è in attesa senza aver mandato la richiesta resta su /sell, col modulo intero.
  */
 
 const Corpo = z.object({ partitaIva: z.string().min(1).max(32) });
 
-const STATI_AMMESSI = ['approved', 'suspended'] as const;
+const STATI_AMMESSI = ['approved', 'suspended', 'pending'] as const;
 
 const vuota = (v: unknown) => v == null || (typeof v === 'string' && v.trim() === '');
 
@@ -56,7 +62,7 @@ export const POST = withAuthRateLimit(
     const admin = getAdminSupabase();
     const { data: profilo, error: errLettura } = await admin
       .from('profiles')
-      .select('role, approval_status, business_vat_number, store_name')
+      .select('role, approval_status, approval_requested_at, business_vat_number, store_name, legal_first_name, legal_last_name, legal_fiscal_code, legal_birth_date')
       .eq('id', user.id)
       .maybeSingle();
     if (errLettura) {
@@ -65,8 +71,9 @@ export const POST = withAuthRateLimit(
     }
     if (!profilo) return ApiErrors.notFound('Profilo non trovato');
     if (profilo.role !== 'seller') return ApiErrors.forbidden('Solo un negozio può inserire la partita IVA.');
-    if (!(STATI_AMMESSI as readonly string[]).includes(String(profilo.approval_status))) {
-      return ApiErrors.conflict('Il tuo negozio non è ancora approvato: la partita IVA si mette nel modulo di richiesta (/sell).');
+    const inAttesa = profilo.approval_status === 'pending';
+    if (!(STATI_AMMESSI as readonly string[]).includes(String(profilo.approval_status)) || (inAttesa && !profilo.approval_requested_at)) {
+      return ApiErrors.conflict('Prima manda la richiesta per vendere su MyCity: la partita IVA si mette nel modulo di richiesta (/sell).');
     }
     if (!vuota(profilo.business_vat_number)) {
       return ApiErrors.conflict("La partita IVA c'è già. Per cambiarla scrivi all'assistenza.");
@@ -78,6 +85,8 @@ export const POST = withAuthRateLimit(
       .eq('id', user.id)
       .eq('role', 'seller')
       .in('approval_status', [...STATI_AMMESSI])
+      // In attesa solo con la richiesta mandata, anche nella scrittura (come il controllo qui sopra).
+      .or('approval_status.neq.pending,approval_requested_at.not.is.null')
       .or('business_vat_number.is.null,business_vat_number.eq.');
     if (error) {
       logger.error('[seller-partita-iva] scrittura fallita', { userId: user.id, message: error.message });
@@ -88,9 +97,14 @@ export const POST = withAuthRateLimit(
     }
 
     try {
+      const ancora = inAttesa ? cosaMancaAlNegozioPerLApprovazione({ ...profilo, business_vat_number: piva }) : [];
       await notifyAdmins(
         'Partita IVA inserita da un negozio',
-        `${profilo.store_name ?? 'Un negozio'} ha inserito la partita IVA dal suo pannello: controllala nella sua scheda.`,
+        !inAttesa
+          ? `${profilo.store_name ?? 'Un negozio'} ha inserito la partita IVA dal suo pannello: controllala nella sua scheda.`
+          : ancora.length === 0
+            ? `${profilo.store_name ?? 'Un negozio in attesa'} ha inserito la partita IVA: ora ha tutto, si può approvare da Utenti.`
+            : `${profilo.store_name ?? 'Un negozio in attesa'} ha inserito la partita IVA. Per approvarlo manca ancora ${inUnaFrase(ancora)}: glielo chiede la sua pagina.`,
         '/admin/users',
         { unaVoltaPer: `partita-iva:${user.id}` },
       );

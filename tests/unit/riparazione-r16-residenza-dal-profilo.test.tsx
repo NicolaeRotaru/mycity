@@ -133,20 +133,41 @@ describe('R16-010 · la residenza non si precompila con l’indirizzo del profil
     };
     const radice = await monta('@/app/sell/page');
     expect(radice.querySelector('[data-prova="dati-del-titolare"]'), 'la pagina d’attesa non chiede i dati del titolare').not.toBeNull();
-    expect(radice.textContent).toContain('Ultimo passo');
+    expect(radice.textContent).toContain('Per approvare il tuo negozio ci manca');
+    expect(radice.textContent).toContain('i dati di chi firma');
     expect(stato.inizialiTitolare).toMatchObject({ legalResidenceAddr: '', legalResidenceCity: '', legalResidenceZip: '' });
   });
 
-  it('salvati i dati di chi firma, la riga «Ultimo passo» sparisce', async () => {
-    stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-11-25T08:00:00Z' };
+  it('salvati i dati di chi firma, la pagina non li chiede più (con la partita IVA già scritta, non chiede niente)', async () => {
+    stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-11-25T08:00:00Z', business_vat_number: '01234567897' };
     const radice = await monta('@/app/sell/page');
-    expect(radice.textContent).toContain('Ultimo passo');
+    expect(radice.textContent).toContain('i dati di chi firma');
     stato.profilo = {
       ...stato.profilo,
       legal_first_name: 'Mario', legal_last_name: 'Rossi', legal_fiscal_code: 'RSSMRA80E05G535X', legal_birth_date: '1980-05-05',
     };
     expect(stato.quandoSalvati, 'il riquadro non avvisa la pagina quando ha salvato').toBeTypeOf('function');
     await act(async () => { stato.quandoSalvati!(); await new Promise((r) => setTimeout(r, 60)); });
-    expect(radice.textContent, 'la pagina chiede ancora i dati appena salvati').not.toContain('Ultimo passo');
+    expect(radice.textContent, 'la pagina chiede ancora i dati appena salvati').not.toContain('Per approvare il tuo negozio ci manca');
+  });
+
+  /**
+   * 2/12/2026 — Il titolare entrato dal link del preventivo non ha la partita IVA (l'agente lo iscrive dalla
+   * scheda, che non la trova). La pagina gli diceva «Ultimo passo: i dati di chi firma»: li scriveva, la riga
+   * spariva, e Nicola all'approvazione leggeva «manca la partita IVA». Nel database vero, «Te La Do Io La
+   * Merenda» è fermo così dal 30/11.
+   */
+  it('senza partita IVA, salvati i dati di chi firma, la pagina chiede ancora la partita IVA e dove scriverla', async () => {
+    stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-11-30T13:35:00Z' };
+    const radice = await monta('@/app/sell/page');
+    expect(radice.textContent).toContain('la partita IVA e i dati di chi firma');
+    stato.profilo = {
+      ...stato.profilo,
+      legal_first_name: 'Mario', legal_last_name: 'Rossi', legal_fiscal_code: 'RSSMRA80E05G535X', legal_birth_date: '1980-05-05',
+    };
+    await act(async () => { stato.quandoSalvati!(); await new Promise((r) => setTimeout(r, 60)); });
+    expect(radice.textContent).toContain('Per approvare il tuo negozio ci manca la partita IVA');
+    expect(radice.textContent).not.toContain('i dati di chi firma');
+    expect(radice.querySelector('a[href="/seller/profile"]'), 'la pagina non dice dove si scrive la partita IVA').not.toBeNull();
   });
 });

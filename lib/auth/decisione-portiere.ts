@@ -253,8 +253,14 @@ export const PAGINA_ATTESA_NEGOZIO = '/seller/dashboard';
  * (Nicola: «Sì, li prepara subito») e restano invisibili finché il negozio non è in vetrina.
  * Il vecchio /seller/preventivo non serve più qui: il portiere lo rimanda ai nuovi indirizzi prima
  * di guardare chi è (lib/agenzia/indirizzi-servizi.ts).
+ *
+ * 2/12/2026 — Anche «Dati del negozio» (/seller/profile). Il titolare che conferma dal link entra in
+ * revisione, e per farsi approvare deve scrivere partita IVA e dati di chi firma; per la vetrina servono
+ * orari, telefono e posizione sulla mappa. Tutti stanno in quella pagina, che il portiere gli chiudeva:
+ * poteva preparare i prodotti ma non dire quando è aperto, e la vetrina andava online vuota il giorno
+ * dell'approvazione. Le rotte che salvano lì accettavano già un negozio in attesa.
  */
-export const PERCORSI_IN_REVISIONE = [PERCORSO_ABBONAMENTO, PERCORSO_SERVIZI, '/seller/products'] as const;
+export const PERCORSI_IN_REVISIONE = [PERCORSO_ABBONAMENTO, PERCORSO_SERVIZI, '/seller/products', '/seller/profile'] as const;
 
 /** Dentro i prodotti, le pagine fatte solo di strumenti che si attivano con l'approvazione (collaudo del 24/11). */
 const PERCORSI_SOLO_DA_APPROVATO = ['/seller/products/ai-batch'] as const;

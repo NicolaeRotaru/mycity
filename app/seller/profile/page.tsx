@@ -3,7 +3,7 @@
 import { QUANDO_SI_PUO_LA_VELOCE, VELOCE_IN_MINUTI } from '@/lib/promessa-consegna';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Zap, Palette, CheckCircle2 } from 'lucide-react';
+import { ExternalLink, Zap, Palette, CheckCircle2, Clock } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import { LoadingState } from '@/components/ui/LoadingState';
@@ -20,6 +20,9 @@ import PushNotificationOptIn from '@/components/PushNotificationOptIn';
 import DatiPerIBonifici from '@/components/seller/DatiPerIBonifici';
 import DatiDelTitolare from '@/components/seller/DatiDelTitolare';
 import CanaliDelNegozio from '@/components/seller/CanaliDelNegozio';
+import PartitaIvaDelNegozio from '@/components/seller/PartitaIvaDelNegozio';
+import { cosaMancaAlNegozioPerLApprovazione, inUnaFrase } from '@/lib/admin/regole-approvazione';
+import { cosaMancaAllaVetrina } from '@/lib/seller/cosa-manca-alla-vetrina';
 import { dentroLAreaServita, FRASE_NEGOZIO_FUORI_AREA } from '@/lib/ordini/zona-di-consegna';
 
 class PosizioneFuoriArea extends Error {
@@ -119,6 +122,12 @@ export default function SellerProfilePage() {
   // Resta tipato come «può mancare» perché la pagina lo legge già con `?.` in una ventina di punti,
   // e cambiare quello sarebbe una riscrittura che non c'entra con questo difetto.
   const profile = vistaqueryProfile.dati;
+  // 2/12/2026 — La pagina si apre anche al negozio in verifica (lib/auth/decisione-portiere.ts): la riga in
+  // cima dice il vero, e cosa manca per l'approvazione e per la vetrina, con le stesse regole di chi approva.
+  const approvato = Boolean(profile?.is_approved);
+  const mancaPerApprovare = approvato || !profile ? [] : cosaMancaAlNegozioPerLApprovazione(profile);
+  const mancaAllaVetrina = profile ? cosaMancaAllaVetrina(profile) : [];
+  const senzaPartitaIva = !profile?.business_vat_number || String(profile.business_vat_number).trim() === '';
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -140,9 +149,38 @@ export default function SellerProfilePage() {
         )}
       </div>
 
-      <div className="bg-olive-50 border border-olive-200 rounded-lg p-4 text-olive-800 text-sm flex items-center gap-2">
-        <CheckCircle2 size={16} aria-hidden className="shrink-0" /> Negozio attivo · I tuoi prodotti sono visibili nel marketplace
-      </div>
+      {approvato ? (
+        <div className="bg-olive-50 border border-olive-200 rounded-lg p-4 text-olive-800 text-sm flex items-center gap-2">
+          <CheckCircle2 size={16} aria-hidden className="shrink-0" /> Negozio attivo · I tuoi prodotti sono visibili nel marketplace
+        </div>
+      ) : (
+        <div role="status" className="bg-accent-50 border border-accent-200 rounded-lg p-f3 text-ink-800 text-sm space-y-f1">
+          <p className="flex items-center gap-f1 font-semibold text-ink-900">
+            <Clock size={16} aria-hidden className="shrink-0" /> Negozio in verifica · Sul marketplace non si vede ancora niente
+          </p>
+          <p>
+            {mancaPerApprovare.length > 0
+              ? `Per approvarlo ci manca ${inUnaFrase(mancaPerApprovare)}: li scrivi qui sotto.`
+              : 'Per l’approvazione hai scritto tutto: la verifichiamo e ti avvisiamo.'}
+          </p>
+        </div>
+      )}
+      {mancaAllaVetrina.length > 0 && (
+        <p className="rounded-lg border border-cream-300 bg-white px-f3 py-f2 text-sm text-ink-700">
+          Perché i clienti possano ordinare, alla tua vetrina manca {inUnaFrase(mancaAllaVetrina)}: si scrivono in «Contatti e orari».
+        </p>
+      )}
+
+      {/* 2/12/2026 — La partita IVA, una volta sola: senza, il negozio non si approva. */}
+      {senzaPartitaIva && (
+        <Card variant="elevated" radius="2xl" padding="lg">
+          <h2 className="font-semibold text-ink-900 mb-1">Partita IVA</h2>
+          <p className="text-sm text-ink-500 mb-f3">
+            Serve per approvare il negozio, e i clienti la leggono in «Venduto da». Si scrive una volta: per cambiarla dopo, scrivi all&apos;assistenza.
+          </p>
+          <PartitaIvaDelNegozio quandoSalvata={() => { qc.invalidateQueries({ queryKey: queryKeys.seller.profile }); invalidaProfiloDiChiEntrato(qc); }} />
+        </Card>
+      )}
 
       {/* 24/11/2026 — Nicola: «lo metti nelle impostazioni, però è sempre visibile». Il piano sta
           qui, in cima alle impostazioni, e in fondo al menu sotto il nome del negozio. */}
