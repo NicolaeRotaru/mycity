@@ -1,7 +1,7 @@
 import { orariImpostati } from '@/lib/store-hours';
 
 /**
- * 2/12/2026 — COSA MANCA ALLA VETRINA PERCHÉ UN CLIENTE POSSA ORDINARE, DETTO AL NEGOZIANTE.
+ * 2/12/2026 — COSA MANCA PER UNA VETRINA COMPLETA, DETTO AL NEGOZIANTE.
  *
  * Nicola, 2/12: «occupati di tutto il filone». Nel database vero i negozi iscritti dagli agenti hanno solo
  * nome, tipo e indirizzo: nessuno ha orari, telefono o posizione sulla mappa. Senza orari la vetrina dice
@@ -9,6 +9,8 @@ import { orariImpostati } from '@/lib/store-hours';
  * posizione la cassa non misura la distanza e ogni ordine chiede a Nicola di guardarla a mano
  * (app/api/orders/cod/route.ts, `nonMisurati`); senza telefono il fattorino non sa chi chiamare.
  *
+ * Senza questi dati la cassa serve lo stesso (store-hours: senza orari si accetta, senza posizione l'ordine passa
+ * col controllo a mano): per questo la pagina dice «per una vetrina completa», non «per ordinare» (collaudo 2/12).
  * Un elenco vuoto vuol dire «per questi tre dati la vetrina è pronta». Non è una regola dell'approvazione:
  * quella resta in lib/admin/regole-approvazione.ts. Qui si dice solo al negoziante cosa scrivere.
  */

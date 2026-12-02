@@ -186,10 +186,24 @@ describe('Dati del negozio, per il negozio in verifica', () => {
   it('in cima dice il vero: in verifica, e cosa manca per approvarlo', async () => {
     stato.profilo = { ...IN_VERIFICA };
     const radice = await monta('@/app/seller/profile/page');
-    expect(radice.textContent).toContain('Negozio in verifica');
     expect(radice.textContent).not.toContain('Negozio attivo');
     expect(radice.textContent).toContain('Per approvarlo ci manca la partita IVA e i dati di chi firma');
+    expect(radice.textContent).toContain('La partita IVA la scrivi nel riquadro qui sotto');
     expect(radice.querySelector('input[name="partitaIva"]'), 'manca il campo della partita IVA').not.toBeNull();
+    // Il costruttore della vetrina è chiuso finché non è approvato: niente link che rimanda indietro.
+    expect(radice.querySelector('a[href="/seller/site?details=1"]')).toBeNull();
+    expect(radice.textContent).toContain('Si apre quando il negozio è approvato');
+    // Senza orari, telefono e posizione: «per una vetrina completa», non «per ordinare».
+    expect(radice.textContent).toContain('Per una vetrina completa mancano ancora gli orari di apertura, il telefono e la posizione sulla mappa');
+  });
+
+  it('una partita IVA scritta ma che non torna si corregge dalla richiesta, non da un campo che qui non c è', async () => {
+    stato.profilo = { ...IN_VERIFICA, business_vat_number: '12345678901', store_phone: '0523 1', store_lat: 45.05, store_lng: 9.69, store_hours: { mon: [{ open: '08:00', close: '12:00' }] } };
+    const radice = await monta('@/app/seller/profile/page');
+    expect(radice.textContent).toContain('una partita IVA valida');
+    expect(radice.querySelector('input[name="partitaIva"]')).toBeNull();
+    expect(radice.querySelector('a[href="/sell"]'), 'non dice dove si corregge').not.toBeNull();
+    expect(radice.textContent).not.toContain('Per una vetrina completa');
   });
 
   it('salvati i dati di chi firma, la lettura della pagina d attesa si rinfresca', async () => {
@@ -204,9 +218,13 @@ describe('Dati del negozio, per il negozio in verifica', () => {
   });
 
   it('il negozio approvato con la partita IVA non vede il riquadro, e legge «Negozio attivo»', async () => {
-    stato.profilo = { id: 'n1', role: 'seller', is_approved: true, approval_status: 'approved', store_name: 'Forno', business_vat_number: '01234567897' };
+    stato.profilo = { id: 'n1', role: 'seller', is_approved: true, approval_status: 'approved', store_name: 'Forno', business_vat_number: '01234567897',
+      store_lat: 45.05, store_lng: 9.69, store_hours: { mon: [{ open: '08:00', close: '12:00' }] } };
     const radice = await monta('@/app/seller/profile/page');
     expect(radice.textContent).toContain('Negozio attivo');
     expect(radice.querySelector('input[name="partitaIva"]')).toBeNull();
+    expect(radice.querySelector('a[href="/seller/site?details=1"]'), 'all approvato il link ai dettagli resta').not.toBeNull();
+    // Gli manca solo il telefono: il verbo va al singolare.
+    expect(radice.textContent).toContain('Per una vetrina completa manca ancora il telefono: si scrive in «Contatti e orari»');
   });
 });

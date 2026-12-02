@@ -162,12 +162,25 @@ const DATI_DI_CHI_FIRMA: ReadonlyArray<[ColonnaDiChiFirma, string]> = [
  * d'accordo), così la pagina del negozio non può più promettere «ultimo passo» quando ne manca un altro.
  */
 export function cosaMancaAlNegozioPerLApprovazione(p: Pick<ProfiloDaApprovare, 'business_vat_number' | ColonnaDiChiFirma>): string[] {
+  const d = cosaMancaInDettaglio(p);
   const manca: string[] = [];
-  if (!presente(p.business_vat_number)) manca.push('la partita IVA');
-  else if (!partitaIvaValida(p.business_vat_number)) manca.push('una partita IVA valida (11 cifre: quella scritta non torna)');
-  const firma = DATI_DI_CHI_FIRMA.filter(([c]) => !presente(p[c])).map(([, nome]) => nome);
-  if (firma.length > 0) manca.push(`i dati di chi firma (${firma.join(', ')})`);
+  if (d.partitaIva === 'manca') manca.push('la partita IVA');
+  else if (d.partitaIva === 'non-valida') manca.push('una partita IVA valida (11 cifre: quella scritta non torna)');
+  if (d.chiFirma.length > 0) manca.push(`i dati di chi firma (${d.chiFirma.join(', ')})`);
   return manca;
+}
+
+/**
+ * Lo stesso elenco, diviso per dove si rimedia: la partita IVA che manca si scrive in «Dati del negozio» (una
+ * volta sola); quella scritta ma che non torna si corregge con «Modifica la richiesta» su /sell, perché la rotta
+ * della partita IVA non la riscrive; chi firma si scrive in tutte e due le pagine (collaudo del 2/12).
+ */
+export function cosaMancaInDettaglio(p: Pick<ProfiloDaApprovare, 'business_vat_number' | ColonnaDiChiFirma>): {
+  partitaIva: 'manca' | 'non-valida' | null;
+  chiFirma: string[];
+} {
+  const partitaIva = !presente(p.business_vat_number) ? 'manca' : !partitaIvaValida(p.business_vat_number) ? 'non-valida' : null;
+  return { partitaIva, chiFirma: DATI_DI_CHI_FIRMA.filter(([c]) => !presente(p[c])).map(([, nome]) => nome) };
 }
 
 /** L'elenco detto in una frase: «la partita IVA e i dati di chi firma (nome, cognome)». */

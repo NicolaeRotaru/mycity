@@ -22,7 +22,7 @@ import DatiPerIBonifici from '@/components/seller/DatiPerIBonifici';
 import DatiDelTitolare from '@/components/seller/DatiDelTitolare';
 import CanaliDelNegozio from '@/components/seller/CanaliDelNegozio';
 import PartitaIvaDelNegozio from '@/components/seller/PartitaIvaDelNegozio';
-import { cosaMancaAlNegozioPerLApprovazione, inUnaFrase } from '@/lib/admin/regole-approvazione';
+import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase } from '@/lib/admin/regole-approvazione';
 import { cosaMancaAllaVetrina } from '@/lib/seller/cosa-manca-alla-vetrina';
 import { dentroLAreaServita, FRASE_NEGOZIO_FUORI_AREA } from '@/lib/ordini/zona-di-consegna';
 
@@ -129,6 +129,7 @@ export default function SellerProfilePage() {
   // cima dice il vero, e cosa manca per l'approvazione e per la vetrina, con le stesse regole di chi approva.
   const approvato = Boolean(profile?.is_approved);
   const mancaPerApprovare = approvato || !profile ? [] : cosaMancaAlNegozioPerLApprovazione(profile);
+  const dettaglio = profile ? cosaMancaInDettaglio(profile) : { partitaIva: null, chiFirma: [] };
   const mancaAllaVetrina = profile ? cosaMancaAllaVetrina(profile) : [];
   const senzaPartitaIva = !profile?.business_vat_number || String(profile.business_vat_number).trim() === '';
 
@@ -157,20 +158,26 @@ export default function SellerProfilePage() {
           <CheckCircle2 size={16} aria-hidden className="shrink-0" /> Negozio attivo · I tuoi prodotti sono visibili nel marketplace
         </div>
       ) : (
-        <div role="status" className="bg-accent-50 border border-accent-200 rounded-lg p-f3 text-ink-800 text-sm space-y-f1">
-          <p className="flex items-center gap-f1 font-semibold text-ink-900">
-            <Clock size={16} aria-hidden className="shrink-0" /> Negozio in verifica · Sul marketplace non si vede ancora niente
-          </p>
-          <p>
-            {mancaPerApprovare.length > 0
-              ? `Per approvarlo ci manca ${inUnaFrase(mancaPerApprovare)}: li scrivi qui sotto.`
-              : 'Per l’approvazione hai scritto tutto: la verifichiamo e ti avvisiamo.'}
-          </p>
+        // Una riga sola: sopra c'è già l'avviso «in verifica» del guscio (app/seller/layout.tsx).
+        <div role="status" className="bg-accent-50 border border-accent-200 rounded-lg p-f3 text-ink-800 text-sm flex items-start gap-f1">
+          <Clock size={16} aria-hidden className="shrink-0 mt-0.5" />
+          {mancaPerApprovare.length > 0 ? (
+            <p>
+              Per approvarlo ci manca {inUnaFrase(mancaPerApprovare)}.
+              {dettaglio.partitaIva === 'manca' && ' La partita IVA la scrivi nel riquadro qui sotto.'}
+              {dettaglio.partitaIva === 'non-valida' && (
+                <> La partita IVA la correggi con «Modifica la richiesta», nella <Link href="/sell" className="underline">pagina della richiesta</Link>.</>
+              )}
+              {dettaglio.chiFirma.length > 0 && ' I dati di chi firma li scrivi più in basso.'}
+            </p>
+          ) : (
+            <p>Per l’approvazione hai scritto tutto: la verifichiamo e ti avvisiamo.</p>
+          )}
         </div>
       )}
       {mancaAllaVetrina.length > 0 && (
         <p className="rounded-lg border border-cream-300 bg-white px-f3 py-f2 text-sm text-ink-700">
-          Perché i clienti possano ordinare, alla tua vetrina manca {inUnaFrase(mancaAllaVetrina)}: si scrivono in «Contatti e orari».
+          Per una vetrina completa {mancaAllaVetrina.length === 1 ? 'manca ancora' : 'mancano ancora'} {inUnaFrase(mancaAllaVetrina)}: {mancaAllaVetrina.length === 1 ? 'si scrive' : 'si scrivono'} in «Contatti e orari».
         </p>
       )}
 
@@ -271,12 +278,17 @@ export default function SellerProfilePage() {
               Logo, nome, copertina, descrizione e personalizzazione si gestiscono in{' '}
               <span className="font-medium text-ink-700">Costruisci il sito</span> → Dettagli negozio.
             </p>
+            {/* 2/12/2026 (collaudo) — Al negozio in verifica il costruttore della vetrina è ancora chiuso: si dice. */}
+            {!approvato ? (
+              <p className="text-sm text-ink-700 mt-f2">Si apre quando il negozio è approvato.</p>
+            ) : (
             <Link
               href="/seller/site?details=1"
               className="inline-flex items-center gap-2 mt-3 bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
             >
               <Palette size={16} aria-hidden /> Vai ai dettagli del negozio
             </Link>
+            )}
           </div>
         </div>
       </Card>

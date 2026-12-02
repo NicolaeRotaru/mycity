@@ -16,7 +16,7 @@ import { Store, Mail, Home, Pencil, X, PauseCircle, Clock, ArrowLeft } from 'luc
 // tratteniamo davvero, cosi' il giorno che cambia questa pagina non resta indietro.
 import { FRASE_PREZZO_NEGOZI } from '@/app/seller/earnings/commissione';
 import { percorsoInRevisione } from '@/lib/auth/decisione-portiere';
-import { cosaMancaAlNegozioPerLApprovazione, inUnaFrase } from '@/lib/admin/regole-approvazione';
+import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase } from '@/lib/admin/regole-approvazione';
 import { PERCORSO_ABBONAMENTO, hrefServizio } from '@/lib/agenzia/indirizzi-servizi';
 import { SERVIZI_AGENZIA } from '@/lib/agenzia/preventivo';
 import { ETICHETTE_SERVIZI } from '@/components/seller/servizi-nel-menu';
@@ -79,6 +79,7 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
   const statoIllegibile = daLeggereLaRichiesta && richiesta.status !== 'success' && !statoRichiesta;
   // 2/12/2026 — Cosa manca per approvarlo, letto davvero; se la lettura non riesce non si dice niente (lato prudente).
   const mancaPerApprovare = statoRichiesta ? cosaMancaAlNegozioPerLApprovazione(statoRichiesta) : null;
+  const partitaIvaDaCorreggere = statoRichiesta ? cosaMancaInDettaglio(statoRichiesta).partitaIva === 'non-valida' : false;
   // 28/11/2026 — Chi ha accettato il preventivo ha già l'abbonamento mentre aspetta l'approvazione: il pulsante
   // «Scegli l'abbonamento» si mostra solo a chi risulta senza. Se la lettura non riesce non si mostra (lato prudente).
   const { data: preventivoInAttesa } = useQuery({
@@ -91,6 +92,8 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
   const isPending   = isSeller && approvalStatus === 'pending';
   const isSuspended = isSeller && approvalStatus === 'suspended';
   const isRejected  = isSeller && approvalStatus === 'rejected';
+  // 2/12/2026 — Al negozio in attesa manca qualcosa per essere approvato (letto davvero, mai a lettura fallita).
+  const manca = isPending && richiestaInviata && !!mancaPerApprovare && mancaPerApprovare.length > 0;
   // Fallback per database senza migration 021/022: se non c'e' status,
   // un seller non approvato e' trattato come pending
   const pending = isSeller && !isApproved && !isSuspended && !isRejected;
@@ -307,15 +310,20 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
             <Clock size={32} className="text-accent-500" aria-hidden />
           </div>
           <h1 className="text-2xl font-extrabold text-ink-900 mb-2">Negozio in attesa di approvazione</h1>
+          {/* 2/12/2026 (collaudo) — «Stiamo verificando, entro 48 ore» non sta sopra «ci manca»: la verifica parte da lì. */}
           <p className="text-ink-600 mb-4 max-w-md mx-auto">
-            Stiamo verificando i dati della tua attività. La dashboard sarà disponibile non appena
-            il nostro team avrà approvato la richiesta (entro 48 ore lavorative).
+            {manca
+              ? 'La verifica parte appena hai scritto quello che manca: da lì ti rispondiamo entro 48 ore lavorative.'
+              : 'Stiamo verificando i dati della tua attività. La dashboard sarà disponibile non appena il nostro team avrà approvato la richiesta (entro 48 ore lavorative).'}
           </p>
           {/* 2/12/2026 — Prima: «se non l'hai fatto, scrivi i dati di chi firma». Al titolare entrato dal link
               manca anche la partita IVA, che l'approvazione pretende: adesso l'elenco vero, dalla regola di chi approva. */}
-          {isPending && richiestaInviata && mancaPerApprovare && mancaPerApprovare.length > 0 && (
+          {manca && mancaPerApprovare && (
             <p className="text-sm font-semibold text-ink-900 mb-f3 max-w-md mx-auto rounded-lg bg-accent-50 border border-accent-200 px-f2 py-f1">
-              Per approvare il tuo negozio ci manca {inUnaFrase(mancaPerApprovare)}. Li scrivi in «Dati del negozio».
+              Per approvare il tuo negozio ci manca {inUnaFrase(mancaPerApprovare)}.{' '}
+              {partitaIvaDaCorreggere
+                ? 'La partita IVA la correggi con «Modifica richiesta»; il resto lo trovi in «Dati del negozio».'
+                : 'Trovi tutto in «Dati del negozio».'}
             </p>
           )}
           <div className="flex flex-wrap gap-2 justify-center text-sm mt-4">

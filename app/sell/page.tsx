@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/Button';
 import { queryKeys, invalidaProfiloDiChiEntrato } from '@/lib/queries/keys';
 import { X, Hourglass, Home, Mail, Pencil } from 'lucide-react';
 import { tipoDelProfilo } from '@/lib/agenzia/tipi-attivita';
-import { cosaMancaAlNegozioPerLApprovazione, inUnaFrase } from '@/lib/admin/regole-approvazione';
+import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase } from '@/lib/admin/regole-approvazione';
 
 /**
  * QUANTO CI METTIAMO A RISPONDERE A CHI CHIEDE DI VENDERE — scritto una volta sola.
@@ -128,6 +128,7 @@ export default function SellPage() {
           requestedAt={profile.approval_requested_at}
           onModifica={() => setModifica(true)}
           manca={cosaMancaAlNegozioPerLApprovazione(profile)}
+          dettaglio={cosaMancaInDettaglio(profile)}
         />
         {/* 25/11/2026 — Il modulo corto non chiede chi firma: lo si chiede qui, subito dopo l'invio.
             Senza questi dati lo staff non approva (lib/admin/regole-approvazione.ts). */}
@@ -208,15 +209,15 @@ function SuspendedNotice() {
   );
 }
 
-function PendingNotice({ requestedAt, onModifica, manca }: { requestedAt: string | null; onModifica: () => void; manca: string[] }) {
+function PendingNotice({ requestedAt, onModifica, manca, dettaglio }: { requestedAt: string | null; onModifica: () => void; manca: string[]; dettaglio: ReturnType<typeof cosaMancaInDettaglio> }) {
   // 2/12/2026 — Prima: «Ultimo passo: i dati di chi firma». Al titolare entrato dal link del preventivo manca
   // anche la partita IVA, che l'approvazione pretende per prima: scritti i dati di chi firma, la riga spariva
   // e Nicola leggeva «manca la partita IVA». L'elenco viene dalla stessa regola di chi approva.
-  const mancaChiFirma = manca.some((v) => v.startsWith('i dati di chi firma'));
+  const mancaChiFirma = dettaglio.chiFirma.length > 0;
   // Una partita IVA scritta ma che non torna (dal modulo /sell) si corregge da «Modifica la richiesta»: «Dati del
   // negozio» la scrive una volta sola e risponderebbe «c'è già» (collaudo del 2/12).
-  const mancaPartitaIva = manca.includes('la partita IVA');
-  const partitaIvaDaCorreggere = manca.some((v) => v.startsWith('una partita IVA valida'));
+  const mancaPartitaIva = dettaglio.partitaIva === 'manca';
+  const partitaIvaDaCorreggere = dettaglio.partitaIva === 'non-valida';
   return (
     <div className="bg-white border-2 border-accent-200 rounded-2xl p-8 text-center">
       <div className="w-20 h-20 mx-auto rounded-2xl bg-accent-100 flex items-center justify-center mb-4">
