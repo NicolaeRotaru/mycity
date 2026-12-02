@@ -186,7 +186,7 @@ test('le frasi fisse di prima ci sono ancora, ognuna nella sua pagina', () => {
   expect(testo.breve).toContain('Sui prodotti venduti tramite MyCity resta il 10%; al banco niente. Oggi si paga in contanti, di persona.');
   expect(testo.breve).toContain('Perché il Base:'); // 27/11: le offerte stanno nella prima pagina
   for (const h of ['Voce', 'Valore', 'Quanto è sicuro', 'Fonte']) expect(testo.dati).toContain(h);
-  for (const t of Object.values(testo)) expect(t).toContain('Consigliato: Base · 300 € al mese');
+  for (const t of Object.values(testo)) expect(t).toContain('Consigliato: Base · 100 € al mese');
   const { radice: r2 } = disegna(prima());
   scegli(r2, 'online');
   expect(r2.textContent).toContain('Instagram, Facebook e TikTok li sta cercando l’AD…');

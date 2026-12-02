@@ -227,7 +227,7 @@ export default function PaginaAbbonamento() {
               <span aria-hidden>€</span>
             </span>
             <span id="scontrino-nota" className="text-xs text-ink-500">
-              {pareggio(p.prezzi[fascia] ?? 30_000, scontrinoCentesimi)
+              {pareggio(p.prezzi[fascia] ?? FASCE.base.prezzoMese, scontrinoCentesimi)
                 ? 'È una stima: scrivi il tuo e i conti sotto ogni piano si rifanno.'
                 : 'Scrivi uno scontrino in euro, per esempio 3,50, per vedere i conti.'}
             </span>

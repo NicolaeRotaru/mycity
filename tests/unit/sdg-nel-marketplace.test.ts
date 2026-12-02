@@ -29,6 +29,8 @@ const MIGRAZIONE_863 = readFileSync(path.join(RADICE, 'migrations/863_gli_abbona
 // 27/11/2026 — Si paga in contanti: la 999e riscrive la frase su come si prende l'abbonamento. È l'ultima che
 // scrive le descrizioni; la 863 e la 999d restano col testo di allora, che diceva «Si attiva dalla pagina Abbonamento».
 const MIGRAZIONE_999E = readFileSync(path.join(RADICE, 'migrations/999e_gli_abbonamenti_di_sdg_si_pagano_in_contanti.sql'), 'utf8');
+// 02/12/2026 — Prezzi 100, 200, 300: la 999zj riscrive solo nome e prezzo. La 999d resta coi prezzi di allora.
+const MIGRAZIONE_999ZJ = readFileSync(path.join(RADICE, 'migrations/999zj_i_tre_abbonamenti_di_sdg_costano_100_200_300.sql'), 'utf8');
 const FRASE_DI_ALLORA = 'Si attiva dalla pagina Abbonamento del tuo negozio, non dal carrello.';
 const descrizioneDiAllora = (descrizione: string) => descrizione.replace(FRASE_COME_SI_PRENDE, FRASE_DI_ALLORA);
 
@@ -115,9 +117,9 @@ describe('la pagina prodotto porta alla pagina Abbonamento, non al carrello', ()
 describe('i tre prodotti dicono quello che dice il listino', () => {
   it('nome e prezzo vengono da FASCE', () => {
     expect(PRODOTTI_SDG.map((p) => p.nome)).toEqual([
-      'Abbonamento Base — 300 € al mese',
-      'Abbonamento Business — 600 € al mese',
-      'Abbonamento Premium — 900 € al mese',
+      'Abbonamento Base — 100 € al mese',
+      'Abbonamento Business — 200 € al mese',
+      'Abbonamento Premium — 300 € al mese',
     ]);
     for (const p of PRODOTTI_SDG) expect(Math.round(Number(p.prezzoEuro) * 100)).toBe(FASCE[p.fascia].prezzoMese);
   });
@@ -136,17 +138,37 @@ describe('i tre prodotti dicono quello che dice il listino', () => {
     expect(MIGRAZIONE).toContain(SDG_SELLER_ID);
   });
 
-  // 27/11/2026 — Prezzi 300, 600, 900: la 999d riscrive nome, prezzo e descrizione. Se il listino cambia e
-  // la migrazione no, questa prova diventa rossa.
-  it('la migrazione 999d scrive nome, prezzo e descrizione di oggi, quelli del listino', () => {
+  // 27/11/2026 — Prezzi 300, 600, 900: la 999d riscrive nome, prezzo e descrizione. Dal 01/12 i suoi prezzi sono
+  // storia (li sostituisce la 999zj); la descrizione è quella del listino con la frase di allora.
+  it('la migrazione 999d scrive i nomi e i prezzi di allora e la descrizione del listino', () => {
     const sql = MIGRAZIONE_999D.replace(/''/g, "'");
     expect(MIGRAZIONE_999D).toContain(`p.seller_id = '${SDG_SELLER_ID}'::uuid`);
+    const diAllora: Record<string, [string, string]> = {
+      base: ['Abbonamento Base — 300 € al mese', '300.00'],
+      business: ['Abbonamento Business — 600 € al mese', '600.00'],
+      premium: ['Abbonamento Premium — 900 € al mese', '900.00'],
+    };
     for (const p of PRODOTTI_SDG) {
-      expect(sql).toContain(`('${p.id}'::uuid, '${p.nome}', '${descrizioneDiAllora(p.descrizione)}', ${p.prezzoEuro})`);
+      const [nome, prezzo] = diAllora[p.fascia];
+      expect(sql).toContain(`('${p.id}'::uuid, '${nome}', '${descrizioneDiAllora(p.descrizione)}', ${prezzo})`);
     }
-    expect(PRODOTTI_SDG.map((p) => p.prezzoEuro)).toEqual(['300.00', '600.00', '900.00']);
     expect(MIGRAZIONE_999D).toMatch(/RIESEGUIRE/);
     expect(MIGRAZIONE_999D).toMatch(/TORNA INDIETRO/);
+  });
+
+  // 02/12/2026 — Prezzi 100, 200, 300 (Nicola, in chat all'AD). La 999zj riscrive nome e prezzo, e NON la
+  // descrizione: quella della 999e («si paga in contanti») deve restare. Se il listino cambia e la migrazione
+  // no, questa prova diventa rossa.
+  it('la migrazione 999zj scrive il nome e il prezzo di oggi, quelli del listino, senza toccare la descrizione', () => {
+    expect(MIGRAZIONE_999ZJ).toContain(`p.seller_id = '${SDG_SELLER_ID}'::uuid`);
+    for (const p of PRODOTTI_SDG) {
+      expect(MIGRAZIONE_999ZJ).toContain(`('${p.id}'::uuid, '${p.nome}', ${p.prezzoEuro})`);
+    }
+    expect(PRODOTTI_SDG.map((p) => p.prezzoEuro)).toEqual(['100.00', '200.00', '300.00']);
+    expect(MIGRAZIONE_999ZJ).toMatch(/SET name = v\.name,\s+price = v\.price\s+FROM/);
+    expect(MIGRAZIONE_999ZJ).not.toMatch(/description\s*=/);
+    expect(MIGRAZIONE_999ZJ).toMatch(/RIESEGUIRE/);
+    expect(MIGRAZIONE_999ZJ).toMatch(/TORNA INDIETRO/);
   });
 
   // 24/11/2026 — Servizi da 4 a 3 (la scheda Google dentro la gestione social) e «si attiva dalla
@@ -191,7 +213,7 @@ describe('i tre prodotti dicono quello che dice il listino', () => {
         expect(p.descrizione).not.toContain('tuo negozio');
       }
     }
-    // Tocca solo le descrizioni: nome e prezzo restano quelli della 999d.
+    // Tocca solo le descrizioni: nome e prezzo li scrivono la 999d e poi la 999zj.
     expect(MIGRAZIONE_999E).toMatch(/SET description = v\.description\s+FROM/);
     expect(MIGRAZIONE_999E).not.toMatch(/\bprice\s*=/);
     expect(MIGRAZIONE_999E).toMatch(/RIESEGUIRE/);
