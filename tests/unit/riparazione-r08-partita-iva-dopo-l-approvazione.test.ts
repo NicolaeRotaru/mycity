@@ -120,7 +120,9 @@ describe('R08-002 — la partita IVA di chi è già approvato', () => {
 
   it('un negozio in attesa che non ha mandato la richiesta usa il modulo /sell: 409', async () => {
     db.profilo = { ...STORICO, approval_status: 'pending', approval_requested_at: null };
-    expect((await invia(VALIDA)).status).toBe(409);
+    const r = await invia(VALIDA);
+    expect(r.status).toBe(409);
+    expect(JSON.stringify(await r.json())).toContain('Prima manda la richiesta');
     expect(db.scritture).toBe(0);
   });
 });

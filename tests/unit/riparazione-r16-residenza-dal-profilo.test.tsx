@@ -70,6 +70,7 @@ vi.mock('@/components/seller/CanaliDelNegozio', () => ({ default: () => null }))
 const PROFILO_VECCHIO = { address: 'Via Vecchia 1', city: 'Milano', zip: '20100' };
 
 const accesi: Root[] = [];
+let ultimoQc: QueryClient | null = null;
 beforeEach(() => {
   stato.profilo = null;
   stato.valoriDelModulo = null;
@@ -88,6 +89,7 @@ async function monta(modulo: '@/app/sell/page' | '@/app/seller/profile/page') {
   const root = createRoot(radice);
   accesi.push(root);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  ultimoQc = qc;
   await act(async () => { root.render(createElement(QueryClientProvider, { client: qc }, createElement(Pagina))); });
   await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
   return radice;
@@ -169,5 +171,42 @@ describe('R16-010 · la residenza non si precompila con l’indirizzo del profil
     expect(radice.textContent).toContain('Per approvare il tuo negozio ci manca la partita IVA');
     expect(radice.textContent).not.toContain('i dati di chi firma');
     expect(radice.querySelector('a[href="/seller/profile"]'), 'la pagina non dice dove si scrive la partita IVA').not.toBeNull();
+  });
+});
+
+/**
+ * 2/12/2026 — «Dati del negozio» aperta al negozio in verifica (il titolare entrato dal link del preventivo).
+ * Collaudo del 2/12: salvati lì i dati di chi firma, la pagina d'attesa del layout (che resta montato) leggeva
+ * ancora la sua copia vecchia e diceva «ci manca i dati di chi firma». Il salvataggio deve rinfrescare anche
+ * le letture sotto ['profile'], dove sta quella del layout.
+ */
+describe('Dati del negozio, per il negozio in verifica', () => {
+  const IN_VERIFICA = { id: 'n1', role: 'seller', is_approved: false, approval_status: 'pending', approval_requested_at: '2026-11-30T13:35:00Z', store_name: 'Te La Do Io' };
+
+  it('in cima dice il vero: in verifica, e cosa manca per approvarlo', async () => {
+    stato.profilo = { ...IN_VERIFICA };
+    const radice = await monta('@/app/seller/profile/page');
+    expect(radice.textContent).toContain('Negozio in verifica');
+    expect(radice.textContent).not.toContain('Negozio attivo');
+    expect(radice.textContent).toContain('Per approvarlo ci manca la partita IVA e i dati di chi firma');
+    expect(radice.querySelector('input[name="partitaIva"]'), 'manca il campo della partita IVA').not.toBeNull();
+  });
+
+  it('salvati i dati di chi firma, la lettura della pagina d attesa si rinfresca', async () => {
+    stato.profilo = { ...IN_VERIFICA };
+    await monta('@/app/seller/profile/page');
+    const qc = ultimoQc!;
+    const chiaveDelLayout = ['profile', 'stato-richiesta-negozio', 'n1'];
+    qc.setQueryData(chiaveDelLayout, { approval_status: 'pending', approval_requested_at: IN_VERIFICA.approval_requested_at });
+    expect(qc.getQueryState(chiaveDelLayout)?.isInvalidated).toBe(false);
+    await act(async () => { stato.quandoSalvati!(); });
+    expect(qc.getQueryState(chiaveDelLayout)?.isInvalidated, 'la pagina d attesa resta con i dati vecchi').toBe(true);
+  });
+
+  it('il negozio approvato con la partita IVA non vede il riquadro, e legge «Negozio attivo»', async () => {
+    stato.profilo = { id: 'n1', role: 'seller', is_approved: true, approval_status: 'approved', store_name: 'Forno', business_vat_number: '01234567897' };
+    const radice = await monta('@/app/seller/profile/page');
+    expect(radice.textContent).toContain('Negozio attivo');
+    expect(radice.querySelector('input[name="partitaIva"]')).toBeNull();
   });
 });

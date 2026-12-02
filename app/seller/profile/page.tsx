@@ -1,6 +1,7 @@
 'use client';
 
 import { QUANDO_SI_PUO_LA_VELOCE, VELOCE_IN_MINUTI } from '@/lib/promessa-consegna';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Zap, Palette, CheckCircle2, Clock } from 'lucide-react';
@@ -39,6 +40,8 @@ class PosizioneFuoriArea extends Error {
  */
 export default function SellerProfilePage() {
   const qc = useQueryClient();
+  // 2/12/2026 (collaudo) — Salvata la partita IVA, il riquadro resta con la conferma: senza, spariva insieme a lei.
+  const [partitaIvaAppenaSalvata, setPartitaIvaAppenaSalvata] = useState(false);
 
   const queryProfile = useQuery({
     queryKey: queryKeys.seller.profile,
@@ -172,13 +175,13 @@ export default function SellerProfilePage() {
       )}
 
       {/* 2/12/2026 — La partita IVA, una volta sola: senza, il negozio non si approva. */}
-      {senzaPartitaIva && (
+      {(senzaPartitaIva || partitaIvaAppenaSalvata) && (
         <Card variant="elevated" radius="2xl" padding="lg">
           <h2 className="font-semibold text-ink-900 mb-1">Partita IVA</h2>
           <p className="text-sm text-ink-500 mb-f3">
             Serve per approvare il negozio, e i clienti la leggono in «Venduto da». Si scrive una volta: per cambiarla dopo, scrivi all&apos;assistenza.
           </p>
-          <PartitaIvaDelNegozio quandoSalvata={() => { qc.invalidateQueries({ queryKey: queryKeys.seller.profile }); invalidaProfiloDiChiEntrato(qc); }} />
+          <PartitaIvaDelNegozio quandoSalvata={() => { setPartitaIvaAppenaSalvata(true); qc.invalidateQueries({ queryKey: queryKeys.seller.profile }); invalidaProfiloDiChiEntrato(qc); }} />
         </Card>
       )}
 
@@ -234,7 +237,7 @@ export default function SellerProfilePage() {
           legalResidenceCity: profile?.legal_residence_city ?? '',
           legalResidenceZip:  profile?.legal_residence_zip  ?? '',
         }}
-        quandoSalvati={() => qc.invalidateQueries({ queryKey: queryKeys.seller.profile })}
+        quandoSalvati={() => { qc.invalidateQueries({ queryKey: queryKeys.seller.profile }); invalidaProfiloDiChiEntrato(qc); }}
       />
 
       {/* R11-003 — IBAN e dati della ditta: prima si scrivevano solo dal modulo d'iscrizione,
@@ -250,7 +253,7 @@ export default function SellerProfilePage() {
           businessPec:       profile?.business_pec        ?? '',
           businessSdi:       profile?.business_sdi        ?? '',
         }}
-        quandoSalvati={() => qc.invalidateQueries({ queryKey: queryKeys.seller.profile })}
+        quandoSalvati={() => { qc.invalidateQueries({ queryKey: queryKeys.seller.profile }); invalidaProfiloDiChiEntrato(qc); }}
       />
 
       {/* 22/8/2026 — la rotta che apre il portale Stripe esisteva da sempre e

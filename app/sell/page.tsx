@@ -213,7 +213,10 @@ function PendingNotice({ requestedAt, onModifica, manca }: { requestedAt: string
   // anche la partita IVA, che l'approvazione pretende per prima: scritti i dati di chi firma, la riga spariva
   // e Nicola leggeva «manca la partita IVA». L'elenco viene dalla stessa regola di chi approva.
   const mancaChiFirma = manca.some((v) => v.startsWith('i dati di chi firma'));
-  const mancaPartitaIva = manca.some((v) => v.includes('partita IVA'));
+  // Una partita IVA scritta ma che non torna (dal modulo /sell) si corregge da «Modifica la richiesta»: «Dati del
+  // negozio» la scrive una volta sola e risponderebbe «c'è già» (collaudo del 2/12).
+  const mancaPartitaIva = manca.includes('la partita IVA');
+  const partitaIvaDaCorreggere = manca.some((v) => v.startsWith('una partita IVA valida'));
   return (
     <div className="bg-white border-2 border-accent-200 rounded-2xl p-8 text-center">
       <div className="w-20 h-20 mx-auto rounded-2xl bg-accent-100 flex items-center justify-center mb-4">
@@ -237,6 +240,7 @@ function PendingNotice({ requestedAt, onModifica, manca }: { requestedAt: string
           {mancaPartitaIva && (
             <> La partita IVA la scrivi in <Link href="/seller/profile" className="underline">Dati del negozio</Link>.</>
           )}
+          {partitaIvaDaCorreggere && ' La partita IVA la correggi con «Modifica la richiesta», qui sotto.'}
         </p>
       )}
       <div className="flex flex-wrap gap-2 justify-center text-sm">
