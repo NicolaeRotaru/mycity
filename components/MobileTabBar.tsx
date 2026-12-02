@@ -10,6 +10,7 @@ import { useProfile } from './hooks/useProfile';
 import { useCartCount } from './hooks/useCartCount';
 import { useMessagesUnread } from './hooks/useMessagesUnread';
 import MobileAccountSheet from './MobileAccountSheet';
+import { useSonoAgente } from '@/components/agenti/useSonoAgente';
 import dynamic from 'next/dynamic';
 import type { MenuRole } from '@/lib/account-menu';
 import { useShoppingMode } from './hooks/useShoppingMode';
@@ -45,6 +46,8 @@ export default function MobileTabBar() {
   const { profile, userEmail, isAuthenticated, isSeller, isRider, isAdmin, isBuyer } = useProfile();
   const shoppingMode = useShoppingMode(isSeller);
   const sellerShopping = isSeller && shoppingMode;
+  // 1/12/2026 — Un agente attivo ha la sua pagina nel menu principale (lib/ui/schede-in-fondo.ts).
+  const agente = useSonoAgente(profile?.id, isAuthenticated && !isAdmin);
   const cartCount = useCartCount();
   const msgUnread = useMessagesUnread();
   const t = useTranslations('nav');
@@ -81,7 +84,7 @@ export default function MobileTabBar() {
   if (nascosta) return null;
 
   const tabs: Tab[] = schedeInFondo(
-    { isAuthenticated, isSeller, isRider, isAdmin, sellerShopping },
+    { isAuthenticated, isSeller, isRider, isAdmin, sellerShopping, isAgente: agente },
     t,
     { carrello: cartCount, messaggi: msgUnread },
   );
@@ -232,6 +235,7 @@ export default function MobileTabBar() {
         role={role}
         displayName={displayName}
         storeLogo={profile?.store_logo ?? null}
+        agente={agente}
         onSignOut={handleSignOut}
       />
 

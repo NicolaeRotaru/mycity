@@ -27,6 +27,13 @@ const stato = vi.hoisted(() => ({
 // 27/11/2026 — L'accettazione chiede il codice dell'email (lib/agenzia/codice-dal-link.ts, Nicola: «codice
 // dall'email»): qui il codice è sempre giusto, perché queste prove guardano cosa succede DOPO. Il codice lo provano
 // tests/unit/il-titolare-entra-col-codice-dell-email.test.ts.
+// 2/12/2026 — Il giorno dell'appuntamento è obbligatorio finché ce n'è uno libero (app/api/preventivo/[codice]/accetta).
+// Qui il calendario è pieno, come chi non lo sceglie perché non può: resta la prova di prima. Libero solo dove si dice.
+const calendario = vi.hoisted(() => ({ pieno: true }));
+vi.mock('@/lib/agenzia/orari-presi', async () => {
+  const { giorniDellaVisita } = await import('@/lib/agenzia/visita-sdg');
+  return { orariGiaPresi: async () => (calendario.pieno ? giorniDellaVisita(new Date()).flatMap((g) => g.orari.map((o) => o.id)) : []) };
+});
 vi.mock('@/lib/agenzia/codice-dal-link', () => ({ verificaCodice: () => 'giusto', chiaveDelGettone: () => 'gettone-delle-prove' }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 vi.mock('@/lib/env', () => ({ env: { appUrl: () => 'https://www.mycity-marketplace.com' } }));
@@ -130,7 +137,7 @@ describe('il pulsante del link', () => {
     document.body.appendChild(radice);
     root = createRoot(radice);
     await act(async () => {
-      root!.render(createElement(AccettaDalLink, { codice: CODICE, consigliato: 'business', prezzi: { base: 30000, business: 60000, premium: 90000 }, primoMeseScontato: true }));
+      root!.render(createElement(AccettaDalLink, { codice: CODICE, consigliato: 'business', prezzi: { base: 10000, business: 20000, premium: 30000 }, primoMeseScontato: true }));
     });
     // 27/11/2026 — Da qui non si accetta più: si va alla pagina della conferma, col codice dell'email.
     expect(radice.querySelector('button[type="submit"]')).toBeNull();

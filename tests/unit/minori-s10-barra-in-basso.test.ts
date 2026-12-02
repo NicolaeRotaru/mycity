@@ -25,6 +25,18 @@ describe('dopo l\'accesso «Negozi» resta al suo posto (1024)', () => {
     expect(cliente).toContain('/stores');
     expect(cliente[4]).toBe('/profile');
   });
+  it('1/12: un agente attivo ha «Agente» nel menu principale, al posto di «Cerca»; gli altri no', async () => {
+    // Nicola: «mettere dentro l'account di chi ha aperto il link del venditore una nuova pagina dentro il menù principale».
+    const { schedeInFondo } = await import('@/lib/ui/schede-in-fondo');
+    const t = (k: string) => k;
+    const base = { isSeller: false, isRider: false, isAdmin: false, sellerShopping: false, isAuthenticated: true };
+    const agente = schedeInFondo({ ...base, isAgente: true }, t);
+    expect(agente.map((s) => s.href)).toEqual(['/', '/agente', '/stores', '/cart', '/profile']);
+    expect(agente[1].label).toBe('agent');
+    expect(schedeInFondo({ ...base, isAgente: false }, t).map((s) => s.href)).not.toContain('/agente');
+    // L'admin ha il suo menu anche se per sbaglio arrivasse «agente».
+    expect(schedeInFondo({ ...base, isAdmin: true, isAgente: true }, t).map((s) => s.href)).not.toContain('/agente');
+  });
   it('«I miei ordini» resta raggiungibile dal foglio «Io»', () => {
     expect(readFileSync('lib/account-menu.ts', 'utf8')).toMatch(/href: '\/orders'/);
   });

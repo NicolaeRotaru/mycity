@@ -242,7 +242,8 @@ describe('i buchi trovati dal collaudo del 25/11', () => {
 
 describe('il secondo collaudo del 25/11', () => {
   it('un negozio in attesa che scrive chi firma la prima volta: lo staff lo sa e può riprovare', async () => {
-    stato.profilo = { role: 'seller', approval_status: 'pending', store_name: 'Bar Roma' };
+    // Il negozio del modulo /sell ha già la partita IVA (il modulo la chiede).
+    stato.profilo = { role: 'seller', approval_status: 'pending', store_name: 'Bar Roma', business_vat_number: '01234567897' };
     expect((await chiama(salvaTitolare, {
       legalFirstName: 'Mario', legalLastName: 'Rossi', legalFiscalCode: 'RSSMRA80E05G535X', legalBirthDate: '1980-05-05',
       legalResidenceAddr: 'Via Roma 1', legalResidenceCity: 'Piacenza', legalResidenceZip: '29121',
@@ -250,6 +251,19 @@ describe('il secondo collaudo del 25/11', () => {
     expect(stato.avvisi).toHaveLength(1);
     expect(stato.avvisi[0][0]).toBe('Dati del titolare inseriti');
     expect(stato.avvisi[0][1]).toContain('ora si può approvare');
+  });
+
+  // 2/12/2026 — Il titolare entrato dal link del preventivo non ha la partita IVA: l'avviso non dice
+  // «ora si può approvare», perché Nicola premendo «Approva» leggerebbe «manca la partita IVA».
+  it('senza partita IVA, lo staff legge cosa manca ancora, non «ora si può approvare»', async () => {
+    stato.profilo = { role: 'seller', approval_status: 'pending', store_name: 'Te La Do Io' };
+    expect((await chiama(salvaTitolare, {
+      legalFirstName: 'Mario', legalLastName: 'Rossi', legalFiscalCode: 'RSSMRA80E05G535X', legalBirthDate: '1980-05-05',
+      legalResidenceAddr: 'Via Roma 1', legalResidenceCity: 'Piacenza', legalResidenceZip: '29121',
+    }, 'PATCH')).status).toBe(200);
+    expect(stato.avvisi).toHaveLength(1);
+    expect(stato.avvisi[0][1]).toContain('manca ancora la partita IVA');
+    expect(stato.avvisi[0][1]).not.toContain('ora si può approvare');
   });
 });
 

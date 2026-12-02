@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { caricatoreLogoNegozio } from '@/components/StoreAvatar';
 import { usePathname, useRouter } from 'next/navigation';
-import { Store, Bike, LogOut, X } from 'lucide-react';
+import { Store, Bike, LogOut, X, ClipboardList } from 'lucide-react';
 import CambiaAccount from '@/components/account/CambiaAccount';
 import InterruttoreNotturno from '@/components/account/InterruttoreNotturno';
 import { getAccountMenuItems, type MenuRole } from '@/lib/account-menu';
@@ -18,6 +18,8 @@ type Props = {
   role: MenuRole;
   displayName: string;
   storeLogo?: string | null;
+  /** 1/12/2026 — Agente attivo: in cima la sua pagina, come nella tendina del computer. */
+  agente?: boolean;
   onSignOut: () => void;
 };
 
@@ -26,7 +28,7 @@ type Props = {
  * della tendina desktop, dato che su mobile quella tendina non esiste.
  * Si apre dalla tab "Io" della MobileTabBar, per tutti i ruoli.
  */
-export default function MobileAccountSheet({ open, onClose, role, displayName, storeLogo, onSignOut }: Props) {
+export default function MobileAccountSheet({ open, onClose, role, displayName, storeLogo, agente = false, onSignOut }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   // Tasto "indietro" di sistema (es. Samsung): chiude solo il drawer, niente navigazione.
@@ -76,7 +78,7 @@ export default function MobileAccountSheet({ open, onClose, role, displayName, s
 
   if (!open) return null;
 
-  const items = getAccountMenuItems(role);
+  const items = [...(agente ? [{ href: '/agente', icon: ClipboardList, label: 'Pagina dell’agente' }] : []), ...getAccountMenuItems(role)];
   const isSeller = role === 'seller';
   const isRider = role === 'rider';
   const isAdmin = role === 'admin';

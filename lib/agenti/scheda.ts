@@ -134,7 +134,7 @@ const VOCE_DI_PERSONA = /titolar|propriet|gestor\w*|soci[oa]?\b|fondat|dipendent
 
 export const OBIEZIONI_FISSE: { chiave: RegExp; obiezione: string; risposta: string }[] = [
   { chiave: /percentual|10\s*%|commission|provvigion/i, obiezione: 'Poi mi prendete una percentuale.', risposta: 'Su quello che vendete al banco, niente. Sui prodotti venduti tramite MyCity c’è il 10%, anche con l’abbonamento: paga la consegna e il servizio.' },
-  { chiave: /cost|prezz|car[oi]|tant[io]\s+soldi|euro|spes/i, obiezione: 'Costa troppo.', risposta: 'Il primo mese costa la metà e non c’è vincolo: si disdice con 30 giorni di preavviso. Si può partire dal Base a 300 euro al mese e salire quando si vede il risultato.' },
+  { chiave: /cost|prezz|car[oi]|tant[io]\s+soldi|euro|spes/i, obiezione: 'Costa troppo.', risposta: 'Il primo mese costa la metà e non c’è vincolo: si disdice con 30 giorni di preavviso. Si può partire dal Base a 100 euro al mese e salire quando si vede il risultato.' },
   { chiave: /tempo|social.*(non|mai)|non so usare/i, obiezione: 'Non ho tempo per i social.', risposta: 'Non serve: foto e testi li prepariamo noi, voi approvate l’anteprima su WhatsApp. Nessuna app nuova da imparare.' },
 ];
 

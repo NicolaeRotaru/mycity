@@ -1,7 +1,7 @@
 {
   "titolo": "Analisi del business di SDG Agenzia",
-  "aggiornata_il": "2026-11-27T16:40:00+01:00",
-  "sintesi": "SDG è un'agenzia di Piacenza che gestisce tutta la presenza online delle attività locali: negozi, bar e ristoranti, artigiani, estetiste e parrucchieri, palestre, studi professionali, B&B e strutture. Fa sito, social, scheda Google, foto e video, analisi e vetrina MyCity, a un canone fisso: Base 300 €, Business 600 €, Premium 900 € al mese, senza vincolo. Il punto forte è il prezzo chiaro e il fatto di fare tutto insieme, con una tecnologia che prepara i contenuti e li fa approvare al titolare su Telegram o WhatsApp. Il punto debole è che oggi SDG non si trova sul web aperto: non abbiamo trovato né un sito né profili social intestati a SDG né a scattiDG. Le agenzie locali trovate non pubblicano prezzi: SDG con prezzi in chiaro si distingue. Il bacino sono tutte le attività della provincia (25.649 imprese attive). La mossa numero uno è portare in 2-4 settimane i primi clienti paganti con la diagnosi gratuita, partendo da attività che SDG già conosce, e rendere SDG visibile online.",
+  "aggiornata_il": "2026-12-02T00:50:00+01:00",
+  "sintesi": "SDG è un'agenzia di Piacenza che gestisce tutta la presenza online delle attività locali: negozi, bar e ristoranti, artigiani, estetiste e parrucchieri, palestre, studi professionali, B&B e strutture. Fa sito, social, scheda Google, foto e video, analisi e vetrina MyCity, a un canone fisso: Base 100 €, Business 200 €, Premium 300 € al mese, senza vincolo. Il punto forte è il prezzo chiaro e il fatto di fare tutto insieme, con una tecnologia che prepara i contenuti e li fa approvare al titolare su Telegram o WhatsApp. Il punto debole è che oggi SDG non si trova sul web aperto: non abbiamo trovato né un sito né profili social intestati a SDG né a scattiDG. Le agenzie locali trovate non pubblicano prezzi: SDG con prezzi in chiaro si distingue. Il bacino sono tutte le attività della provincia (25.649 imprese attive). La mossa numero uno è portare in 2-4 settimane i primi clienti paganti con la diagnosi gratuita, partendo da attività che SDG già conosce, e rendere SDG visibile online.",
   "numeri_chiave": [
     {
       "voce": "Imprese attive in provincia di Piacenza (al 30/09/2025): il bacino di SDG, che serve tutte le attività locali",
@@ -68,7 +68,7 @@
     },
     {
       "titolo": "Quanto costa oggi in Italia farsi gestire i social e il sito",
-      "testo": "Un social media manager freelance costa in Italia indicativamente 300-1.500 € al mese; un'agenzia può superare i 2.000 € al mese (Cronoshare, cifre indicative). Una guida per piccole imprese indica pacchetti base da 300 a 700 € al mese. Un sito web costa da 500 a 10.000 € una tantum, secondo una stima di un fornitore di siti (Shopify). La pubblicità a pagamento è un costo a parte: per le piccole attività locali si indicano in media 150-300 € al mese (PMI.it, dicembre 2025). Il prezzo di SDG (300 / 600 / 900 € al mese con sito, foto e video inclusi) sta nella parte bassa e media del mercato. Premium a 900 € è meno della metà delle agenzie complete oltre 2.000 €, e include molto di più dei soli post.",
+      "testo": "Un social media manager freelance costa in Italia indicativamente 300-1.500 € al mese; un'agenzia può superare i 2.000 € al mese (Cronoshare, cifre indicative). Una guida per piccole imprese indica pacchetti base da 300 a 700 € al mese. Un sito web costa da 500 a 10.000 € una tantum, secondo una stima di un fornitore di siti (Shopify). La pubblicità a pagamento è un costo a parte: per le piccole attività locali si indicano in media 150-300 € al mese (PMI.it, dicembre 2025). Il prezzo di SDG (100 / 200 / 300 € al mese con sito, foto e video inclusi) sta nella parte bassa del mercato. Premium a 300 € costa quanto il pacchetto d'agenzia più economico indicato dalla guida per piccole imprese, ed è circa un settimo delle agenzie complete oltre 2.000 €, con molto di più dei soli post.",
       "fonti": [
         "https://www.cronoshare.it/quanto-costa/social-media-manager",
         "https://www.kontentino.com/it/blog/pacchetti-social-media-piccole-imprese-prezzi/",
@@ -201,7 +201,7 @@
     "forze": [
       "Prezzi chiari e pubblici, con disdetta a 30 giorni e primo mese a metà prezzo: nessuna agenzia locale trovata pubblica i prezzi.",
       "Gestisce tutta l'infrastruttura online in un solo posto: sito, social, scheda Google, foto, video, analisi e vetrina MyCity, per qualsiasi attività locale.",
-      "Premium a 900 € al mese è meno della metà di un'agenzia completa (oltre 2.000 € secondo Cronoshare) e include foto e video ogni mese.",
+      "Premium a 300 € al mese è circa un settimo di un'agenzia completa (oltre 2.000 € secondo Cronoshare) e include foto e video ogni mese.",
       "Tecnologia che riduce i tempi: i flussi n8n preparano e pubblicano i contenuti, il titolare approva l'anteprima su Telegram o WhatsApp senza imparare un'app nuova.",
       "Un solo referente, un solo fornitore e il legame con il marketplace MyCity: la vetrina con ordini e consegna è parte dell'abbonamento.",
       "Prove reali già in corso: Tropico Latino (4 pagine social gestite, Premium di prova) e Ora del Gusto (primo cliente pagante in corso)."
@@ -211,7 +211,7 @@
       "Pochissimi clienti paganti: uno in corso. Senza risultati misurati e recensioni è difficile convincere gli scettici.",
       "Pagamento solo in contanti di persona: non scala, è scomodo e poco tracciabile.",
       "Dipendenza da persone: Nicola da solo per vendita, relazione e controllo; scattiDG per tutte le foto e i video (un solo fornitore).",
-      "Premium a 900 € è un prezzo alto per un'attività piccola con utile netto di 25-40 mila € l'anno (dati interni CONTESTO_BUSINESS).",
+      "Con prezzi così bassi (100, 200 e 300 € al mese) il margine di SDG dipende da quanto lavoro chiede ogni cliente: le ore di foto, video e visite vanno contate fascia per fascia.",
       "La pagina pubblica «diagnosi gratuita» non è ancora online.",
       "Troppi settori diversi insieme (palestre, B&B, studi, bar): foto, testi e rapporto vanno adattati a ogni mestiere e il tempo è di poche persone."
     ],
@@ -238,7 +238,7 @@
       "nome": "Bar e pasticcerie del centro",
       "bisogno": "Foto che fanno venire fame, post regolari, essere trovati su Google la mattina.",
       "abbonamento_adatto": "business",
-      "perche": "12 post, 2 video e la scheda Google bastano per partire; Premium solo se c'è margine per 900 €."
+      "perche": "12 post, 2 video e la scheda Google bastano per partire; Premium solo se c'è margine per 300 € al mese."
     },
     {
       "nome": "Ristoranti e locali con serate o eventi",
@@ -250,7 +250,7 @@
       "nome": "Piccoli negozi di quartiere (alimentari, regali, abbigliamento)",
       "bisogno": "Farsi trovare, avere un sito semplice, vendere anche online con consegna.",
       "abbonamento_adatto": "base",
-      "perche": "300 € al mese, 8 post, sito di una pagina e vetrina MyCity: costo basso, prima prova senza rischio."
+      "perche": "100 € al mese, 8 post, sito di una pagina e vetrina MyCity: costo basso, prima prova senza rischio."
     },
     {
       "nome": "Parrucchieri, estetiste e centri benessere",
@@ -291,8 +291,8 @@
   ],
   "prezzi": [
     {
-      "voce": "Base 300 € · Business 600 € · Premium 900 € al mese. Nessun vincolo, disdetta con 30 giorni, primo mese a metà prezzo.",
-      "confronto": "Un freelance costa 300-1.500 € al mese solo per i post (Cronoshare); le agenzie oltre 2.000 € al mese. Base sta nella fascia bassa del freelance ma include sito e scheda Google; Business a 600 € è nella fascia dei pacchetti 300-700 €; Premium a 900 € costa meno della metà di un'agenzia completa e include foto e video ogni mese. Il rischio sta in Premium: 900 € sono tanti per un'attività piccola, quindi va venduto a chi ha margine."
+      "voce": "Base 100 € · Business 200 € · Premium 300 € al mese. Nessun vincolo, disdetta con 30 giorni, primo mese a metà prezzo.",
+      "confronto": "Un freelance costa 300-1.500 € al mese solo per i post (Cronoshare); le agenzie oltre 2.000 € al mese. Base a 100 € costa meno della cifra più bassa indicata per un freelance (300 €) e include sito e scheda Google; Business a 200 € sta sotto i pacchetti base da 300-700 €; Premium a 300 € costa quanto il pacchetto base più economico e include foto e video ogni mese. Il rischio non è più il prezzo per il cliente: è il margine di SDG, perché foto, video e visite costano ore di lavoro."
     },
     {
       "voce": "Il 10% sui prodotti venduti tramite MyCity con consegna",
@@ -300,7 +300,7 @@
     },
     {
       "voce": "Primo mese a metà prezzo",
-      "confronto": "Base 150 €, Business 300 €, Premium 450 € il primo mese. Abbassa il rischio per il titolare e rende il test facile; non ci sono costi di attivazione."
+      "confronto": "Base 50 €, Business 100 €, Premium 150 € il primo mese. Abbassa il rischio per il titolare e rende il test facile; non ci sono costi di attivazione."
     }
   ],
   "presenza_online_sdg": [

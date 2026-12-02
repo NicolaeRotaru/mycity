@@ -18,6 +18,13 @@ const stato = vi.hoisted(() => ({
   chiaviScritte: new Set<string>(),
 }));
 
+// 2/12/2026 — Il giorno dell'appuntamento è obbligatorio finché ce n'è uno libero (app/api/preventivo/[codice]/accetta).
+// Qui il calendario è pieno, come chi non lo sceglie perché non può: resta la prova di prima. Libero solo dove si dice.
+const calendario = vi.hoisted(() => ({ pieno: true }));
+vi.mock('@/lib/agenzia/orari-presi', async () => {
+  const { giorniDellaVisita } = await import('@/lib/agenzia/visita-sdg');
+  return { orariGiaPresi: async () => (calendario.pieno ? giorniDellaVisita(new Date()).flatMap((g) => g.orari.map((o) => o.id)) : []) };
+});
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 vi.mock('@/lib/rate-limit', () => ({
   rateLimitAsync: vi.fn(async (o: { key: string; max: number }) => {

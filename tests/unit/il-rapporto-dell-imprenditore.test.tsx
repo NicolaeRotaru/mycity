@@ -259,8 +259,8 @@ describe('prova 6 — il preventivo Base', () => {
     expect(FASCE.premium.servizi.analisi).toContain('concorrenti');
   });
 
-  it('prezzi: 300, 600, 900 € al mese (27/11/2026)', () => {
-    expect(ABBONAMENTI.map((f) => FASCE[f].prezzoMese)).toEqual([30_000, 60_000, 90_000]);
+  it('prezzi: 100, 200, 300 € al mese (02/12/2026)', () => {
+    expect(ABBONAMENTI.map((f) => FASCE[f].prezzoMese)).toEqual([10_000, 20_000, 30_000]);
   });
 });
 

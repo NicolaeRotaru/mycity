@@ -122,9 +122,9 @@ describe('la pagina di un servizio', () => {
     expect(r.textContent).toContain('I servizi li realizza SDG Agenzia, il partner di MyCity');
     expect(r.textContent).toContain('Nella vetrina non c’è nessun video.');
     // 24/11/2026: il servizio non si vende più da solo, è dentro le tre fasce
-    expect(r.textContent).toMatch(/Base · 300,00\s€ al mese/);
-    expect(r.textContent).toMatch(/Business · 600,00\s€ al mese/);
-    expect(r.textContent).toMatch(/Premium · 900,00\s€ al mese/);
+    expect(r.textContent).toMatch(/Base · 100,00\s€ al mese/);
+    expect(r.textContent).toMatch(/Business · 200,00\s€ al mese/);
+    expect(r.textContent).toMatch(/Premium · 300,00\s€ al mese/);
     expect(r.textContent).toContain('Una sessione di foto e video ogni mese.');
     expect(r.textContent).not.toMatch(/da 50,00/);
     expect(r.querySelector('a[href="/seller/abbonamento"]')?.textContent).toContain('Scegli l');
@@ -221,19 +221,20 @@ describe('cosa ricevi, già pronto dentro il servizio', () => {
     // si chiede di essere contattati per la fascia scelta. Il primo mese a metà resta scritto sulla fascia.
     expect(r.textContent).not.toContain('Paga e attiva');
     expect(r.textContent).toContain('Voglio il Premium: contattatemi');
-    expect(r.textContent).toMatch(/Il primo mese 450,00\s€/);
+    expect(r.textContent).toMatch(/Il primo mese 150,00\s€/);
     expect(r.textContent).toContain('I servizi li realizza SDG Agenzia, il partner di MyCity');
     // «Cosa ci guadagni» tolto il 27/11/2026 (Nicola); sotto ogni piano il primo mese e il pareggio in colazioni
     expect(r.textContent).not.toContain('Cosa ci guadagni');
-    expect(r.textContent).toMatch(/Il primo mese 300,00\s€/);
-    expect(r.textContent).toContain('l’incasso di 7 colazioni in più');
+    expect(r.textContent).toMatch(/Il primo mese 100,00\s€/);
+    expect(r.textContent).toContain('l’incasso di 3 colazioni in più'); // Business: 200 € / 30 / 3 € = 2,2 → 3
     expect(r.textContent).toContain('disdici quando vuoi, con 30 giorni di preavviso');
     expect(r.textContent).toContain('Ogni mese ti mandiamo il resoconto');
     // il titolare cambia lo scontrino e i conti si rifanno
     const casella = r.querySelector<HTMLInputElement>('#scontrino-medio')!;
     const imposta = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
     await act(async () => { imposta.call(casella, '5'); casella.dispatchEvent(new Event('input', { bubbles: true })); });
-    expect(r.textContent).toContain('l’incasso di 4 colazioni in più'); // 500 € / 30 / 5 € = 3,3 → 4
+    expect(r.textContent).toContain('l’incasso di 2 colazioni in più'); // Business: 200 € / 30 / 5 € = 1,3 → 2
+    expect(r.textContent).not.toContain('l’incasso di 4 colazioni in più'); // il Premium a 3 € (300 € / 30 / 3 € = 3,3 → 4) si è rifatto
   });
 
 });

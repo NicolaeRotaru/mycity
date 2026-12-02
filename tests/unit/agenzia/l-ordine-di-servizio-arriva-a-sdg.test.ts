@@ -196,7 +196,7 @@ describe('② l ordine porta fascia, canone, attività, agente e visita', () => 
   });
 
   it('un abbonamento già avuto prima: niente primo mese a metà; senza agente l ordine lo dice', async () => {
-    stato.db.tabelle.abbonamenti_servizi.push({ id: 'abb-0', seller_id: SELLER, fascia: 'base', canone_centesimi: 30000, stato: 'canceled', origine: 'contanti' });
+    stato.db.tabelle.abbonamenti_servizi.push({ id: 'abb-0', seller_id: SELLER, fascia: 'base', canone_centesimi: 10000, stato: 'canceled', origine: 'contanti' });
     stato.db.tabelle.preventivi_con_codice[0].agente_email = null;
     stato.db.tabelle.preventivi_con_codice[0].lavoro = null;
     await accetta();
@@ -365,7 +365,7 @@ describe('dal collaudo del 27/11', () => {
   it('vale la fascia confermata dal titolare, non quella scelta dall agente', async () => {
     // L'agente aveva detto Business; il titolare conferma Premium.
     await accetta('premium');
-    expect(ordini()[0]).toMatchObject({ fascia: 'premium', canone_centesimi: 90000, primo_mese_centesimi: 45000 });
+    expect(ordini()[0]).toMatchObject({ fascia: 'premium', canone_centesimi: 30000, primo_mese_centesimi: 15000 });
     expect((ordini()[0].piano as { contenuti: { tipo: string }[] }).contenuti).toHaveLength(20);
     await aspetta();
   });

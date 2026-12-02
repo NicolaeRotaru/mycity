@@ -61,6 +61,7 @@
     "availability": "Online",
     "addProduct": "Add",
     "surveillance": "Activity",
+    "agent": "Agent",
     "support": "Support"
   },
   "checkout": {

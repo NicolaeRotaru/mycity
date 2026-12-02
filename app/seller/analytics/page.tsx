@@ -438,7 +438,7 @@ export default function SellerAnalyticsPage() {
                 const maxViews = analytics.topProducts[0].views || 1;
                 return (
                   <Link key={p.id} href={`/product/${p.id}`} className="flex items-center gap-2.5">
-                    <span className="w-4 text-[13px] font-extrabold text-ink-300">{i + 1}</span>
+                    <span className="w-4 text-[13px] font-extrabold text-ink-400">{i + 1}</span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-semibold text-ink-900">{p.name}</p>
                       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-cream-200">

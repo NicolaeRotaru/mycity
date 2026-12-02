@@ -33,6 +33,14 @@ export const DURATA_VISITA = 'circa un’ora e mezza';
 /** Le risposte del server sulla visita: la pagina le riconosce, torna alla scelta e toglie quell'orario. */
 export const ORA_GIA_PRESA = 'Quell’orario l’ha appena preso un’altra attività: scegli un altro giorno o un’altra ora e conferma di nuovo.';
 export const GIORNO_NON_PIU_VALIDO = 'Quel giorno non si può più scegliere: scegli un altro giorno per la visita e conferma di nuovo.';
+/**
+ * 2/12/2026 — Nicola: il giorno dell'appuntamento è obbligatorio, anche per chi entra gratis («Solo MyCity»).
+ * Il server rifiuta la conferma senza giorno finché ce n'è uno libero; la pagina torna alla scelta.
+ */
+export const GIORNO_DA_SCEGLIERE = 'Scegli il giorno e l’ora dell’appuntamento: senza non si entra. Se non li vedi, ricarica la pagina.';
+
+/** Cosa si fa all'appuntamento, detto al titolare: coi servizi passa il team di SDG; con «Solo MyCity» si mette online il negozio. */
+export const APPUNTAMENTO_GRATIS = 'Una persona di MyCity passa da te, nella tua attività, e con te mette online il negozio: i prodotti, i prezzi e le foto.';
 
 /** Le feste fisse in Italia, più Sant'Antonino (4 luglio), patrono di Piacenza: «mese-giorno». */
 const FESTE_FISSE = new Set(['1-1', '1-6', '4-25', '5-1', '6-2', '7-4', '8-15', '11-1', '12-8', '12-25', '12-26']);
@@ -150,6 +158,11 @@ export function giorniDellaVisita(adesso: Date, presi: Iterable<string> = []): G
     });
   }
   return giorni;
+}
+
+/** C'è ancora almeno un orario libero da scegliere, adesso? Se no, si conferma senza giorno e lo chiamiamo noi. */
+export function cePostoLibero(adesso: Date, presi: Iterable<string> = []): boolean {
+  return giorniDellaVisita(adesso, presi).some((g) => g.orari.some((o) => o.libero));
 }
 
 /** Vero se `id` è, adesso, uno degli orari che il titolare può scegliere (presi o no). */

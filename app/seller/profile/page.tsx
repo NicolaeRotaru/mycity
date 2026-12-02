@@ -1,9 +1,10 @@
 'use client';
 
 import { QUANDO_SI_PUO_LA_VELOCE, VELOCE_IN_MINUTI } from '@/lib/promessa-consegna';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Zap, Palette, CheckCircle2 } from 'lucide-react';
+import { ExternalLink, Zap, Palette, CheckCircle2, Clock } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import { LoadingState } from '@/components/ui/LoadingState';
@@ -20,6 +21,9 @@ import PushNotificationOptIn from '@/components/PushNotificationOptIn';
 import DatiPerIBonifici from '@/components/seller/DatiPerIBonifici';
 import DatiDelTitolare from '@/components/seller/DatiDelTitolare';
 import CanaliDelNegozio from '@/components/seller/CanaliDelNegozio';
+import PartitaIvaDelNegozio from '@/components/seller/PartitaIvaDelNegozio';
+import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase } from '@/lib/admin/regole-approvazione';
+import { cosaMancaAllaVetrina } from '@/lib/seller/cosa-manca-alla-vetrina';
 import { dentroLAreaServita, FRASE_NEGOZIO_FUORI_AREA } from '@/lib/ordini/zona-di-consegna';
 
 class PosizioneFuoriArea extends Error {
@@ -36,6 +40,8 @@ class PosizioneFuoriArea extends Error {
  */
 export default function SellerProfilePage() {
   const qc = useQueryClient();
+  // 2/12/2026 (collaudo) — Salvata la partita IVA, il riquadro resta con la conferma: senza, spariva insieme a lei.
+  const [partitaIvaAppenaSalvata, setPartitaIvaAppenaSalvata] = useState(false);
 
   const queryProfile = useQuery({
     queryKey: queryKeys.seller.profile,
@@ -119,6 +125,13 @@ export default function SellerProfilePage() {
   // Resta tipato come «può mancare» perché la pagina lo legge già con `?.` in una ventina di punti,
   // e cambiare quello sarebbe una riscrittura che non c'entra con questo difetto.
   const profile = vistaqueryProfile.dati;
+  // 2/12/2026 — La pagina si apre anche al negozio in verifica (lib/auth/decisione-portiere.ts): la riga in
+  // cima dice il vero, e cosa manca per l'approvazione e per la vetrina, con le stesse regole di chi approva.
+  const approvato = Boolean(profile?.is_approved);
+  const mancaPerApprovare = approvato || !profile ? [] : cosaMancaAlNegozioPerLApprovazione(profile);
+  const dettaglio = profile ? cosaMancaInDettaglio(profile) : { partitaIva: null, chiFirma: [] };
+  const mancaAllaVetrina = profile ? cosaMancaAllaVetrina(profile) : [];
+  const senzaPartitaIva = !profile?.business_vat_number || String(profile.business_vat_number).trim() === '';
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -140,9 +153,44 @@ export default function SellerProfilePage() {
         )}
       </div>
 
-      <div className="bg-olive-50 border border-olive-200 rounded-lg p-4 text-olive-800 text-sm flex items-center gap-2">
-        <CheckCircle2 size={16} aria-hidden className="shrink-0" /> Negozio attivo · I tuoi prodotti sono visibili nel marketplace
-      </div>
+      {approvato ? (
+        <div className="bg-olive-50 border border-olive-200 rounded-lg p-4 text-olive-800 text-sm flex items-center gap-2">
+          <CheckCircle2 size={16} aria-hidden className="shrink-0" /> Negozio attivo · I tuoi prodotti sono visibili nel marketplace
+        </div>
+      ) : (
+        // Una riga sola: sopra c'è già l'avviso «in verifica» del guscio (app/seller/layout.tsx).
+        <div role="status" className="bg-accent-50 border border-accent-200 rounded-lg p-f3 text-ink-800 text-sm flex items-start gap-f1">
+          <Clock size={16} aria-hidden className="shrink-0 mt-0.5" />
+          {mancaPerApprovare.length > 0 ? (
+            <p>
+              Per approvarlo ci manca {inUnaFrase(mancaPerApprovare)}.
+              {dettaglio.partitaIva === 'manca' && ' La partita IVA la scrivi nel riquadro qui sotto.'}
+              {dettaglio.partitaIva === 'non-valida' && (
+                <> La partita IVA la correggi con «Modifica la richiesta», nella <Link href="/sell" className="underline">pagina della richiesta</Link>.</>
+              )}
+              {dettaglio.chiFirma.length > 0 && ' I dati di chi firma li scrivi più in basso.'}
+            </p>
+          ) : (
+            <p>Per l’approvazione hai scritto tutto: la verifichiamo e ti avvisiamo.</p>
+          )}
+        </div>
+      )}
+      {mancaAllaVetrina.length > 0 && (
+        <p className="rounded-lg border border-cream-300 bg-white px-f3 py-f2 text-sm text-ink-700">
+          Per una vetrina completa {mancaAllaVetrina.length === 1 ? 'manca ancora' : 'mancano ancora'} {inUnaFrase(mancaAllaVetrina)}: {mancaAllaVetrina.length === 1 ? 'si scrive' : 'si scrivono'} in «Contatti e orari».
+        </p>
+      )}
+
+      {/* 2/12/2026 — La partita IVA, una volta sola: senza, il negozio non si approva. */}
+      {(senzaPartitaIva || partitaIvaAppenaSalvata) && (
+        <Card variant="elevated" radius="2xl" padding="lg">
+          <h2 className="font-semibold text-ink-900 mb-1">Partita IVA</h2>
+          <p className="text-sm text-ink-500 mb-f3">
+            Serve per approvare il negozio, e i clienti la leggono in «Venduto da». Si scrive una volta: per cambiarla dopo, scrivi all&apos;assistenza.
+          </p>
+          <PartitaIvaDelNegozio quandoSalvata={() => { setPartitaIvaAppenaSalvata(true); qc.invalidateQueries({ queryKey: queryKeys.seller.profile }); invalidaProfiloDiChiEntrato(qc); }} />
+        </Card>
+      )}
 
       {/* 24/11/2026 — Nicola: «lo metti nelle impostazioni, però è sempre visibile». Il piano sta
           qui, in cima alle impostazioni, e in fondo al menu sotto il nome del negozio. */}
@@ -196,7 +244,7 @@ export default function SellerProfilePage() {
           legalResidenceCity: profile?.legal_residence_city ?? '',
           legalResidenceZip:  profile?.legal_residence_zip  ?? '',
         }}
-        quandoSalvati={() => qc.invalidateQueries({ queryKey: queryKeys.seller.profile })}
+        quandoSalvati={() => { qc.invalidateQueries({ queryKey: queryKeys.seller.profile }); invalidaProfiloDiChiEntrato(qc); }}
       />
 
       {/* R11-003 — IBAN e dati della ditta: prima si scrivevano solo dal modulo d'iscrizione,
@@ -212,7 +260,7 @@ export default function SellerProfilePage() {
           businessPec:       profile?.business_pec        ?? '',
           businessSdi:       profile?.business_sdi        ?? '',
         }}
-        quandoSalvati={() => qc.invalidateQueries({ queryKey: queryKeys.seller.profile })}
+        quandoSalvati={() => { qc.invalidateQueries({ queryKey: queryKeys.seller.profile }); invalidaProfiloDiChiEntrato(qc); }}
       />
 
       {/* 22/8/2026 — la rotta che apre il portale Stripe esisteva da sempre e
@@ -230,12 +278,17 @@ export default function SellerProfilePage() {
               Logo, nome, copertina, descrizione e personalizzazione si gestiscono in{' '}
               <span className="font-medium text-ink-700">Costruisci il sito</span> → Dettagli negozio.
             </p>
+            {/* 2/12/2026 (collaudo) — Al negozio in verifica il costruttore della vetrina è ancora chiuso: si dice. */}
+            {!approvato ? (
+              <p className="text-sm text-ink-700 mt-f2">Si apre quando il negozio è approvato.</p>
+            ) : (
             <Link
               href="/seller/site?details=1"
               className="inline-flex items-center gap-2 mt-3 bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
             >
               <Palette size={16} aria-hidden /> Vai ai dettagli del negozio
             </Link>
+            )}
           </div>
         </div>
       </Card>

@@ -14,7 +14,7 @@
  * Google Maps»).
  *
  * Dal 24/11/2026 non si vendono più uno per uno: Nicola, «l'abbonamento comprende tutti i
- * servizi ma in modi diversi» — tre fasce, Base 300 €, Business 600 €, Premium 900 € al mese,
+ * servizi ma in modi diversi» — tre fasce, oggi Base 100 €, Business 200 €, Premium 300 € al mese,
  * solo canone e niente percentuale sul venduto. Ogni fascia comprende tutti e tre i
  * servizi più la vetrina; cambia quanto (`FASCE`).
  *
@@ -129,11 +129,16 @@ type Fascia = {
  * principali; Premium ogni settimana, fino a 5 concorrenti e un incontro al mese. Le parti incluse ed escluse di
  * ogni fascia stanno in `ANALISI_PER_FASCIA`
  * (lib/agenzia/rapporto.ts). I prodotti di SDG ripetono questo testo: li riscrive la migrazione 863.
+ *
+ * 27/11/2026 — Prezzi a 300, 600 e 900 € al mese (Nicola, verso le 17:10 e le 17:45; migrazione 999d).
+ * 02/12/2026 — Prezzi a 100, 200 e 300 € al mese (Nicola, in chat all'AD: «Metti i prezzi dei abbonamenti a
+ * 100, 200 e 300€»). Il primo mese resta a metà: 50, 100 e 150 €. I prodotti di SDG nel database li porta la
+ * migrazione 999zj. Gli abbonamenti già attivi tengono il canone con cui sono stati venduti.
  */
 export const FASCE: Record<Abbonamento, Fascia> = {
   base: {
     nome: 'Base',
-    prezzoMese: 30_000,
+    prezzoMese: 10_000,
     perChi: 'Per essere online e vendere da subito, con un aiuto costante ma leggero.',
     servizi: {
       foto_video: 'Una sessione di foto all’avvio: copertina e prodotti principali.',
@@ -146,7 +151,7 @@ export const FASCE: Record<Abbonamento, Fascia> = {
   },
   business: {
     nome: 'Business',
-    prezzoMese: 60_000,
+    prezzoMese: 20_000,
     perChi: 'Per crescere ogni settimana: più contenuti, più clienti che ti trovano.',
     servizi: {
       foto_video: 'Foto all’avvio e una nuova sessione ogni tre mesi, più un video al mese.',
@@ -159,7 +164,7 @@ export const FASCE: Record<Abbonamento, Fascia> = {
   },
   premium: {
     nome: 'Premium',
-    prezzoMese: 90_000,
+    prezzoMese: 30_000,
     perChi: 'Il servizio completo: foto e video ogni mese, un referente tutto tuo.',
     servizi: {
       foto_video: 'Una sessione di foto e video ogni mese.',
@@ -467,7 +472,7 @@ export function numeroPreventivo(idAttivita: string, giorno: string): string {
  */
 export const CONDIZIONI = {
   preavvisoGiorni: 30,
-  /** Il primo mese costa la metà: Base 150 €, Business 300 €, Premium 450 €. */
+  /** Il primo mese costa la metà: Base 50 €, Business 100 €, Premium 150 €. */
   primoMeseFrazione: 0.5,
 } as const;
 

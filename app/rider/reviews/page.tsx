@@ -26,7 +26,7 @@ const Stars = ({ rating, size = 14 }: { rating: number; size?: number }) => {
         <Star
           key={i}
           size={size}
-          className={i <= full ? 'text-accent-500' : 'text-ink-300'}
+          className={i <= full ? 'text-accent-500' : 'text-ink-400'}
           fill={i <= full ? 'currentColor' : 'none'}
           aria-hidden
         />

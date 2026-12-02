@@ -24,6 +24,8 @@ const stato = vi.hoisted(() => ({
 vi.mock('@/lib/supabase/client', () => {
   const profilo = {
     id: 'n1', is_approved: true, store_name: 'Pane Quotidiano', store_phone: '0523 456789',
+    // 2/12/2026 — Con la partita IVA: senza, in cima alla pagina c'è il suo riquadro e il primo modulo è quello.
+    business_vat_number: '01234567897',
     store_address: 'Via Roma 10, Piacenza', store_lat: 45.06, store_lng: 9.7, store_hours: {},
     store_description: '', store_media: [], store_customization: {}, offers_express: false,
   };

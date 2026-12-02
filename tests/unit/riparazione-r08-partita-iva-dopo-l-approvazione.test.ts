@@ -19,7 +19,7 @@ const db = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
-vi.mock('@/lib/stripe/webhook/comune', () => ({ notifyAdmins: async (t: string) => { db.avvisi.push(t); } }));
+vi.mock('@/lib/stripe/webhook/comune', () => ({ notifyAdmins: async (t: string, c: string) => { db.avvisi.push(`${t} | ${c}`); } }));
 vi.mock('@/lib/api/middleware', () => ({
   withAuthRateLimit: (_o: unknown, h: (c: unknown) => unknown) => async (req: Request) =>
     h({ req, user: { id: db.utente } }),
@@ -38,9 +38,18 @@ vi.mock('@/lib/supabase/server', () => ({
           eq: (c: string, v: unknown) => { filtri.push((r) => r[c] === v); return b; },
           in: (c: string, vs: unknown[]) => { filtri.push((r) => vs.includes(r[c])); return b; },
           or: (espr: string) => {
-            // l'unica forma usata: «colonna.is.null,colonna.eq.» → vuota
-            const col = espr.split('.')[0];
-            filtri.push((r) => r[col] == null || r[col] === '');
+            // Le forme usate dalla rotta: «col.is.null», «col.eq.<valore>» (anche vuoto), «col.neq.<valore>»,
+            // «col.not.is.null». Basta che una delle parti separate da virgola combaci, come in PostgREST.
+            const parti = espr.split(',').map((t) => {
+              const [col, ...resto] = t.split('.');
+              const op = resto.join('.');
+              if (op === 'is.null') return (r: Riga) => r[col] == null;
+              if (op === 'not.is.null') return (r: Riga) => r[col] != null;
+              if (op.startsWith('neq.')) return (r: Riga) => r[col] !== op.slice(4);
+              if (op.startsWith('eq.')) return (r: Riga) => r[col] === op.slice(3);
+              throw new Error(`forma di .or() non prevista dal finto database: ${t}`);
+            });
+            filtri.push((r) => parti.some((f) => f(r)));
             return b;
           },
           then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => {
@@ -109,9 +118,52 @@ describe('R08-002 — la partita IVA di chi è già approvato', () => {
     expect(db.scritture).toBe(0);
   });
 
-  it('un negozio in attesa usa il modulo /sell: 409', async () => {
-    db.profilo = { ...STORICO, approval_status: 'pending' };
+  it('un negozio in attesa che non ha mandato la richiesta usa il modulo /sell: 409', async () => {
+    db.profilo = { ...STORICO, approval_status: 'pending', approval_requested_at: null };
+    const r = await invia(VALIDA);
+    expect(r.status).toBe(409);
+    expect(JSON.stringify(await r.json())).toContain('Prima manda la richiesta');
+    expect(db.scritture).toBe(0);
+  });
+});
+
+/**
+ * 2/12/2026 — Il titolare entrato dal link del preventivo è «in attesa» con la richiesta già mandata, e la
+ * partita IVA non l'ha scritta nessuno: l'agente lo iscrive dalla scheda, che non la trova. Prima questa
+ * rotta gli rispondeva 409 («usa /sell») e /sell gli mostrava «Richiesta in valutazione» senza il campo:
+ * nel database vero «Te La Do Io La Merenda» è fermo così dal 30/11. Ora la scrive qui, una volta sola.
+ */
+describe('la partita IVA del negozio in attesa entrato dal link', () => {
+  const DAL_LINK = { ...STORICO, store_name: 'Te La Do Io', approval_status: 'pending', approval_requested_at: '2026-11-30T13:35:00Z',
+    legal_first_name: null, legal_last_name: null, legal_fiscal_code: null, legal_birth_date: null };
+
+  it('la scrive, e Nicola legge che manca ancora chi firma', async () => {
+    db.profilo = { ...DAL_LINK };
+    expect((await invia(VALIDA)).status).toBe(200);
+    expect(db.profilo?.business_vat_number).toBe(VALIDA);
+    expect(db.avvisi).toHaveLength(1);
+    expect(db.avvisi[0]).toContain('manca ancora i dati di chi firma (nome, cognome, codice fiscale, data di nascita)');
+    expect(db.avvisi[0]).not.toContain('si può approvare');
+  });
+
+  it('con chi firma già scritto, Nicola legge che si può approvare', async () => {
+    db.profilo = { ...DAL_LINK, legal_first_name: 'Anna', legal_last_name: 'Rossi', legal_fiscal_code: 'RSSNNA80A41G535X', legal_birth_date: '1980-01-01' };
+    expect((await invia(VALIDA)).status).toBe(200);
+    expect(db.scritture).toBe(1);
+    expect(db.avvisi[0]).toContain('si può approvare');
+  });
+
+  it('se la richiesta sparisce fra la lettura e la scrittura, la scrittura non passa', async () => {
+    db.profilo = { ...DAL_LINK };
+    db.dopoLaLettura = () => { db.profilo = { ...db.profilo, approval_requested_at: null }; };
     expect((await invia(VALIDA)).status).toBe(409);
+    expect(db.scritture).toBe(0);
+  });
+
+  it('una volta sola: con la partita IVA già scritta risponde 409', async () => {
+    db.profilo = { ...DAL_LINK, business_vat_number: '12345678903' };
+    expect((await invia(VALIDA)).status).toBe(409);
+    expect(db.profilo?.business_vat_number).toBe('12345678903');
   });
 
   it('se il negozio viene respinto fra la lettura e la scrittura, la scrittura non passa', async () => {

@@ -77,7 +77,7 @@ describe('R11-003 — due «Sì» insieme con fasce diverse', () => {
     ganci.primaDellInserimento = laltraScrive('base');
     expect(await sbloccaInContanti(finto(), NEGOZIO, 'premium')).toEqual({ esito: 'cambiata', fascia: 'premium', da: 'base' });
     expect(inCorso()).toHaveLength(1);
-    expect(inCorso()[0]).toMatchObject({ id: 'altra', fascia: 'premium', canone_centesimi: 90_000 });
+    expect(inCorso()[0]).toMatchObject({ id: 'altra', fascia: 'premium', canone_centesimi: 30_000 });
   });
 
   it('con la stessa fascia resta «già sbloccata»', async () => {

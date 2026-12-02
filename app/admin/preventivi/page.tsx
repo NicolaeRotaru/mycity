@@ -94,7 +94,7 @@ export default function PreventiviColLink() {
               {STATO[r.stato]}{r.fascia ? ` · ${NOMI_FASCE[r.fascia] ?? r.fascia}` : ''} · creato {quando(r.creatoIl)}{r.accettatoIl ? ` · accettato ${quando(r.accettatoIl)}` : ''}
             </p>
             {r.visitaIl && (
-              <p className="mt-1 text-xs font-semibold text-primary-700" data-testid="visita-sdg">Visita di SDG: {scriviVisita(r.visitaIl)}</p>
+              <p className="mt-1 text-xs font-semibold text-primary-700" data-testid="visita-sdg">{r.stato === 'accettato' && !r.fascia ? 'Appuntamento (Solo MyCity, negozio da mettere online)' : 'Visita di SDG'}: {scriviVisita(r.visitaIl)}</p>
             )}
             {r.sbloccatoInContanti && (
               <div className="mt-1 flex flex-wrap items-center gap-2">

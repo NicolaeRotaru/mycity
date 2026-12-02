@@ -152,8 +152,11 @@ export default function PaginaAgente() {
   const percento = fase === 'leggo' ? Math.min(12, secondi * 3) : fase === 'cerca' ? Math.min(95, 12 + secondi * 1.4) : 100;
   const passo = (soglia: number) => (secondi >= soglia ? 'fatto' : 'ora');
 
+  // 2/12/2026 — `tema-sempre-chiaro`: questa pagina ha una tavolozza sua, fissa e chiara (scheda.module.css).
+  // Di notte i titoli prendevano il colore chiaro della notte sul fondo panna che resta chiaro: Nicola,
+  // dal telefono, «Scheda del cliente» non si leggeva. Dentro la classe tornano i colori del giorno.
   return (
-    <div className={c('radice')}>
+    <div className={c('radice tema-sempre-chiaro')}>
       <div className={c('pagina')}>
         <div className={c('testata')}>
           <div className={c('barraAlta')}>
@@ -163,7 +166,7 @@ export default function PaginaAgente() {
           {/* 29/11/2026 — Le due voci in alto, come quelle della scheda: la mappa dei clienti è a un tocco. */}
           <VociAgente />
           <h1>Scheda del cliente</h1>
-          <p className={c('nota')}>Compila almeno una casella sull’attività in cui stai per entrare e premi «Analizza»: ne basta una, ma più ne compili più la scheda è precisa. La prima parte arriva in pochi secondi, la scheda intera in circa un minuto.</p>
+          <p className={c('nota')}>Compila almeno una casella sull’attività in cui stai per entrare e premi «Analizza»: ne basta una, ma più ne compili più la scheda è precisa. La prima parte arriva in pochi secondi, la scheda intera in circa un minuto. Se il titolare dice sì, premi «Aggiungi attività» subito: non serve aspettare la scheda intera.</p>
         </div>
 
         <form className={c('cerca')} onSubmit={analizza}>
@@ -205,6 +208,11 @@ export default function PaginaAgente() {
           )}
         </form>
 
+        {/* 27/11/2026 — Il secondo momento con un clic (Nicola): quando il titolare dice sì, nasce il preventivo. */}
+        {/* 2/12/2026 — Nicola: «velocissimo, meno di 10 secondi, non abbiamo tempo di analizzare». Il pulsante c'è appena */}
+        {/* arriva la prima scheda (2-6 secondi), anche con l'AD ancora al lavoro, e sta sopra la scheda e sopra */}
+        {/* la barra d'attesa: non si scorre, e non salta quando la barra sparisce (collaudo del 2/12). */}
+        {scheda && lavoro && <AggiungiAttivita key={lavoro} lavoro={lavoro} nome={scheda.nome} consigliato={scheda.consigliato} sitoDaControllare={sitoDaConfermare(scheda)} />}
         {(fase === 'leggo' || fase === 'cerca') && (
           <div className={c('attesa')} role="status" aria-live="polite">
             <div className={c('barra')} aria-hidden="true"><span style={{ width: `${percento}%` }} /></div>
@@ -218,9 +226,6 @@ export default function PaginaAgente() {
         )}
 
         <div id="scheda">{scheda && <Scheda s={scheda} />}</div>
-        {/* 27/11/2026 — Il secondo momento con un clic (Nicola): quando il titolare dice sì, nasce il preventivo. */}
-        {/* Solo a scheda finita: prima il tipo e l'indirizzo spesso mancano (collaudo del 27/11). */}
-        {scheda && lavoro && fase === 'fatto' && <AggiungiAttivita key={lavoro} lavoro={lavoro} nome={scheda.nome} consigliato={scheda.consigliato} sitoDaControllare={sitoDaConfermare(scheda)} />}
         {fase === 'fatto' && lavoro && <p className={c('nota')}>La trovi fra «Le tue ultime schede», anche da un altro telefono dove entri col tuo account.</p>}
       </div>
     </div>
