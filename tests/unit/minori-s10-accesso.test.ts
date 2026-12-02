@@ -94,7 +94,9 @@ describe('anti-robot non caricato: niente «prova lo stesso» (278)', () => {
   it('senza gettone il modulo non parte e la pagina propone Google e un indirizzo', () => {
     const src = readFileSync('app/sign-in/page.tsx', 'utf8');
     expect(src).not.toMatch(/Puoi provare lo stesso/);
-    expect(src).toMatch(/if \(TURNSTILE_SITE_KEY && !captchaToken\) \{/);
+    // 2/12/2026 — Senza gettone non si manda niente: col riquadro rotto si dice subito cosa fare, altrimenti
+    // si aspetta il gettone (la prova montata: il-primo-accedi-aspetta-il-controllo-anti-robot.test.ts).
+    expect(src).toMatch(/if \(TURNSTILE_SITE_KEY && !captchaToken && captchaRotto\) \{/);
     expect(src).toMatch(/entra con Google/);
     expect(src).toMatch(/mailto:\$\{indirizzoContatto\('info'\)\}/);
   });

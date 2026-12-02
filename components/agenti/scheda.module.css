@@ -5,6 +5,10 @@
   padding:0 max(16px,env(safe-area-inset-right,0px)) 4rem max(16px,env(safe-area-inset-left,0px))}
 .radice *{box-sizing:border-box}
 .radice h1,.radice h2,.radice h3{font-family:var(--font-fraunces,Georgia),Georgia,"Times New Roman",serif;font-weight:600;line-height:1.15;text-wrap:balance;margin:0}
+/* 2/12/2026 — I titoli seguono il colore del loro riquadro. La regola generale del sito
+   (app/globals.css: «h1, h2, h3 { color: var(--text-heading) }») vince sull'eredità, e qui i fondi
+   sono fissi: «Scheda del cliente» usciva chiaro sul panna. */
+.radice :where(h1,h2,h3){color:inherit}
 .radice h1{font-size:clamp(1.9rem,6vw,3rem)}.radice h2{font-size:1.4rem}.radice h3{font-size:1.05rem}
 .radice p{margin:0}.radice ul,.radice ol{margin:0;padding-left:1.15rem;display:grid;gap:.4rem}.radice ul{list-style:disc}
 .radice a{color:var(--cotto)}

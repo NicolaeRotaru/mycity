@@ -749,7 +749,7 @@ export default function BuyerOrderDetailPage(props: { params: Promise<{ id: stri
                             ? 'bg-olive-600 text-white'
                             : active
                             ? 'bg-primary-600 text-white ring-4 ring-primary-100'
-                            : 'bg-cream-100 text-ink-300'
+                            : 'bg-cream-100 text-ink-400'
                         }`}
                       >
                         {past ? <Check size={16} strokeWidth={2.6} /> : <StepIcon size={16} strokeWidth={2.4} />}
@@ -802,7 +802,7 @@ export default function BuyerOrderDetailPage(props: { params: Promise<{ id: stri
                 </div>
               )}
               <div className="flex items-center gap-3 px-4 py-3.5">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-700">
                   <Bike size={20} strokeWidth={2} aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1">

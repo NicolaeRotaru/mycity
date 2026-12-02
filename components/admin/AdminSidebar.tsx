@@ -260,14 +260,10 @@ export function AdminMobileTopbar() {
   const pulsanteRef = useRef<HTMLButtonElement>(null);
   useBottomSheetA11y(open, cassettoRef, pulsanteRef, () => setOpen(false));
 
-  // Chiudi il drawer ad ogni cambio rotta e blocca lo scroll del body quando aperto.
+  // Chiudi il drawer ad ogni cambio rotta. Lo scorrimento lo blocca già useBottomSheetA11y.
+  // 2/12/2026 — Qui c'era un secondo blocco, che all'apertura trovava la pagina già bloccata dal primo e
+  // alla chiusura la ribloccava: aperto e chiuso il menu sul telefono, la pagina non scorreva più.
   useEffect(() => { setOpen(false); }, [pathname]);
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
-  }, [open]);
 
   return (
     <>

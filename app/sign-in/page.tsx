@@ -9,6 +9,8 @@ import { supabase } from '@/lib/supabase/client';
 import { safeInternalPath } from '@/lib/safe-redirect';
 import { toast } from 'sonner';
 import Turnstile, { type ManopolaAntiBot } from '@/components/Turnstile';
+import { useGettoneInArrivo } from '@/components/hooks/useGettoneInArrivo';
+import { ANTI_ROBOT_IN_RITARDO } from '@/lib/auth/errori-anti-robot';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Button } from '@/components/ui/Button';
 import { Input, PasswordInput } from '@/components/ui/Field';
@@ -93,9 +95,30 @@ const SignInForm = () => {
    * dal proprio account per un errore di battitura. Qui se ne chiede uno nuovo.
    */
   const antiBot = useRef<ManopolaAntiBot>(null);
+  /**
+   * 2/12/2026 — IL PRIMO «ACCEDI» DICEVA «COMPLETA IL CONTROLLO ANTI-BOT».
+   *
+   * Nicola, dal telefono: il primo tocco dava l'errore, il secondo lo faceva entrare. Il browser
+   * scrive email e password da solo, e si preme «Accedi» prima che il riquadro di Cloudflare abbia
+   * dato il gettone (ci mette qualche secondo). Adesso il pulsante dice «Controllo anti-robot…» e
+   * l'accesso parte da solo appena il gettone arriva (lib/auth/gettone-in-arrivo.ts).
+   */
+  const inArrivo = useGettoneInArrivo();
   const rigeneraGettone = () => {
     setCaptchaToken('');
+    inArrivo.tolto();
     antiBot.current?.reset();
+  };
+  const [aspettoGettone, setAspettoGettone] = useState(false);
+  /** Il gettone da mandare: quello che c'è, altrimenti si aspetta che arrivi. '' = non è arrivato. */
+  const gettoneDaMandare = async (): Promise<string> => {
+    if (captchaToken) return captchaToken;
+    setAspettoGettone(true);
+    try {
+      return await inArrivo.attendi();
+    } finally {
+      setAspettoGettone(false);
+    }
   };
 
   // #115 — Se il controllo anti-bot non si carica (rete che blocca Cloudflare,
@@ -191,14 +214,20 @@ const SignInForm = () => {
     // S10 (5/11/2026) — Senza gettone il server rifiuta sempre («CAPTCHA
     // mancante»): se il riquadro non si e' caricato non si promette «prova lo
     // stesso», si dice cosa fare.
-    if (TURNSTILE_SITE_KEY && !captchaToken) {
-      toast.error(captchaRotto ? 'Il controllo anti-robot non si è caricato: ricarica la pagina o entra con Google.' : 'Completa il controllo anti-bot');
+    if (TURNSTILE_SITE_KEY && !captchaToken && captchaRotto) {
+      toast.error('Il controllo anti-robot non si è caricato: ricarica la pagina o entra con Google.');
       return;
     }
-    if (attesa > 0) return;
+    if (attesa > 0 || isLoading) return;
     setErroreAccesso(undefined);
     setIsLoading(true);
     try {
+      // 2/12/2026 — Senza gettone non si manda niente: si aspetta che il riquadro lo dia.
+      const gettone = TURNSTILE_SITE_KEY ? await gettoneDaMandare() : captchaToken;
+      if (TURNSTILE_SITE_KEY && !gettone) {
+        toast.error(ANTI_ROBOT_IN_RITARDO);
+        return;
+      }
       /**
        * 22/8/2026 — I FRENI CONTRO CHI PROVA MILLE PASSWORD NON PROTEGGEVANO
        * NIENTE, PERCHE' L'ACCESSO NON CI PASSAVA.
@@ -223,7 +252,7 @@ const SignInForm = () => {
       const risposta = await fetch('/api/auth/signin', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, password, captchaToken: captchaToken || undefined }),
+        body: JSON.stringify({ email, password, captchaToken: gettone || undefined }),
       });
       const corpo = await risposta.json().catch(() => null);
       const esito = esitoDellaRispostaDiAccesso(risposta.ok, corpo, risposta.headers?.get?.('Retry-After'));
@@ -321,16 +350,26 @@ const SignInForm = () => {
     }
     // CUC-R16-010 — Senza gettone anche la richiesta del link non può riuscire: si dice prima cosa fare,
     // come per «Accedi», invece di mandarla e leggere un errore sul gettone.
-    if (TURNSTILE_SITE_KEY && !captchaToken) {
-      toast.error(captchaRotto ? 'Il controllo anti-robot non si è caricato: ricarica la pagina e riprova.' : 'Completa il controllo anti-bot');
+    if (TURNSTILE_SITE_KEY && !captchaToken && captchaRotto) {
+      toast.error('Il controllo anti-robot non si è caricato: ricarica la pagina e riprova.');
       return;
     }
+    if (sendingReset) return;
     setSendingReset(true);
     // R23-013 — Col CAPTCHA acceso su Supabase anche la richiesta del link vuole il gettone; vale una
     // volta sola, quindi dopo averlo mandato se ne chiede uno nuovo per l'accesso.
-    const gettone = captchaToken || undefined;
+    // 2/12/2026 — Se il riquadro non l'ha ancora dato, lo si aspetta come per «Accedi».
+    const gettone = (TURNSTILE_SITE_KEY ? await gettoneDaMandare() : captchaToken) || undefined;
+    if (TURNSTILE_SITE_KEY && !gettone) {
+      toast.error(ANTI_ROBOT_IN_RITARDO);
+      setSendingReset(false);
+      return;
+    }
     // Si toglie subito dallo stato: un «Accedi» premuto mentre la richiesta è in corso non lo rimanda.
-    if (gettone) setCaptchaToken('');
+    if (gettone) {
+      setCaptchaToken('');
+      inArrivo.tolto();
+    }
     try {
       // R08-001 (onda 3) — Il link lo prepara il nostro server e si apre da qualunque dispositivo;
       // se quella strada non è pronta si ripiega sul link di Supabase, e lo si dice
@@ -415,7 +454,7 @@ const SignInForm = () => {
               // fra il bottone e il campo restano 8 px (mb-1 piu' lo spazio dell'etichetta).
               className="-mr-2 -mt-3 mb-1 inline-flex min-h-[44px] items-center px-2 text-xs text-primary-700 hover:underline disabled:opacity-50"
             >
-              {sendingReset ? 'Invio…' : 'Password dimenticata?'}
+              {sendingReset ? (aspettoGettone ? 'Controllo anti-robot…' : 'Invio…') : 'Password dimenticata?'}
             </button>
           }
         />
@@ -424,9 +463,10 @@ const SignInForm = () => {
             <Turnstile
               ref={antiBot}
               siteKey={TURNSTILE_SITE_KEY}
-              onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(null); }}
+              onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(null); inArrivo.arrivato(t); }}
               onExpire={() => setCaptchaToken('')}
               onError={(motivo) => setCaptchaRotto(motivo)}
+              inArrivo={inArrivo}
             />
           </div>
         )}
@@ -439,7 +479,7 @@ const SignInForm = () => {
         )}
         <Button type="submit" size="lg" loading={isLoading} disabled={attesa > 0} iconRight={ArrowRight} fullWidth>
           {isLoading
-            ? 'Accesso in corso…'
+            ? aspettoGettone ? 'Controllo anti-robot…' : 'Accesso in corso…'
             : attesa > 0
               ? `Puoi riprovare fra ${Math.floor(attesa / 60)}:${String(attesa % 60).padStart(2, '0')}`
               : 'Accedi'}

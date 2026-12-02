@@ -499,7 +499,7 @@ export default function SupportProductAssistant() {
                       <AlertTriangle size={15} strokeWidth={2.4} className="mt-0.5 shrink-0" aria-hidden /> {m.nonEntrato}
                     </p>
                   ) : m.applied ? (
-                    <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
+                    <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-700">
                       <Check size={15} strokeWidth={2.6} aria-hidden /> Modifiche salvate
                     </p>
                   ) : (
@@ -634,7 +634,7 @@ export default function SupportProductAssistant() {
                     </p>
                   )}
                   {m.created ? (
-                    <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
+                    <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-700">
                       <Check size={15} strokeWidth={2.6} aria-hidden /> Bozza creata
                     </p>
                   ) : (

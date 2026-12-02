@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { bloccaScorrimento } from '@/lib/blocca-scorrimento';
 
 /**
  * Modal primitive — bottom sheet su mobile, centered su desktop.
@@ -76,8 +77,9 @@ export function Modal({
   useEffect(() => {
     if (!open) return;
     previousActiveElement.current = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    // 2/12/2026 — Il blocco passa dal contatore comune (lib/blocca-scorrimento.ts): rimettere «il valore
+    // trovato» lasciava la pagina bloccata quando due pannelli si sovrapponevano.
+    const rilascia = bloccaScorrimento();
     // Focus first focusable inside
     setTimeout(() => {
       // R18-009 — Chi lo chiede con `data-autofocus` ha il fuoco iniziale sul suo campo; gli altri
@@ -88,7 +90,7 @@ export function Modal({
       first?.focus();
     }, 10);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      rilascia();
       previousActiveElement.current?.focus?.();
     };
   }, [open]);

@@ -58,8 +58,11 @@ export default function AdessoToccaASdg() {
     return () => { spento = true; if (timer) clearTimeout(timer); };
   }, []);
 
+  // 2/12/2026 — `tema-sempre-chiaro`: questa pagina ha una tavolozza sua, fissa e chiara (scheda.module.css).
+  // Di notte i titoli prendevano il colore chiaro della notte sul fondo panna che resta chiaro: Nicola,
+  // dal telefono, «Scheda del cliente» non si leggeva. Dentro la classe tornano i colori del giorno.
   return (
-    <div className={c('radice')}>
+    <div className={c('radice tema-sempre-chiaro')}>
       <div className={c('pagina')}>
         <div className={c('testata')}>
           <div className={c('barraAlta')}>

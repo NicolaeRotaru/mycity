@@ -1033,7 +1033,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
               title={!cuorePremibile ? 'Non sono riuscito a leggere i tuoi preferiti: riprova fra un momento' : undefined}
               className={`shrink-0 w-11 h-11 rounded-full border-2 flex items-center justify-center transition-transform focus-visible:ring-2 ${ANELLO} focus-visible:ring-offset-2 ${
                 !cuorePremibile
-                  ? 'bg-white border-cream-200 text-ink-200 cursor-not-allowed'
+                  ? 'bg-white border-cream-200 text-ink-400 cursor-not-allowed'
                   : classiBottoneCuore(isFav)
               }`}
             >

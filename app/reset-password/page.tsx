@@ -10,6 +10,7 @@ import { Input, PasswordInput } from '@/components/ui/Field';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { AuthShell } from '@/components/ui/AuthShell';
 import Turnstile, { type ManopolaAntiBot } from '@/components/Turnstile';
+import { useGettoneInArrivo } from '@/components/hooks/useGettoneInArrivo';
 import { logger } from '@/lib/logger';
 import { traduciErroreNuovaPassword, type ErroreDiSupabase } from '@/lib/auth/errori-nuova-password';
 import {
@@ -18,7 +19,7 @@ import {
   type MotivoResetSenzaSessione,
 } from '@/lib/auth/link-email';
 import { chiediLinkDiRecupero } from '@/lib/auth/chiedi-link-di-recupero';
-import { ANTI_ROBOT_NON_COMPLETATO } from '@/lib/auth/errori-anti-robot';
+import { ANTI_ROBOT_IN_RITARDO, ANTI_ROBOT_NON_COMPLETATO } from '@/lib/auth/errori-anti-robot';
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
@@ -161,6 +162,10 @@ function ResetPasswordInner() {
   // CUC-R16-010 — Il riquadro non si è caricato (rete che blocca Cloudflare): lo si dice, non si manda.
   const [captchaRotto, setCaptchaRotto] = useState(false);
   const antiBot = useRef<ManopolaAntiBot>(null);
+  // 2/12/2026 — Chi preme prima che il riquadro dia il gettone lo aspetta, come sull'accesso
+  // (lib/auth/gettone-in-arrivo.ts): niente più «Completa il controllo anti-bot» al primo tocco.
+  const inArrivo = useGettoneInArrivo();
+  const [aspettoGettone, setAspettoGettone] = useState(false);
   // Perche' il link aperto non ha dato una sessione: si dice, non si tace.
   const [motivo, setMotivo] = useState<MotivoResetSenzaSessione | null>(null);
   // S10 (5/11/2026) — Di chi e' la password che si sta cambiando: sul telefono
@@ -267,15 +272,29 @@ function ResetPasswordInner() {
     // CUC-R16-010 — Senza gettone la richiesta non può riuscire (il server o Supabase la rifiutano) e
     // l'errore che tornava parlava di un gettone «rigenerato» che non c'era: si dice prima cosa fare,
     // come nella pagina di accesso.
-    if (TURNSTILE_SITE_KEY && !captchaToken) {
-      toast.error(captchaRotto ? ANTI_ROBOT_NON_COMPLETATO : 'Completa il controllo anti-bot');
+    if (TURNSTILE_SITE_KEY && !captchaToken && captchaRotto) {
+      toast.error(ANTI_ROBOT_NON_COMPLETATO);
       return;
     }
+    if (sendingLink) return;
     setSendingLink(true);
     // Il gettone vale una volta sola: dopo averlo mandato se ne chiede uno nuovo.
-    const gettone = captchaToken || undefined;
+    let gettone: string | undefined = captchaToken || undefined;
+    if (TURNSTILE_SITE_KEY && !gettone) {
+      setAspettoGettone(true);
+      gettone = (await inArrivo.attendi()) || undefined;
+      setAspettoGettone(false);
+      if (!gettone) {
+        toast.error(ANTI_ROBOT_IN_RITARDO);
+        setSendingLink(false);
+        return;
+      }
+    }
     // Si toglie subito dallo stato: un secondo invio mentre la richiesta è in corso non lo rimanda.
-    if (gettone) setCaptchaToken('');
+    if (gettone) {
+      setCaptchaToken('');
+      inArrivo.tolto();
+    }
     try {
       // R08-001 (onda 3) — Prima il link del nostro server (si apre da qualunque dispositivo), poi
       // il ripiego su Supabase (lib/auth/chiedi-link-di-recupero.ts).
@@ -294,6 +313,7 @@ function ResetPasswordInner() {
     } finally {
       if (gettone) {
         setCaptchaToken('');
+        inArrivo.tolto();
         antiBot.current?.reset();
       }
       setSendingLink(false);
@@ -372,14 +392,15 @@ function ResetPasswordInner() {
               <Turnstile
                 ref={antiBot}
                 siteKey={TURNSTILE_SITE_KEY}
-                onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(false); }}
+                onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(false); inArrivo.arrivato(t); }}
                 onExpire={() => setCaptchaToken('')}
                 onError={() => { setCaptchaToken(''); setCaptchaRotto(true); }}
+                inArrivo={inArrivo}
               />
             </div>
           )}
           <Button type="submit" size="lg" loading={sendingLink} iconRight={ArrowRight} fullWidth>
-            {sendingLink ? 'Invio…' : 'Invia il link'}
+            {sendingLink ? (aspettoGettone ? 'Controllo anti-robot…' : 'Invio…') : 'Invia il link'}
           </Button>
         </form>
       </AuthShell>

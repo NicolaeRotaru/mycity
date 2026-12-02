@@ -600,7 +600,15 @@ function AdminUsersPageInner() {
         ? { cosa: 'il cliente', chi: p.full_name ?? 'Il cliente' }
         : { cosa: 'il negozio',   chi: p.store_name ?? 'Il venditore' };
 
-  const pendingCount = profiles.filter((p) => p.approval_status === 'pending' && siPuoModerare(p.role)).length;
+  /**
+   * 2/12/2026 — LE ATTIVITÀ ARCHIVIATE STANNO SOLO IN «ARCHIVIATI».
+   *
+   * Nicola, 2/12 14:54: dopo «Archivia» l'attività restava anche in «Tutti», «Venditori» e «In attesa»,
+   * col segno «Archiviata» accanto: «ci sono troppe cose lì dentro, vorrei vedere solo quelle attive».
+   * Adesso le schede di lavoro mostrano solo chi è attivo, e il conto «In attesa» non conta le archiviate.
+   */
+  const eArchiviata = (p: { id: string }) => archiviate.has(p.id);
+  const pendingCount = profiles.filter((p) => p.approval_status === 'pending' && siPuoModerare(p.role) && !eArchiviata(p)).length;
 
   /**
    * Le righe da cui si parte: quelle trovate dal database quando si sta
@@ -608,30 +616,40 @@ function AdminUsersPageInner() {
    */
   const inMano = ricerca ? ricerca.righe : profiles;
 
+  /** Il testo cercato, confrontato in memoria quando la ricerca sul database non c'è. */
+  const corrispondeAllaRicerca = (p: Profile) => {
+    // Col risultato del database il testo l'ha gia' confrontato lui, su tutti
+    // gli utenti: rifarlo qui butterebbe via proprio le righe che il tetto
+    // nascondeva. Il filtro in memoria resta per il ripiego.
+    if (!search || ricerca) return true;
+    const s = search.toLowerCase();
+    return Boolean(
+      p.full_name?.toLowerCase().includes(s) ||
+      p.store_name?.toLowerCase().includes(s) ||
+      p.email?.toLowerCase().includes(s) ||
+      p.business_legal_name?.toLowerCase().includes(s) ||
+      p.phone?.includes(s) ||
+      p.auth_phone?.includes(s)
+    );
+  };
+
   const filtered = inMano.filter((p) => {
     if (filter === 'archiviati') {
-      if (!archiviate.has(p.id)) return false;
+      if (!eArchiviata(p)) return false;
+    } else if (eArchiviata(p)) {
+      // Le archiviate hanno la loro scheda: nelle altre non si vedono.
+      return false;
     } else if (filter === 'pending') {
       if (!(siPuoModerare(p.role) && p.approval_status === 'pending')) return false;
     } else if (filter !== 'all' && p.role !== filter) {
       return false;
     }
-    // Col risultato del database il testo l'ha gia' confrontato lui, su tutti
-    // gli utenti: rifarlo qui butterebbe via proprio le righe che il tetto
-    // nascondeva. Il filtro in memoria resta per il ripiego.
-    if (search && !ricerca) {
-      const s = search.toLowerCase();
-      return (
-        p.full_name?.toLowerCase().includes(s) ||
-        p.store_name?.toLowerCase().includes(s) ||
-        p.email?.toLowerCase().includes(s) ||
-        p.business_legal_name?.toLowerCase().includes(s) ||
-        p.phone?.includes(s) ||
-        p.auth_phone?.includes(s)
-      );
-    }
-    return true;
+    return corrispondeAllaRicerca(p);
   });
+  /** Chi cerca un nome in «Tutti» e non lo trova deve sapere che è fra le archiviate, non sparito. */
+  const archiviateNellaRicerca = filter !== 'archiviati' && search
+    ? inMano.filter((p) => eArchiviata(p) && corrispondeAllaRicerca(p)).length
+    : 0;
 
   /**
    * Le tre scritte che devono restare d'accordo — sottotitolo, avviso e elenco
@@ -879,6 +897,19 @@ function AdminUsersPageInner() {
             riga senza email non vuol dire che quell&apos;utente non ne abbia una.
             {ricerca ? ' E la ricerca non ha potuto guardare fra le email e i telefoni degli iscritti.' : ''} Ricarica la pagina fra poco.
           </span>
+        </p>
+      )}
+
+      {archiviateNellaRicerca > 0 && (
+        <p role="status" className="flex flex-wrap items-center gap-f2 bg-cream-50 border border-cream-300 text-ink-700 rounded-xl px-f3 py-f2 text-sm">
+          <span>
+            {archiviateNellaRicerca === 1
+              ? 'Un’attività archiviata corrisponde alla ricerca: è nella scheda «Archiviati».'
+              : `${archiviateNellaRicerca} attività archiviate corrispondono alla ricerca: sono nella scheda «Archiviati».`}
+          </span>
+          <button type="button" onClick={() => setFilter('archiviati')} className="font-semibold text-primary-700 underline underline-offset-2">
+            Vedi le archiviate
+          </button>
         </p>
       )}
 

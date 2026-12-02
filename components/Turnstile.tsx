@@ -1,6 +1,7 @@
 'use client';
 
 import { forwardRef, useImperativeHandle, useEffect, useRef } from 'react';
+import type { GettoneInArrivo } from '@/lib/auth/gettone-in-arrivo';
 
 declare global {
   interface Window {
@@ -27,6 +28,13 @@ type Props = {
    * arrivava nessun segnale.
    */
   onError?: (motivo: string) => void;
+  /**
+   * 2/12/2026 — Chi preme il pulsante prima che arrivi il gettone lo aspetta invece di leggere un errore
+   * (lib/auth/gettone-in-arrivo.ts). Il riquadro gli dice quando il gettone scade o riparte, quando si rompe
+   * e quando la prova chiede un tocco. Il gettone ARRIVATO lo dice la pagina nel suo `onVerify`: così
+   * l'attesa regge anche con un riquadro diverso da questo.
+   */
+  inArrivo?: GettoneInArrivo;
   theme?: 'light' | 'dark' | 'auto';
 };
 
@@ -50,7 +58,7 @@ type Props = {
 export type ManopolaAntiBot = { reset: () => void };
 
 function TurnstileConReset(
-  { siteKey, onVerify, onExpire, onError, theme = 'auto' }: Props,
+  { siteKey, onVerify, onExpire, onError, inArrivo, theme = 'auto' }: Props,
   manopola: React.Ref<ManopolaAntiBot>,
 ) {
   const ref = useRef<HTMLDivElement>(null);
@@ -58,15 +66,17 @@ function TurnstileConReset(
   // #115 — Le funzioni di richiamo cambiano identita' a ogni disegno: se
   // restano fra le dipendenze, l'effetto si rifa' in continuazione e il
   // riquadro viene smontato e rimontato. Si tengono da parte e aggiornate.
-  const richiami = useRef({ onVerify, onExpire, onError });
-  richiami.current = { onVerify, onExpire, onError };
+  const richiami = useRef({ onVerify, onExpire, onError, inArrivo });
+  richiami.current = { onVerify, onExpire, onError, inArrivo };
 
   useEffect(() => {
     if (!siteKey || !ref.current) return;
     let vivo = true;
 
     const fallito = (motivo: string) => {
-      if (vivo) richiami.current.onError?.(motivo);
+      if (!vivo) return;
+      richiami.current.inArrivo?.smetti();
+      richiami.current.onError?.(motivo);
     };
 
     const render = () => {
@@ -79,8 +89,13 @@ function TurnstileConReset(
           // Il widget normale è largo 300 px: sotto i 340 px di schermo non ci sta, si usa il compatto (150 px).
           size: typeof window !== 'undefined' && window.innerWidth < 340 ? 'compact' : 'normal',
           callback: (token: string) => richiami.current.onVerify(token),
-          'expired-callback': () => richiami.current.onExpire?.(),
+          'expired-callback': () => {
+            richiami.current.inArrivo?.tolto();
+            richiami.current.onExpire?.();
+          },
           'error-callback': () => fallito('Il controllo anti-bot non ha risposto.'),
+          // La prova chiede un tocco nel riquadro: chi aspetta il gettone smette, e la pagina dice di toccarlo.
+          'before-interactive-callback': () => richiami.current.inArrivo?.smetti(),
         });
       } catch {
         fallito('Il controllo anti-bot non si è aperto.');
@@ -130,6 +145,7 @@ function TurnstileConReset(
 
   useImperativeHandle(manopola, () => ({
     reset: () => {
+      richiami.current.inArrivo?.tolto();
       if (widgetId.current && window.turnstile) {
         try { window.turnstile.reset(widgetId.current); } catch { /* noop */ }
       }

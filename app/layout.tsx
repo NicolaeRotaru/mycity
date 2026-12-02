@@ -6,6 +6,7 @@ import Navbar from '@/components/Navbar';
 import SellerShoppingBanner from '@/components/SellerShoppingBanner';
 import Footer from '@/components/Footer';
 import MobileTabBar from '@/components/MobileTabBar';
+import SbloccaScorrimentoAlCambioPagina from '@/components/SbloccaScorrimentoAlCambioPagina';
 import QueryProvider from '@/components/providers/QueryProvider';
 import ToastProvider from '@/components/providers/ToastProvider';
 import { ConfirmDialogHost } from '@/components/ConfirmDialog';
@@ -319,6 +320,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </QueryProvider>
           <ToastProvider />
           <ConfirmDialogHost />
+          <SbloccaScorrimentoAlCambioPagina />
           <CookieBanner apertoDalServer={bannerCookieAperto} />
         </NextIntlClientProvider>
         <Suspense fallback={null}>
