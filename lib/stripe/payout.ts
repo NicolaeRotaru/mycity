@@ -2431,6 +2431,59 @@ async function laParteDeiRimborsiSenzaOrdine(
   return totale;
 }
 
+/** La tabella dei debiti dei negozi (migrations/999zl_il_debito_del_negozio_dopo_il_bonifico.sql). */
+const TABELLA_DEI_DEBITI = 'debiti_dei_negozi';
+
+/** Com'è andata la scrittura del debito: `motivo` c'è solo quando non è scritto. */
+type EsitoDelDebito = { esito: 'scritto' | 'gia_scritto' | 'non_scritto'; motivo?: string };
+
+/**
+ * 2/12/2026 (ondata 2, Nicola) — IL RIMBORSO ARRIVATO DOPO IL BONIFICO DEL LUNEDÌ È UN DEBITO DEL NEGOZIO.
+ *
+ * Il lunedì Nicola versa a mano i contanti della settimana e segna «Bonifico fatto» (PAID_MANUALLY).
+ * Un reso il martedì scriveva la quota del negozio solo sull'ordine (`seller_payout_reversed_cents`),
+ * come se il bonifico fosse ancora da fare: nessun bonifico futuro la toglie, e il negozio non la vede.
+ * Un modo per trattenerla sul bonifico dopo non c'è (`segna_bonifico_fatto`, 916, somma solo gli HELD
+ * di quel giro), e Nicola ha scelto: nessuna trattenuta inventata, nessun soldo mosso su Stripe. Il
+ * debito si scrive fra i debiti del negozio, uno per rimborso (`order_id` + chiave: un tentativo
+ * ripreso non lo scrive due volte), e gli amministratori sono avvisati.
+ *
+ * Prima che Nicola applichi la 999zl la tabella non c'è: l'errore non ferma il rimborso al cliente,
+ * già uscito, e l'avviso agli amministratori dice che il debito non è scritto.
+ */
+async function registraIlDebitoDelNegozio(
+  admin: ReturnType<typeof getAdminSupabase>,
+  orderId: string,
+  importoCents: number,
+  chiave: string,
+): Promise<EsitoDelDebito> {
+  const nonScritto = (motivo: string): EsitoDelDebito => {
+    logger.error('[refundOrder] debito del negozio dopo il bonifico a mano non scritto', { orderId, importoCents, chiave, motivo });
+    return { esito: 'non_scritto', motivo };
+  };
+  try {
+    const { data: o, error: errOrdine } = await admin.from('orders').select('seller_id').eq('id', orderId).maybeSingle();
+    if (errOrdine) return nonScritto(errOrdine.message);
+    const sellerId = (o as { seller_id?: string | null } | null)?.seller_id ?? null;
+    if (!sellerId) return nonScritto('negozio dell ordine non trovato');
+    const { data: gia, error: errGia } = await admin.from(TABELLA_DEI_DEBITI).select('id').eq('order_id', orderId).eq('chiave', chiave);
+    if (errGia) return nonScritto(errGia.message);
+    if (Array.isArray(gia) && gia.length > 0) return { esito: 'gia_scritto' };
+    const { error } = await admin.from(TABELLA_DEI_DEBITI).insert({
+      seller_id: sellerId,
+      order_id: orderId,
+      chiave,
+      importo_cents: importoCents,
+      motivo: 'Rimborso al cliente dopo il bonifico a mano',
+    });
+    // Due tentativi insieme: il secondo trova il vincolo unico (order_id, chiave), il debito c'è già.
+    if (error) return (error as { code?: string }).code === '23505' ? { esito: 'gia_scritto' } : nonScritto(error.message);
+    return { esito: 'scritto' };
+  } catch (e) {
+    return nonScritto(e instanceof Error ? e.message : 'scrittura del debito caduta');
+  }
+}
+
 /**
  * 12/11/2026 (R03-007) — LA QUOTA DA TRATTENERE AL NEGOZIO PAGATO A MANO.
  *
@@ -2463,6 +2516,8 @@ async function avvisaDellaQuotaDaTrattenere(
   chiave: string,
   /** Onda 3, R03-007 — il bonifico a mano di questo ordine è segnato fatto (PAID_MANUALLY). */
   bonificoSegnatoFatto = false,
+  /** Ondata 2 — com'è andata la scrittura del debito del negozio (solo sul bonifico segnato fatto). */
+  debito?: EsitoDelDebito,
 ): Promise<void> {
   let negozio = 'il negozio';
   try {
@@ -2496,7 +2551,12 @@ async function avvisaDellaQuotaDaTrattenere(
     : `Rimborso su un contante da versare a ${negozio}: ${cifra} già tolti da «Da versare»`;
   const testo = bonificoSegnatoFatto
     ? `Sull'ordine in contanti #${orderId.slice(0, 8)} il bonifico a ${negozio} è già segnato «Bonifico fatto», e adesso è partito un ` +
-      `rimborso: la parte del negozio è ${cifra}. Va ripresa dal negozio: la trovi anche in «Da recuperare dal negozio» nella pagina dei bonifici.`
+      `rimborso: la parte del negozio è ${cifra}. Va ripresa dal negozio: la trovi anche in «Da recuperare dal negozio» nella pagina dei bonifici.` +
+      (debito && debito.esito !== 'non_scritto'
+        ? ` È scritta fra i debiti di ${negozio}, e il negozio la vede. Il prossimo bonifico non la toglie da solo: toglila tu, o chiedila al negozio.`
+        : debito
+          ? ` Attenzione: il debito di ${negozio} NON è stato scritto (${debito.motivo ?? 'errore sconosciuto'}). Tienine conto tu al prossimo bonifico.`
+          : '')
     : `Sull'ordine in contanti #${orderId.slice(0, 8)} è partito un rimborso: la parte del negozio, ${cifra}, è già tolta da quello ` +
       `che la pagina dei bonifici ti dice di versare a ${negozio} per questo ordine. Versa quello che c'è scritto in «Da versare lunedì», ` +
       `senza togliere altro. Solo se questo ordine l'avevi già pagato a mano senza segnarlo «Bonifico fatto», riprendi ${cifra} dal negozio.`;
@@ -3290,7 +3350,10 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   }
   // Onda 3, R03-007 — il bonifico a mano di questo ordine è già segnato fatto: la quota si riprende dal negozio.
   if (tipo === 'contanti' && bonificoDellaQuota === 'PAID_MANUALLY' && sellerShare > 0) {
-    await avvisaDellaQuotaDaTrattenere(admin, order.id, sellerShare, chiave, true);
+    // Ondata 2 (Nicola, 2/12/2026) — il bonifico del lunedì è già partito: la quota non si toglie più da
+    // niente, è un debito del negozio. Si scrive fra i suoi debiti (999zl) e l'avviso dice se è scritto.
+    const debito = await registraIlDebitoDelNegozio(admin, order.id, quotaTolta.cents > 0 ? quotaTolta.cents : sellerShare, chiave);
+    await avvisaDellaQuotaDaTrattenere(admin, order.id, sellerShare, chiave, true, debito);
   }
   // R03-005 — il segno del rimborso in credito finito (vedi sopra, `wallet:<chiave>`): si scrive
   // dopo la quota del negozio, cosi' una ripresa che lo trova sa che non manca niente. Qui solo quando
