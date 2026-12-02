@@ -77,18 +77,20 @@ const accetta = (fascia: 'gratis' | 'base', visita?: string) =>
 describe('Solo MyCity dal link', () => {
   beforeEach(() => { stato.sblocchi = []; stato.avvisi = []; stato.scritture = []; stato.ordini = []; stato.online = false; });
 
-  it('si accetta senza fascia, senza sblocco e senza ordine a SDG; l avviso dice gratis', async () => {
+  it('si accetta senza fascia, senza sblocco e senza ordine a SDG; l avviso dice gratis e porta l appuntamento', async () => {
     const esito = await accetta('gratis', '2026-12-03T09:00:00.000Z');
     expect(esito.ok).toBe(true);
     const presa = stato.scritture.find((v) => v.stato === 'accettato');
     expect(presa).toBeTruthy();
     expect(presa!.fascia_scelta).toBeNull();
-    expect(presa).not.toHaveProperty('visita_il');
+    // 2/12/2026 — Nicola: l'appuntamento vale anche per chi entra gratis: si salva col preventivo.
+    expect(presa!.visita_il).toBe('2026-12-03T09:00:00.000Z');
     expect(stato.scritture.some((v) => 'servizi_scelti' in v)).toBe(false);
     expect(stato.sblocchi).toEqual([]);
     expect(stato.ordini).toEqual([]);
     expect(stato.avvisi.join(' ')).toContain('Solo MyCity, gratis');
     expect(stato.avvisi.join(' ')).not.toContain('SDG passa');
+    expect(stato.avvisi.join(' ')).toContain('mettere online il negozio');
   });
 
   it('con un abbonamento resta tutto com era: fascia, sblocco e ordine a SDG', async () => {

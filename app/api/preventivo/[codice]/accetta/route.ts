@@ -14,7 +14,8 @@ import { accettaPreventivoColCodice, CODICE_VALIDO, leggiPreventivoColCodice } f
 import { chiaveDelGettone, verificaCodice } from '@/lib/agenzia/codice-dal-link';
 import { sessioneDalLink, type SessioneDalLink } from '@/lib/agenzia/entra-dal-link';
 import { richiestaDalSito } from '@/lib/agenzia/richiesta-dal-sito';
-import { GIORNO_NON_PIU_VALIDO, orarioDellaVisitaValido } from '@/lib/agenzia/visita-sdg';
+import { GIORNO_DA_SCEGLIERE, GIORNO_NON_PIU_VALIDO, cePostoLibero, orarioDellaVisitaValido } from '@/lib/agenzia/visita-sdg';
+import { orariGiaPresi } from '@/lib/agenzia/orari-presi';
 import { avvisaDelLinkFermoPerOggi, messaggioDelLinkFermo } from '@/lib/agenzia/link-fermo-per-oggi';
 import { byteDellaPassword, PASSWORD_MASSIMA, PASSWORD_MINIMA, PASSWORD_TROPPO_LUNGA } from '@/lib/agenzia/password-dal-link';
 
@@ -51,6 +52,10 @@ export const runtime = 'nodejs';
  * email e password che ha inserito nell'iscrizione». `password` (almeno 8 caratteri, come la registrazione; al
  * massimo 72 byte, il tetto di Supabase) va sull'utente del negozio con l'email. Si controlla prima del codice, così una password
  * corta non consuma un tentativo. Assente (pagina aperta prima di oggi): si accetta come prima.
+ *
+ * 2/12/2026 — Nicola: il giorno dell'appuntamento è obbligatorio, anche con «Solo MyCity». Senza `visita` si
+ * accetta solo se non c'è più nessun orario libero (lo chiamiamo noi); altrimenti GIORNO_DA_SCEGLIERE, prima del
+ * codice, così non si consuma un tentativo.
  */
 
 const Richiesta = z.object({
@@ -60,8 +65,8 @@ const Richiesta = z.object({
   accettoCondizioni: z.literal(true, { message: 'Per continuare accetta le condizioni e l’informativa privacy' }),
   codice: z.string().trim().regex(/^[0-9]{6}$/, 'Scrivi il codice di 6 cifre che ti è arrivato per email'),
   gettone: z.string().min(10).max(2000),
-  // Facoltativa per il server: senza giorni liberi (o da una pagina aperta prima di oggi) si accetta lo stesso
-  // e Nicola nell'avviso legge «chiamalo per fissare la visita». La pagina la chiede sempre quando ci sono giorni.
+  // 2/12/2026 — Obbligatoria finché c'è un orario libero (controllo sotto); senza nessun giorno libero si accetta
+  // lo stesso e Nicola nell'avviso legge «chiamalo per fissare l'appuntamento».
   visita: z.string().max(40).optional(),
   // 28/11/2026 — I servizi confermati dal titolare: li trova segnati dal venditore e li può cambiare. Almeno uno,
   // solo fra i quattro. Assenti (pagina aperta prima di oggi): restano quelli del venditore.
@@ -111,6 +116,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
   const { email, abbonamento, codice: codiceEmail, gettone, visita, servizi, password } = esito.data;
   if (visita !== undefined && !orarioDellaVisitaValido(visita, new Date())) {
     return ApiErrors.invalidRequest(GIORNO_NON_PIU_VALIDO);
+  }
+  if (visita === undefined && cePostoLibero(new Date(), await orariGiaPresi())) {
+    return ApiErrors.invalidRequest(GIORNO_DA_SCEGLIERE);
   }
 
   // 1) Il codice dell'email. Al sesto tentativo sullo stesso gettone serve un codice nuovo.

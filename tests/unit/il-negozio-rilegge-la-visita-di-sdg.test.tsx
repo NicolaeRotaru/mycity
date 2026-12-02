@@ -14,7 +14,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 const stato = vi.hoisted(() => ({
-  riga: null as null | { visita_il: string | null },
+  riga: null as null | { visita_il: string | null; fascia_scelta?: string | null; stato?: string },
   errore: null as null | { message: string },
   filtri: [] as Array<[string, unknown]>,
 }));
@@ -67,8 +67,23 @@ afterEach(() => {
 describe('la porta della visita', () => {
   it('legge la visita del suo preventivo, per id dell utente', async () => {
     stato.riga = { visita_il: '2026-11-30T09:00:00.000Z' };
-    expect(await leggi()).toEqual({ ok: true, data: { visita: '2026-11-30T09:00:00.000Z' } });
+    expect(await leggi()).toEqual({ ok: true, data: { visita: '2026-11-30T09:00:00.000Z', gratis: false } });
     expect(stato.filtri).toEqual([['seller_id', 'negozio-1']]);
+  });
+
+  // 2/12/2026 — «Solo MyCity» (accettato senza fascia): l'appuntamento è per mettere online il negozio, non la visita di SDG.
+  it('accettato senza fascia è «Solo MyCity»: gratis vero; con una fascia, falso', async () => {
+    stato.riga = { visita_il: '2026-11-30T09:00:00.000Z', fascia_scelta: null, stato: 'accettato' };
+    expect((await leggi()).data.gratis).toBe(true);
+    stato.riga = { visita_il: '2026-11-30T09:00:00.000Z', fascia_scelta: 'base', stato: 'accettato' };
+    expect((await leggi()).data.gratis).toBe(false);
+  });
+
+  it('il riquadro di «Solo MyCity» non nomina SDG e dice che si mette online il negozio', async () => {
+    const c = await monta({ ok: true, data: { visita: '2026-11-30T09:00:00.000Z', gratis: true } });
+    expect(c.textContent).toContain('Passiamo da te');
+    expect(c.textContent).toContain('online il negozio');
+    expect(c.textContent).not.toContain('SDG');
   });
 
   it('visita passata, nessuna visita, colonna che non c è: visita null', async () => {
