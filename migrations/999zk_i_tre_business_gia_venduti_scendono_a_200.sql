@@ -16,13 +16,19 @@
 --   Te La Do Io La Merenda       92ded955-…  60000 → 20000
 -- La quarta riga attiva, «PROVA - Raquel Cafè» (64f5d6f5-…, 60000), è un negozio di prova: resta com'è.
 -- Ogni riga si cambia solo se è ancora un Business in contanti, attivo, col canone vecchio. Se nel frattempo
--- qualcuno l'ha cambiata, non la tocca. Nessuna tabella nuova, nessun permesso nuovo. Gli ordini già fatti non
--- si toccano: il 02/12/2026 verso le 14:45 gli ordini al negozio di SDG erano 0.
+-- qualcuno l'ha cambiata, non la tocca. Nessuna tabella nuova, nessun permesso nuovo.
+--
+-- L'ORDINE A SDG GIÀ NATO. Te La Do Io La Merenda ha accettato il 30/11: la sua riga in ordini_sdg
+-- (90e73f90-…) dice canone 60000 e primo mese 30000, e la pagina dell'agente li mostra (lib/agenti/attivita.ts).
+-- Qui scende anche il canone di quella riga, 60000 → 20000, con lo stesso filtro sul valore vecchio.
+-- Il primo mese (30000) NON si tocca: la visita era il 02/12 alle 10:00 e non so se è già stato pagato in
+-- contanti. Lo decide Nicola. Caffè di Piacenza e Alla Piazza Koya non hanno ancora una riga in ordini_sdg:
+-- quando firmeranno, l'ordine prenderà il canone nuovo da abbonamenti_servizi (lib/agenzia/ordine-sdg.ts).
 --
 -- NUMERO. «999zk» viene dopo «999zj_» nell'ordine di byte (LC_ALL=C sort), come chiede «Migrazioni a mano».
 -- SI PUÒ RIESEGUIRE: la seconda volta il canone è già 20000 e il filtro non trova righe.
--- COME SI TORNA INDIETRO: la stessa UPDATE coi valori vecchi (50000 per Caffè di Piacenza, 60000 per gli altri
--- due), filtrando su `canone_centesimi = 20000`.
+-- COME SI TORNA INDIETRO: le stesse UPDATE coi valori vecchi (50000 per Caffè di Piacenza, 60000 per gli altri
+-- due e per l'ordine di Te La Do Io La Merenda), filtrando su `canone_centesimi = 20000`.
 
 BEGIN;
 
@@ -39,5 +45,13 @@ WHERE a.id = v.id
   AND a.fascia = 'business'
   AND a.origine = 'contanti'
   AND a.stato = 'active';
+
+UPDATE public.ordini_sdg AS o
+SET canone_centesimi = 20000,
+    aggiornato_il = now()
+WHERE o.id = '90e73f90-1261-4a76-860e-a3f80849339f'::uuid
+  AND o.seller_id = '9f143b36-e84b-4ecd-844e-0f83f5de8af5'::uuid
+  AND o.fascia = 'business'
+  AND o.canone_centesimi = 60000;
 
 COMMIT;
