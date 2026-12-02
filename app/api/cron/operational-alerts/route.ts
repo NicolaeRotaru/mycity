@@ -108,6 +108,13 @@ const ATTESA_DI_UN_GIORNO_ORE = 24;
 const PAGINA_ACCETTATI = 50;
 const PAGINE_ACCETTATI = 20;
 
+/**
+ * Ondata 2 (Nicola, 2/12/2026 17:15) — L'ordine accettato e mai «Pronto» passa a lui: il sito non lo
+ * annulla e non rimborsa da solo (expire-stale-orders guarda solo NEW). L'allarme quindi gli dice
+ * cosa fare, non solo cosa è successo. Prova: tests/unit/ondata2-accettato-mai-pronto-passa-a-nicola.test.ts.
+ */
+const COSA_FARE_ACCETTATO_MAI_PRONTO = "Chiama il negozio. Se non può prepararlo, annulla l'ordine a mano dalla sua pagina: il sito non lo annulla da solo.";
+
 export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse> => {
   // 31/10/2026 — Il fermo dei lavori a orario: dopo il segreto, prima di tutto il resto (lib/cron/fermo-dei-lavori.ts).
   if (chiamataDelCalendarioFerma(req)) return rispostaDelFermo();
@@ -435,9 +442,9 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
       type: 'ACCETTATO_MAI_PRONTO',
       detail: fine
         ? primaDellaFine
-          ? `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato ma mai segnato «Pronto», e l'ultimo ritiro utile per la fascia ${r.delivery_slot} è passato da ${Math.floor(oltre / 60_000)} min (il negozio è chiuso o chiude prima della fine della fascia)`
-          : `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato ma mai segnato «Pronto», e la fascia ${r.delivery_slot} è finita da ${Math.floor(oltre / 60_000)} min`
-        : `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato da ${Math.floor((Date.now() - daQuando) / 60_000)} min e mai segnato «Pronto»`,
+          ? `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato ma mai segnato «Pronto», e l'ultimo ritiro utile per la fascia ${r.delivery_slot} è passato da ${Math.floor(oltre / 60_000)} min (il negozio è chiuso o chiude prima della fine della fascia). ${COSA_FARE_ACCETTATO_MAI_PRONTO}`
+          : `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato ma mai segnato «Pronto», e la fascia ${r.delivery_slot} è finita da ${Math.floor(oltre / 60_000)} min. ${COSA_FARE_ACCETTATO_MAI_PRONTO}`
+        : `Ordine #${r.id.slice(0, 8)} da ${negozio}: accettato da ${Math.floor((Date.now() - daQuando) / 60_000)} min e mai segnato «Pronto». ${COSA_FARE_ACCETTATO_MAI_PRONTO}`,
       url: `/admin/orders/${r.id}`,
     });
   }
