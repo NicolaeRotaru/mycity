@@ -28,6 +28,7 @@ import { apiErrorMessage, friendlyError } from '@/lib/errors';
 import { formatPrice } from '@/lib/format';
 import { scontoMostrato } from '@/lib/sconto-mostrato';
 import { uploadProductImages } from '@/lib/products/uploadImages';
+import { attributiDaScrivere, cosaMancaDopoLaModifica, frasePerSalvare } from '@/lib/products/prontoPerLaVendita';
 import {
   avvisoDopoIlPatch,
   chiaveCampo,
@@ -348,6 +349,8 @@ export default function ProductForm({
     setConsegnaSceltaDalNegoziante(true);
   };
   const [status, setStatus] = useState<string>(initialValues?.status ?? 'available');
+  /** La frase accanto al tasto quando il salvataggio verrebbe rifiutato (vedi sotto, nell'invio). */
+  const [perSalvare, setPerSalvare] = useState<string | null>(null);
   // R13-014 — il valore dell'apertura si legge UNA volta: la spunta parte da qui e il salvataggio
   // la confronta con questo. Ricalcolato a ogni disegno, se `initialValues` cambiava dopo (una
   // rilettura del prodotto) il confronto si spostava e una spunta mai toccata riscriveva la banca dati.
@@ -928,11 +931,46 @@ export default function ProductForm({
        * cui il prodotto diventa comprabile.
        */
       const finalStatus = mode === 'create' ? (intent === 'draft' ? 'draft' : 'available') : status;
-      if (finalStatus !== 'draft') {
+      /**
+       * 2/12/2026 — UN ALIMENTO GIA' IN VENDITA SI SALVA SE IL DATABASE LO ACCETTA.
+       *
+       * Il modulo pretendeva la scheda intera anche da una focaccia vecchia gia'
+       * in vendita, salvata prima che gli allergeni fossero obbligatori: non si
+       * poteva cambiarle nemmeno il prezzo. E mandava sempre gli attributi, cosi'
+       * una casella spuntata e tolta bastava al database per rifiutarla. Ora la
+       * regola e' quella del database (migrazione 195, in `cosaMancaDopoLaModifica`):
+       * un prezzo passa; un attributo o la categoria cambiati vogliono Allergeni e
+       * Ingredienti, e la frase accanto al tasto dice cosa aggiungere. Niente parte
+       * se il database lo rifiuterebbe.
+       */
+      setPerSalvare(null);
+      const attributiNuovi = mode === 'create' ? attributes : attributiDaScrivere(initialValues?.attributes, attributes);
+      const statoAllApertura = initialValues?.status ?? 'available';
+      if (mode === 'edit' && statoAllApertura === 'available' && finalStatus === 'available') {
+        const frase = frasePerSalvare(cosaMancaDopoLaModifica({
+          prima: {
+            status: statoAllApertura,
+            name: initialValues?.name ?? null,
+            description: initialValues?.description ?? null,
+            price: initialValues?.price ?? null,
+            category_id: initialValues?.category_id ?? null,
+            images: initialValues?.images ?? null,
+            attributes: initialValues?.attributes ?? null,
+          },
+          update: { status: finalStatus, category_id: values.category_id || null, ...(attributiNuovi ? { attributes } : {}) },
+          categories: categories as unknown as Parameters<typeof cosaMancaDopoLaModifica>[0]['categories'],
+        }));
+        if (frase) {
+          setPerSalvare(frase);
+          toast.error(frase);
+          return;
+        }
+      } else if (finalStatus !== 'draft') {
         const mancanti = attrFields
           .filter((f) => f.required && !String(attributes[f.key] ?? '').trim())
           .map((f) => f.label);
         if (mancanti.length > 0) {
+          if (mode === 'edit') setPerSalvare(frasePerSalvare(mancanti));
           toast.error(
             mancanti.length === 1
               ? `Prima di pubblicare devi compilare «${mancanti[0]}».`
@@ -966,6 +1004,8 @@ export default function ProductForm({
         servizio: { tipo, durataMinuti: durataValida(durataMinuti), dove: doveServizio, eraServizio },
       });
       if (hasVariants) payload.stock = totalVariantStock(variants);
+      // Attributi che non dicono niente di nuovo: non partono (vedi `attributiDaScrivere`).
+      if (mode === 'edit' && attributiNuovi === undefined) delete (payload as Partial<ProductPayload>).attributes;
       /**
        * 31/10/2026 — IL NEGOZIO DICE QUALI PRODOTTI SONO ESCLUSI DAL RECESSO.
        * Pane e freschi, e cio' che si fa su ordinazione, non si rendono per
@@ -1573,6 +1613,9 @@ export default function ProductForm({
           </div>
         </div>
 
+        {perSalvare && (
+          <p role="alert" className="text-sm font-semibold text-rose-700">{perSalvare}</p>
+        )}
         {/* AZIONI */}
         {mode === 'create' ? (
           <div className="flex flex-col sm:flex-row gap-2">
