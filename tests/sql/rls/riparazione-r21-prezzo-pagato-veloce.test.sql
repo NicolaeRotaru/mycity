@@ -22,9 +22,10 @@
 -- 1/12/2026 — IL VERDETTO SULLA CURA STA SUL PIANO E SUI CONTEGGI, NON SUL CRONOMETRO.
 -- Sul commit dd63839 di main la prova è caduta due volte di fila senza nessun difetto: «minimo 10 € e
 -- prezzo crescente» 4806 ms, la copia lenta 13382 ms, 2,8 volte; il conteggio 3194 ms contro 7949,
--- 2,5 volte. Il tetto era «tre volte più veloce», tarato su Postgres 16 (da 4 a 7 volte). Su
--- Postgres 17, quello della CI e della produzione, la cura vale da 2,4 a 3,8 volte (CI e Postgres
--- locale, 20.000 e 50.000 prodotti): il tre stava DENTRO quello che la cura dà, e la prova era rossa
+-- 2,5 volte. Il tetto era «tre volte più veloce», tarato su Postgres 16, dove la cura vale di più
+-- (da 4 a 7 volte nella prova del 28/11; da 3,4 a 4,4 rimisurato il 2/12). Su Postgres 17, quello
+-- della CI e della produzione, la cura vale da 2,4 a 3,8 volte (CI e Postgres locale, da 20.000 a
+-- 100.000 prodotti): il tre stava DENTRO quello che la cura dà, e la prova era rossa
 -- o verde a seconda della macchina. Misurare anche la copia lenta tre volte, alternata, non basta: i
 -- tempi sulla CI erano già fermi (4806, 4778, 4871 ms), il 2,8 è quello che la cura vale su quella
 -- macchina, non rumore. Un catalogo più grande non allarga la distanza (3,2-3,5 volte con 20.000
