@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type RefObject } from 'react';
+import { bloccaScorrimento } from '@/lib/blocca-scorrimento';
 
 /**
  * #134 — La correzione esisteva già, a un file di distanza.
@@ -98,12 +99,14 @@ export function useBottomSheetA11y(
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
     document.addEventListener('keydown', onKey);
-    if (blocca) document.body.style.overflow = 'hidden';
+    // 2/12/2026 — Il contatore comune (lib/blocca-scorrimento.ts): prima qui si scriveva '' alla chiusura
+    // anche con un altro pannello ancora aperto, e chi chiudeva dopo rimetteva il blocco.
+    const rilascia = blocca ? bloccaScorrimento() : null;
     return () => {
       const posto = pannelliAperti.indexOf(io);
       if (posto >= 0) pannelliAperti.splice(posto, 1);
       document.removeEventListener('keydown', onKey);
-      if (blocca) document.body.style.overflow = '';
+      rilascia?.();
       trigger?.focus();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

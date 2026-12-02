@@ -3,6 +3,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertTriangle, Check, type LucideIcon } from 'lucide-react';
+import { bloccaScorrimento } from '@/lib/blocca-scorrimento';
 
 /**
  * Dialog di conferma globale con API imperativa, sostituto di window.confirm().
@@ -130,11 +131,12 @@ export function ConfirmDialogHost() {
       }
     };
     document.addEventListener('keydown', onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    // 2/12/2026 — Il contatore comune (lib/blocca-scorrimento.ts): una conferma aperta sopra una finestra
+    // rimetteva il blocco alla chiusura, e la pagina non scorreva più.
+    const rilascia = bloccaScorrimento();
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
+      rilascia();
     };
   }, [state]);
 

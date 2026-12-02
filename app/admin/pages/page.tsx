@@ -25,7 +25,7 @@ export default function AdminPagesPage() {
             <Link href={p.route} target="_blank" rel="noopener noreferrer" aria-label="Vedi pagina" className="p-2 text-ink-400 hover:text-primary-700">
               <ExternalLink size={16} aria-hidden />
             </Link>
-            <Link href={`/admin/pages/${p.slug}`} aria-label="Modifica" className="p-1 text-ink-300 hover:text-primary-700">
+            <Link href={`/admin/pages/${p.slug}`} aria-label="Modifica" className="p-1 text-ink-400 hover:text-primary-700">
               <ChevronRight size={20} aria-hidden />
             </Link>
           </div>

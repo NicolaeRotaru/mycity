@@ -112,7 +112,7 @@ export default function PageListEditor({
                   <Trash2 size={16} aria-hidden />
                 </button>
               )}
-              <button type="button" onClick={() => onOpen(p.id)} aria-label="Apri e modifica la pagina" className="p-1.5 text-ink-300 group-hover:text-primary-700 transition-colors">
+              <button type="button" onClick={() => onOpen(p.id)} aria-label="Apri e modifica la pagina" className="p-1.5 text-ink-400 group-hover:text-primary-700 transition-colors">
                 <ChevronRight size={18} aria-hidden />
               </button>
             </div>

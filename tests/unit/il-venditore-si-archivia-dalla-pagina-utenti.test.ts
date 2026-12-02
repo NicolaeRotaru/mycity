@@ -102,21 +102,96 @@ describe('Admin → Utenti · archiviare un venditore', () => {
     expect(chiamate).toEqual([{ url: `/api/admin/users/${NEGOZIO}/archivia`, metodo: 'POST', corpo: { motivo: 'prezzo', nota: 'richiamare a marzo' } }]);
   }, 60000);
 
-  it('un\'attività archiviata ha «Riapri»; «Cancella per legge» compare solo nella scheda «Archiviati»', async () => {
+  it('un\'attività archiviata sta nella scheda «Archiviati», con «Riapri» e «Cancella per legge»', async () => {
     const s = await apri(new Map([[NEGOZIO, { motivo: 'tempi', nota: null, archiviata_il: '2026-11-29T14:00:00Z', persona_tolta_il: null }]]));
-    let negozio = rigaDi(s.radice, 'Luna Rossa');
-    expect(conTesto(negozio, 'Riapri')).toHaveLength(1);
-    expect(conTesto(negozio, 'Archivia')).toHaveLength(0);
-    expect(conTesto(negozio, 'Cancella per legge'), '«Cancella per legge» fuori dalla scheda Archiviati').toHaveLength(0);
-    expect(conTesto(s.radice, 'Elimina').filter((b) => b.closest('tr') === negozio)).toHaveLength(0);
+    // 2/12/2026 — In «Tutti» non c'è più (prima c'era, col segno «Archiviata» e «Riapri»).
+    expect(rigaDi(s.radice, 'Luna Rossa'), 'l\'archiviata è ancora fra le attive in «Tutti»').toBeUndefined();
 
     const scheda = bottoni(s.radice).find((b) => (b.textContent ?? '').startsWith('Archiviati'))!;
     expect(scheda, 'manca la scheda «Archiviati»').toBeTruthy();
     await act(async () => { clicca(scheda); });
     await attendi();
-    negozio = rigaDi(s.radice, 'Luna Rossa');
+    const negozio = rigaDi(s.radice, 'Luna Rossa');
     expect(conTesto(negozio, 'Cancella per legge')).toHaveLength(1);
     expect(conTesto(negozio, 'Riapri')).toHaveLength(1);
+    expect(conTesto(negozio, 'Archivia')).toHaveLength(0);
+    expect(conTesto(negozio, 'Elimina'), 'un\'attività archiviata si può eliminare').toHaveLength(0);
     expect(rigaDi(s.radice, 'Mario Bianchi'), 'nella scheda Archiviati c\'è chi non è archiviato').toBeUndefined();
+  }, 60000);
+});
+
+/**
+ * 2/12/2026 — LE ARCHIVIATE STANNO SOLO IN «ARCHIVIATI».
+ *
+ * Nicola, 2/12 14:54, con la foto della pagina: dopo «Archivia» «Pelizzeni Andrea» e «Te La Do Io La
+ * Merenda» restavano in «Tutti» col segno «Archiviata»: «ci sono troppe cose lì dentro, vorrei vedere solo
+ * quelle attive». Sul codice di prima queste prove erano rosse: l'archiviata compariva in ogni scheda e il
+ * conto «In attesa (1)» la contava.
+ */
+describe('Admin → Utenti · le archiviate non stanno fra le attive', () => {
+  const ARCHIVIATA = '22222222-2222-4333-8444-555555555555';
+  const IN_ATTESA = '33333333-2222-4333-8444-555555555555';
+  const archivio = () => new Map<string, Riga>([[ARCHIVIATA, { motivo: 'prezzo', nota: null, archiviata_il: '2026-12-02T13:50:00Z', persona_tolta_il: null }]]);
+
+  async function apriConArchiviata() {
+    const s = await apri(archivio());
+    return s;
+  }
+  // La lista che il database restituisce: un'attiva, un'archiviata ancora «in attesa», un cliente.
+  function semina() {
+    const archiviataInAttesa = { ...riga(ARCHIVIATA, 'seller', 'Te La Do Io La Merenda'), approval_status: 'pending', is_approved: false };
+    const attivaInAttesa = { ...riga(IN_ATTESA, 'seller', 'Forno Nuovo'), approval_status: 'pending', is_approved: false };
+    const prima = globale.__DATI_QUERY__ as (o: { queryKey?: unknown[] }) => unknown;
+    globale.__DATI_QUERY__ = (o: { queryKey?: unknown[] }) => {
+      const k = o.queryKey ?? [];
+      if (k[1] === 'attivita-archiviate') return archivio();
+      const r = prima(o);
+      return Array.isArray(r) ? [...r, archiviataInAttesa, attivaInAttesa] : r;
+    };
+  }
+
+  const scheda = (radice: Element, inizio: string) => bottoni(radice).find((b) => (b.textContent ?? '').trim().startsWith(inizio))!;
+
+  it('in «Tutti», «Venditori» e «In attesa» c\'è solo chi è attivo; «In attesa» conta solo le attive', async () => {
+    let s = await apriConArchiviata();
+    semina();
+    s.smonta();
+    s = accendi((await monta('app/admin/users/page.tsx')).default as ComponentType);
+    schermo = s;
+    await attendi();
+
+    expect(rigaDi(s.radice, 'Luna Rossa'), 'controprova: le attive ci sono').toBeTruthy();
+    expect(rigaDi(s.radice, 'Te La Do Io La Merenda'), 'l\'archiviata è in «Tutti»').toBeUndefined();
+    expect((scheda(s.radice, 'In attesa').textContent ?? '').trim(), 'il conto «In attesa» conta l\'archiviata').toBe('In attesa (1)');
+
+    for (const nome of ['Venditori', 'In attesa']) {
+      await act(async () => { clicca(scheda(s.radice, nome)); });
+      await attendi();
+      expect(rigaDi(s.radice, 'Te La Do Io La Merenda'), `l'archiviata è in «${nome}»`).toBeUndefined();
+    }
+    expect(rigaDi(s.radice, 'Forno Nuovo'), 'controprova: l\'attiva in attesa c\'è').toBeTruthy();
+
+    await act(async () => { clicca(scheda(s.radice, 'Archiviati')); });
+    await attendi();
+    expect(rigaDi(s.radice, 'Te La Do Io La Merenda'), 'l\'archiviata non è nemmeno in «Archiviati»').toBeTruthy();
+    expect(rigaDi(s.radice, 'Luna Rossa'), 'in «Archiviati» c\'è un\'attiva').toBeUndefined();
+  }, 60000);
+
+  it('chi cerca un nome archiviato in «Tutti» legge che è in «Archiviati», e ci arriva con un tocco', async () => {
+    let s = await apriConArchiviata();
+    semina();
+    s.smonta();
+    s = accendi((await monta('app/admin/users/page.tsx')).default as ComponentType);
+    schermo = s;
+    await attendi();
+    const campo = s.radice.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const imposta = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => { imposta.call(campo, 'merenda'); campo.dispatchEvent(new Event('input', { bubbles: true })); });
+    await attendi();
+    expect(rigaDi(s.radice, 'Te La Do Io La Merenda')).toBeUndefined();
+    expect(s.radice.textContent ?? '').toContain('Un’attività archiviata corrisponde alla ricerca');
+    await act(async () => { clicca(conTesto(s.radice, 'Vedi le archiviate')[0]); });
+    await attendi();
+    expect(rigaDi(s.radice, 'Te La Do Io La Merenda'), '«Vedi le archiviate» non porta all\'archiviata').toBeTruthy();
   }, 60000);
 });

@@ -31,3 +31,11 @@ export function traduciErroreAntiRobot(messaggio: unknown): string | null {
   if (m.includes('captcha') || m.includes('turnstile')) return ANTI_ROBOT_SCADUTO;
   return null;
 }
+
+/**
+ * 2/12/2026 — Chi preme prima che il riquadro dia il gettone adesso aspetta (lib/auth/gettone-in-arrivo.ts).
+ * Questa è la frase per quando l'attesa finisce senza gettone: il riquadro chiede un tocco, oppure non ha
+ * risposto in tempo. Non «completa il controllo», che fa pensare a una casella da spuntare che non c'è.
+ */
+export const ANTI_ROBOT_IN_RITARDO =
+  'Il controllo anti-robot non ha ancora finito. Guarda il riquadro sopra il pulsante: se chiede un tocco, toccalo, poi premi di nuovo.';

@@ -8,6 +8,8 @@ import { ShoppingCart, Store, Bike, Gift, Mail, User, ArrowRight, type LucideIco
 import { supabase } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import Turnstile, { type ManopolaAntiBot } from '@/components/Turnstile';
+import { useGettoneInArrivo } from '@/components/hooks/useGettoneInArrivo';
+import { ANTI_ROBOT_IN_RITARDO } from '@/lib/auth/errori-anti-robot';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Input, PasswordInput, Checkbox } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
@@ -106,6 +108,9 @@ function SignUpInner() {
    * dal sito: onda3 R07-008.)
    */
   const senzaGoogle = role === 'seller';
+  /** Cosa si dice quando il riquadro anti-robot si rompe: il motivo di Turnstile e la strada che resta. */
+  const riquadroRotto = (motivo: string) =>
+    `${motivo} Senza questo controllo l'iscrizione con email non può partire: ${senzaGoogle ? `ricarica la pagina o scrivici a ${indirizzoContatto('info')}.` : 'ricarica la pagina o registrati con Google.'}`;
   const [captchaToken, setCaptchaToken] = useState('');
   /**
    * 22/8/2026 — IL GETTONE ANTI-BOT SI CONSUMA AL PRIMO TENTATIVO.
@@ -117,8 +122,12 @@ function SignUpInner() {
    * dal proprio account per un errore di battitura. Qui se ne chiede uno nuovo.
    */
   const antiBot = useRef<ManopolaAntiBot>(null);
+  // 2/12/2026 — Chi preme prima che il riquadro dia il gettone lo aspetta, come sull'accesso
+  // (lib/auth/gettone-in-arrivo.ts): niente più «Completa il controllo anti-bot» al primo tocco.
+  const inArrivo = useGettoneInArrivo();
   const rigeneraGettone = () => {
     setCaptchaToken('');
+    inArrivo.tolto();
     antiBot.current?.reset();
   };
 
@@ -129,6 +138,9 @@ function SignUpInner() {
   // rotta del server con R24-020), ed era un giro senza uscita.
   const [captchaRotto, setCaptchaRotto] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [aspettoGettone, setAspettoGettone] = useState(false);
+  /** Il motivo dell'ultimo guasto del riquadro: dopo l'attesa lo stato della pagina è quello di prima del tocco. */
+  const motivoRotto = useRef('Il controllo anti-bot non ha risposto.');
   // S10 (5/11/2026) — Gli errori restano accanto al campo (con aria-invalid e
   // role=alert dal componente), non solo nell'avviso che sparisce in 4 secondi.
   const [erroreConsenso, setErroreConsenso] = useState<string | undefined>();
@@ -144,18 +156,33 @@ function SignUpInner() {
       requestAnimationFrame(() => document.getElementById('signup-consenso')?.focus());
       return;
     }
-    if (TURNSTILE_SITE_KEY && !captchaToken) {
+    if (TURNSTILE_SITE_KEY && !captchaToken && captchaRotto) {
       // Il messaggio a comparsa dice lo stesso guasto del riquadro sotto il modulo (il motivo arriva
       // da Turnstile: «non ha risposto», «non si è aperto»…), non un altro nome e un'altra causa.
       // 20/11/2026 (R03-020) — A chi ha scelto Venditore non si consiglia Google: con Google nasce un
       // account cliente (vedi sotto, vicino ad AuthAlternatives).
-      toast.error(captchaRotto
-        ? `${captchaRotto} Senza questo controllo l'iscrizione con email non può partire: ${senzaGoogle ? `ricarica la pagina o scrivici a ${indirizzoContatto('info')}.` : 'ricarica la pagina o registrati con Google.'}`
-        : 'Completa il controllo anti-bot');
+      toast.error(riquadroRotto(captchaRotto));
       return;
     }
+    if (isLoading) return;
     setIsLoading(true);
     try {
+      let gettone = captchaToken;
+      if (TURNSTILE_SITE_KEY && !gettone) {
+        setAspettoGettone(true);
+        try {
+          gettone = await inArrivo.attendi();
+        } finally {
+          setAspettoGettone(false);
+        }
+        if (!gettone) {
+          // Si è cambiata pagina durante l'attesa: niente avvisi sulla pagina dopo.
+          if (inArrivo.chiusa()) return;
+          // Il riquadro si è rotto durante l'attesa: lo stesso messaggio del riquadro, non «toccalo».
+          toast.error(inArrivo.rotto() ? riquadroRotto(motivoRotto.current) : ANTI_ROBOT_IN_RITARDO);
+          return;
+        }
+      }
       // 27/11/2026 (R12-012) — Prima di creare l'account il server conta le iscrizioni di questa
       // rete (app/sign-up/azioni.ts): sopra la soglia si dice qui e Supabase non viene chiamato.
       // Se il server non risponde (rete, un rilascio nuovo con la scheda aperta da prima) si va
@@ -196,7 +223,7 @@ function SignUpInner() {
             full_name: fullName.trim() || undefined,
             versione_testi_accettati: VERSIONE_TESTI_LEGALI,
           },
-          captchaToken: captchaToken || undefined,
+          captchaToken: gettone || undefined,
           emailRedirectTo,
         },
       });
@@ -356,9 +383,10 @@ function SignUpInner() {
             <Turnstile
               ref={antiBot}
               siteKey={TURNSTILE_SITE_KEY}
-              onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(null); }}
+              onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(null); inArrivo.arrivato(t); }}
               onExpire={() => setCaptchaToken('')}
-              onError={(motivo) => setCaptchaRotto(motivo)}
+              inArrivo={inArrivo}
+              onError={(motivo) => { setCaptchaRotto(motivo); motivoRotto.current = motivo; inArrivo.smetti('rotto'); }}
             />
           </div>
         )}
@@ -377,7 +405,7 @@ function SignUpInner() {
         )}
         <Button type="submit" size="lg" loading={isLoading} iconRight={ArrowRight} fullWidth>
           {isLoading
-            ? 'Registrazione in corso…'
+            ? aspettoGettone ? 'Controllo anti-robot…' : 'Registrazione in corso…'
             : dalCarrello
               ? 'Crea l\'account e continua l\'ordine'
               : `Registrati come ${selectedRole.title.toLowerCase()}`}

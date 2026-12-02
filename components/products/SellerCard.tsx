@@ -171,7 +171,7 @@ export function SellerCard({
           title={!seguiPremibile ? 'Non sono riuscito a leggere questo dato: riprova fra un momento' : undefined}
           className={`inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-[13px] font-bold transition-colors ${
             !seguiPremibile
-              ? 'cursor-not-allowed border border-cream-200 bg-white text-ink-300'
+              ? 'cursor-not-allowed border border-cream-200 bg-white text-ink-400'
               : seguiAcceso
                 ? 'border border-primary-600 bg-primary-50 text-primary-700 hover:bg-primary-100'
                 : 'border border-cream-300 bg-white text-ink-700 hover:border-primary-300 hover:bg-primary-50'

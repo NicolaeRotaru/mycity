@@ -194,7 +194,7 @@ export default function ProductChatAssistant({
             >
               {m.content}
               {m.applied && (
-                <span className="mt-1 flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                <span className="mt-1 flex items-center gap-1 text-xs font-semibold text-emerald-700">
                   <Check size={12} strokeWidth={2.6} aria-hidden /> Campi aggiornati nel form
                 </span>
               )}

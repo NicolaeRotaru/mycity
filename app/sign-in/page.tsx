@@ -9,6 +9,8 @@ import { supabase } from '@/lib/supabase/client';
 import { safeInternalPath } from '@/lib/safe-redirect';
 import { toast } from 'sonner';
 import Turnstile, { type ManopolaAntiBot } from '@/components/Turnstile';
+import { useGettoneInArrivo } from '@/components/hooks/useGettoneInArrivo';
+import { ANTI_ROBOT_IN_RITARDO } from '@/lib/auth/errori-anti-robot';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Button } from '@/components/ui/Button';
 import { Input, PasswordInput } from '@/components/ui/Field';
@@ -26,6 +28,8 @@ import {
 import { chiediLinkDiRecupero, LINK_INVIATO_OVUNQUE, LINK_INVIATO_STESSO_BROWSER } from '@/lib/auth/chiedi-link-di-recupero';
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
+const RIQUADRO_ROTTO_ACCESSO = 'Il controllo anti-robot non si è caricato: ricarica la pagina o entra con Google.';
+const RIQUADRO_ROTTO_LINK = 'Il controllo anti-robot non si è caricato: ricarica la pagina e riprova.';
 
 // Traduzioni dei messaggi più comuni che Supabase restituisce in inglese.
 // Tutto ciò che non matcha cade nel fallback generico.
@@ -93,9 +97,30 @@ const SignInForm = () => {
    * dal proprio account per un errore di battitura. Qui se ne chiede uno nuovo.
    */
   const antiBot = useRef<ManopolaAntiBot>(null);
+  /**
+   * 2/12/2026 — IL PRIMO «ACCEDI» DICEVA «COMPLETA IL CONTROLLO ANTI-BOT».
+   *
+   * Nicola, dal telefono: il primo tocco dava l'errore, il secondo lo faceva entrare. Il browser
+   * scrive email e password da solo, e si preme «Accedi» prima che il riquadro di Cloudflare abbia
+   * dato il gettone (ci mette qualche secondo). Adesso il pulsante dice «Controllo anti-robot…» e
+   * l'accesso parte da solo appena il gettone arriva (lib/auth/gettone-in-arrivo.ts).
+   */
+  const inArrivo = useGettoneInArrivo();
   const rigeneraGettone = () => {
     setCaptchaToken('');
+    inArrivo.tolto();
     antiBot.current?.reset();
+  };
+  const [aspettoGettone, setAspettoGettone] = useState(false);
+  /** Il gettone da mandare: quello che c'è, altrimenti si aspetta che arrivi. '' = non è arrivato. */
+  const gettoneDaMandare = async (): Promise<string> => {
+    if (captchaToken) return captchaToken;
+    setAspettoGettone(true);
+    try {
+      return await inArrivo.attendi();
+    } finally {
+      setAspettoGettone(false);
+    }
   };
 
   // #115 — Se il controllo anti-bot non si carica (rete che blocca Cloudflare,
@@ -191,14 +216,25 @@ const SignInForm = () => {
     // S10 (5/11/2026) — Senza gettone il server rifiuta sempre («CAPTCHA
     // mancante»): se il riquadro non si e' caricato non si promette «prova lo
     // stesso», si dice cosa fare.
-    if (TURNSTILE_SITE_KEY && !captchaToken) {
-      toast.error(captchaRotto ? 'Il controllo anti-robot non si è caricato: ricarica la pagina o entra con Google.' : 'Completa il controllo anti-bot');
+    if (TURNSTILE_SITE_KEY && !captchaToken && captchaRotto) {
+      toast.error(RIQUADRO_ROTTO_ACCESSO);
       return;
     }
-    if (attesa > 0) return;
+    // Collaudo del 2/12 — Un invio alla volta: «Accedi» e «Password dimenticata?» spendono lo stesso
+    // gettone, e il server ne accetta uno solo.
+    if (attesa > 0 || isLoading || sendingReset) return;
     setErroreAccesso(undefined);
     setIsLoading(true);
     try {
+      // 2/12/2026 — Senza gettone non si manda niente: si aspetta che il riquadro lo dia.
+      const gettone = TURNSTILE_SITE_KEY ? await gettoneDaMandare() : captchaToken;
+      if (TURNSTILE_SITE_KEY && !gettone) {
+        // Si è cambiata pagina durante l'attesa: niente avvisi sulla pagina dopo.
+        if (inArrivo.chiusa()) return;
+        // Il riquadro si è rotto durante l'attesa: lo stesso messaggio del riquadro, non «toccalo».
+        toast.error(inArrivo.rotto() ? RIQUADRO_ROTTO_ACCESSO : ANTI_ROBOT_IN_RITARDO);
+        return;
+      }
       /**
        * 22/8/2026 — I FRENI CONTRO CHI PROVA MILLE PASSWORD NON PROTEGGEVANO
        * NIENTE, PERCHE' L'ACCESSO NON CI PASSAVA.
@@ -223,7 +259,7 @@ const SignInForm = () => {
       const risposta = await fetch('/api/auth/signin', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, password, captchaToken: captchaToken || undefined }),
+        body: JSON.stringify({ email, password, captchaToken: gettone || undefined }),
       });
       const corpo = await risposta.json().catch(() => null);
       const esito = esitoDellaRispostaDiAccesso(risposta.ok, corpo, risposta.headers?.get?.('Retry-After'));
@@ -321,16 +357,27 @@ const SignInForm = () => {
     }
     // CUC-R16-010 — Senza gettone anche la richiesta del link non può riuscire: si dice prima cosa fare,
     // come per «Accedi», invece di mandarla e leggere un errore sul gettone.
-    if (TURNSTILE_SITE_KEY && !captchaToken) {
-      toast.error(captchaRotto ? 'Il controllo anti-robot non si è caricato: ricarica la pagina e riprova.' : 'Completa il controllo anti-bot');
+    if (TURNSTILE_SITE_KEY && !captchaToken && captchaRotto) {
+      toast.error(RIQUADRO_ROTTO_LINK);
       return;
     }
+    if (sendingReset || isLoading) return;
     setSendingReset(true);
     // R23-013 — Col CAPTCHA acceso su Supabase anche la richiesta del link vuole il gettone; vale una
     // volta sola, quindi dopo averlo mandato se ne chiede uno nuovo per l'accesso.
-    const gettone = captchaToken || undefined;
+    // 2/12/2026 — Se il riquadro non l'ha ancora dato, lo si aspetta come per «Accedi».
+    const gettone = (TURNSTILE_SITE_KEY ? await gettoneDaMandare() : captchaToken) || undefined;
+    if (TURNSTILE_SITE_KEY && !gettone) {
+      setSendingReset(false);
+      if (inArrivo.chiusa()) return;
+      toast.error(inArrivo.rotto() ? RIQUADRO_ROTTO_LINK : ANTI_ROBOT_IN_RITARDO);
+      return;
+    }
     // Si toglie subito dallo stato: un «Accedi» premuto mentre la richiesta è in corso non lo rimanda.
-    if (gettone) setCaptchaToken('');
+    if (gettone) {
+      setCaptchaToken('');
+      inArrivo.tolto();
+    }
     try {
       // R08-001 (onda 3) — Il link lo prepara il nostro server e si apre da qualunque dispositivo;
       // se quella strada non è pronta si ripiega sul link di Supabase, e lo si dice
@@ -409,13 +456,13 @@ const SignInForm = () => {
             <button
               type="button"
               onClick={handleResetPassword}
-              disabled={sendingReset}
+              disabled={sendingReset || isLoading}
               // R10-003 — Era alto 16 px (solo text-xs): troppo piccolo per il pollice, e a 4 px dal
               // campo. L'area di tocco arriva a 44 px e cresce verso l'alto (-mt-3), non sopra il campo:
               // fra il bottone e il campo restano 8 px (mb-1 piu' lo spazio dell'etichetta).
               className="-mr-2 -mt-3 mb-1 inline-flex min-h-[44px] items-center px-2 text-xs text-primary-700 hover:underline disabled:opacity-50"
             >
-              {sendingReset ? 'Invio…' : 'Password dimenticata?'}
+              {sendingReset ? (aspettoGettone ? 'Controllo anti-robot…' : 'Invio…') : 'Password dimenticata?'}
             </button>
           }
         />
@@ -424,9 +471,10 @@ const SignInForm = () => {
             <Turnstile
               ref={antiBot}
               siteKey={TURNSTILE_SITE_KEY}
-              onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(null); }}
+              onVerify={(t) => { setCaptchaToken(t); setCaptchaRotto(null); inArrivo.arrivato(t); }}
               onExpire={() => setCaptchaToken('')}
-              onError={(motivo) => setCaptchaRotto(motivo)}
+              onError={(motivo) => { setCaptchaRotto(motivo); inArrivo.smetti('rotto'); }}
+              inArrivo={inArrivo}
             />
           </div>
         )}
@@ -437,9 +485,9 @@ const SignInForm = () => {
             <a className="underline" href={`mailto:${indirizzoContatto('info')}`}>{indirizzoContatto('info')}</a>.
           </p>
         )}
-        <Button type="submit" size="lg" loading={isLoading} disabled={attesa > 0} iconRight={ArrowRight} fullWidth>
+        <Button type="submit" size="lg" loading={isLoading} disabled={attesa > 0 || sendingReset} iconRight={ArrowRight} fullWidth>
           {isLoading
-            ? 'Accesso in corso…'
+            ? aspettoGettone ? 'Controllo anti-robot…' : 'Accesso in corso…'
             : attesa > 0
               ? `Puoi riprovare fra ${Math.floor(attesa / 60)}:${String(attesa % 60).padStart(2, '0')}`
               : 'Accedi'}
