@@ -102,6 +102,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   if (!resend) {
     // 🟡-12: niente PII (indirizzo destinatario) nei log; via logger, non console.
     logger.warn('[email] skipped: RESEND_API_KEY non configurata', { subject: input.subject });
+    await rimandaQuandoLaPostaTorna(input, 'RESEND_API_KEY non configurata');
     return { ok: false, skipped: true, reason: 'RESEND_API_KEY non configurata' };
   }
 
@@ -125,6 +126,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     logger.error('[email] mittente non configurato: nessuna email parte. Impostare RESEND_FROM', {
       subject: input.subject,
     });
+    await rimandaQuandoLaPostaTorna(input, 'RESEND_FROM non configurata');
     return { ok: false, skipped: true, reason: 'RESEND_FROM non configurata' };
   }
 
@@ -261,6 +263,24 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
 }
 
 const TIMEOUT_INVIO = 'invio email oltre i 10 secondi';
+
+/**
+ * 2/12/2026 (ondata 1) — LA POSTA SPENTA NON PERDE IL «NUOVO ORDINE».
+ *
+ * Con RESEND_API_KEY o RESEND_FROM mancanti `sendEmail` esce con `skipped` senza chiamare Resend,
+ * e fino a ieri senza mettere niente in coda: `rimandaA` valeva solo per un rifiuto di Resend. Una
+ * variabile dimenticata su Vercel, e ogni «Nuovo ordine» al negozio di quelle ore era perso — anche
+ * dopo aver rimesso la variabile, nessuno lo rimandava. Adesso il messaggio di servizio entra in
+ * `email_queue`: il giro send-emails, finché la posta è spenta, lo tiene in attesa senza consumare
+ * tentativi (`rilasciaRiga`), e lo spedisce appena la variabile torna. Doppio invio impossibile:
+ * Resend qui non è mai stato chiamato. Solo sul sito vero: in anteprima e in locale la posta può
+ * mancare apposta, e nessuno deve trovarsi in coda le email delle prove.
+ */
+async function rimandaQuandoLaPostaTorna(input: SendEmailInput, motivo: string): Promise<void> {
+  if (!input.rimandaA || (input.tipo ?? 'transazionale') !== 'transazionale') return;
+  if (process.env.VERCEL_ENV !== 'production') return;
+  await rimettiInCoda(input, input.rimandaA, `posta spenta: ${motivo}`);
+}
 
 /** Il modello della coda per un messaggio già pronto: lo stesso nome lo legge app/api/cron/send-emails/route.ts. */
 const POSTA_RIMANDATA = 'posta_rimandata';
