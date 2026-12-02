@@ -123,6 +123,8 @@ export default function PaginaClienti() {
   const [clienti, setClienti] = useState<Cliente[] | null>(null);
   const [admin, setAdmin] = useState(false);
   const [errore, setErrore] = useState<string | null>(null);
+  // 3/12/2026 — I negozi già su MyCity non si sono letti: la mappa resta, ma senza verdi, e la pagina lo dice.
+  const [avviso, setAvviso] = useState<string | null>(null);
   const [vista, setVista] = useState<'mappa' | 'lista'>('mappa');
   const [ordine, setOrdine] = useState<Ordine>('priorita');
   const [cerca, setCerca] = useState('');
@@ -135,9 +137,9 @@ export default function PaginaClienti() {
     try {
       const r = await fetch('/api/agente/clienti', { cache: 'no-store' });
       if (r.status === 401) { location.href = ALL_ACCESSO; return; }
-      const d = (await r.json().catch(() => null)) as Risposta<{ admin: boolean; clienti: Cliente[] }>;
+      const d = (await r.json().catch(() => null)) as Risposta<{ admin: boolean; clienti: Cliente[]; avviso?: string | null }>;
       if (!r.ok || !d?.data) { setErrore(d?.error?.message ?? 'La mappa non si carica: riprova fra poco.'); return; }
-      setClienti(d.data.clienti); setAdmin(d.data.admin); setErrore(null);
+      setClienti(d.data.clienti); setAdmin(d.data.admin); setAvviso(d.data.avviso ?? null); setErrore(null);
     } catch { setErrore('Niente rete, o il sito non risponde. Riprova fra un attimo.'); }
   }, []);
 
@@ -206,6 +208,7 @@ export default function PaginaClienti() {
       </div>
 
       {errore && <p className="mt-3 rounded-xl bg-secondary-50 px-3 py-2 text-sm text-secondary-700" role="alert">{errore}</p>}
+      {avviso && <p className="mt-3 rounded-xl bg-secondary-50 px-3 py-2 text-sm text-secondary-700" role="status">{avviso}</p>}
       {!clienti && !errore && <p className="mt-4 text-sm text-ink-600" role="status">Carico la mappa…</p>}
       {clienti && !visibili.length && <p className="mt-4 text-sm text-ink-700">La mappa è ancora vuota: si riempie al prossimo giro del flusso, il lunedì alle 7:10.</p>}
 

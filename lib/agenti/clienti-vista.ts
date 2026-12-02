@@ -136,23 +136,45 @@ export function conti(visibili: Cliente[]) {
 }
 
 /**
- * «FORSE È GIÀ SU MYCITY» — 1/12/2026. Il caso vero: «Torrefazione Pelizzeni» è ancora libera nella fila di n8n, a 8 m da
- * Pane Quotidiano, e su MyCity c'è «Pelizzeni Andrea» senza posizione. Regola prudente, solo un avviso (la voce non si
- * nasconde e non si accorpa niente): è la stessa attività se
- *  (a) distano al massimo 40 m, quando hanno tutte e due la posizione; oppure
- *  (b) i nomi hanno in comune una parola di almeno 6 lettere che non sia un mestiere o un luogo generico.
+ * «FORSE È GIÀ SU MYCITY» — 1/12/2026, rifatta il 3/12 (terzo giro). Il caso vero: «Torrefazione Pelizzeni» è ancora libera
+ * nella fila di n8n, a 8 m da Pane Quotidiano, e su MyCity c'è «Pelizzeni Andrea» senza posizione. Regola prudente, solo un
+ * avviso (la voce non si nasconde e non si accorpa niente).
+ *  · CONTA PRIMA IL NOME. Due attività sono forse la stessa solo se i nomi hanno in comune una parola che dice CHI è: almeno
+ *    6 lettere, e non un mestiere, un luogo, un nome di persona, una via o una parola di richiamo («antica», «sapori»).
+ *    La vicinanza da sola non basta più: col secondo collaudo, a 40 m e coi nomi diversi, l'avviso usciva per tutti i vicini
+ *    del centro, e la Torrefazione Pelizzeni veniva avvisata come «Pane Quotidiano».
+ *  · Fra più negozi col nome giusto vince quello con più parole in comune, poi il più vicino.
+ *  · Stesso nome ma oltre 1,5 km, con la posizione di tutti e due: è un altro posto, nessun avviso.
  */
-export const DISTANZA_DOPPIONE_M = 40;
+export const DISTANZA_MASSIMA_OMONIMO_M = 1500;
 const GENERICHE = new Set([
+  // mestieri e negozi
   'pasticceria', 'macelleria', 'ristorante', 'torrefazione', 'alimentari', 'gastronomia', 'panetteria', 'panificio', 'caffetteria',
   'salumeria', 'gelateria', 'pizzeria', 'trattoria', 'osteria', 'rosticceria', 'tabaccheria', 'ferramenta', 'drogheria', 'ortofrutta',
-  'frutteria', 'latteria', 'formaggi', 'enoteca', 'fioraio', 'fiorista', 'parrucchiere', 'parrucchieri', 'barbiere', 'estetica',
-  'farmacia', 'libreria', 'cartoleria', 'gioielleria', 'profumeria', 'erboristeria', 'abbigliamento', 'calzature', 'ristoro',
-  'paninoteca', 'pescheria', 'bottega', 'negozio', 'laboratorio', 'artigiano', 'artigianale', 'piacenza', 'piacentina', 'piacentino',
-  'centro', 'storico', 'mycity', 'casalinghi', 'giocattoli', 'lavanderia', 'ottica', 'vivaio', 'cucina', 'tradizione', 'italiana',
+  'frutteria', 'latteria', 'formaggi', 'enoteca', 'fioraio', 'fiorista', 'parrucchiere', 'parrucchieri', 'parrucchiera', 'barbiere',
+  'estetica', 'estetista', 'farmacia', 'libreria', 'cartoleria', 'gioielleria', 'profumeria', 'erboristeria', 'abbigliamento',
+  'calzature', 'ristoro', 'paninoteca', 'pescheria', 'bottega', 'negozio', 'laboratorio', 'artigiano', 'artigianale', 'casalinghi',
+  'giocattoli', 'lavanderia', 'lavasecco', 'ottica', 'vivaio', 'cucina', 'birreria', 'pasticcerie', 'gommista', 'officina',
+  'carrozzeria', 'elettricista', 'idraulico', 'merceria', 'tappezzeria', 'arredamenti', 'arredamento', 'immobiliare', 'agenzia',
+  'assicurazioni', 'edicola', 'dentistico', 'dentista', 'medico', 'veterinario', 'palestra', 'supermercato', 'minimarket',
+  'emporio', 'spaccio', 'mercato', 'boutique', 'bistrot', 'cremeria', 'gelati', 'salumi', 'liquori', 'viaggi', 'studio', 'atelier',
+  // luoghi e vie
+  'piacenza', 'piacentina', 'piacentino', 'piacentini', 'centro', 'storico', 'stazione', 'piazza', 'piazzale', 'stradone', 'strada',
+  'cittadella', 'farnese', 'garibaldi', 'cavour', 'mazzini', 'gramsci', 'matteotti', 'vittorio', 'emanuele', 'roma', 'italia',
+  'europa', 'trento', 'trieste', 'venezia', 'milano', 'genova', 'emilia', 'borgo', 'castello', 'duomo', 'portici',
+  // parole di richiamo
+  'mycity', 'tradizione', 'italiana', 'italiano', 'antica', 'antico', 'angolo', 'sapori', 'sapore', 'delizie', 'delizia', 'fratelli',
+  'famiglia', 'giardino', 'cantina', 'market', 'express', 'piccolo', 'piccola', 'grande', 'nuovo', 'nuova', 'vecchio', 'vecchia',
+  'store', 'service', 'servizi', 'center', 'gourmet', 'prodotti', 'tipici', 'tipico', 'specialita', 'biologico', 'naturale', 'natura',
+  'golosita', 'qualita', 'corner', 'emozioni', 'bonta', 'dolcezze', 'mondo', 'gusto', 'gusti', 'casa',
+  // nomi di persona
+  'giovanni', 'giuseppe', 'antonio', 'francesco', 'andrea', 'stefano', 'roberto', 'alessandro', 'massimo', 'claudio', 'franco',
+  'angelo', 'davide', 'simone', 'matteo', 'lorenzo', 'michele', 'daniele', 'gianni', 'sergio', 'enrico', 'giorgio', 'alberto',
+  'maurizio', 'luciano', 'giulia', 'francesca', 'chiara', 'silvia', 'barbara', 'patrizia', 'cristina', 'monica', 'sabrina',
+  'federica', 'valentina', 'alessandra', 'roberta', 'daniela', 'giovanna', 'elisabetta', 'raffaella', 'rosanna',
 ]);
 const parole = (nome: string) =>
-  new Set(nome.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 6 && !GENERICHE.has(w)));
+  new Set(nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 6 && !GENERICHE.has(w)));
 
 /** Per ogni voce della fila ancora da visitare: il nome del negozio su MyCity che forse è lo stesso. */
 export function forseGiaSuMyCity(clienti: Cliente[]): Map<string, string> {
@@ -163,12 +185,16 @@ export function forseGiaSuMyCity(clienti: Cliente[]): Map<string, string> {
   for (const c of clienti) {
     if (c.suMyCity || c.stato === 'esclusa') continue;
     const mie = parole(c.nome);
-    let migliore: { nome: string; m: number } | null = null;
+    if (!mie.size) continue;
+    let migliore: { nome: string; comuni: number; m: number } | null = null;
     dentro.forEach((d, i) => {
-      const vicino = c.lat !== null && c.lon !== null && d.lat !== null && d.lon !== null
+      const comuni = [...mie].filter((w) => paroleDentro[i].has(w)).length;
+      if (!comuni) return; // il nome conta per primo: senza una parola in comune, la vicinanza non basta
+      const m = c.lat !== null && c.lon !== null && d.lat !== null && d.lon !== null
         ? metriFra({ lat: c.lat, lon: c.lon }, { lat: d.lat, lon: d.lon }) : null;
-      const stesso = (vicino !== null && vicino <= DISTANZA_DOPPIONE_M) || [...mie].some((w) => paroleDentro[i].has(w));
-      if (stesso && (!migliore || (vicino ?? 1e9) < migliore.m)) migliore = { nome: d.nome, m: vicino ?? 1e9 };
+      if (m !== null && m > DISTANZA_MASSIMA_OMONIMO_M) return;
+      const dist = m ?? 1e9;
+      if (!migliore || comuni > migliore.comuni || (comuni === migliore.comuni && dist < migliore.m)) migliore = { nome: d.nome, comuni, m: dist };
     });
     if (migliore) trovati.set(c.osm, (migliore as { nome: string }).nome);
   }

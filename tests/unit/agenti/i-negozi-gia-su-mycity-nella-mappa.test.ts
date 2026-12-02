@@ -109,9 +109,9 @@ describe('«forse è già su MyCity»', () => {
     const l = (await leggi([negozio('p-21', 'Pasticceria Bianchi', { store_lat: 45.0600, store_lng: 9.7000 })], [], {}, [fila('node/8', 'Pasticceria Rossi')])).filter(daMostrare);
     expect(forseGiaSuMyCity(l).size).toBe(0);
   });
-  it('a meno di 40 metri, con la posizione di tutti e due, si avvisa anche con nomi diversi', async () => {
+  it('a meno di 40 metri ma coi nomi diversi non si avvisa più: la vicinanza da sola non basta (terzo giro, 3/12)', async () => {
     const l = (await leggi([negozio('p-22', 'Bottega Verdi', { store_lat: 45.0529, store_lng: 9.6917 })], [], {}, [fila('node/7', 'Zeta Alimentari', { lat: 45.05293, lon: 9.69172 })])).filter(daMostrare);
-    expect(forseGiaSuMyCity(l).get('node/7')).toBe('Bottega Verdi');
+    expect(forseGiaSuMyCity(l).has('node/7')).toBe(false);
   });
 });
 

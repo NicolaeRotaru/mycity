@@ -101,6 +101,12 @@ export function supabaseFinto(db: DbFinto) {
         insert(r: Riga | Riga[]) { azione = { tipo: 'upsert', righe: Array.isArray(r) ? r : [r], ignora: false, su: 'id' }; return q; },
         eq(k: string, v: unknown) { filtri.push((r) => r[k] === v); return q; },
         in(k: string, v: unknown[]) { filtri.push((r) => v.includes(r[k])); return q; },
+        // 3/12/2026 — Per la posizione dalla mappa: «ilike» col % come jolly, senza maiuscole (come PostgREST).
+        ilike(k: string, v: string) {
+          const re = new RegExp(`^${v.split('%').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/_/g, '.')).join('.*')}$`, 'is');
+          filtri.push((r) => typeof r[k] === 'string' && re.test(r[k] as string));
+          return q;
+        },
         // 28/11/2026 — Per la mappa dei clienti: «is null» (prendere solo un cliente libero) e le pagine (range).
         is(k: string, v: unknown) { filtri.push((r) => (v === null ? r[k] === null || r[k] === undefined : r[k] === v)); return q; },
         // 1/12/2026 — «Chiusa per sempre»: un «or» con le due forme che usa il sito (col.is.null, col.eq.valore).

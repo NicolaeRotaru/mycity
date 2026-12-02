@@ -141,53 +141,97 @@ export function suMyCity(r: Riga, inVetrina: boolean): Cliente | null {
  *  · abbonamenti illeggibili: i verdi restano, ma il link alla vetrina c'è solo per chi ha il segno «visibile senza
  *    abbonamento» (che da solo basta a metterlo in vetrina).
  */
-export async function leggiSuMyCity(db: SupabaseClient): Promise<Cliente[]> {
+/** 3/12/2026 (terzo giro) — Quello che la pagina scrive quando i negozi già su MyCity non si leggono: prima spariva tutto in silenzio. */
+export const AVVISO_SU_MYCITY = 'Non riesco a leggere i negozi già su MyCity: i segnaposto verdi per ora non si vedono. Prima di andare da un negozio, controlla che non sia già dentro. Riprova fra poco.';
+
+export async function leggiSuMyCity(db: SupabaseClient): Promise<{ clienti: Cliente[]; avviso: string | null }> {
+  const senzaVerdi = { clienti: [] as Cliente[], avviso: AVVISO_SU_MYCITY };
   try {
     const righe: Riga[] = [];
     for (let da = 0; da < 20000; da += 1000) {
       const { data, error } = await db.from('profiles')
         .select('id, role, store_name, store_address, store_lat, store_lng, business_type, business_type_detail, is_approved, approval_status, visibile_senza_abbonamento')
         .eq('role', 'seller').order('id', { ascending: true }).range(da, da + 999);
-      if (error) { logger.error('[agente-clienti] negozi su MyCity: lettura dei profili non riuscita', { errore: error.message }); return []; }
+      if (error) { logger.error('[agente-clienti] negozi su MyCity: lettura dei profili non riuscita', { errore: error.message }); return senzaVerdi; }
       const pagina = (data ?? []) as Riga[];
       righe.push(...pagina);
       if (pagina.length < 1000) break;
     }
     const archiviate = new Set<string>();
     const arch = await db.from('attivita_archiviate').select('id_attivita').is('riaperta_il', null);
-    if (arch.error) { logger.error('[agente-clienti] negozi su MyCity: lettura dell\'archivio non riuscita, nessun verde', { errore: arch.error.message }); return []; }
+    if (arch.error) { logger.error('[agente-clienti] negozi su MyCity: lettura dell\'archivio non riuscita, nessun verde', { errore: arch.error.message }); return senzaVerdi; }
     for (const a of (arch.data ?? []) as Riga[]) archiviate.add(String(a.id_attivita));
     const conAbbonamento = new Set<string>();
     const abb = await db.from('abbonamenti_servizi').select('seller_id, stato').in('stato', ['active', 'past_due']);
     if (abb.error) logger.error('[agente-clienti] negozi su MyCity: lettura degli abbonamenti non riuscita, link alla vetrina solo per chi è visibile senza abbonamento', { errore: abb.error.message });
     for (const a of (abb.data ?? []) as Riga[]) conAbbonamento.add(String(a.seller_id));
-    return righe
+    const clienti = righe
       .filter((r) => !archiviate.has(String(r.id)))
       .map((r) => suMyCity(r, r.visibile_senza_abbonamento === true || conAbbonamento.has(String(r.id))))
       .filter((c): c is Cliente => c !== null);
+    return { clienti, avviso: null };
   } catch (e) {
     logger.error('[agente-clienti] negozi su MyCity: lettura non riuscita', { errore: String(e) });
-    return [];
+    return senzaVerdi;
   }
 }
+
+/**
+ * LA CHIAVE DI UN LINK DELLA MAPPA — 3/12/2026 (terzo giro, difetto ①). Il flusso 16 scrive il link con
+ * `encodeURIComponent`, che lascia l'apostrofo dritto: «query=L'Angolo%20del%20Pane». La scheda lo rilegge con `new URL`,
+ * che lo riscrive «L%27Angolo»: confrontati lettera per lettera, i due link non erano mai uguali, e «L'Angolo del Pane»
+ * non prendeva mai la posizione. Qui si confronta quello che il link DICE, non come è scritto: percorso e testo cercato
+ * decodificati, apostrofi tipografici resi dritti, senza accenti, maiuscole e spazi doppi. Solo link di www.google.com/maps.
+ */
+const APOSTROFI = /[\u2018\u2019\u02bc\u00b4`]/g;
+const pulisciTesto = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(APOSTROFI, "'").toLowerCase().replace(/\s+/g, ' ').trim();
+const decodifica = (t: string) => { try { return decodeURIComponent(t); } catch { return t; } };
+
+export function chiaveDellaMappa(link: unknown): string | null {
+  if (typeof link !== 'string' || !link.trim() || link.length > 600) return null;
+  let u: URL;
+  try { u = new URL(link.trim()); } catch { return null; }
+  if (u.protocol !== 'https:' || u.hostname !== 'www.google.com' || !u.pathname.startsWith('/maps/')) return null;
+  const cercato = u.searchParams.get('query') ?? u.searchParams.get('q') ?? '';
+  return `${pulisciTesto(decodifica(u.pathname)).replace(/\/+$/, '')}?${pulisciTesto(cercato)}`;
+}
+
+/** Le parole dell'indirizzo che non dicono niente su quale attività sia: non servono a cercare la riga. */
+const PAROLE_DEL_LINK = new Set(['https', 'www', 'google', 'com', 'maps', 'search', 'place', 'api', 'query', 'piacenza']);
 
 /**
  * La posizione di un'attività, riletta dal server dalla riga della mappa (mai dal browser). L'agente apre la scheda dal
  * pulsante «Analizza» della mappa, che porta il link di Google Maps: quel link è la chiave della riga di
  * `clienti_da_visitare`. Una riga sola e dentro l'area servita (999q), altrimenti niente: non si inventa.
+ * Dal 3/12 la riga si cerca per chiave (`chiaveDellaMappa`): prima un pezzo del nome senza accenti né apostrofi, che il
+ * database cerca senza maiuscole, poi il confronto vero sulla chiave intera. Due righe con la stessa chiave (due «Bar
+ * Sport» senza via) restano «non so»: nessuna posizione.
  */
 export async function posizioneDallaMappa(db: SupabaseClient, linkMaps: string | null | undefined): Promise<{ lat: number; lon: number } | null> {
-  if (!linkMaps || !linkMaps.startsWith('https://www.google.com/maps/')) return null;
-  const { data, error } = await db.from('clienti_da_visitare').select('lat, lon').eq('mappa', linkMaps).limit(2);
+  const chiave = chiaveDellaMappa(linkMaps);
+  if (!chiave || !linkMaps) return null;
+  let u: URL;
+  try { u = new URL(linkMaps.trim()); } catch { return null; }
+  // Il pezzo più lungo fatto solo di lettere e cifre semplici: un accento o un apostrofo spezzano la parola, così il pezzo
+  // c'è uguale in tutti e due i modi di scrivere il link («caff» sta in «Caff%C3%A8» e in «caffe»).
+  const testo = `${decodifica(u.pathname)} ${u.searchParams.get('query') ?? u.searchParams.get('q') ?? ''}`.toLowerCase();
+  const pezzo = testo.split(/[^a-z0-9]+/).filter((p) => p.length >= 3 && !PAROLE_DEL_LINK.has(p)).sort((x, y) => y.length - x.length)[0];
+  const domanda = db.from('clienti_da_visitare').select('mappa, lat, lon');
+  const { data, error } = pezzo
+    ? await domanda.ilike('mappa', `%${pezzo}%`).limit(500)
+    : await domanda.in('mappa', [...new Set([linkMaps, linkMaps.replace(/%27/gi, "'"), linkMaps.replace(/'/g, '%27')])]).limit(20);
   if (error) { logger.error('[agente-aggiungi] posizione dalla mappa non letta', { errore: error.message }); return null; }
-  const righe = (data ?? []) as Riga[];
+  const righe = ((data ?? []) as Riga[]).filter((r) => chiaveDellaMappa(r.mappa) === chiave);
   if (righe.length !== 1) return null;
   const lat = numero(righe[0].lat), lon = numero(righe[0].lon);
   return lat !== null && lon !== null && dentroLAreaServita(lat, lon) ? { lat, lon } : null;
 }
 
-/** Tutta la mappa, per un agente o per l'admin. Lancia per un guasto (tabella mancante, database giù). */
-export async function leggiClienti(db: SupabaseClient, chi: Chi): Promise<Cliente[]> {
+/**
+ * Tutta la mappa, per un agente o per l'admin, con l'avviso da mostrare se i negozi già su MyCity non si leggono (3/12).
+ * Lancia per un guasto della fila (tabella mancante, database giù).
+ */
+export async function leggiMappa(db: SupabaseClient, chi: Chi): Promise<{ clienti: Cliente[]; avviso: string | null }> {
   const righe: Riga[] = [];
   // PostgREST restituisce al massimo 1000 righe per volta: si legge a pagine (la fila è circa 650, ma cresce).
   for (let da = 0; da < 20000; da += 1000) {
@@ -205,7 +249,13 @@ export async function leggiClienti(db: SupabaseClient, chi: Chi): Promise<Client
       emailDi = new Map(((data ?? []) as Riga[]).map((a) => [String(a.user_id), String(a.email)]));
     }
   }
-  return [...righe.map((r) => perIlTelefono(r, chi, emailDi)), ...(await leggiSuMyCity(db))];
+  const gia = await leggiSuMyCity(db);
+  return { clienti: [...righe.map((r) => perIlTelefono(r, chi, emailDi)), ...gia.clienti], avviso: gia.avviso };
+}
+
+/** Tutta la mappa, senza l'avviso (per chi non lo mostra). Lancia per un guasto. */
+export async function leggiClienti(db: SupabaseClient, chi: Chi): Promise<Cliente[]> {
+  return (await leggiMappa(db, chi)).clienti;
 }
 
 /** Per l'admin, la riga dopo un'azione con l'email di chi l'ha presa (senza, la pagina scriverebbe «un agente»). */
