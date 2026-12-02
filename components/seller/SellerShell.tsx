@@ -96,16 +96,19 @@ function menuDelNegozio(sellerId: string | null | undefined): NavGroup[] {
  * senza menu, senza campanella e senza quel riquadro. Ora le stesse pagine stanno dentro questo guscio,
  * col menu ridotto a quello che può davvero aprire:
  *  · `completo`     — il negozio approvato (e l'admin): tutto, come sempre;
- *  · `in_verifica`  — richiesta mandata, in verifica: la pagina d'attesa, i prodotti e i servizi, che il
+ *  · `in_verifica`  — richiesta mandata, in verifica: la pagina d'attesa, i dati del negozio, i prodotti e i servizi, che il
  *                     portiere lascia aprire (`percorsoInRevisione`, lib/auth/decisione-portiere.ts);
  *  · `solo_account` — richiesta non ancora mandata, sospeso o rifiutato: nessuna voce, restano la campanella
  *                     e il riquadro in fondo (abbonamento, cambia account, marketplace, esci).
  */
 export type MenuDelGuscio = 'completo' | 'in_verifica' | 'solo_account';
 
+// 2/12/2026 — «Dati del negozio»: partita IVA e chi firma (per l'approvazione), orari, telefono e mappa (per la
+// vetrina). Il portiere la apre anche in verifica (PERCORSI_IN_REVISIONE, lib/auth/decisione-portiere.ts).
 const MENU_IN_VERIFICA: NavGroup[] = [
   { group: 'Gestione', items: [
     { href: '/seller/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+    { href: '/seller/profile', icon: Store, label: 'Dati del negozio' },
     { href: '/seller/products', icon: Package, label: 'Prodotti' },
   ] },
   { group: 'Servizi', items: VOCI_SERVIZI },

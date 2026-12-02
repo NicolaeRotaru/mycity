@@ -24,6 +24,12 @@ type StatoRichiesta = {
   approval_status: string | null;
   approval_requested_at: string | null;
   rejection_reason?: string | null;
+  // 2/12/2026 — I campi che il layout legge per dire cosa manca all'approvazione (app/seller/layout.tsx).
+  business_vat_number?: string | null;
+  legal_first_name?: string | null;
+  legal_last_name?: string | null;
+  legal_fiscal_code?: string | null;
+  legal_birth_date?: string | null;
 } | null;
 
 let profilo: Profilo = null;
@@ -84,16 +90,34 @@ describe('la dashboard del negozio non approvato dice la verità sulla richiesta
     expect(disegna()).not.toContain('Stiamo verificando i dati');
   });
 
-  it('richiesta mandata davvero: vede l attesa', () => {
+  it('richiesta mandata davvero, con tutto quello che serve: vede l attesa', () => {
     profilo = { id: 'u-1', role: 'seller', is_approved: false };
     lettura = {
-      data: { approval_status: 'pending', approval_requested_at: '2026-10-20T10:00:00Z' },
+      data: {
+        approval_status: 'pending', approval_requested_at: '2026-10-20T10:00:00Z',
+        // 2/12/2026 — Partita IVA e chi firma scritti: è il negozio che si può approvare.
+        business_vat_number: '01234567897', legal_first_name: 'Anna', legal_last_name: 'Rossi',
+        legal_fiscal_code: 'RSSNNA80A41G535X', legal_birth_date: '1980-01-01',
+      },
       isLoading: false,
       isError: false,
     };
     const html = disegna();
     expect(html).toContain('Stiamo verificando i dati');
     expect(html).toContain('data-menu="in_verifica"');
+    expect(html).not.toContain('ci manca');
+  });
+
+  // 2/12/2026 — Il titolare entrato dal link del preventivo non ha scritto niente: «stiamo verificando, entro
+  // 48 ore» sarebbe falso. Legge cosa manca e dove lo scrive.
+  it('richiesta mandata ma senza partita IVA né chi firma: legge cosa manca, non «stiamo verificando»', () => {
+    profilo = { id: 'u-1', role: 'seller', is_approved: false };
+    lettura = { data: { approval_status: 'pending', approval_requested_at: '2026-11-30T13:35:00Z' }, isLoading: false, isError: false };
+    const html = disegna();
+    expect(html).not.toContain('Stiamo verificando i dati');
+    expect(html).toContain('ci manca la partita IVA e i dati di chi firma');
+    expect(html).toContain('Trovi tutto in «Dati del negozio»');
+    expect(html).toContain('href="/seller/profile"');
   });
 
   it('richiesta rifiutata, useProfile senza approval_status: vede il rifiuto col motivo, non l attesa', () => {

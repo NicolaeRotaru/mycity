@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/Button';
 import { queryKeys, invalidaProfiloDiChiEntrato } from '@/lib/queries/keys';
 import { X, Hourglass, Home, Mail, Pencil } from 'lucide-react';
 import { tipoDelProfilo } from '@/lib/agenzia/tipi-attivita';
+import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase } from '@/lib/admin/regole-approvazione';
 
 /**
  * QUANTO CI METTIAMO A RISPONDERE A CHI CHIEDE DI VENDERE — scritto una volta sola.
@@ -126,7 +127,8 @@ export default function SellPage() {
         <PendingNotice
           requestedAt={profile.approval_requested_at}
           onModifica={() => setModifica(true)}
-          titolareMancante={!(profile.legal_first_name && profile.legal_last_name && profile.legal_fiscal_code && profile.legal_birth_date)}
+          manca={cosaMancaAlNegozioPerLApprovazione(profile)}
+          dettaglio={cosaMancaInDettaglio(profile)}
         />
         {/* 25/11/2026 — Il modulo corto non chiede chi firma: lo si chiede qui, subito dopo l'invio.
             Senza questi dati lo staff non approva (lib/admin/regole-approvazione.ts). */}
@@ -207,7 +209,15 @@ function SuspendedNotice() {
   );
 }
 
-function PendingNotice({ requestedAt, onModifica, titolareMancante }: { requestedAt: string | null; onModifica: () => void; titolareMancante: boolean }) {
+function PendingNotice({ requestedAt, onModifica, manca, dettaglio }: { requestedAt: string | null; onModifica: () => void; manca: string[]; dettaglio: ReturnType<typeof cosaMancaInDettaglio> }) {
+  // 2/12/2026 — Prima: «Ultimo passo: i dati di chi firma». Al titolare entrato dal link del preventivo manca
+  // anche la partita IVA, che l'approvazione pretende per prima: scritti i dati di chi firma, la riga spariva
+  // e Nicola leggeva «manca la partita IVA». L'elenco viene dalla stessa regola di chi approva.
+  const mancaChiFirma = dettaglio.chiFirma.length > 0;
+  // Una partita IVA scritta ma che non torna (dal modulo /sell) si corregge da «Modifica la richiesta»: «Dati del
+  // negozio» la scrive una volta sola e risponderebbe «c'è già» (collaudo del 2/12).
+  const mancaPartitaIva = dettaglio.partitaIva === 'manca';
+  const partitaIvaDaCorreggere = dettaglio.partitaIva === 'non-valida';
   return (
     <div className="bg-white border-2 border-accent-200 rounded-2xl p-8 text-center">
       <div className="w-20 h-20 mx-auto rounded-2xl bg-accent-100 flex items-center justify-center mb-4">
@@ -224,9 +234,14 @@ function PendingNotice({ requestedAt, onModifica, titolareMancante }: { requeste
         Ti contatteremo entro <strong>{TEMPO_RISPOSTA_NEGOZI}</strong> via email e con una notifica in piattaforma.
         Nel frattempo puoi continuare a comprare normalmente.
       </p>
-      {titolareMancante && (
-        <p className="text-sm font-semibold text-ink-900 mb-6 rounded-lg bg-accent-50 border border-accent-200 px-3 py-2">
-          Ultimo passo: qui sotto i dati di chi firma per l&apos;attività. Senza questi non possiamo approvare il negozio.
+      {manca.length > 0 && (
+        <p className="text-sm font-semibold text-ink-900 mb-f3 rounded-lg bg-accent-50 border border-accent-200 px-f2 py-f1">
+          Per approvare il tuo negozio ci manca {inUnaFrase(manca)}.
+          {mancaChiFirma && ' I dati di chi firma li scrivi qui sotto.'}
+          {mancaPartitaIva && (
+            <> La partita IVA la scrivi in <Link href="/seller/profile" className="underline">Dati del negozio</Link>.</>
+          )}
+          {partitaIvaDaCorreggere && ' La partita IVA la correggi con «Modifica la richiesta», qui sotto.'}
         </p>
       )}
       <div className="flex flex-wrap gap-2 justify-center text-sm">

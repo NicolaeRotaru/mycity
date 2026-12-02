@@ -1,10 +1,8 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2 } from 'lucide-react';
-import { Input } from '@/components/ui/Field';
-import { Button } from '@/components/ui/Button';
+import PartitaIvaDelNegozio from '@/components/seller/PartitaIvaDelNegozio';
 
 /**
  * 12/11/2026 (R08-002) — Dove un negozio già approvato inserisce la partita IVA.
@@ -15,34 +13,7 @@ import { Button } from '@/components/ui/Button';
  * si scrive all'assistenza (lo dice la rotta, app/api/seller/partita-iva).
  */
 export default function PartitaIvaPage() {
-  const [valore, setValore] = useState('');
-  const [errore, setErrore] = useState<string | null>(null);
   const [salvata, setSalvata] = useState<string | null>(null);
-  const [invio, setInvio] = useState(false);
-
-  async function invia(e: FormEvent) {
-    e.preventDefault();
-    setErrore(null);
-    setInvio(true);
-    try {
-      const res = await fetch('/api/seller/partita-iva', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ partitaIva: valore }),
-      });
-      const j = (await res.json().catch(() => ({}))) as { partitaIva?: string; error?: { message?: string } | string; message?: string };
-      if (res.ok) {
-        setSalvata(j.partitaIva ?? valore);
-        return;
-      }
-      const msg = typeof j.error === 'string' ? j.error : j.error?.message ?? j.message;
-      setErrore(msg ?? 'Non è stato possibile salvare la partita IVA. Riprova.');
-    } catch {
-      setErrore('Sembra un problema di collegamento. Riprova.');
-    } finally {
-      setInvio(false);
-    }
-  }
 
   return (
     <div className="container mx-auto max-w-xl px-4 py-10">
@@ -52,33 +23,13 @@ export default function PartitaIvaPage() {
         Si inserisce una volta: per cambiarla dopo, scrivi all&apos;assistenza.
       </p>
 
-      {salvata ? (
-        <div role="status" className="mt-6 flex items-start gap-3 rounded-xl border border-olive-200 bg-olive-50 px-4 py-3 text-sm text-olive-900">
-          <CheckCircle2 size={18} className="mt-0.5 shrink-0" aria-hidden />
-          <p>
-            Partita IVA salvata: <strong>{salvata}</strong>.{' '}
-            <Link href="/seller/dashboard" className="underline">Torna al pannello</Link>
-          </p>
-        </div>
-      ) : (
-        <form onSubmit={invia} className="mt-6 space-y-4" noValidate>
-          <Input
-            label="Partita IVA"
-            name="partitaIva"
-            inputMode="text"
-            autoCapitalize="characters"
-            autoComplete="off"
-            required
-            maxLength={16}
-            value={valore}
-            onChange={(e) => setValore(e.target.value)}
-            hint="11 cifre, con o senza «IT» davanti."
-            error={errore ?? undefined}
-          />
-          <Button type="submit" loading={invio} disabled={invio || valore.trim() === ''}>
-            Salva la partita IVA
-          </Button>
-        </form>
+      <div className="mt-f3">
+        <PartitaIvaDelNegozio quandoSalvata={setSalvata} />
+      </div>
+      {salvata && (
+        <p className="mt-f2 text-sm">
+          <Link href="/seller/dashboard" className="underline">Torna al pannello</Link>
+        </p>
       )}
     </div>
   );

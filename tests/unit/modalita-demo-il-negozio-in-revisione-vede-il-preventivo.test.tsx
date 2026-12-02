@@ -55,7 +55,9 @@ describe('il negozio in attesa di approvazione', () => {
   it('dalla pagina d attesa ha il pulsante per scegliere l abbonamento, senza la parola preventivo', () => {
     indirizzo = '/seller/dashboard';
     const html = disegna();
-    expect(html).toContain('Stiamo verificando i dati');
+    // 2/12/2026 — «Stiamo verificando i dati» compare solo a chi ha scritto partita IVA e chi firma: questo
+    // negozio finto non li ha, e la pagina d'attesa gli dice cosa manca (prova del titolare entrato dal link).
+    expect(html).toContain('Negozio in attesa di approvazione');
     expect(html).toContain('href="/seller/abbonamento"');
     expect(html).toContain('Scegli l’abbonamento');
     expect(html.toLowerCase()).not.toContain('preventivo');
