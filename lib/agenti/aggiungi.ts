@@ -48,7 +48,8 @@ export function nomeNonValido(nome: string): string | null {
  * col solo comune due «Bar Sport» della stessa città sembravano lo stesso posto (`stessoIndirizzo` dice sì se uno
  * dei due è contenuto nell'altro), e il negozio prendeva «Piacenza» come indirizzo.
  */
-const VIA = /\b(via|viale|v\.le|piazza|p\.za|piazzale|corso|c\.so|strada|stradone|stradella|largo|vicolo|vico|borgo|galleria|localit[aà]|loc\.|frazione|fraz\.|contrada|cantone|lungo\w+)\b/i;
+// Il confine dopo la parola non è `\b`: dopo un punto («Loc.») o una «à» («Località») `\b` non scatta (secondo collaudo).
+const VIA = /(?:^|[\s,(])(?:via|viale|v\.le|piazza|p\.zza|p\.za|p\.le|piazzale|corso|c\.so|strada|str\.|stradone|stradella|largo|vicolo|vico|borgo|galleria|localit[aà]|loc\.|frazione|fraz\.|contrada|cantone|lungo\w+)(?=[\s,.]|$)/i;
 export function indirizzoCerto(x: string | null | undefined): boolean {
   const t = String(x ?? '').trim();
   if (!t) return false;

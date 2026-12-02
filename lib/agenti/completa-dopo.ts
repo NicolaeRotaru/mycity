@@ -20,7 +20,10 @@ import { indirizzoWebPubblico } from '@/lib/indirizzi-pubblici';
  * Se l'AD non finisce in tempo o si ferma, il flusso 16 parte coi dati della prima scheda, come prima.
  */
 
-export const ATTESA_AD_MS = 150_000;
+// 2/12/2026 (secondo collaudo) — Una scadenza d'orologio, non un numero di giri: con n8n lento 30 giri duravano fino a
+// 390 secondi, oltre i 180 della funzione, e il flusso 16 non partiva più. 120 s + l'ultima lettura (8 s al massimo) +
+// le pagine dell'AD stanno nei 180.
+export const ATTESA_AD_MS = 120_000;
 export const OGNI_MS = 5_000;
 
 /** La scheda col lavoro dell'AD dentro, senza aprire pagine. */
@@ -55,9 +58,9 @@ type Dorme = (ms: number) => Promise<void>;
 const dormi: Dorme = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 /** Aspetta che l'AD finisca la scheda: il lavoro finito, o `null` se allo scadere è ancora in corso. */
-export async function aspettaLAd(lavoro: string, { leggi = leggiLavoro, attesaMs = ATTESA_AD_MS, ogniMs = OGNI_MS, dorme = dormi }: { leggi?: typeof leggiLavoro; attesaMs?: number; ogniMs?: number; dorme?: Dorme } = {}): Promise<StatoLavoro | null> {
-  const giri = Math.max(1, Math.ceil(attesaMs / ogniMs));
-  for (let i = 0; i < giri; i++) {
+export async function aspettaLAd(lavoro: string, { leggi = leggiLavoro, attesaMs = ATTESA_AD_MS, ogniMs = OGNI_MS, dorme = dormi, adesso = Date.now }: { leggi?: typeof leggiLavoro; attesaMs?: number; ogniMs?: number; dorme?: Dorme; adesso?: () => number } = {}): Promise<StatoLavoro | null> {
+  const scadenza = adesso() + attesaMs;
+  while (adesso() + ogniMs <= scadenza) {
     await dorme(ogniMs);
     const r = await leggi(lavoro).catch(() => null);
     // «sconosciuto» è spesso n8n che non risponde un momento: si riprova al giro dopo.

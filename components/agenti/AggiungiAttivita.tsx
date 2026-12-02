@@ -73,9 +73,13 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
     if (!fascia || !pronto) return;
     setFase('invio');
     setErrore(null);
+    // 2/12/2026 — Un tetto anche qui (collaudo): dopo 20 secondi si smette di aspettare. Premere di nuovo non crea doppioni.
+    // Con AbortController e non AbortSignal.timeout, che sugli iPhone fermi a iOS 15 non c'è (secondo collaudo).
+    let scaduto = false;
+    const ferma = typeof AbortController === 'undefined' ? null : new AbortController();
+    const tetto = ferma ? setTimeout(() => { scaduto = true; ferma.abort(); }, ATTESA_MASSIMA_MS) : null;
     try {
-      // 2/12/2026 — Un tetto anche qui (collaudo): dopo 20 secondi si smette di aspettare. Premere di nuovo non crea doppioni.
-      const r = await fetch('/api/agente/aggiungi', { method: 'POST', signal: AbortSignal.timeout(ATTESA_MASSIMA_MS), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lavoro, fascia, ...(gratis ? {} : { servizi, ...(nota.trim() ? { nota: nota.trim() } : {}) }), ...(sitoSuo && sitoDaControllare ? { sitoConfermato: sitoDaControllare } : {}) }) });
+      const r = await fetch('/api/agente/aggiungi', { method: 'POST', ...(ferma ? { signal: ferma.signal } : {}), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lavoro, fascia, ...(gratis ? {} : { servizi, ...(nota.trim() ? { nota: nota.trim() } : {}) }), ...(sitoSuo && sitoDaControllare ? { sitoConfermato: sitoDaControllare } : {}) }) });
       const d = (await r.json().catch(() => null)) as { ok?: boolean; data?: { link?: string | null; nuova?: boolean; avvisato?: boolean; avvisoDovuto?: boolean; sbloccata?: boolean; giaOnline?: boolean; segnato?: boolean }; error?: { message?: string } } | null;
       if (!r.ok || !d?.ok) {
         setErrore(d?.error?.message ?? 'Non sono riuscito ad aggiungere l’attività. Riprova fra poco.');
@@ -90,11 +94,13 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
       setSegnato(d.data?.segnato !== false);
       setAvvisoDovuto(d.data?.avvisoDovuto ?? d.data?.nuova !== false);
       setFase('fatto');
-    } catch (e) {
-      setErrore(e instanceof DOMException && e.name === 'TimeoutError'
+    } catch {
+      setErrore(scaduto
         ? 'Ci mette troppo: premi di nuovo «Sì, aggiungi». Non crea doppioni.'
         : 'Non sono riuscito ad aggiungere l’attività. Controlla la connessione e riprova.');
       setFase('errore');
+    } finally {
+      if (tetto) clearTimeout(tetto);
     }
   }
 

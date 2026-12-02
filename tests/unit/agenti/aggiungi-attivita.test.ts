@@ -82,7 +82,8 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 const { POST } = await import('@/app/api/agente/aggiungi/route');
-const { tipoDaTesto, nomeNonValido, stessoIndirizzo } = await import('@/lib/agenti/aggiungi');
+const { tipoDaTesto, nomeNonValido, stessoIndirizzo, indirizzoCerto } = await import('@/lib/agenti/aggiungi');
+const { aspettaLAd, ATTESA_AD_MS } = await import('@/lib/agenti/completa-dopo');
 const { accorciaDettaglio } = await import('@/lib/agenzia/nuova-attivita');
 
 const LAVORO = '11111111-2222-4333-8444-555555555555';
@@ -270,7 +271,7 @@ describe('dal collaudo del 27/11', () => {
     try {
       stato.lavoro = { stato: 'in_corso', venditore: 'agente@esempio.it', prima: daNome };
       await premi();
-      await vi.advanceTimersByTimeAsync(150_000);
+      await vi.advanceTimersByTimeAsync(ATTESA_AD_MS);
       await vi.waitFor(() => expect(stato.flusso16).toHaveLength(1));
       expect(stato.flusso16[0]).toMatchObject({ nome: 'Bar Sport' });
       expect(stato.portati.some((p) => 'business_type' in p.valori)).toBe(false);
@@ -461,5 +462,34 @@ describe('quali servizi gli servono (28/11, migrazione 999h)', () => {
     // L'ordine dei servizi è quello del listino, qualunque sia l'ordine dei clic.
     expect(stato.portati.at(-1)?.valori).toEqual({ servizi_scelti: ['sito_web', 'analisi'], nota_agente: 'vuole far vedere la sala per le feste' });
     expect(JSON.stringify(stato.testiAvvisi)).toMatch(/Gestione sito web, Analisi di mercato.*sala per le feste/);
+  });
+});
+
+// 2/12/2026 — Dal secondo collaudo del pulsante subito.
+describe('dal secondo collaudo del 2/12', () => {
+  it('un indirizzo vale con la via o il civico, anche abbreviati; il solo comune no', () => {
+    for (const vero of ['Piazza Cavalli 2', 'Strada Farnesiana 10', 'Loc. Le Mose', 'Località Le Mose, 29122 Piacenza PC', 'Fraz. Mucinasso', 'P.zza Duomo', 'P.le Libertà', 'Via Emilia Parmense 5', 'Cantone del Cristo 5', "Viale Sant'Ambrogio 6/B, 29121 Piacenza"]) {
+      expect(indirizzoCerto(vero), vero).toBe(true);
+    }
+    for (const falso of ['', 'Piacenza', '29121 Piacenza PC', 'Fiorenzuola d’Arda', 'Bar Sport', null, undefined]) {
+      expect(indirizzoCerto(falso as string), String(falso)).toBe(false);
+    }
+  });
+
+  it('l attesa dell AD guarda l orologio: con n8n lento finisce comunque entro la scadenza più una lettura', async () => {
+    vi.useFakeTimers();
+    try {
+      let letture = 0;
+      // n8n che risponde in 8 secondi, sempre «in corso».
+      const lenta = () => new Promise<{ stato: 'in_corso' }>((ok) => { letture += 1; setTimeout(() => ok({ stato: 'in_corso' }), 8_000); });
+      let finita = false;
+      const p = aspettaLAd('x', { leggi: lenta as never }).then((r) => { finita = true; return r; });
+      await vi.advanceTimersByTimeAsync(ATTESA_AD_MS + 8_000);
+      expect(finita).toBe(true);
+      expect(await p).toBeNull();
+      expect(letture).toBeLessThan(15);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
