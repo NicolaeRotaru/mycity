@@ -24,6 +24,12 @@ type StatoRichiesta = {
   approval_status: string | null;
   approval_requested_at: string | null;
   rejection_reason?: string | null;
+  // 2/12/2026 — I campi che il layout legge per dire cosa manca all'approvazione (app/seller/layout.tsx).
+  business_vat_number?: string | null;
+  legal_first_name?: string | null;
+  legal_last_name?: string | null;
+  legal_fiscal_code?: string | null;
+  legal_birth_date?: string | null;
 } | null;
 
 let profilo: Profilo = null;
