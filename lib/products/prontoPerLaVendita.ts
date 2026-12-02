@@ -689,6 +689,11 @@ export function dichiarazioniInVetrina(prodotto: SchedaDellaChat): { etichetta: 
     .map((f) => ({ etichetta: f.label, valore: valoreLeggibile(prodotto.attributes[f.key]) }));
 }
 
+/** Vero se la proposta nomina una sottocategoria. Una voce scritta male (non testo) non conta. */
+function nominaUnaSottocategoria(v: unknown): boolean {
+  return typeof v === 'string' && v.trim() !== '';
+}
+
 /**
  * R36 — Cosa mostra la scheda di una proposta prima di Applica, con la regola
  * del server (`controlloDellaModifica`): `null` se il server non controllera'
@@ -719,7 +724,7 @@ export function avvisoSullaPubblicazione(
     // 2/12/2026 — La scheda della chat non sa in quale sottocategoria sta il prodotto: se la
     // proposta ne nomina una, il server puo' scrivere un'altra categoria e il database (195)
     // ricontrolla Allergeni e Ingredienti. Meglio un avviso in piu' che un rifiuto dopo Applica.
-    cambiaCategoria: String((proposta as { subcategory_name?: unknown }).subcategory_name ?? '').trim() !== '',
+    cambiaCategoria: nominaUnaSottocategoria((proposta as { subcategory_name?: unknown }).subcategory_name),
     cambianoAttributi: attributiDiversi(prodotto.attributes, dopo.attributes),
   });
   if (controllo === null) return null;
