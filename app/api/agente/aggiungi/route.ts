@@ -25,21 +25,26 @@ import { getAdminSupabase } from '@/lib/supabase/server';
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 import { conAgente } from '@/lib/agenti/rotta';
 import { leggiLavoro } from '@/lib/agenti/n8n';
-import { normalizza, pulisci, unisci } from '@/lib/agenti/scheda';
-import { attivitaDallaScheda, linkDelPreventivo, nomeNonValido, segnaChiHaPortatoIlCliente, segnaIServiziScelti, stessoIndirizzo } from '@/lib/agenti/aggiungi';
+import { normalizza } from '@/lib/agenti/scheda';
+import { attivitaDallaScheda, indirizzoCerto, linkDelPreventivo, nomeNonValido, segnaChiHaPortatoIlCliente, segnaIServiziScelti, stessoIndirizzo } from '@/lib/agenti/aggiungi';
+import { completaDopoIlSi, conSitoConfermato, schedaConLAd } from '@/lib/agenti/completa-dopo';
+import type { RispostaPulita, Scheda } from '@/lib/agenti/scheda';
+import type { NuovaAttivita } from '@/lib/agenzia/nuova-attivita';
 import { ETICHETTE_SERVIZI, ServiziInArrivo } from '@/lib/agenzia/servizi-scelti';
 
 import { attivitaGiaIscritta, iscriviAttivita } from '@/lib/agenzia/nuova-attivita';
 import { avviaDopoLIscrizione } from '@/lib/agenzia/dopo-iscrizione';
 import { instagramDelTitolare, schedaGoogleDelTitolare } from '@/lib/agenzia/indizi-del-titolare';
-import { confermaQuelloCheHaTrovatoLAd, instagramPerIlFlusso } from '@/lib/agenti/conferma-ad';
+import { instagramPerIlFlusso } from '@/lib/agenti/conferma-ad';
 import { ABBONAMENTI, FASCE } from '@/lib/agenzia/preventivo';
 import { sbloccaInContanti, sbloccoRiuscito, segnaLaSceltaSulPreventivo } from '@/lib/agenzia/abbonamento-contanti';
 import { PERCENTO_SUL_VENDUTO, SOLO_MYCITY, segnaSoloMyCity } from '@/lib/agenzia/solo-mycity';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+// 2/12/2026 — La risposta arriva in pochi secondi; dopo, la stessa chiamata aspetta l'AD fino a 150 secondi e completa
+// il negozio (lib/agenti/completa-dopo.ts).
+export const maxDuration = 180;
 
 // 28/11/2026, 01:10 e 01:25 — Nicola: il lavoro nasce dall'abbonamento «ma anche al servizio di cui ha bisogno, che
 // lo selezionerà il venditore nel momento in cui seleziona l'abbonamento», fra «Foto e video, Gestione social e
@@ -60,9 +65,20 @@ const RichiestaSoloMyCity = z.object({
   sitoConfermato: z.string().trim().max(600).optional(),
 });
 
-const stessoSito = (a: string, b: string) => {
-  try { return new URL(a).hostname.replace(/^www\./, '').toLowerCase() === new URL(b).hostname.replace(/^www\./, '').toLowerCase(); } catch { return false; }
-};
+/**
+ * Da dove viene l'attività già iscritta: dalla stessa scheda (lo stesso agente che preme di nuovo), da un'iscrizione
+ * rimasta a metà (nessun link), o da un'altra parte (un'altra scheda, il modulo 12). Nel dubbio, «altra».
+ */
+async function schedaDelGia(admin: ReturnType<typeof getAdminSupabase>, idAttivita: string, lavoro: string): Promise<'stessa' | 'senza-link' | 'altra'> {
+  try {
+    const { data, error } = await admin.from('preventivi_con_codice').select('lavoro').eq('seller_id', idAttivita).maybeSingle();
+    if (error) return 'altra';
+    if (!data) return 'senza-link';
+    return String((data as { lavoro?: unknown }).lavoro ?? '').toLowerCase() === lavoro.toLowerCase() ? 'stessa' : 'altra';
+  } catch {
+    return 'altra';
+  }
+}
 
 /** Un lavoro dopo la risposta. Fuori da una richiesta (le prove) `after` non c'è: si lancia e basta. */
 const dopoLaRisposta = (fn: () => Promise<void>) => {
@@ -94,24 +110,22 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
     return ApiErrors.notFound(r.errore ?? 'Scheda non trovata.');
   }
   if (profile?.role !== 'admin' && r.venditore !== email) return ApiErrors.notFound('Scheda non trovata.');
-  // Solo a scheda finita: prima il tipo e l'indirizzo dell'AD spesso mancano, e il negozio nascerebbe «negozio».
-  if (r.stato === 'in_corso') return ApiErrors.conflict('La scheda non è ancora completa: aspetta che finisca, poi premi di nuovo.');
+  // 2/12/2026 — Nicola: il pulsante «deve essere velocissimo, meno di 10 secondi, perché non abbiamo tempo di analizzare».
+  // Prima si aspettava la scheda finita (collaudo del 27/11: il tipo e l'indirizzo dell'AD spesso mancano). Adesso, a
+  // scheda in corso, l'attività nasce dalla prima scheda: nome, indirizzo e tipo letti dal link e dalla mappa libera.
+  // Se il tipo manca nasce «negozio». Quando l'AD finisce, il tipo, l'indirizzo e il sito arrivano al negozio da soli,
+  // dopo la risposta (lib/agenti/completa-dopo.ts), e solo dopo parte il flusso 16.
   const prima = normalizza(r.prima);
   if (!prima) return ApiErrors.unavailable('La scheda di questo lavoro non si legge.');
-  let scheda = prima;
-  if (r.stato === 'pronta') {
-    const ad = pulisci(r.risultato);
-    scheda = unisci(prima, ad, r.avvisi ?? []);
-    if (!scheda.indirizzo && typeof ad.indirizzo === 'string' && ad.indirizzo.trim()) scheda = { ...scheda, indirizzo: ad.indirizzo.trim() };
-    // 28/11/2026 — Il sito trovato dall'AD (o in una pagina che l'AD ha visto) si apre anche qui: prima arrivava al negozio solo
-    // il sito aperto dal programma all'inizio, e all'accettazione il flusso 16 ripartiva «senza sito».
-    scheda = await confermaQuelloCheHaTrovatoLAd(scheda, { sitoUrl: ad.sito?.url ?? null, pagine: ad.pagine ?? null });
-  }
+  const inCorso = r.stato === 'in_corso';
+  let scheda: Scheda = prima;
+  let ad: RispostaPulita | null = null;
+  // 28/11/2026 — Il sito trovato dall'AD (o in una pagina che l'AD ha visto) si apre e arriva al negozio. Dal 2/12 si apre
+  // dopo la risposta: aprire pagine qui poteva portare il pulsante oltre i 10 secondi (collaudo del 2/12).
+  if (r.stato === 'pronta') ({ scheda, ad } = schedaConLAd(prima, r.risultato, r.avvisi ?? []));
   // Il titolare ha confermato il sito trovato solo dal nome: vale come dato dal venditore, ma solo se è proprio quello
   // che la scheda ha trovato adesso (il browser non può far entrare un indirizzo suo).
-  const conferma = esito.data.sitoConfermato;
-  const m = scheda.sito.misura;
-  if (conferma && m?.aperto && m.prova === 'nome' && stessoSito(conferma, m.url)) scheda = { ...scheda, sito: { ...scheda.sito, misura: { ...m, prova: 'venditore' } } };
+  scheda = conSitoConfermato(scheda, esito.data.sitoConfermato);
   const attivita = attivitaDallaScheda(scheda);
   if (!attivita) return ApiErrors.invalidRequest(nomeNonValido(String(scheda.nome ?? '')) ?? 'I dati della scheda non bastano per aggiungere l’attività.');
 
@@ -119,8 +133,14 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   // lo stesso nome ma un altro indirizzo, è un omonimo e non si fonde (collaudo: due «Bar Sport»).
   const admin = getAdminSupabase();
   const gia = await attivitaGiaIscritta(admin, attivita);
-  if (gia && !stessoIndirizzo(gia.indirizzo, attivita.indirizzo)) {
+  if (gia && indirizzoCerto(gia.indirizzo) && indirizzoCerto(attivita.indirizzo) && !stessoIndirizzo(gia.indirizzo, attivita.indirizzo)) {
     return ApiErrors.conflict(`Su MyCity c’è già un’attività «${attivita.nome}» con un altro indirizzo (${gia.indirizzo}). Per non mescolare due negozi diversi, scrivi a Nicola.`);
+  }
+  // 2/12/2026 (collaudo) — Senza la via da una delle due parti non si sa se è lo stesso posto. Prima «Piacenza» bastava a
+  // fondere due «Bar Sport». Si va avanti se è la stessa scheda (lo stesso agente che preme di nuovo), o se l'iscrizione
+  // è rimasta a metà, senza link: allora decide `iscriviAttivita` (la finisce, o dice che l'ha rifiutata Nicola, R11-007).
+  if (gia && !(indirizzoCerto(gia.indirizzo) && indirizzoCerto(attivita.indirizzo)) && (await schedaDelGia(admin, gia.id, dati.lavoro)) === 'altra') {
+    return ApiErrors.conflict(`Su MyCity c’è già un’attività «${attivita.nome}», e senza la via non so se è la stessa. Rifai la scheda col link di Google Maps, oppure scrivi a Nicola.`);
   }
   const fatto = await iscriviAttivita(admin, attivita);
   if (!fatto.ok) {
@@ -141,13 +161,18 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   if (!portato) logger.warn('[agente-aggiungi] agente non scritto sul preventivo: controlla la migrazione 999c', { id: fatto.id });
 
   // Gli stessi passi del modulo 12 (passo 3). 28/11/2026 — Il profilo Instagram e il link della scheda Google vanno al
-  // flusso 16 come indizi, come quelli del modulo /sell.
-  const avvia = () => {
-    const instagram = instagramDelTitolare(instagramPerIlFlusso(scheda));
-    const googleMaps = schedaGoogleDelTitolare(scheda.linkMaps);
-    const indizi = { ...(instagram ? { instagram } : {}), ...(googleMaps ? { google_maps: googleMaps } : {}) };
-    avviaDopoLIscrizione(admin, fatto, attivita, { dalModulo12: false, dopo: dopoLaRisposta, indizi });
-  };
+  // flusso 16 come indizi, come quelli del modulo /sell. 2/12/2026 — Tutto dopo la risposta, coi dati finali dell'AD.
+  const avvia = () => dopoLaRisposta(() => completaDopoIlSi({
+    admin, lavoro: dati.lavoro, idAttivita: fatto.id, attivita, scheda, inCorso, ad, sitoConfermato: esito.data.sitoConfermato,
+    avvia: async (finale: NuovaAttivita, sito: string | null, schedaFinale: Scheda) => {
+      const instagram = instagramDelTitolare(instagramPerIlFlusso(schedaFinale));
+      const googleMaps = schedaGoogleDelTitolare(schedaFinale.linkMaps);
+      const indizi = { ...(instagram ? { instagram } : {}), ...(googleMaps ? { google_maps: googleMaps } : {}) };
+      const lavori: Promise<void>[] = [];
+      avviaDopoLIscrizione(admin, { ...fatto, sito: fatto.sito ?? sito }, finale, { dalModulo12: false, dopo: (fn) => { lavori.push(fn()); }, indizi });
+      await Promise.all(lavori);
+    },
+  }));
 
   // 1/12/2026 — «Solo MyCity»: nessun abbonamento da sbloccare, nessun servizio. Il negozio si vedrà anche senza
   // abbonamento, dopo l'approvazione di Nicola; il titolare entra confermando dal link.

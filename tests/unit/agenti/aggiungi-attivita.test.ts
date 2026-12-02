@@ -31,6 +31,12 @@ const stato = vi.hoisted(() => ({
   // 28/11/2026 — Le pagine che il programma apre (finte) e gli indizi che partono per il flusso 16.
   pagine: {} as Record<string, string>,
   indizi: [] as ({ instagram?: string; google_maps?: string } | undefined)[],
+  // 2/12/2026 — Il preventivo e il profilo letti dopo il «Sì» (completa-dopo.ts) e dal controllo degli omonimi.
+  lavoroDelGia: null as string | null,
+  profilo: { business_type: 'negozio', business_type_detail: null, store_address: null, store_customization: null } as Record<string, unknown>,
+  flusso16: [] as Record<string, unknown>[],
+  // 2/12/2026 — Il lavoro che la rotta lascia «dopo la risposta» (`after`): la prova lo aspetta con `finito()`.
+  sospesi: [] as Promise<unknown>[],
 }));
 
 vi.mock('@/lib/agenti/rete', async (originale) => ({
@@ -39,6 +45,13 @@ vi.mock('@/lib/agenti/rete', async (originale) => ({
 }));
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
+// 2/12/2026 — Fuori da una richiesta vera `after` non c'è e la rotta lanciava il lavoro e basta: la prova lo guardava
+// prima che finisse. Con Node 22 il lavoro arrivava in tempo, con Node 24 (quello di GitHub) no. Qui parte allo stesso
+// momento, ma la prova tiene la promessa e la aspetta.
+vi.mock('next/server', async (originale) => ({
+  ...(await originale<typeof import('next/server')>()),
+  after: (lavoro: Promise<unknown> | (() => unknown)) => { stato.sospesi.push(Promise.resolve(typeof lavoro === 'function' ? lavoro() : lavoro)); },
+}));
 vi.mock('@/lib/env', () => ({ env: { appUrl: () => 'https://www.mycity-marketplace.com' } }));
 vi.mock('@/lib/agenti/rotta', () => ({
   conAgente: (_f: unknown, gestore: (c: Record<string, unknown>) => unknown) => (req: Request) =>
@@ -51,7 +64,7 @@ vi.mock('@/lib/agenzia/nuova-attivita', async (originale) => ({
   attivitaGiaIscritta: async () => stato.gia,
 }));
 vi.mock('@/lib/agenzia/dopo-iscrizione', () => ({
-  avviaDopoLIscrizione: (_a: unknown, fatto: { nuova: boolean }, _x: unknown, o: { dalModulo12: boolean; indizi?: { instagram?: string; google_maps?: string } }) => { if (fatto.nuova) stato.dopo.push({ dalModulo12: o.dalModulo12 }); stato.indizi.push(o.indizi); },
+  avviaDopoLIscrizione: (_a: unknown, fatto: { nuova: boolean }, x: Record<string, unknown>, o: { dalModulo12: boolean; indizi?: { instagram?: string; google_maps?: string } }) => { if (fatto.nuova) { stato.dopo.push({ dalModulo12: o.dalModulo12 }); stato.flusso16.push(x); } stato.indizi.push(o.indizi); },
 }));
 vi.mock('@/lib/stripe/webhook/comune', () => ({ notifyAdmins: async (titolo: string, testo: string) => { if (stato.avvisoRotto) throw new Error('telegram giù'); stato.avvisi.push(titolo); stato.testiAvvisi.push(testo); } }));
 vi.mock('@/lib/agenzia/abbonamento-contanti', () => ({
@@ -61,8 +74,12 @@ vi.mock('@/lib/agenzia/abbonamento-contanti', () => ({
 }));
 vi.mock('@/lib/supabase/server', () => ({
   getAdminSupabase: () => ({
-    from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: stato.codice ? { codice: stato.codice } : null, error: null }) }) }),
+    from: (tabella: string) => ({
+      select: (colonne: string) => ({ eq: () => ({ maybeSingle: async () => {
+        if (tabella === 'profiles') return { data: stato.profilo, error: null };
+        if (colonne === 'codice') return { data: stato.codice ? { codice: stato.codice } : null, error: null };
+        return { data: { stato: 'aperto', lavoro: stato.lavoroDelGia }, error: null };
+      } }) }),
       // 27/11/2026 — Chi ha portato il cliente (999c): si registra cosa si scrive sul preventivo, e con quali filtri.
       update: (valori: Record<string, unknown>) => {
         const filtri: Record<string, unknown> = {};
@@ -74,7 +91,8 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 const { POST } = await import('@/app/api/agente/aggiungi/route');
-const { tipoDaTesto, nomeNonValido, stessoIndirizzo } = await import('@/lib/agenti/aggiungi');
+const { tipoDaTesto, nomeNonValido, stessoIndirizzo, indirizzoCerto } = await import('@/lib/agenti/aggiungi');
+const { aspettaLAd, ATTESA_AD_MS } = await import('@/lib/agenti/completa-dopo');
 const { accorciaDettaglio } = await import('@/lib/agenzia/nuova-attivita');
 
 const LAVORO = '11111111-2222-4333-8444-555555555555';
@@ -108,7 +126,17 @@ beforeEach(() => {
   stato.portati = [];
   stato.pagine = {};
   stato.indizi = [];
+  stato.lavoroDelGia = null;
+  stato.profilo = { business_type: 'negozio', business_type_detail: null, store_address: null, store_customization: null };
+  stato.flusso16 = [];
+  stato.sospesi = [];
 });
+
+/** Aspetta che il lavoro dopo la risposta sia finito (solo a scheda pronta: a scheda in corso aspetta l'AD). */
+const finito = () => Promise.all(stato.sospesi.splice(0));
+
+/** Il sito scritto nella vetrina dopo il «Sì» (lib/agenti/completa-dopo.ts). */
+const sitiScritti = () => stato.portati.map((p) => (p.valori.store_customization as { socials?: { website?: string } } | undefined)?.socials?.website).filter(Boolean);
 
 describe('il pulsante «Aggiungi attività»', () => {
   it('iscrive l attività della scheda e dà all agente il link del preventivo', async () => {
@@ -120,6 +148,7 @@ describe('il pulsante «Aggiungi attività»', () => {
     expect(stato.iscritte).toHaveLength(1);
     expect(stato.iscritte[0]).toMatchObject({ tipo: 'nuova-attivita', origine: 'agente', nome: 'Ora del Gusto', citta: 'Piacenza', tipo_attivita: 'bar', sito: 'https://oradelgusto.it' });
     expect(JSON.stringify(stato.iscritte[0])).not.toContain('333 123 4567');
+    await finito();
     expect(stato.dopo).toEqual([{ dalModulo12: false }]);
     expect(stato.avvisi).toHaveLength(1);
   });
@@ -138,7 +167,9 @@ describe('il pulsante «Aggiungi attività»', () => {
     const senzaSito = { ...prima, nome: 'Raquel 💗 Cafè', indirizzo: 'Piazza Duomo, 23, 29121 Piacenza PC', linkMaps: 'https://maps.app.goo.gl/abc123', sito: { misura: null } };
     stato.lavoro = { stato: 'pronta', venditore: 'agente@esempio.it', prima: senzaSito, risultato: { sito: { url: 'https://www.raquelcafe.it/', livello: 'medio', giudizio: 'x', fonte: null } } };
     await premi();
-    expect(stato.iscritte[0].sito).toBe('https://www.raquelcafe.it/');
+    // 2/12/2026 — Il sito si apre dopo la risposta (il pulsante resta sotto i 10 secondi) e arriva alla vetrina da lì.
+    await vi.waitFor(() => expect(stato.indizi).toHaveLength(1));
+    expect(sitiScritti()).toEqual(['https://www.raquelcafe.it/']);
     expect(stato.indizi[0]).toEqual({ instagram: 'raquel_cafe23', google_maps: 'https://maps.app.goo.gl/abc123' });
   });
 
@@ -148,12 +179,15 @@ describe('il pulsante «Aggiungi attività»', () => {
     const lavoroAd = { stato: 'pronta', venditore: 'agente@esempio.it', prima: senzaSito, risultato: { sito: { url: 'https://www.raquelcafe.it/', livello: 'medio', giudizio: 'x', fonte: null } } };
     stato.lavoro = lavoroAd;
     await premi();
-    expect(stato.iscritte[0].sito).toBeUndefined();
+    await vi.waitFor(() => expect(stato.indizi).toHaveLength(1));
+    expect(sitiScritti()).toEqual([]);
     expect(stato.indizi[0]?.instagram).toBeUndefined();
     await premi({ lavoro: LAVORO, fascia: 'business', servizi: ['sito_web'], sitoConfermato: 'https://altro-sito.it/' });
-    expect(stato.iscritte[1].sito).toBeUndefined();
+    await vi.waitFor(() => expect(stato.indizi).toHaveLength(2));
+    expect(sitiScritti()).toEqual([]);
     await premi({ lavoro: LAVORO, fascia: 'business', servizi: ['sito_web'], sitoConfermato: 'https://www.raquelcafe.it/' });
-    expect(stato.iscritte[2].sito).toBe('https://www.raquelcafe.it/');
+    await vi.waitFor(() => expect(stato.indizi).toHaveLength(3));
+    expect(sitiScritti()).toEqual(['https://www.raquelcafe.it/']);
     expect(stato.indizi[2]?.instagram).toBe('raquel_cafe23');
   });
 
@@ -162,6 +196,8 @@ describe('il pulsante «Aggiungi attività»', () => {
     stato.lavoro = { stato: 'pronta', venditore: 'agente@esempio.it', prima: { ...prima, nome: 'Raquel 💗 Cafè', sito: { misura: null } }, risultato: { sito: { url: 'https://omonimo.it/', livello: 'medio', giudizio: 'x', fonte: null } } };
     await premi();
     expect(stato.iscritte[0].sito).toBeUndefined();
+    await finito();
+    expect(sitiScritti()).toEqual([]);
   });
 
   it('la scheda di un altro agente non si aggiunge; l admin sì', async () => {
@@ -179,6 +215,8 @@ describe('il pulsante «Aggiungi attività»', () => {
     const r = await premi();
     expect(r.status).toBe(200);
     expect(((await r.json()) as { data: { link: string } }).data.link).toContain('/preventivo/');
+    await finito();
+    expect(stato.indizi).toHaveLength(1);
     expect(stato.dopo).toEqual([]);
     expect(stato.avvisi).toEqual([]);
   });
@@ -193,10 +231,76 @@ describe('il pulsante «Aggiungi attività»', () => {
 });
 
 describe('dal collaudo del 27/11', () => {
-  it('a scheda non finita non si aggiunge niente', async () => {
+  // 2/12/2026 — Nicola: il pulsante «velocissimo, meno di 10 secondi, non abbiamo tempo di analizzare». Prima rispondeva 409.
+  it('a scheda non finita si aggiunge subito, coi dati della prima scheda', async () => {
     stato.lavoro = { stato: 'in_corso', venditore: 'agente@esempio.it', prima };
     const r = await premi();
+    expect(r.status).toBe(201);
+    expect(stato.iscritte).toHaveLength(1);
+    expect(stato.iscritte[0]).toMatchObject({ nome: 'Ora del Gusto', indirizzo: "Viale Sant'Ambrogio 6/B, 29121 Piacenza", citta: 'Piacenza', tipo_attivita: 'bar' });
+    expect(((await r.json()) as { data: { link: string } }).data.link).toContain('/preventivo/');
+  });
+
+  // 2/12/2026 (collaudo) — La prima scheda vera dalla casella del nome: niente tipo, e «Piacenza» come indirizzo.
+  const daNome = { nome: 'Bar Sport', tipo: null, citta: 'Piacenza', indirizzo: 'Piacenza', campi: [], sito: { misura: null } };
+
+  it('col solo comune l indirizzo resta vuoto, e un omonimo già iscritto non si fonde', async () => {
+    stato.lavoro = { stato: 'in_corso', venditore: 'agente@esempio.it', prima: daNome };
+    stato.gia = { id: 'att-9', indirizzo: 'Via Roma 1, 29121 Piacenza' };
+    const r = await premi();
     expect(r.status).toBe(409);
+    expect(((await r.json()) as { error: { message: string } }).error.message).toContain('senza la via');
+    expect(stato.iscritte).toHaveLength(0);
+    expect(stato.portati).toHaveLength(0);
+    // Senza omonimi entra, ma senza «Piacenza» come indirizzo.
+    stato.gia = null;
+    expect((await premi()).status).toBe(201);
+    expect(stato.iscritte[0].indirizzo).toBeUndefined();
+  });
+
+  it('la stessa scheda premuta di nuovo passa anche senza la via', async () => {
+    stato.lavoro = { stato: 'in_corso', venditore: 'agente@esempio.it', prima: daNome };
+    stato.gia = { id: 'att-1', indirizzo: null };
+    stato.lavoroDelGia = LAVORO;
+    expect((await premi()).status).toBe(201);
+  });
+
+  it('a scheda in corso il flusso 16 aspetta il lavoro dell AD, e il negozio prende il tipo e l indirizzo', async () => {
+    vi.useFakeTimers();
+    try {
+      const lavoroAd = { stato: 'in_corso', venditore: 'agente@esempio.it', prima: daNome } as Record<string, unknown>;
+      stato.lavoro = lavoroAd;
+      const r = await premi();
+      expect(r.status).toBe(201);
+      expect(stato.flusso16).toHaveLength(0);
+      // L'AD finisce: tipo e indirizzo veri.
+      stato.lavoro = { ...lavoroAd, stato: 'pronta', risultato: { tipo: 'Bar e caffetteria', campi: [{ voce: 'Indirizzo', valore: 'Via Roma 1, 29121 Piacenza', stato: 'da_confermare', fonte: 'https://www.paginegialle.it/bar-sport' }] } };
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(stato.flusso16).toHaveLength(1));
+      expect(stato.flusso16[0]).toMatchObject({ nome: 'Bar Sport', tipo_attivita: 'bar', indirizzo: 'Via Roma 1, 29121 Piacenza' });
+      expect(stato.portati.some((p) => p.valori.business_type === 'bar' && String(p.valori.store_address).startsWith('Via Roma 1'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('se l AD non finisce in tempo, il flusso 16 parte coi dati della prima scheda', async () => {
+    vi.useFakeTimers();
+    try {
+      stato.lavoro = { stato: 'in_corso', venditore: 'agente@esempio.it', prima: daNome };
+      await premi();
+      await vi.advanceTimersByTimeAsync(ATTESA_AD_MS);
+      await vi.waitFor(() => expect(stato.flusso16).toHaveLength(1));
+      expect(stato.flusso16[0]).toMatchObject({ nome: 'Bar Sport' });
+      expect(stato.portati.some((p) => 'business_type' in p.valori)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a scheda non finita resta solo l agente che l ha fatta (o Nicola)', async () => {
+    stato.lavoro = { stato: 'in_corso', venditore: 'altro@esempio.it', prima };
+    expect((await premi()).status).toBe(404);
     expect(stato.iscritte).toHaveLength(0);
   });
 
@@ -341,7 +445,8 @@ describe('il tipo libero della scheda nei sei tipi del sito', () => {
 describe('chi ha portato il cliente resta scritto sul preventivo (27/11, migrazione 999c)', () => {
   it('al «Sì, aggiungi» la scheda e l email dell agente vanno sul preventivo ancora aperto', async () => {
     expect((await premi()).status).toBe(201);
-    expect(stato.portati).toEqual([
+    await finito();
+    expect(stato.portati.filter((p) => 'seller_id' in p.filtri)).toEqual([
       { valori: { lavoro: LAVORO, agente_email: 'agente@esempio.it' }, filtri: { seller_id: 'att-1', stato: 'aperto' } },
       // 28/11/2026 — e quali servizi gli servono (999h).
       { valori: { servizi_scelti: ['sito_web'], nota_agente: null }, filtri: { seller_id: 'att-1', stato: 'aperto' } },
@@ -373,8 +478,38 @@ describe('quali servizi gli servono (28/11, migrazione 999h)', () => {
     expect(stato.iscritte).toHaveLength(0);
     const r = await premi({ lavoro: LAVORO, fascia: 'business', servizi: ['analisi', 'sito_web'], nota: 'vuole far vedere la sala per le feste' });
     expect(r.status).toBe(201);
+    await finito();
     // L'ordine dei servizi è quello del listino, qualunque sia l'ordine dei clic.
-    expect(stato.portati.at(-1)?.valori).toEqual({ servizi_scelti: ['sito_web', 'analisi'], nota_agente: 'vuole far vedere la sala per le feste' });
+    expect(stato.portati.filter((p) => 'seller_id' in p.filtri).at(-1)?.valori).toEqual({ servizi_scelti: ['sito_web', 'analisi'], nota_agente: 'vuole far vedere la sala per le feste' });
     expect(JSON.stringify(stato.testiAvvisi)).toMatch(/Gestione sito web, Analisi di mercato.*sala per le feste/);
+  });
+});
+
+// 2/12/2026 — Dal secondo collaudo del pulsante subito.
+describe('dal secondo collaudo del 2/12', () => {
+  it('un indirizzo vale con la via o il civico, anche abbreviati; il solo comune no', () => {
+    for (const vero of ['Piazza Cavalli 2', 'Strada Farnesiana 10', 'Loc. Le Mose', 'Località Le Mose, 29122 Piacenza PC', 'Fraz. Mucinasso', 'P.zza Duomo', 'P.le Libertà', 'Via Emilia Parmense 5', 'Cantone del Cristo 5', "Viale Sant'Ambrogio 6/B, 29121 Piacenza"]) {
+      expect(indirizzoCerto(vero), vero).toBe(true);
+    }
+    for (const falso of ['', 'Piacenza', '29121 Piacenza PC', 'Fiorenzuola d’Arda', 'Bar Sport', null, undefined]) {
+      expect(indirizzoCerto(falso as string), String(falso)).toBe(false);
+    }
+  });
+
+  it('l attesa dell AD guarda l orologio: con n8n lento finisce comunque entro la scadenza più una lettura', async () => {
+    vi.useFakeTimers();
+    try {
+      let letture = 0;
+      // n8n che risponde in 8 secondi, sempre «in corso».
+      const lenta = () => new Promise<{ stato: 'in_corso' }>((ok) => { letture += 1; setTimeout(() => ok({ stato: 'in_corso' }), 8_000); });
+      let finita = false;
+      const p = aspettaLAd('x', { leggi: lenta as never }).then((r) => { finita = true; return r; });
+      await vi.advanceTimersByTimeAsync(ATTESA_AD_MS + 8_000);
+      expect(finita).toBe(true);
+      expect(await p).toBeNull();
+      expect(letture).toBeLessThan(15);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
