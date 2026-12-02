@@ -362,6 +362,13 @@ export default function Navbar() {
                         <span className="sr-only lg:not-sr-only">Consegne</span>
                       </Link>
                     )}
+                    {/* 1/12/2026 — Nicola: la pagina dell'agente nel menu principale, anche sul computer. */}
+                    {agente && (
+                      <Link href="/agente" title="Pagina dell’agente" className="ml-1 hidden lg:inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white hover:text-white px-3 py-2 rounded-full text-sm font-semibold focus-visible:outline-white">
+                        <ClipboardList size={16} strokeWidth={2.2} aria-hidden />
+                        <span className="sr-only lg:not-sr-only">Agente</span>
+                      </Link>
+                    )}
                     {isAdmin && (
                       <Link href="/admin" title="Admin" className="ml-1 hidden lg:inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white hover:text-white px-3 py-2 rounded-full text-sm font-semibold focus-visible:outline-white">
                         <Shield size={16} strokeWidth={2.2} aria-hidden />
