@@ -43,7 +43,7 @@ import { conColonneDelServizio } from '@/lib/products/servizio';
 import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { formatPriceFromCents } from '@/lib/format';
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
-import { avvisaSeLaPostaNonParte } from '@/lib/stripe/webhook/posta-non-partita';
+import { avvisaSeLaPostaNonParte, indirizzoDellAccount, indirizzoNonLetto, segnaLaCodaSeLaPostaESpenta } from '@/lib/stripe/webhook/posta-non-partita';
 import { MOTIVO_SOPRA_IL_TETTO_DEI_CONTANTI, sopraIlTettoDeiContanti } from '@/lib/ordini/tetto-dei-contanti';
 
 // 009 / 190 — Queste risposte uscivano come `{ error: '…' }` grezzo, mentre
@@ -200,7 +200,7 @@ async function allarmeAgliAmministratori(titolo: string, corpo: string, link = '
  * una riga nel registro: l'ordine nasceva, il negozio non riceveva «Nuovo ordine», il cliente
  * nessuna conferma, e nessuno lo sapeva (l'avviso della posta rifiutata salta apposta i «skipped»,
  * e il semaforo /api/health lo vede solo chi lo apre). Adesso, sul sito vero, parte la campanella
- * agli amministratori, una volta per ordine, per avvisare il negozio a voce. Le variabili mancanti
+ * agli amministratori, una volta per ordine (dal 2/12: dice che le email sono in coda). Le variabili mancanti
  * restano da mettere su Vercel: questo è il segnale, non la cura. Non lancia mai.
  */
 async function avvisaSeLaPostaESpenta(orderId: string, esito: SendEmailResult): Promise<void> {
@@ -211,8 +211,13 @@ async function avvisaSeLaPostaESpenta(orderId: string, esito: SendEmailResult): 
       // R13-025 — Senza faccina, come gli altri avvisi (migrazione 215, R31-024, R06-010).
       'Ordine senza email: la posta del sito è spenta',
       `L'ordine in contanti #${orderId.slice(0, 8)} è nato, ma la posta non è partita (${esito.reason}): ` +
-        'il negozio non ha ricevuto «Nuovo ordine» e il cliente nessuna conferma. Avvisa tu il negozio; ' +
-        'la posta si riaccende mettendo la variabile su Vercel (Production).',
+        // 2/12/2026 (ondata 2) — Le due email di questa rotta hanno sempre `rimandaA`: con la posta
+        // spenta sul sito vero lib/email/client.ts le mette in coda, e il giro send-emails le spedisce
+        // quando la variabile torna, entro i 3 giorni di `scade_at` (anche se l'ordine è stato
+        // annullato nel frattempo). «Avvisa tu il negozio» faceva arrivare il negozio due avvisi.
+        'il «Nuovo ordine» al negozio e la conferma al cliente sono in coda. Partono da sole appena la posta torna, ' +
+        'entro 3 giorni; se intanto l\'ordine viene annullato, partono lo stesso. ' +
+        'La posta si riaccende mettendo la variabile su Vercel (Production).',
       `/admin/orders/${orderId}`,
       { unaVoltaPer: `posta-spenta:${orderId}` },
     );
@@ -2126,9 +2131,9 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
         // per il COD va inviata qui. Best-effort.
         const alVenditore = async () => {
           try {
-            const { data: sellerAuth } = await admin.auth.admin.getUserById(c.sellerId);
-            const sellerEmail = sellerAuth?.user?.email;
-            if (!sellerEmail) return;
+            // 2/12/2026 (ondata 2) — getUserById non lancia: un errore arriva in `error` con l'utente
+            // vuoto, e il vecchio `if (!sellerEmail) return;` faceva saltare l'email senza dirlo.
+            const indirizzo = await indirizzoDellAccount(() => admin.auth.admin.getUserById(c.sellerId));
             const t = newOrderSellerTemplate({
               sellerName: null,
               orderId: c.orderId,
@@ -2142,10 +2147,15 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
               createdAt: c.creatoIl ? new Date(c.creatoIl) : new Date(),
               storeHours: orariNegozio.get(c.sellerId),
             });
+            if (!indirizzo.email) {
+              await indirizzoNonLetto('Nuovo ordine', { orderId: c.orderId, sellerId: c.sellerId }, c.sellerId, t, indirizzo.errore);
+              return;
+            }
+            const sellerEmail = indirizzo.email;
             // R03-003 — un rifiuto di Resend non lancia: si legge l'esito (lib/stripe/webhook/posta-non-partita.ts).
             // R03-002 — se Resend la rifiuta, l'email entra in coda e il giro send-emails la rimanda.
             const esito = await sendEmail({ to: sellerEmail, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale', rimandaA: c.sellerId });
-            await avvisaSeLaPostaNonParte('email «Nuovo ordine» al negozio', { orderId: c.orderId, sellerId: c.sellerId }, esito);
+            await avvisaSeLaPostaNonParte('email «Nuovo ordine» al negozio', { orderId: c.orderId, sellerId: c.sellerId }, segnaLaCodaSeLaPostaESpenta(esito, c.sellerId));
             await avvisaSeLaPostaESpenta(c.orderId, esito);
           } catch (e) {
             logger.warn('[cod] email nuovo ordine al venditore fallita', { orderId: c.orderId, e });
@@ -2172,7 +2182,7 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
             // R24 — avviso di servizio: senza il tasto «annulla l'iscrizione».
             // R03-002 — emailCliente è l'indirizzo dell'account (user.email): se Resend la rifiuta, la coda la rimanda.
             const esito = await sendEmail({ to: emailCliente, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale', rimandaA: user.id });
-            await avvisaSeLaPostaNonParte('conferma dell ordine al cliente', { orderId: c.orderId }, esito);
+            await avvisaSeLaPostaNonParte('conferma dell ordine al cliente', { orderId: c.orderId }, segnaLaCodaSeLaPostaESpenta(esito, user.id));
             await avvisaSeLaPostaESpenta(c.orderId, esito);
           } catch (e) {
             logger.warn('[cod] email conferma ordine al buyer fallita', { orderId: c.orderId, e });

@@ -16,6 +16,7 @@ import { contaAcquisto, analyticsConsentita } from '@/lib/analytics/server';
 import { clientIdGaValido } from '@/lib/analytics/ga-client-id';
 import { orderConfirmedBuyerTemplate, newOrderSellerTemplate } from '@/lib/email/templates';
 import { notifyAdmins, provaAMandare, sessionePagata, suonaLaCampanellaAiNegozi } from './comune';
+import { indirizzoDellAccount, indirizzoNonLetto, segnaLaCodaSeLaPostaESpenta } from './posta-non-partita';
 import { scritturaObbligatoria } from './esito';
 import { CAMPI_124, conRipiegoSchema, senzaCampi } from '@/lib/db/migrazione-124';
 import { dopoLaRisposta } from '@/lib/api/dopo-la-risposta';
@@ -420,17 +421,18 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
           deliverySlot: fasciaDellOrdine, pickupInStore, paymentMethod: 'card', // R28-010: quando arriva e come si è pagato
           createdAt: new Date(created.creatoIl), // R13-009: il giorno della fascia da quando è nato l'ordine
         });
-        await provaAMandare('conferma al cliente', { orderId: created.orderId }, () =>
-          sendEmail({ to: buyerEmail, subject: t.subject, html: t.html, text: t.text, rimandaA: buyerEmail.toLowerCase() === session.customer_email?.toLowerCase() ? buyerId : null })); // R03-002: in coda solo all'indirizzo dell'account (customer_email = user.email al checkout)
+        const rimandaA = buyerEmail.toLowerCase() === session.customer_email?.toLowerCase() ? buyerId : null; // R03-002: in coda solo all'indirizzo dell'account (customer_email = user.email al checkout)
+        await provaAMandare('conferma al cliente', { orderId: created.orderId }, async () =>
+          segnaLaCodaSeLaPostaESpenta(await sendEmail({ to: buyerEmail, subject: t.subject, html: t.html, text: t.text, rimandaA }), rimandaA));
       }
 
       // Anche la lettura dell'indirizzo del negozio sta nel riparo: e' una
       // chiamata di rete, e se va storta prima portava via con se' gli ordini
       // rimasti.
       await provaAMandare('avviso al negozio', { orderId: created.orderId, sellerId: created.sellerId }, async () => {
-        const { data: sellerAuth } = await admin.auth.admin.getUserById(created.sellerId);
-        const sellerEmail = sellerAuth?.user?.email;
-        if (!sellerEmail) return;
+        // 2/12/2026 (ondata 2) — getUserById non lancia: un errore arriva in `error` con l'utente
+        // vuoto, e il vecchio `if (!sellerEmail) return;` faceva saltare l'email senza dirlo.
+        const indirizzo = await indirizzoDellAccount(() => admin.auth.admin.getUserById(created.sellerId));
         // 30/10/2026 (ondata 24) — Gli orari del negozio, per dire nell'email l'ultimo ritiro e non
         // la fine della fascia. Se la lettura cade l'email parte lo stesso, con la fine della fascia.
         let orari: unknown;
@@ -455,7 +457,14 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
           createdAt: new Date(created.creatoIl),
           storeHours: orari,
         });
-        return sendEmail({ to: sellerEmail, subject: t.subject, html: t.html, text: t.text, rimandaA: created.sellerId }); // R03-002: se non parte, la coda la rimanda
+        if (!indirizzo.email) {
+          await indirizzoNonLetto('Nuovo ordine', { orderId: created.orderId, sellerId: created.sellerId }, created.sellerId, t, indirizzo.errore);
+          return;
+        }
+        return segnaLaCodaSeLaPostaESpenta(
+          await sendEmail({ to: indirizzo.email, subject: t.subject, html: t.html, text: t.text, rimandaA: created.sellerId }), // R03-002: se non parte, la coda la rimanda
+          created.sellerId,
+        );
       });
     }
   }, 'avvisi post-ordine');
