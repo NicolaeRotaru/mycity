@@ -35,6 +35,8 @@ const stato = vi.hoisted(() => ({
   lavoroDelGia: null as string | null,
   profilo: { business_type: 'negozio', business_type_detail: null, store_address: null, store_customization: null } as Record<string, unknown>,
   flusso16: [] as Record<string, unknown>[],
+  // 2/12/2026 — Il lavoro che la rotta lascia «dopo la risposta» (`after`): la prova lo aspetta con `finito()`.
+  sospesi: [] as Promise<unknown>[],
 }));
 
 vi.mock('@/lib/agenti/rete', async (originale) => ({
@@ -43,6 +45,13 @@ vi.mock('@/lib/agenti/rete', async (originale) => ({
 }));
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
+// 2/12/2026 — Fuori da una richiesta vera `after` non c'è e la rotta lanciava il lavoro e basta: la prova lo guardava
+// prima che finisse. Con Node 22 il lavoro arrivava in tempo, con Node 24 (quello di GitHub) no. Qui parte allo stesso
+// momento, ma la prova tiene la promessa e la aspetta.
+vi.mock('next/server', async (originale) => ({
+  ...(await originale<typeof import('next/server')>()),
+  after: (lavoro: Promise<unknown> | (() => unknown)) => { stato.sospesi.push(Promise.resolve(typeof lavoro === 'function' ? lavoro() : lavoro)); },
+}));
 vi.mock('@/lib/env', () => ({ env: { appUrl: () => 'https://www.mycity-marketplace.com' } }));
 vi.mock('@/lib/agenti/rotta', () => ({
   conAgente: (_f: unknown, gestore: (c: Record<string, unknown>) => unknown) => (req: Request) =>
@@ -120,7 +129,11 @@ beforeEach(() => {
   stato.lavoroDelGia = null;
   stato.profilo = { business_type: 'negozio', business_type_detail: null, store_address: null, store_customization: null };
   stato.flusso16 = [];
+  stato.sospesi = [];
 });
+
+/** Aspetta che il lavoro dopo la risposta sia finito (solo a scheda pronta: a scheda in corso aspetta l'AD). */
+const finito = () => Promise.all(stato.sospesi.splice(0));
 
 /** Il sito scritto nella vetrina dopo il «Sì» (lib/agenti/completa-dopo.ts). */
 const sitiScritti = () => stato.portati.map((p) => (p.valori.store_customization as { socials?: { website?: string } } | undefined)?.socials?.website).filter(Boolean);
@@ -135,6 +148,7 @@ describe('il pulsante «Aggiungi attività»', () => {
     expect(stato.iscritte).toHaveLength(1);
     expect(stato.iscritte[0]).toMatchObject({ tipo: 'nuova-attivita', origine: 'agente', nome: 'Ora del Gusto', citta: 'Piacenza', tipo_attivita: 'bar', sito: 'https://oradelgusto.it' });
     expect(JSON.stringify(stato.iscritte[0])).not.toContain('333 123 4567');
+    await finito();
     expect(stato.dopo).toEqual([{ dalModulo12: false }]);
     expect(stato.avvisi).toHaveLength(1);
   });
@@ -182,6 +196,8 @@ describe('il pulsante «Aggiungi attività»', () => {
     stato.lavoro = { stato: 'pronta', venditore: 'agente@esempio.it', prima: { ...prima, nome: 'Raquel 💗 Cafè', sito: { misura: null } }, risultato: { sito: { url: 'https://omonimo.it/', livello: 'medio', giudizio: 'x', fonte: null } } };
     await premi();
     expect(stato.iscritte[0].sito).toBeUndefined();
+    await finito();
+    expect(sitiScritti()).toEqual([]);
   });
 
   it('la scheda di un altro agente non si aggiunge; l admin sì', async () => {
@@ -199,6 +215,8 @@ describe('il pulsante «Aggiungi attività»', () => {
     const r = await premi();
     expect(r.status).toBe(200);
     expect(((await r.json()) as { data: { link: string } }).data.link).toContain('/preventivo/');
+    await finito();
+    expect(stato.indizi).toHaveLength(1);
     expect(stato.dopo).toEqual([]);
     expect(stato.avvisi).toEqual([]);
   });
@@ -427,7 +445,8 @@ describe('il tipo libero della scheda nei sei tipi del sito', () => {
 describe('chi ha portato il cliente resta scritto sul preventivo (27/11, migrazione 999c)', () => {
   it('al «Sì, aggiungi» la scheda e l email dell agente vanno sul preventivo ancora aperto', async () => {
     expect((await premi()).status).toBe(201);
-    expect(stato.portati).toEqual([
+    await finito();
+    expect(stato.portati.filter((p) => 'seller_id' in p.filtri)).toEqual([
       { valori: { lavoro: LAVORO, agente_email: 'agente@esempio.it' }, filtri: { seller_id: 'att-1', stato: 'aperto' } },
       // 28/11/2026 — e quali servizi gli servono (999h).
       { valori: { servizi_scelti: ['sito_web'], nota_agente: null }, filtri: { seller_id: 'att-1', stato: 'aperto' } },
@@ -459,8 +478,9 @@ describe('quali servizi gli servono (28/11, migrazione 999h)', () => {
     expect(stato.iscritte).toHaveLength(0);
     const r = await premi({ lavoro: LAVORO, fascia: 'business', servizi: ['analisi', 'sito_web'], nota: 'vuole far vedere la sala per le feste' });
     expect(r.status).toBe(201);
+    await finito();
     // L'ordine dei servizi è quello del listino, qualunque sia l'ordine dei clic.
-    expect(stato.portati.at(-1)?.valori).toEqual({ servizi_scelti: ['sito_web', 'analisi'], nota_agente: 'vuole far vedere la sala per le feste' });
+    expect(stato.portati.filter((p) => 'seller_id' in p.filtri).at(-1)?.valori).toEqual({ servizi_scelti: ['sito_web', 'analisi'], nota_agente: 'vuole far vedere la sala per le feste' });
     expect(JSON.stringify(stato.testiAvvisi)).toMatch(/Gestione sito web, Analisi di mercato.*sala per le feste/);
   });
 });
