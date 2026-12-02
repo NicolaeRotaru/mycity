@@ -43,6 +43,18 @@ export function nomeNonValido(nome: string): string | null {
   return null;
 }
 
+/**
+ * 2/12/2026 (collaudo) — Un indirizzo vero ha la via o il civico. «Piacenza», «29121 Piacenza» o niente non bastano:
+ * col solo comune due «Bar Sport» della stessa città sembravano lo stesso posto (`stessoIndirizzo` dice sì se uno
+ * dei due è contenuto nell'altro), e il negozio prendeva «Piacenza» come indirizzo.
+ */
+const VIA = /\b(via|viale|v\.le|piazza|p\.za|piazzale|corso|c\.so|strada|stradone|stradella|largo|vicolo|vico|borgo|galleria|localit[aà]|loc\.|frazione|fraz\.|contrada|cantone|lungo\w+)\b/i;
+export function indirizzoCerto(x: string | null | undefined): boolean {
+  const t = String(x ?? '').trim();
+  if (!t) return false;
+  return VIA.test(t) || /\d/.test(t.replace(/\b\d{5}\b/g, ''));
+}
+
 /** Due indirizzi sono lo stesso posto? Si confrontano lettere e numeri, senza maiuscole, spazi e punteggiatura. */
 export function stessoIndirizzo(a: string | null | undefined, b: string | null | undefined): boolean {
   const pulito = (x: string | null | undefined) => String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
@@ -75,7 +87,8 @@ export function attivitaDallaScheda(scheda: Scheda): NuovaAttivita | null {
     // 28/11/2026 — Il tipo descritto entra già alla misura del database (60 caratteri), tagliato fra due parole.
     ...(dettaglio ? { dettaglio } : {}),
     ...(scheda.citta ? { citta: scheda.citta.trim().slice(0, 60) } : {}),
-    ...(scheda.indirizzo ? { indirizzo: scheda.indirizzo.trim().slice(0, 200) } : {}),
+    // 2/12/2026 (collaudo) — Col solo comune («Bar Sport, Piacenza») l'indirizzo resta vuoto: lo completa l'AD o il titolare.
+    ...(indirizzoCerto(scheda.indirizzo) ? { indirizzo: scheda.indirizzo!.trim().slice(0, 200) } : {}),
     ...(sito ? { sito: sito.slice(0, 300) } : {}),
   };
   if (nomeNonValido(candidato.nome)) return null;

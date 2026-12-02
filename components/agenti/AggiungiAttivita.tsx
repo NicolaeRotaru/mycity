@@ -41,6 +41,8 @@ type Attesa = 'controllo' | 'confermato' | 'chiuso' | 'smesso' | 'persa';
 /** Ogni quanto si chiede se il titolare ha confermato, e dopo quanto si smette. */
 export const CONTROLLA_OGNI_MS = 10_000;
 export const SMETTI_DOPO_MS = 30 * 60_000;
+/** 2/12/2026 — Nicola: il pulsante «velocissimo, meno di 10 secondi». Oltre i 20 secondi il telefono smette di aspettare. */
+export const ATTESA_MASSIMA_MS = 20_000;
 export const paginaDiSdg = (lavoro: string) => `/agente/tocca-a-sdg?lavoro=${encodeURIComponent(lavoro)}`;
 
 const c = (nomi: string) => nomi.split(/\s+/).filter(Boolean).map((n) => ag[n] ?? st[n] ?? n).join(' ');
@@ -72,7 +74,8 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
     setFase('invio');
     setErrore(null);
     try {
-      const r = await fetch('/api/agente/aggiungi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lavoro, fascia, ...(gratis ? {} : { servizi, ...(nota.trim() ? { nota: nota.trim() } : {}) }), ...(sitoSuo && sitoDaControllare ? { sitoConfermato: sitoDaControllare } : {}) }) });
+      // 2/12/2026 — Un tetto anche qui (collaudo): dopo 20 secondi si smette di aspettare. Premere di nuovo non crea doppioni.
+      const r = await fetch('/api/agente/aggiungi', { method: 'POST', signal: AbortSignal.timeout(ATTESA_MASSIMA_MS), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lavoro, fascia, ...(gratis ? {} : { servizi, ...(nota.trim() ? { nota: nota.trim() } : {}) }), ...(sitoSuo && sitoDaControllare ? { sitoConfermato: sitoDaControllare } : {}) }) });
       const d = (await r.json().catch(() => null)) as { ok?: boolean; data?: { link?: string | null; nuova?: boolean; avvisato?: boolean; avvisoDovuto?: boolean; sbloccata?: boolean; giaOnline?: boolean; segnato?: boolean }; error?: { message?: string } } | null;
       if (!r.ok || !d?.ok) {
         setErrore(d?.error?.message ?? 'Non sono riuscito ad aggiungere l’attività. Riprova fra poco.');
@@ -87,8 +90,10 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
       setSegnato(d.data?.segnato !== false);
       setAvvisoDovuto(d.data?.avvisoDovuto ?? d.data?.nuova !== false);
       setFase('fatto');
-    } catch {
-      setErrore('Non sono riuscito ad aggiungere l’attività. Controlla la connessione e riprova.');
+    } catch (e) {
+      setErrore(e instanceof DOMException && e.name === 'TimeoutError'
+        ? 'Ci mette troppo: premi di nuovo «Sì, aggiungi». Non crea doppioni.'
+        : 'Non sono riuscito ad aggiungere l’attività. Controlla la connessione e riprova.');
       setFase('errore');
     }
   }
