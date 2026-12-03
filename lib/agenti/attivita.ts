@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { env } from '@/lib/env';
 import { FASCE as LISTINO, type Abbonamento, type ServizioAgenzia } from '@/lib/agenzia/preventivo';
 import { fraseVisita } from '@/lib/agenzia/visita';
+import { leggiServiziScelti } from '@/lib/agenzia/servizi-scelti';
+import { leggiSceltaMyCity } from '@/lib/agenzia/solo-mycity';
 import { passiDiSdg, type Passo } from '@/lib/agenti/passi-di-sdg';
 
 export { passiDiSdg, type Passo };
@@ -14,6 +16,13 @@ export { passiDiSdg, type Passo };
  * preventivo che ne è nato (migrazione 999c) e, se c'è, l'ordine di servizio di SDG; e compone i passi di SDG per
  * QUEL cliente nella fascia scelta. Un agente vede solo le attività che ha portato lui; l'admin tutte (come
  * app/api/agente/stato). Il link col codice torna solo finché il preventivo è aperto: dopo non serve più.
+ *
+ * 3/12/2026 — Nicola: «una volta che il cliente si è iscritto tramite il link, il venditore vede il resoconto:
+ * iscritto, i servizi selezionati ed il giorno e ora dell'appuntamento». Per il resoconto
+ * (components/agenti/Resoconto.tsx) tornano anche `servizi` (quelli confermati dal titolare: prima l'ordine di
+ * SDG, poi il preventivo, migrazione 999h) e `gratis` («Solo MyCity»: niente abbonamento, niente servizi, niente
+ * ordine di SDG, ma l'appuntamento sì). Con «Solo MyCity» l'ordine di SDG non c'è: giorno e ora si leggono solo
+ * dal preventivo.
  */
 
 export type StatoAttivita = 'aperto' | 'accettato' | 'chiuso';
@@ -25,6 +34,10 @@ export type AttivitaDopoIlSi = {
   accettatoIl: string | null;
   visitaIl: string | null;
   visita: string;
+  /** 3/12 — I servizi del titolare; `null` = nessuna scelta salvata (valgono tutti e quattro); `[]` con «Solo MyCity». */
+  servizi: ServizioAgenzia[] | null;
+  /** 3/12 — Entrato con «Solo MyCity», gratis: niente abbonamento né servizi, a SDG non tocca niente. */
+  gratis: boolean;
   link: string | null;
   ordine: { pianoOrigine: 'sito' | 'ad'; pianoStato: string; contenuti: number; periodo: string | null } | null;
   passi: Passo[];
@@ -52,19 +65,32 @@ export async function attivitaDelLavoro(admin: SupabaseClient, lavoro: string, c
 
   const profilo = Array.isArray(riga.profiles) ? riga.profiles[0] : riga.profiles;
   const nome = String(profilo?.store_name ?? '').trim() || 'L’attività';
-  const [ordineLetto, visitaLetta] = await Promise.all([
+  const [ordineLetto, visitaLetta, serviziLetti] = await Promise.all([
     admin.from('ordini_sdg').select('fascia, canone_centesimi, primo_mese_centesimi, visita_il, piano, piano_origine, piano_completo_stato, dati_attivita').eq('seller_id', riga.seller_id).maybeSingle(),
     // La data della visita la scrive la conferma del titolare (migrazione 999b): se la colonna non c'è, niente data.
-    admin.from('preventivi_con_codice').select('visita_il').eq('seller_id', riga.seller_id).maybeSingle(),
+    // 3/12 — Per codice, la chiave del link (unica, migrazione 708), come i servizi qui sotto.
+    admin.from('preventivi_con_codice').select('visita_il').eq('codice', riga.codice).maybeSingle(),
+    // 3/12 — I servizi a parte: prima della 999h la colonna non c'è, e il resto deve leggersi lo stesso.
+    admin.from('preventivi_con_codice').select('servizi_scelti').eq('codice', riga.codice).maybeSingle(),
   ]);
   const o = (ordineLetto.error ? null : ordineLetto.data) as {
     fascia: string; canone_centesimi: number | null; primo_mese_centesimi: number | null; visita_il: string | null;
     piano: { contenuti?: unknown[]; periodo?: { titolo?: string } } | null; piano_origine: 'sito' | 'ad'; piano_completo_stato: string;
-    dati_attivita: { dallaScheda?: { servizi?: Partial<Record<ServizioAgenzia, string>> } | null } | null;
+    dati_attivita: { dallaScheda?: { servizi?: Partial<Record<ServizioAgenzia, string>> } | null; servizi?: unknown } | null;
   } | null;
   const visitaIl = o?.visita_il ?? (visitaLetta.error ? null : ((visitaLetta.data as { visita_il?: string | null } | null)?.visita_il ?? null));
   const fascia = fasciaValida(o?.fascia) ? o.fascia : fasciaValida(riga.fascia_scelta) ? riga.fascia_scelta : null;
   const accettato = riga.stato === 'accettato';
+  // «Solo MyCity»: nessuna fascia sul preventivo (la conferma la scrive null), nessun ordine di SDG, e il segno sul
+  // profilo (lib/agenzia/solo-mycity.ts). Senza il segno non si dice «gratis»: meglio un abbonamento da leggere.
+  // 3/12 — Dalla mycity#410 il segno è «su MyCity sì» (`su_mycity`, o `visibile_senza_abbonamento` se è vuoto), letto
+  // da `leggiSceltaMyCity`: senza abbonamento e senza ordine di SDG, «sì» vuol dire «Solo MyCity».
+  const gratis = !o && fascia === null && (await leggiSceltaMyCity(admin, riga.seller_id)).suMyCity === true;
+  // Prima l'ordine di SDG (ha i servizi confermati dal titolare anche se la scrittura sul preventivo è caduta).
+  const servizi = gratis
+    ? []
+    : leggiServiziScelti(o?.dati_attivita?.servizi, null).servizi
+      ?? (serviziLetti.error ? null : leggiServiziScelti((serviziLetti.data as { servizi_scelti?: unknown } | null)?.servizi_scelti, null).servizi);
 
   return {
     stato: riga.stato,
@@ -73,6 +99,8 @@ export async function attivitaDelLavoro(admin: SupabaseClient, lavoro: string, c
     accettatoIl: riga.accettato_il,
     visitaIl,
     visita: fraseVisita(visitaIl),
+    servizi,
+    gratis,
     link: riga.stato === 'aperto' && /^[0-9a-f]{64}$/.test(riga.codice) ? `${env.appUrl()}/preventivo/${riga.codice}` : null,
     ordine: o
       ? { pianoOrigine: o.piano_origine, pianoStato: o.piano_completo_stato, contenuti: Array.isArray(o.piano?.contenuti) ? o.piano.contenuti.length : 0, periodo: o.piano?.periodo?.titolo ?? null }

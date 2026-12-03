@@ -6,6 +6,7 @@ import ag from '@/components/agenti/aggiungi.module.css';
 import { FASCE, ID_FASCE, euro, type IdFascia } from '@/lib/agenti/fasce';
 import { ETICHETTE_SERVIZI, NOTA_MASSIMA, SERVIZI_AGENZIA, SPIEGAZIONE_SERVIZI, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
 import { PERCENTO_SUL_VENDUTO } from '@/lib/agenzia/solo-mycity';
+import Resoconto, { datiDelResoconto, type DatiResoconto } from '@/components/agenti/Resoconto';
 
 /**
  * IL PULSANTE «AGGIUNGI ATTIVITÀ» SOTTO LA SCHEDA — 27/11/2026.
@@ -40,6 +41,11 @@ import { PERCENTO_SUL_VENDUTO } from '@/lib/agenzia/solo-mycity';
  * «Lo mettiamo su MyCity?» (sì o no, niente segnato in partenza), «Che abbonamento ha scelto?» (nessuno, Base, Business,
  * Premium) e, con un abbonamento, «Di quali servizi ha bisogno?», facoltativa. «Sì, aggiungi» si accende con MyCity sì,
  * o con un abbonamento. Quello che l'agente segna, il titolare sul link lo vede e non lo cambia; il resto lo sceglie lui.
+ * 3/12/2026 — Nicola: «una volta che il cliente si è iscritto tramite il link, il venditore vede il resoconto:
+ * inscritto, i servizi selezionati ed il giorno e ora dell'appuntamento». Alla conferma il riquadro mostra il
+ * resoconto (components/agenti/Resoconto.tsx) con i dati che /api/agente/attivita ha appena dato. Con un abbonamento
+ * si passa subito a «Adesso tocca a SDG», che lo ha in cima; con «Solo MyCity» si resta qui e il resoconto si legge
+ * qui. Gratis o no lo dice il server, non la scelta dell'agente: dal link il titolare può aver scelto un abbonamento.
  */
 type Fase = 'pronto' | 'conferma' | 'invio' | 'fatto' | 'errore';
 type Attesa = 'controllo' | 'confermato' | 'chiuso' | 'smesso' | 'persa';
@@ -49,6 +55,8 @@ export const CONTROLLA_OGNI_MS = 10_000;
 export const SMETTI_DOPO_MS = 30 * 60_000;
 /** 2/12/2026 — Nicola: il pulsante «velocissimo, meno di 10 secondi». Oltre i 20 secondi il telefono smette di aspettare. */
 export const ATTESA_MASSIMA_MS = 20_000;
+/** 3/12 — Con «Solo MyCity» la conferma si rilegge dopo 3 secondi prima di mostrare il resoconto (collaudo del 3/12). */
+export const RILEGGI_CONFERMA_MS = 3_000;
 export const paginaDiSdg = (lavoro: string) => `/agente/tocca-a-sdg?lavoro=${encodeURIComponent(lavoro)}`;
 
 const c = (nomi: string) => nomi.split(/\s+/).filter(Boolean).map((n) => ag[n] ?? st[n] ?? n).join(' ');
@@ -78,6 +86,9 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
   const [errore, setErrore] = useState<string | null>(null);
   const [copiato, setCopiato] = useState(false);
   const [segnato, setSegnato] = useState(true);
+  const [resoconto, setResoconto] = useState<DatiResoconto | null>(null);
+  /** Come è entrato davvero il titolare, letto dal server alla conferma (`null` finché non conferma). */
+  const [entratoGratis, setEntratoGratis] = useState<boolean | null>(null);
 
   async function aggiungi() {
     if (!pronto) return;
@@ -120,6 +131,9 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
     let spento = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let nonTrovate = 0;
+    // Collaudo del 3/12: una conferma che fallisce a metà riapre il preventivo e libera l'ora (preventivo-col-codice.ts).
+    // Con «Solo MyCity» si resta su questa pagina: il resoconto si mostra solo se la conferma c'è ancora 3 secondi dopo.
+    let giaVistaGratis = false;
     const inizio = Date.now();
     const giro = async () => {
       if (spento) return;
@@ -127,15 +141,21 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         try {
           const r = await fetch(`/api/agente/attivita?lavoro=${encodeURIComponent(lavoro)}`, { cache: 'no-store' });
-          const d = (await r.json().catch(() => null)) as { ok?: boolean; data?: { stato?: string; fascia?: string | null } } | null;
+          const d = (await r.json().catch(() => null)) as { ok?: boolean; data?: { stato?: string; gratis?: unknown; fascia?: string | null } } | null;
           if (spento) return;
           if (r.ok && d?.data?.stato === 'accettato') {
+            // 3/12 — Il server sa come è entrato: dal link il titolare può aver scelto un abbonamento al posto del gratis.
+            const davveroGratis = typeof d.data.gratis === 'boolean' ? d.data.gratis : gratis && !d.data.fascia;
+            if (davveroGratis && !giaVistaGratis) { giaVistaGratis = true; timer = setTimeout(giro, RILEGGI_CONFERMA_MS); return; }
+            setResoconto(datiDelResoconto(d.data));
+            setEntratoGratis(davveroGratis);
             setAttesa('confermato');
-            // «Solo MyCity»: a SDG non tocca niente, si resta qui col messaggio. 2/12: a meno che dal link il titolare
-            // non abbia aggiunto un abbonamento (la fascia confermata torna con lo stato).
-            if (!gratis || d.data.fascia) (vai ?? ((u: string) => window.location.assign(u)))(paginaDiSdg(lavoro));
+            // «Solo MyCity»: a SDG non tocca niente, si resta qui col resoconto. 2/12: a meno che dal link il titolare
+            // non abbia aggiunto un abbonamento (lo dice il server con `gratis`, o la fascia confermata che torna con lo stato).
+            if (!davveroGratis) (vai ?? ((u: string) => window.location.assign(u)))(paginaDiSdg(lavoro));
             return;
           }
+          giaVistaGratis = false;
           if (r.ok && d?.data?.stato === 'chiuso') { setAttesa('chiuso'); return; }
           // Un'attività che non c'è (o non è più sua) non diventerà mai confermata: tre risposte così DI FILA e ci si ferma.
           if (r.status === 404) { if (++nonTrovate >= 3) { setAttesa('persa'); return; } } else nonTrovate = 0;
@@ -192,9 +212,10 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
         )}
         {!gratis && <p className={c('nota')}>Per ora l’abbonamento si paga in contanti, di persona, al primo servizio.</p>}
         {attesa === 'controllo' && <p className={c('nota')}>{gratis ? 'Controllo da solo, ogni 10 secondi, se il titolare ha confermato.' : 'Controllo da solo, ogni 10 secondi, se il titolare ha confermato: appena conferma ti porto alla pagina «Adesso tocca a SDG».'}</p>}
-        {attesa === 'confermato' && (gratis
+        {attesa === 'confermato' && ((entratoGratis ?? gratis)
           ? <p>Il titolare è entrato. Adesso la sua vetrina aspetta l’approvazione di Nicola.</p>
           : <p>Il titolare ha confermato. <a href={paginaDiSdg(lavoro)}>Adesso tocca a SDG →</a></p>)}
+        {attesa === 'confermato' && resoconto && <Resoconto a={resoconto} />}
         {attesa === 'chiuso' && <p className={c('errore')}>Questo preventivo è stato chiuso: scrivi a Nicola.</p>}
         {attesa === 'smesso' && <p className={c('nota')}>Ho smesso di controllare. Quando il titolare conferma, ricarica la pagina: la trovi fra «Hanno confermato».</p>}
         {attesa === 'persa' && <p className={c('errore')}>Non trovo più questa attività fra le tue: forse l’ha aggiunta di nuovo un altro agente. Scrivi a Nicola.</p>}
