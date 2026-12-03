@@ -2940,6 +2940,9 @@ export interface Database {
           created_at: string | null;
           photo_urls: string[] | null;
           verified_purchase: boolean | null;
+          nascosta_il: string | null;
+          nascosta_da: string | null;
+          motivo_nascosta: string | null;
         };
         Insert: {
           id?: string;
@@ -2950,6 +2953,9 @@ export interface Database {
           created_at?: string | null;
           photo_urls?: string[] | null;
           verified_purchase?: boolean | null;
+          nascosta_il?: string | null;
+          nascosta_da?: string | null;
+          motivo_nascosta?: string | null;
         };
         Update: {
           id?: string;
@@ -2960,6 +2966,9 @@ export interface Database {
           created_at?: string | null;
           photo_urls?: string[] | null;
           verified_purchase?: boolean | null;
+          nascosta_il?: string | null;
+          nascosta_da?: string | null;
+          motivo_nascosta?: string | null;
         };
         Relationships: [];
       };
@@ -3369,6 +3378,9 @@ export interface Database {
           seller_reply_at: string | null;
           photo_urls: string[];
           helpful_count: number;
+          nascosta_il: string | null;
+          nascosta_da: string | null;
+          motivo_nascosta: string | null;
         };
         Insert: {
           id?: string;
@@ -3382,6 +3394,9 @@ export interface Database {
           seller_reply_at?: string | null;
           photo_urls?: string[];
           helpful_count?: number;
+          nascosta_il?: string | null;
+          nascosta_da?: string | null;
+          motivo_nascosta?: string | null;
         };
         Update: {
           id?: string;
@@ -3395,6 +3410,9 @@ export interface Database {
           seller_reply_at?: string | null;
           photo_urls?: string[];
           helpful_count?: number;
+          nascosta_il?: string | null;
+          nascosta_da?: string | null;
+          motivo_nascosta?: string | null;
         };
         Relationships: [];
       };
