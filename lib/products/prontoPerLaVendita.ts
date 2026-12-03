@@ -184,8 +184,12 @@ export function attributiDiversi(prima: unknown, dopo: unknown): boolean {
 /** Cosa manca per passare il controllo, con le parole del modulo. Vuoto = si puo'. */
 function cosaMancaPerIlControllo(controllo: ReturnType<typeof controlloDellaModifica>, s: SchedaDaVendere): string[] {
   if (controllo === null) return [];
-  if (controllo === 'dichiarazioni') return dichiarazioniAlimentariVuote(s);
-  return controllo === 'vendita' ? cosaMancaPerVendere(s) : campiObbligatoriVuoti(s.categoriaTop, s.attributes);
+  const dichiarazioni = dichiarazioniAlimentariVuote(s);
+  if (controllo === 'dichiarazioni') return dichiarazioni;
+  // 3/12/2026 — I campi della radice non bastano: «Gastronomia» con `richiede_dichiarazioni_alimentari`
+  // (363) non ha campi suoi, ma per il guardiano (195) e' un alimento: Allergeni e Ingredienti sempre.
+  const base = controllo === 'vendita' ? cosaMancaPerVendere(s) : campiObbligatoriVuoti(s.categoriaTop, s.attributes);
+  return [...base, ...dichiarazioni.filter((d) => !base.includes(d))];
 }
 
 /** Il controllo da fare PRIMA di scrivere una modifica dell'assistente (vedi `controlloDellaModifica`). */

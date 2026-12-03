@@ -1005,7 +1005,9 @@ export default function ProductForm({
           toast.error(frase);
           return;
         }
-      } else if (finalStatus !== 'draft') {
+      } else if (finalStatus === 'available') {
+        // 3/12/2026 — Solo chi diventa comprabile. «Esaurito» non si compra: il database (195)
+        // e la rotta lo accettano anche senza allergeni, e il modulo non lo fermava a ragione.
         const mancanti = attrFields
           .filter((f) => f.required && !String(attributes[f.key] ?? '').trim())
           .map((f) => f.label);
