@@ -207,6 +207,8 @@ describe('la pagina dell’agente', () => {
     await act(async () => { root = createRoot(div); root.render(createElement(PaginaAgente)); });
     const etichette = [...div.querySelectorAll('form label')].map((l) => l.textContent);
     expect(etichette).toEqual(['Nome e città', 'Link di Google Maps', 'Social', 'Sito']);
+    // 3/12/2026 — Nicola: via il bottone «Incolla» accanto al link: nel modulo resta solo «Analizza».
+    expect([...div.querySelectorAll('form button')].map((b) => b.textContent)).toEqual(['Analizza']);
     expect(analizzaBtn().disabled).toBe(true);
     await act(async () => { scrivi('social', '@raquel_cafe23'); });
     expect(analizzaBtn().disabled).toBe(false);

@@ -6,8 +6,8 @@
  * modulo del venditore diceva il contrario: «Nessuno — se vuole, lo sceglie dal link», e dopo il Sì «Se vuole anche i
  * servizi, dallo stesso link può scegliere un abbonamento». Il link invece mostra il «Solo MyCity» fermo. Casi
  * (dato → atteso):
- *  · il venditore apre «Aggiungi attività» → la voce «Nessuno» dice che dal link il titolare non lo aggiunge, e la frase in
- *    alto dice che anche «Nessuno» non si cambia;
+ *  · il venditore apre «Aggiungi attività» → la voce senza abbonamento dice che dal link il titolare non lo aggiunge, e la
+ *    frase in alto dice che non si cambia anche senza abbonamento (3/12: la parola «Nessuno» è stata tolta);
  *  · sceglie MyCity sì e «Nessuno», preme «Sì, aggiungi» → il messaggio col link dice che il titolare non lo può cambiare,
  *    e non promette un abbonamento dal link.
  */
@@ -37,7 +37,10 @@ describe('il venditore sa che il «Solo MyCity» non si cambia dal link', () => 
     const nessuno = (r.querySelector('input[type="radio"][value="nessuno"]') as HTMLInputElement).closest('label')!;
     expect(nessuno.textContent).toContain('dal link il titolare non lo aggiunge');
     expect(nessuno.textContent).not.toContain('lo sceglie dal link');
-    expect(r.textContent).toContain('non lo può cambiare, anche «Nessuno»');
+    expect(r.textContent).toContain('non lo può cambiare, anche se non scegli un abbonamento');
+    // 3/12/2026 — Nicola: via la parola «Nessuno» dalla voce (sul telefono andava a capo lettera per lettera).
+    expect(nessuno.textContent).not.toContain('Nessuno');
+    expect(r.textContent).not.toContain('«Nessuno»');
     expect(r.textContent).not.toContain('quello che lasci vuoto lo sceglie lui');
   });
 
