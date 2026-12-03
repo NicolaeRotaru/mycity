@@ -88,7 +88,7 @@ export interface RegolaSecchio {
 }
 
 /**
- * I QUATTRO MAGAZZINI, e cosa ognuno accetta davvero. Le fonti sono citate riga per riga perche'
+ * I MAGAZZINI, e cosa ognuno accetta davvero. Le fonti sono citate riga per riga perche'
  * il giorno in cui una migrazione cambia, questa tabella diventa una bugia — e la prova accanto
  * (`la-regola-di-ogni-magazzino-sta-in-un-posto-solo.test.ts`) rilegge l'SQL e diventa rossa.
  */
@@ -137,6 +137,21 @@ const REGOLE: Record<string, RegolaSecchio> = {
     // ferma un file da 300 MB e' il controllo di `caricaImmagine`.
     tettoNelDeposito: false,
     migrazioneCheLoDara: '157_il_magazzino_delle_prove_di_incasso_ha_un_tetto.sql',
+  },
+  // Le foto che il cliente allega a un reso: il pacco rotto, spesso con l'etichetta col suo nome e
+  // l'indirizzo. Magazzino PRIVATO (`migrations/500_le_foto_dei_resi_in_un_secchio_privato.sql`):
+  // scrive il cliente in `<cliente>/<ordine>/` di un suo ordine; leggono lui, il negozio di
+  // quell'ordine e lo staff, con un link a scadenza. Tetto e tipi li tiene anche il deposito.
+  // La 500 e' applicata: letto in produzione il 3/12/2026 01:55 (secchio chiuso, le due regole).
+  // Questa riga accende il passaggio di lib/storage/foto-del-reso.ts; la cancellazione dell'account
+  // svuota la cartella del cliente (SECCHI_CON_FILE_PERSONALI) e la copia notturna lo copia.
+  returns: {
+    nome: 'returns',
+    tipiAmmessi: TIPI_IMMAGINE,
+    maxByte: DIECI_MIB,
+    cartellaStaffAmmessa: false,
+    pubblico: false,
+    tettoNelDeposito: true,
   },
 };
 
