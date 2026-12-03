@@ -64,6 +64,11 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
   // La mappa registra i suoi ascoltatori una volta sola: senza questo, toccarla rimandava al modulo
   // l'indirizzo di quando si era aperta (spesso vuoto), e il modulo diceva «inserisci l'indirizzo».
   const indirizzoRef = useRef(address);
+  // 2/12/2026 — Conta le mosse del negoziante (testo cambiato, mappa toccata, GPS, nuova ricerca). La
+  // risposta di «Cerca» arriva dopo un attimo: se intanto il negoziante ha corretto il testo o toccato
+  // la mappa, quella risposta è per una domanda vecchia e non conferma niente. Prima confermava al
+  // modulo il testo vecchio col suo punto, mentre il campo mostrava già il testo nuovo.
+  const mossaRef = useRef(0);
   const [confermata, setConfermata] = useState(posizioneSalvataVera);
   const [coords, setCoords] = useState(initialCoords);
   // 26/11/2026 — Il posto che «Cerca» ha trovato, scritto per intero («Via Roma, Piacenza, …»): prima
@@ -121,6 +126,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       const marker = L.marker([coords.lat, coords.lng], { draggable: true }).addTo(map);
 
       const updatePos = (lat: number, lng: number) => {
+        mossaRef.current += 1;
         setCoords({ lat, lng });
         // 26/11/2026 — Un tocco o un trascinamento fuori da Piacenza e dintorni non è il negozio.
         const buona = dentroLAreaServita(lat, lng);
@@ -170,6 +176,8 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       setError('Inserisci un indirizzo prima di cercare');
       return;
     }
+    const mossa = ++mossaRef.current;
+    const superata = () => mossaRef.current !== mossa;
     setSearching(true);
     setError(null);
     try {
@@ -190,11 +198,13 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ q: `${testo}${haCitta ? '' : ', Piacenza'}, Italia` }),
       });
+      if (superata()) return;
       // Servizio degli indirizzi giù o limitato (429, 5xx): non è «indirizzo non trovato».
       if (res.status === 429 || res.status >= 500) {
         // 27/11/2026 — Il freno della rotta (`rate_limited`: troppe ricerche da qui in un minuto) non è il
         // servizio che non risponde: si dice che il limite viene dalle ricerche del negozio.
         const corpo = await res.json().catch(() => null);
+        if (superata()) return;
         setError(
           corpo?.error === 'rate_limited'
             ? 'Hai fatto troppe ricerche di indirizzi in un minuto. Riprova fra poco, o sposta il pin sulla mappa.'
@@ -203,6 +213,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         return;
       }
       const data = await res.json();
+      if (superata()) return;
       if (!data || data.lat == null || data.lng == null) {
         setError('Indirizzo non trovato. Prova ad essere più specifico o sposta il pin sulla mappa.');
         return;
@@ -228,7 +239,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       setConfermata(true);
       onChange({ address, lat, lng, confermata: true });
     } catch {
-      setError('Errore di rete durante la ricerca. Riprova.');
+      if (!superata()) setError('Errore di rete durante la ricerca. Riprova.');
     } finally {
       setSearching(false);
     }
@@ -250,6 +261,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
           setAvvisoArea(FRASE_NEGOZIO_FUORI_AREA);
           return;
         }
+        mossaRef.current += 1;
         setAvvisoArea(null);
         setDaRicercare(false);
         setCoords(newCoords);
@@ -286,11 +298,13 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
             onChange={(e) => {
               setAddress(e.target.value);
               indirizzoRef.current = e.target.value;
+              mossaRef.current += 1;
               // 26/11/2026 — Il testo nuovo partiva con le coordinate vecchie e `confermata` com'era:
               // chi vedeva la mappa nel posto sbagliato e aggiungeva «, Piacenza» senza ripremere
               // «Cerca» salvava le coordinate dell'altra città. Cambiato il testo, la posizione va
               // ridata: con «Cerca» o toccando la mappa.
-              if (confermata) setDaRicercare(true);
+              // Anche a ricerca in corso: la sua risposta non varrà per il testo nuovo (vedi mossaRef).
+              if (confermata || searching) setDaRicercare(true);
               setConfermata(false);
               setTrovato(null);
               onChange({ address: e.target.value, lat: coords.lat, lng: coords.lng, confermata: false });
