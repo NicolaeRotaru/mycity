@@ -93,7 +93,17 @@ export function segnaLaCodaSeLaPostaESpenta<T>(esito: T, rimandaA: string | null
   return { ...e, inCoda: true } as T;
 }
 
-/** La campanella della posta spenta (chiave o mittente mancanti), solo sul sito vero. Non lancia mai. */
+/**
+ * La campanella della posta spenta (chiave o mittente mancanti), solo sul sito vero. Non lancia mai.
+ *
+ * 3/12/2026 (collaudo dell'ondata 2) — UNA CAMPANELLA PER CIÒ CHE È IN CODA, UNA PER OGNI EMAIL PERSA.
+ * Con una chiave sola per ordine vinceva la prima email: sulla carta è la conferma al cliente, che non
+ * va in coda se l'indirizzo non è quello dell'account. Diceva «Avvisa tu il negozio e il cliente» e
+ * zittiva la campanella del «Nuovo ordine», che invece era in coda: il negozio riceveva due avvisi.
+ * Adesso le email in coda tengono `posta-spenta:<ordine>` (la stessa della cassa in contanti, dove le
+ * due email vanno sempre in coda), e ogni email che non può andare in coda ha la sua campanella, che
+ * dice quale email avvisare a mano. Un ordine continua a non suonare due volte per la stessa cosa.
+ */
 async function avvisaSeLaPostaESpenta(cosa: string, dati: Record<string, unknown>, motivo: string, inCoda = false): Promise<void> {
   if (process.env.VERCEL_ENV !== 'production') return;
   if (!/RESEND_(API_KEY|FROM)/.test(motivo)) return;
@@ -106,12 +116,18 @@ async function avvisaSeLaPostaESpenta(cosa: string, dati: Record<string, unknown
         ? `L'ordine #${ordine.slice(0, 8)} è nato, ma la posta del sito è spenta (${motivo}): l'email «${cosa}» non è partita. ` +
             `${IN_CODA_FINCHE_LA_POSTA_TORNA} La posta si riaccende mettendo la variabile su Vercel (Production).`
         : ordine
-        ? `L'ordine #${ordine.slice(0, 8)} è nato, ma la posta non è partita (${motivo}): ${cosa} non è arrivata. ` +
-            'Avvisa tu il negozio e il cliente; la posta si riaccende mettendo la variabile su Vercel (Production).'
+        ? `L'ordine #${ordine.slice(0, 8)} è nato, ma la posta del sito è spenta (${motivo}): l'email «${cosa}» non è partita e non può andare in coda. ` +
+            'Avvisa tu chi doveva riceverla; la posta si riaccende mettendo la variabile su Vercel (Production).'
         : `${Cosa} non è partita: la posta del sito è spenta (${motivo}). ` +
             'Avvisa tu il destinatario; la posta si riaccende mettendo la variabile su Vercel (Production).',
       ordine ? `/admin/orders/${ordine}` : '/admin',
-      { unaVoltaPer: ordine ? `posta-spenta:${ordine}` : `posta-spenta:${cosa}:${riferimentoDi(dati)}` },
+      {
+        unaVoltaPer: !ordine
+          ? `posta-spenta:${cosa}:${riferimentoDi(dati)}`
+          : inCoda
+          ? `posta-spenta:${ordine}`
+          : `posta-spenta-a-mano:${ordine}:${cosa}`,
+      },
     );
   } catch (err) {
     logger.error('[email] campanella della posta spenta non partita', { ...dati, cosa, err });

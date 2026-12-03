@@ -31,9 +31,16 @@ describe('R03-003 — carta con la posta spenta: gli amministratori lo sanno', (
   it('sul sito vero, negozio e cliente senza email: una campanella agli amministratori per l ordine', async () => {
     await provaAMandare('conferma al cliente', { orderId: ORDINE }, async () => SPENTA);
     await provaAMandare('avviso al negozio', { orderId: ORDINE, sellerId: 'pane' }, async () => SPENTA);
-    expect(avvisi(), 'l ordine e nato senza email e nessuno lo sa').toHaveLength(1);
-    expect(String(avvisi()[0].body)).toContain(ORDINE.slice(0, 8));
-    expect(String(avvisi()[0].body)).toContain('RESEND_API_KEY');
+    // 3/12/2026 (collaudo dell'ondata 2) — Nessuna delle due è in coda: ognuna ha la sua campanella,
+    // che dice quale email avvisare a mano. Prima ne suonava una sola per l'ordine, e parlava anche
+    // per l'email che non conosceva (e che poteva essere in coda).
+    expect(avvisi(), 'l ordine e nato senza email e nessuno lo sa').toHaveLength(2);
+    for (const a of avvisi()) {
+      expect(String(a.body)).toContain(ORDINE.slice(0, 8));
+      expect(String(a.body)).toContain('RESEND_API_KEY');
+      expect(String(a.body)).toMatch(/Avvisa tu/);
+    }
+    expect(avvisi().map((a) => /conferma al cliente/.test(String(a.body)) ? 'cliente' : /avviso al negozio/.test(String(a.body)) ? 'negozio' : '?').sort()).toEqual(['cliente', 'negozio']);
   });
 
   it('controprova: fuori produzione, email partita o saltata per un altro motivo: nessuna campanella', async () => {

@@ -178,13 +178,29 @@ describe('carta: con la posta spenta l avviso non chiede di avvisare a mano quel
     expect(spenta[0].body).toMatch(/3 giorni/);
   });
 
-  it('se la conferma al cliente non può andare in coda, la campanella chiede ancora di avvisare', async () => {
+  // 3/12/2026 (collaudo dell'ondata 2) — La conferma al cliente partiva per prima, non poteva andare in
+  // coda (indirizzo diverso dall'account) e si prendeva l'unica campanella dell'ordine
+  // (`posta-spenta:<ordine>`) con «Avvisa tu il negozio e il cliente». Il «Nuovo ordine» al negozio
+  // intanto era in coda, ma la sua campanella aveva la stessa chiave e non suonava più: gli
+  // amministratori avrebbero avvisato a mano un negozio che riceveva l'email lo stesso.
+  it('se la conferma al cliente non può andare in coda: il negozio è in coda e nessuno chiede di avvisarlo a mano', async () => {
     vi.stubEnv('VERCEL_ENV', 'production');
     vi.stubEnv('RESEND_API_KEY', '');
     await paga(false);
+    expect(coda.map((r) => r.user_id), 'il «Nuovo ordine» va in coda, la conferma no').toEqual([NEGOZIO]);
     const spenta = agliAmministratori().filter((c) => /spenta/i.test(c.title));
-    expect(spenta).toHaveLength(1);
-    expect(spenta[0].body).toMatch(/Avvisa tu/);
+    for (const c of spenta) expect(c.body, 'si chiedeva di avvisare a mano il negozio, la cui email è in coda').not.toMatch(/avvisa tu il negozio/i);
+    const { idDellAvvisoAgliAmministratori } = await import('@/lib/stripe/webhook/comune');
+    const dellOrdine = campanelle.find((c) => c.id === idDellAvvisoAgliAmministratori('posta-spenta:ordine-carta-1', 'admin-1'));
+    expect(dellOrdine, 'la campanella dell ordine manca').toBeDefined();
+    expect(dellOrdine!.body).toContain('avviso al negozio');
+    expect(dellOrdine!.body).toMatch(/in coda/);
+    expect(dellOrdine!.body).toMatch(/3 giorni/);
+    expect(dellOrdine!.body).not.toMatch(/avvisa tu/i);
+    const aMano = spenta.filter((c) => /avvisa tu/i.test(c.body));
+    expect(aMano, 'la conferma al cliente, che non è in coda, va ancora avvisata a mano').toHaveLength(1);
+    expect(aMano[0].body).toContain('conferma al cliente');
+    expect(aMano[0].body).toContain('#ordine-c');
   });
 });
 
