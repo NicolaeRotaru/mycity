@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * Ondata 3 (03/12/2026) — La parte del database (migrazione 999zm) e il «Segnala» su ogni recensione.
+ * Ondata 3 (03/12/2026) — La parte del database (migrazione 999zo) e il «Segnala» su ogni recensione.
  *
  * Una migrazione non gira dentro una prova unitaria: qui si controlla che il file faccia le tre
  * cose promesse (colonne su tutte e due le tabelle; il pubblico legge solo le non nascoste e lo
@@ -15,8 +15,8 @@ const radice = join(__dirname, '..', '..');
 const leggi = (f: string) => readFileSync(join(radice, f), 'utf8');
 const senzaCommenti = (sql: string) => sql.replace(/--[^\n]*/g, '');
 
-describe('ondata 3 · migrazione 999zm: le recensioni si nascondono', () => {
-  const sql = senzaCommenti(leggi('migrations/999zm_le_recensioni_si_nascondono.sql'));
+describe('ondata 3 · migrazione 999zo: le recensioni si nascondono', () => {
+  const sql = senzaCommenti(leggi('migrations/999zo_le_recensioni_si_nascondono.sql'));
 
   it('aggiunge nascosta_il, nascosta_da e motivo_nascosta a reviews e store_reviews', () => {
     for (const t of ['reviews', 'store_reviews']) {

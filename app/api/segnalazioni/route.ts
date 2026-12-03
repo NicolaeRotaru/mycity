@@ -380,7 +380,7 @@ async function contenutoAncoraOnline(
   // quando la recensione non è più pubblicata. Prima ogni recensione accolta riceveva 409, e
   // l'esito non partiva mai. «recensione» vale per due tabelle (come nel POST qui sopra): basta
   // che sia ancora in una delle due per fermarsi. Una lettura caduta si ferma, come sopra.
-  // 03/12/2026 (ondata 3) — Una recensione si toglie NASCONDENDOLA (nascosta_il, migrazione 999zm):
+  // 03/12/2026 (ondata 3) — Una recensione si toglie NASCONDENDOLA (nascosta_il, migrazione 999zo):
   // la riga resta, quindi «esiste» non vuol più dire «pubblicata». Senza la colonna vale la regola
   // di prima (pubblicata finché la riga c'è).
   if (s.tipo === 'recensione') {
@@ -438,7 +438,7 @@ export const PATCH = withAdminAuth(async ({ req }) => {
  */
 const IdRecensione = z.string().uuid();
 
-/** 03/12/2026 (ondata 3) — Lo staff vede anche se è nascosta; senza la colonna (999zm) legge come prima. */
+/** 03/12/2026 (ondata 3) — Lo staff vede anche se è nascosta; senza la colonna (999zo) legge come prima. */
 async function leggiRecensione(admin: ReturnType<typeof getAdminSupabase>, tabella: 'reviews' | 'store_reviews', colonne: string, id: string) {
   const prima = await admin.from(tabella).select(`${colonne}, nascosta_il`).eq('id', id).maybeSingle();
   if (!prima.error || !colonnaNonTrovata(prima.error, ['nascosta_il'])) return prima;

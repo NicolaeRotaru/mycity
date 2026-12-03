@@ -1,5 +1,5 @@
 -- =============================================================================
--- 999zm — LE RECENSIONI SI NASCONDONO, NON SI CANCELLANO (ondata 3, 03/12/2026)
+-- 999zo — LE RECENSIONI SI NASCONDONO, NON SI CANCELLANO (ondata 3, 03/12/2026)
 -- =============================================================================
 -- I Termini promettono di togliere le recensioni non genuine. Fino a qui una recensione
 -- si poteva solo cancellare: la regola della casa è «non si cancella niente, si archivia».
@@ -125,7 +125,7 @@ AS $function$
        )
   ),
   voti AS (
-    -- 999zm — le recensioni nascoste non contano nel voto né nel numero.
+    -- 999zo — le recensioni nascoste non contano nel voto né nel numero.
     SELECT r.rating FROM public.store_reviews r WHERE r.store_id = (SELECT auth.uid()) AND r.nascosta_il IS NULL
     UNION ALL
     SELECT r.rating FROM public.reviews r JOIN miei m ON m.id = r.product_id WHERE r.nascosta_il IS NULL

@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * recensione si poteva solo cancellare, e l'esito «rimosso» partiva solo se la riga non esisteva
  * più. Adesso la recensione accolta resta nel database con nascosta_il, nascosta_da e il motivo,
  * l'autore è avvisato, lo staff la può rimettere visibile, e le letture col client di servizio
- * (riassunto delle recensioni) non la mostrano più. Senza la colonna nuova (migrazione 999zm non
+ * (riassunto delle recensioni) non la mostrano più. Senza la colonna nuova (migrazione 999zo non
  * ancora applicata) niente si rompe: si legge come prima e «Nascondi» dice cosa manca.
  *
  * Il database finto qui sotto applica davvero i filtri (eq / is) sulle righe in memoria e risponde

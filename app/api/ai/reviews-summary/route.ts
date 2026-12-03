@@ -96,7 +96,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   if (prodotto.seller_id !== user.id) return ApiErrors.forbidden('Questo prodotto non e\' tuo.');
 
   // 03/12/2026 (ondata 3) — Il client di servizio salta la regola di lettura: le recensioni nascoste
-  // dallo staff (nascosta_il, migrazione 999zm) si tolgono qui, nel codice. Senza la colonna si
+  // dallo staff (nascosta_il, migrazione 999zo) si tolgono qui, nel codice. Senza la colonna si
   // legge come prima.
   const leggi = (colonne: string) => admin
     .from('reviews')

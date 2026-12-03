@@ -31,7 +31,7 @@ const Corpo = z.object({
  *
  * I Termini promettono di togliere le recensioni non genuine, ma da qui si toglievano solo i
  * prodotti: una recensione accolta restava pubblicata, o si poteva solo cancellare. Adesso la
- * riga resta nel database con nascosta_il, nascosta_da e il motivo (migrazione 999zm): la regola
+ * riga resta nel database con nascosta_il, nascosta_da e il motivo (migrazione 999zo): la regola
  * di lettura la toglie al pubblico e dalle medie. L'autore riceve una notifica semplice.
  * «rimetti» la fa tornare visibile. Senza la migrazione non si nasconde niente e lo si dice.
  */
@@ -56,7 +56,7 @@ async function nascondiORimetti(
       ? await admin.from('reviews').update(patch).eq('id', recensioneId).select('id, user_id, product_id')
       : await admin.from('store_reviews').update(patch).eq('id', recensioneId).select('id, user_id, store_id');
     if (error && colonnaNonTrovata(error, COLONNE_NASCOSTA)) {
-      logger.warn('[segnalazioni] recensione non nascosta: manca la migrazione 999zm', { recensione: recensioneId });
+      logger.warn('[segnalazioni] recensione non nascosta: manca la migrazione 999zo', { recensione: recensioneId });
       return NextResponse.json(
         { ok: false, error: { code: 'MIGRAZIONE_MANCANTE', message: SERVE_LA_MIGRAZIONE } },
         { status: 409 },
