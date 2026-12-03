@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -28,6 +28,18 @@ export default function AdminNewProductPage() {
   const [sellerId, setSellerId] = useState<string>('');
   const [imported, setImported] = useState<ImportResult | null>(null);
   const [importNonce, setImportNonce] = useState(0);
+  // 3/12/2026 — Arrivando da Admin → Prodotti da inserire (`?negozio=<id>`) il negozio è già scelto e, dopo ogni
+  // prodotto, il modulo si svuota per il prossimo invece di tornare all'elenco. Letto dall'indirizzo dopo il primo
+  // disegno: useSearchParams chiederebbe un Suspense attorno alla pagina.
+  const [daRiempire, setDaRiempire] = useState<string | null>(null);
+  const [inseriti, setInseriti] = useState(0);
+  useEffect(() => {
+    const negozio = new URLSearchParams(window.location.search).get('negozio');
+    if (negozio && /^[0-9a-f-]{36}$/i.test(negozio)) {
+      setDaRiempire(negozio);
+      setSellerId(negozio);
+    }
+  }, []);
 
   const { data: categoriesData, isError: categoriesReadError, refetch: refetchCategories } = useQuery({
     queryKey: queryKeys.categories.form,
@@ -120,6 +132,15 @@ export default function AdminNewProductPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.products });
       qc.invalidateQueries({ queryKey: queryKeys.admin.stats });
+      if (daRiempire) {
+        qc.invalidateQueries({ queryKey: ['admin', 'prodotti-da-inserire'] });
+        toast.success('Prodotto inserito nella vetrina: puoi inserire il prossimo');
+        setInseriti((n) => n + 1);
+        setImported(null);
+        setImportNonce((n) => n + 1);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       toast.success('Prodotto creato');
       router.push('/admin/products');
     },
@@ -129,9 +150,18 @@ export default function AdminNewProductPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <Link href="/admin/products" className="text-sm text-primary-700 hover:underline">← Prodotti</Link>
+        <Link href={daRiempire ? '/admin/prodotti-da-inserire' : '/admin/products'} className="text-sm text-primary-700 hover:underline">{daRiempire ? '← Prodotti da inserire' : '← Prodotti'}</Link>
         <h1 className="text-2xl font-bold mt-1">Nuovo prodotto</h1>
-        <p className="text-sm text-ink-500">Inserisci un prodotto in un negozio qualsiasi, anche importandolo da un marketplace.</p>
+        <p className="text-sm text-ink-500">
+          {daRiempire
+            ? `Inserisci i prodotti nella vetrina di ${sellersData?.find((s) => s.id === daRiempire)?.store_name || 'questo negozio'}: dopo ogni prodotto il modulo si svuota per il prossimo.`
+            : 'Inserisci un prodotto in un negozio qualsiasi, anche importandolo da un marketplace.'}
+        </p>
+        {daRiempire && inseriti > 0 && (
+          <p role="status" className="mt-1 text-sm font-semibold text-olive-800" data-testid="inseriti-adesso">
+            Inseriti adesso: {inseriti}
+          </p>
+        )}
       </div>
 
       {/* R20-018 — Se l'elenco dei negozi (o delle categorie) non arriva, lo si dice con
@@ -152,7 +182,8 @@ export default function AdminNewProductPage() {
             label="Negozio di destinazione"
             value={sellerId}
             onChange={(e) => setSellerId(e.target.value)}
-            disabled={sellers.length === 0}
+            // 3/12 — Arrivando da «Prodotti da inserire» il negozio è fisso: cambiarlo per sbaglio mandava i prodotti a un altro.
+            disabled={sellers.length === 0 || Boolean(daRiempire)}
             required
           >
             <option value="" disabled>— scegli il negozio —</option>
@@ -200,7 +231,7 @@ export default function AdminNewProductPage() {
           // L'invio finisce quando finisce l'inserimento: fino ad allora il modulo non ne fa
           // partire un altro (l'errore lo dice già `onError` della mutazione). Come il negozio.
           onSubmit={(payload, ctx) => create.mutateAsync({ payload, variants: ctx.variants }).catch(() => undefined)}
-          onDiscard={() => router.push('/admin/products')}
+          onDiscard={() => router.push(daRiempire ? '/admin/prodotti-da-inserire' : '/admin/products')}
         />
       </fieldset>
     </div>

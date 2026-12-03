@@ -2164,6 +2164,9 @@ export interface Database {
           agente_email: string | null;
           servizi_scelti: string[] | null;
           nota_agente: string | null;
+          prodotti_stimati: string | null;
+          giorni_disponibili: string[] | null;
+          momenti_disponibili: string[] | null;
         };
         Insert: {
           seller_id: string;
@@ -2178,6 +2181,9 @@ export interface Database {
           agente_email?: string | null;
           servizi_scelti?: string[] | null;
           nota_agente?: string | null;
+          prodotti_stimati?: string | null;
+          giorni_disponibili?: string[] | null;
+          momenti_disponibili?: string[] | null;
         };
         Update: {
           seller_id?: string;
@@ -2192,6 +2198,9 @@ export interface Database {
           agente_email?: string | null;
           servizi_scelti?: string[] | null;
           nota_agente?: string | null;
+          prodotti_stimati?: string | null;
+          giorni_disponibili?: string[] | null;
+          momenti_disponibili?: string[] | null;
         };
         Relationships: [];
       };
