@@ -1,7 +1,6 @@
 // lib/products/prontoPerLaVendita.ts
 import {
   CATEGORY_ATTRIBUTES,
-  NESSUN_ALLERGENE,
   findLabelForKey,
   formatAttributeValue,
   getAttributesForCategory,
@@ -180,44 +179,6 @@ function jsonComeIlDatabase(v: unknown): string {
 /** Vero se il database vedra' attributi diversi (`NEW.attributes IS DISTINCT FROM OLD.attributes`). */
 export function attributiDiversi(prima: unknown, dopo: unknown): boolean {
   return jsonComeIlDatabase(prima) !== jsonComeIlDatabase(dopo);
-}
-
-/** Una voce che non dice niente: testo vuoto, casella non spuntata, elenco vuoto. */
-function voceVuota(v: unknown): boolean {
-  return v === null || v === undefined || v === false || (typeof v === 'string' && v.trim() === '') ||
-    (Array.isArray(v) && v.length === 0);
-}
-
-function senzaVociVuote(a: Record<string, unknown> | null | undefined): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(a ?? {}).filter(([, v]) => !voceVuota(v)));
-}
-
-/**
- * 2/12/2026 — Gli attributi che il modulo deve scrivere, o `undefined` se non vanno scritti.
- *
- * Il modulo mandava sempre gli attributi. Una casella spuntata e poi tolta
- * lascia `bio: false`, una chiave in piu': per il database gli attributi sono
- * diversi e il guardiano degli alimenti ricontrolla la scheda. Chi cambiava
- * solo il prezzo di una focaccia vecchia senza allergeni si vedeva rifiutare
- * il salvataggio. Qui si confrontano per significato: se non dicono niente di
- * nuovo non partono, e in banca dati restano quelli di prima.
- */
-export function attributiDaScrivere(
-  prima: Record<string, unknown> | null | undefined,
-  dopo: Record<string, unknown>,
-): Record<string, unknown> | undefined {
-  return attributiDiversi(senzaVociVuote(prima), senzaVociVuote(dopo)) ? dopo : undefined;
-}
-
-export const PER_SALVARE_GLI_ALLERGENI = `Per salvare aggiungi gli allergeni. Se non ne contiene, scrivi «${NESSUN_ALLERGENE}».`;
-export const PER_SALVARE_GLI_INGREDIENTI = 'Per salvare aggiungi gli ingredienti.';
-
-/** La frase accanto al tasto del modulo, quando il salvataggio verrebbe rifiutato. `null` = si salva. */
-export function frasePerSalvare(mancanti: string[]): string | null {
-  if (mancanti.length === 0) return null;
-  if (mancanti.includes(findLabelForKey('allergeni'))) return PER_SALVARE_GLI_ALLERGENI;
-  if (mancanti.includes(findLabelForKey('ingredienti'))) return PER_SALVARE_GLI_INGREDIENTI;
-  return `Per salvare compila: ${mancanti.join(', ')}.`;
 }
 
 /** Cosa manca per passare il controllo, con le parole del modulo. Vuoto = si puo'. */

@@ -21,14 +21,14 @@ import BarcodeScanner from '@/components/seller/BarcodeScanner';
 import AIDescriptionButton from '@/components/AIDescriptionButton';
 import { Button } from '@/components/ui/Button';
 import { Input, Textarea, Select, Checkbox } from '@/components/ui/Field';
-import { getAttributesForCategory, AI_ATTR_TO_FIELD, attributoSpuntato } from '@/lib/category-attributes';
+import { getAttributesForCategory, AI_ATTR_TO_FIELD, attributoSpuntato, findLabelForKey, NESSUN_ALLERGENE } from '@/lib/category-attributes';
 import { cn } from '@/lib/cn';
 import { supabase } from '@/lib/supabase/client';
 import { apiErrorMessage, friendlyError } from '@/lib/errors';
 import { formatPrice } from '@/lib/format';
 import { scontoMostrato } from '@/lib/sconto-mostrato';
 import { uploadProductImages } from '@/lib/products/uploadImages';
-import { attributiDaScrivere, cosaMancaDopoLaModifica, frasePerSalvare } from '@/lib/products/prontoPerLaVendita';
+import { cosaMancaDopoLaModifica } from '@/lib/products/prontoPerLaVendita';
 import {
   avvisoDopoIlPatch,
   chiaveCampo,
@@ -113,6 +113,46 @@ function prezzoDelCampo(v: unknown): number {
 }
 
 type Category = { id: string; name: string; slug: string; parent_id: string | null; richiede_dichiarazioni_alimentari?: boolean | null };
+
+/** Una voce che non dice niente: testo vuoto, casella non spuntata, elenco vuoto. */
+function voceVuota(v: unknown): boolean {
+  return v === null || v === undefined || v === false || (typeof v === 'string' && v.trim() === '') ||
+    (Array.isArray(v) && v.length === 0);
+}
+
+/**
+ * 2/12/2026 — Gli attributi che il modulo deve scrivere, o `undefined` se non vanno scritti.
+ *
+ * Il modulo mandava sempre gli attributi. Una casella spuntata e poi tolta
+ * lascia `bio: false`, una chiave in piu': per il database gli attributi sono
+ * diversi e il guardiano degli alimenti (migrazione 195) ricontrolla la scheda.
+ * Chi cambiava solo il prezzo di una focaccia vecchia senza allergeni si vedeva
+ * rifiutare il salvataggio. Qui si confrontano voce per voce, per significato:
+ * se non dicono niente di nuovo non partono, e in banca dati restano quelli di
+ * prima. Nel dubbio (un valore annidato in un altro ordine) partono, e decide
+ * `cosaMancaDopoLaModifica`, che li confronta come il database.
+ */
+function attributiDaScrivere(
+  prima: Record<string, unknown> | null | undefined,
+  dopo: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const piene = (a: Record<string, unknown> | null | undefined) => Object.entries(a ?? {}).filter(([, v]) => !voceVuota(v));
+  const vecchie = new Map(piene(prima).map(([k, v]) => [k, JSON.stringify(v)]));
+  const nuove = piene(dopo);
+  const uguali = nuove.length === vecchie.size && nuove.every(([k, v]) => vecchie.get(k) === JSON.stringify(v));
+  return uguali ? undefined : dopo;
+}
+
+const PER_SALVARE_GLI_ALLERGENI = `Per salvare aggiungi gli allergeni. Se non ne contiene, scrivi «${NESSUN_ALLERGENE}».`;
+const PER_SALVARE_GLI_INGREDIENTI = 'Per salvare aggiungi gli ingredienti.';
+
+/** La frase accanto al tasto, quando il salvataggio verrebbe rifiutato. `null` = si salva. */
+function frasePerSalvare(mancanti: string[]): string | null {
+  if (mancanti.length === 0) return null;
+  if (mancanti.includes(findLabelForKey('allergeni'))) return PER_SALVARE_GLI_ALLERGENI;
+  if (mancanti.includes(findLabelForKey('ingredienti'))) return PER_SALVARE_GLI_INGREDIENTI;
+  return `Per salvare compila: ${mancanti.join(', ')}.`;
+}
 
 /**
  * R33-025 — «COMPILA CON UNA FOTO» NON SCRIVE SOPRA LA MANO DEL NEGOZIANTE.
