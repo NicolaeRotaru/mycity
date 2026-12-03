@@ -66,7 +66,9 @@ const { accettaPreventivoColCodice } = await import('@/lib/agenzia/preventivo-co
 
 const accetta = (fascia: 'gratis' | 'base', visita?: string) =>
   accettaPreventivoColCodice({
-    preventivo: { sellerId: 'negozio-1', stato: 'aperto', fasciaScelta: null, nomeAttivita: 'Fiori di Ada', soloMyCity: true },
+    // 3/12/2026 — Un abbonamento su un «Solo MyCity» del venditore lo fermano le rotte (scelte-del-venditore.ts): qui
+    // l'abbonamento arriva da un preventivo dove il venditore l'ha segnato, l'unico caso che passa.
+    preventivo: { sellerId: 'negozio-1', stato: 'aperto', fasciaScelta: fascia === 'gratis' ? null : fascia, nomeAttivita: 'Fiori di Ada', soloMyCity: true },
     codice: 'c'.repeat(64),
     email: 'titolare@esempio.it',
     fascia,

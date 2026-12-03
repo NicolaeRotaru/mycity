@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { CheckCircle2 } from 'lucide-react';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { FASCE, FRASE_PARTNER } from '@/lib/agenzia/preventivo';
 import { CODICE_VALIDO } from '@/lib/agenzia/preventivo-col-codice';
 import { PAGAMENTO_ONLINE_SERVIZI } from '@/lib/agenzia/pagamento-servizi';
 import { leggiDemoDalLink } from '@/lib/agenzia/demo-dal-link';
+import { scelteDelVenditore, soloMyCityDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { indirizziDemo } from '@/lib/agenzia/indirizzi-demo';
 import { fasciaDaIndirizzo, hrefFascia, PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
 import { descriviAttivita } from '@/lib/agenzia/tipi-attivita';
@@ -88,7 +89,13 @@ export default async function PreventivoDalLink({
           </Link>
         </div>
         {/* 26/11/2026 — Per ora si paga in contanti (lib/agenzia/pagamento-servizi.ts): niente «Paga» qui. */}
-        {(!attivo || inContanti) && !PAGAMENTO_ONLINE_SERVIZI && (
+        {/* 3/12/2026 (collaudo) — Entrato con «Solo MyCity»: nessun abbonamento da pagare, non «L’abbonamento  si paga…». */}
+        {!pc.fasciaScelta && !attivo && (
+          <div className="mt-4 rounded-2xl border-2 border-cream-300 bg-surface-0 p-5">
+            <p className="text-sm text-ink-700">Sei su MyCity gratis, senza abbonamento. Se un giorno vuoi i servizi, scegli un abbonamento dalla tua pagina.</p>
+          </div>
+        )}
+        {pc.fasciaScelta && (!attivo || inContanti) && !PAGAMENTO_ONLINE_SERVIZI && (
           <div className="mt-4 rounded-2xl border-2 border-cream-300 bg-surface-0 p-5">
             <p className="text-sm text-ink-700">
               {inContanti
@@ -97,7 +104,7 @@ export default async function PreventivoDalLink({
             </p>
           </div>
         )}
-        {!attivo && PAGAMENTO_ONLINE_SERVIZI && (
+        {pc.fasciaScelta && !attivo && PAGAMENTO_ONLINE_SERVIZI && (
           <div className="mt-4 rounded-2xl border-2 border-cream-300 bg-surface-0 p-5">
             {pagato === '1' ? (
               <p className="text-sm text-ink-700">Se hai appena pagato, l’abbonamento si attiva in pochi secondi: ricarica la pagina fra un momento.</p>
@@ -111,6 +118,9 @@ export default async function PreventivoDalLink({
     );
   }
 
+  // 3/12/2026 (collaudo) — «Solo MyCity» del venditore: qui niente abbonamento da confermare. La pagina del link mostra
+  // la sua scelta, ferma (lib/agenzia/scelte-del-venditore.ts).
+  if (soloMyCityDelVenditore(scelteDelVenditore(pc))) redirect(indirizziDemo(codice).dashboard);
   const { preventivo: p, scheda } = demo;
   // 27/11/2026 — Senza fascia nell'indirizzo vale quella scelta dal titolare davanti all'agente, poi la consigliata.
   const scelta = fasciaDaIndirizzo(fascia) ?? pc.fasciaScelta ?? p.consigliato;

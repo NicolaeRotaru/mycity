@@ -32,7 +32,7 @@ const CODICE = 'a'.repeat(64);
 
 const stato = vi.hoisted(() => ({
   pathname: '/preventivo/x',
-  pc: null as null | undefined | { sellerId: string; stato: 'aperto' | 'accettato' | 'chiuso'; fasciaScelta: string | null; nomeAttivita: string },
+  pc: null as null | undefined | { sellerId: string; stato: 'aperto' | 'accettato' | 'chiuso'; fasciaScelta: string | null; nomeAttivita: string; soloMyCity?: boolean; suMyCity?: boolean | null },
   preventivo: null as unknown,
   letturePreventivo: 0,
   sostituzioni: [] as string[],
@@ -241,6 +241,21 @@ describe('dove porta il link negli altri casi', () => {
     expect(await errore(ConfermaDalLink({ params: params(), searchParams: cerca() }))).toBe(`NEXT_REDIRECT /preventivo/${CODICE}/abbonamento`);
     const r = disegna(await PreventivoDemo({ params: params(), searchParams: cerca() }));
     expect(r.textContent).toContain('Hai accettato il preventivo');
+  });
+
+  // 3/12/2026 (collaudo) — Nicola: «il cliente non può cambiare ciò che aveva selezionato il venditore». La vecchia
+  // pagina offriva «Conferma il Business» anche su un «Solo MyCity» del venditore, e dopo l'ingresso gratis diceva
+  // «L'abbonamento  si paga in contanti», col nome vuoto.
+  it('3/12: «Solo MyCity» del venditore, preventivo aperto: la vecchia pagina rimanda al link, niente abbonamento da confermare', async () => {
+    stato.pc = { sellerId: 'og-1', stato: 'aperto', fasciaScelta: null, nomeAttivita: 'Ora del Gusto', soloMyCity: true, suMyCity: true };
+    expect(await errore(PreventivoDemo({ params: params(), searchParams: cerca({ fascia: 'business' }) }))).toBe(`NEXT_REDIRECT /preventivo/${CODICE}`);
+  });
+
+  it('3/12: entrato gratis con «Solo MyCity»: niente «si paga in contanti», dice che è su MyCity senza abbonamento', async () => {
+    stato.pc = { sellerId: 'og-1', stato: 'accettato', fasciaScelta: null, nomeAttivita: 'Ora del Gusto', soloMyCity: true, suMyCity: true };
+    const r = disegna(await PreventivoDemo({ params: params(), searchParams: cerca() }));
+    expect(r.textContent).toContain('Sei su MyCity gratis, senza abbonamento');
+    expect(r.textContent).not.toContain('si paga in contanti');
   });
 
   it('codice sbagliato, preventivo chiuso o inesistente: non trovato', async () => {

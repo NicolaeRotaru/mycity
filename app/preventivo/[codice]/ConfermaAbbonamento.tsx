@@ -8,7 +8,6 @@ import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, SOLO_MYCITY } from '@/lib/agenz
 import { cosaSceglieIlTitolare, type ScelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { ETICHETTE_SERVIZI, SERVIZI_AGENZIA, SPIEGAZIONE_AL_TITOLARE, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
 import { FRASE_CONTANTI, PAGAMENTO_ONLINE_SERVIZI } from '@/lib/agenzia/pagamento-servizi';
-import { GIORNI_SETTIMANA, MOMENTI, NOMI_GIORNI, NOMI_MOMENTI, NOMI_QUANTI, QUANTI_PRODOTTI, type GiornoSettimana, type Momento, type QuantiProdotti } from '@/lib/agenzia/prodotti-da-inserire';
 import { APPUNTAMENTO_GRATIS, DURATA_VISITA, GIORNO_DA_SCEGLIERE, GIORNO_NON_PIU_VALIDO, ORA_GIA_PRESA, type GiornoVisita } from '@/lib/agenzia/visita-sdg';
 import { PasswordInput } from '@/components/ui/Field';
 import { byteDellaPassword, eFraseDellaPassword, PASSWORD_MASSIMA, PASSWORD_MINIMA, PASSWORD_TROPPO_LUNGA } from '@/lib/agenzia/password-dal-link';
@@ -98,8 +97,9 @@ export default function ConfermaAbbonamento({
   giorni: GiornoVisita[];
 }) {
   const puo = cosaSceglieIlTitolare(venditore);
-  // «Nessun abbonamento» si sceglie solo dove il venditore ha messo il negozio su MyCity senza abbonamento.
-  const [fascia, setFascia] = useState<Abbonamento | null>(venditore.fascia ?? iniziale ?? (puo.senzaAbbonamento ? null : consigliata));
+  // 3/12/2026 — «Solo MyCity» del venditore: nessun abbonamento, fermo come le altre sue scelte. `iniziale` (?fascia=)
+  // vale solo dove l'abbonamento lo sceglie il titolare.
+  const [fascia, setFascia] = useState<Abbonamento | null>(venditore.fascia ?? (puo.fascia ? (iniziale ?? consigliata) : null));
   const gratis = fascia === null;
   // Su MyCity: quello del venditore; se l'ha lasciato vuoto parte segnato (prima l'abbonamento comprendeva la vetrina).
   const [mycity, setMycity] = useState<boolean>(venditore.mycity ?? true);
@@ -123,10 +123,6 @@ export default function ConfermaAbbonamento({
   /** Il giorno aperto (si vede subito il primo) e l'orario scelto per la visita di SDG: quello lo tocca il titolare. */
   const [giorno, setGiorno] = useState<string | null>(giorni[0]?.giorno ?? null);
   const [visita, setVisita] = useState<string | null>(null);
-  /** 3/12/2026 — Con «Solo MyCity»: quanti prodotti e quando possiamo passare a inserirli (lib/agenzia/prodotti-da-inserire.ts). */
-  const [prodotti, setProdotti] = useState<QuantiProdotti | null>(null);
-  const [giorniLiberi, setGiorniLiberi] = useState<GiornoSettimana[]>([]);
-  const [momenti, setMomenti] = useState<Momento[]>([]);
   /** Gli orari che il server ha rifiutato in questa pagina: si barrano come quelli già presi. */
   const [rifiutati, setRifiutati] = useState<ReadonlySet<string>>(new Set());
   const scelta = fasce.find((f) => f.id === fascia) ?? fasce[0];
@@ -201,10 +197,6 @@ export default function ConfermaAbbonamento({
       setErrore(gratis ? 'Scegli il giorno e l’ora dell’appuntamento.' : 'Scegli il giorno e l’ora in cui passiamo da te.');
       return;
     }
-    if (gratis && (!prodotti || giorniLiberi.length === 0 || momenti.length === 0)) {
-      setErrore(!prodotti ? 'Dicci più o meno quanti prodotti vuoi mettere online.' : giorniLiberi.length === 0 ? 'Scegli almeno un giorno in cui possiamo passare a inserire i prodotti.' : 'Scegli almeno un momento della giornata in cui possiamo passare.');
-      return;
-    }
     if (password.length < PASSWORD_MINIMA) {
       setErrore(`Scegli una password di almeno ${PASSWORD_MINIMA} caratteri: ti serve per rientrare nella tua pagina.`);
       return;
@@ -226,7 +218,7 @@ export default function ConfermaAbbonamento({
     setErrore(null);
     setInvio(true);
     try {
-      const r = await chiedi('accetta', { email, password, abbonamento: fascia ?? SOLO_MYCITY, mycity, accettoCondizioni: true, codice: codiceEmail, gettone, ...(gratis ? (prodotti ? { disponibilita: { prodotti, giorni: giorniLiberi, momenti } } : {}) : { servizi }), ...(visita ? { visita } : {}) });
+      const r = await chiedi('accetta', { email, password, abbonamento: fascia ?? SOLO_MYCITY, mycity, accettoCondizioni: true, codice: codiceEmail, gettone, ...(gratis ? {} : { servizi }), ...(visita ? { visita } : {}) });
       if (r) {
         const dove = r.data?.url ?? r.data?.entra ?? null;
         if (dove) {
@@ -302,7 +294,9 @@ export default function ConfermaAbbonamento({
     <form onSubmit={conferma} className="mt-6" aria-label="Conferma l’abbonamento">
       <fieldset data-riquadro="mycity">
         <legend className="text-lg font-bold text-ink-900">Su MyCity</legend>
-        <p className="mt-1 text-sm text-ink-600">Su MyCity entri gratis. L’abbonamento ai servizi è a parte: puoi avere tutti e due.</p>
+        <p className="mt-1 text-sm text-ink-600">{puo.senzaAbbonamento
+          ? 'Su MyCity entri gratis, senza abbonamento: l’hai scelto col nostro venditore. Se un giorno vuoi i servizi, scegli un abbonamento dalla tua pagina.'
+          : 'Su MyCity entri gratis. L’abbonamento ai servizi è a parte: puoi avere tutti e due.'}</p>
         {puo.mycity ? (
           <label data-mycity="scegli" className="mt-3 block cursor-pointer">
             <input type="checkbox" name="mycity" checked={mycity} onChange={(e) => setMycity(e.target.checked)} className="peer sr-only" />
@@ -329,23 +323,13 @@ export default function ConfermaAbbonamento({
         )}
       </fieldset>
 
+      {/* 3/12 — Con «Solo MyCity» del venditore non c'è nessun abbonamento da vedere o da scegliere. */}
+      {(puo.fascia || venditore.fascia !== null) && (
       <fieldset data-riquadro="abbonamento" className="mt-6">
         <legend className="text-lg font-bold text-ink-900">{puo.fascia ? 'L’abbonamento ai servizi' : 'Il tuo abbonamento ai servizi'}</legend>
         <p className="mt-1 text-sm text-ink-600">{puo.fascia
-          ? (puo.senzaAbbonamento ? 'Se vuoi anche i servizi, scegli un abbonamento: ognuno li comprende tutti, cambia quanto.' : 'Ognuno comprende tutti i servizi: cambia quanto.')
+          ? 'Ognuno comprende tutti i servizi: cambia quanto.'
           : 'L’hai scelto col nostro venditore: qui lo vedi, e non si cambia.'}</p>
-        {puo.senzaAbbonamento && (
-          <label data-fascia={SOLO_MYCITY} className="mt-3 block cursor-pointer">
-            <input type="radio" name="fascia" value={SOLO_MYCITY} checked={gratis} onChange={() => setFascia(null)} className="peer sr-only" />
-            <span className={`flex flex-col rounded-2xl border-2 p-4 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-2 ${gratis ? 'border-primary-700 bg-primary-50' : 'border-cream-200 bg-surface-0'}`}>
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="font-serif text-xl font-bold text-ink-900">Nessun abbonamento</span>
-                {gratis && <Check size={18} className="ml-auto text-primary-700" aria-hidden />}
-              </span>
-              <span className="mt-2 block text-sm text-ink-700">{NOME_SOLO_MYCITY}, gratis, senza servizi. Se un giorno li vuoi, scegli un abbonamento dalla tua pagina.</span>
-            </span>
-          </label>
-        )}
         <div className={`mt-3 grid gap-3 ${puo.fascia ? 'md:grid-cols-3' : ''}`}>
           {fasce.filter((f) => puo.fascia || f.id === venditore.fascia).map((f) => {
             const attiva = f.id === fascia;
@@ -357,7 +341,7 @@ export default function ConfermaAbbonamento({
                   <span className="font-serif text-xl font-bold text-ink-900">{f.nome}</span>
                   {!puo.fascia
                     ? <span className="rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">{SCELTO_COL_VENDITORE}</span>
-                    : f.id === consigliata && !puo.senzaAbbonamento && <span className="rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">Consigliato</span>}
+                    : f.id === consigliata && <span className="rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">Consigliato</span>}
                   {attiva && <Check size={18} className="ml-auto text-primary-700" aria-hidden />}
                 </span>
                 <span className="mt-1 block text-lg font-extrabold text-ink-900">{f.canone}</span>
@@ -381,6 +365,7 @@ export default function ConfermaAbbonamento({
           })}
         </div>
       </fieldset>
+      )}
 
       {!gratis && (<>
       <fieldset data-riquadro="servizi" className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5" aria-describedby="servizi-cosa">
@@ -472,49 +457,6 @@ export default function ConfermaAbbonamento({
           </>
         )}
       </fieldset>
-
-      {gratis && (
-      <fieldset className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5" aria-describedby="prodotti-cosa" data-testid="prodotti-da-inserire">
-        <legend className="px-1 text-lg font-bold text-ink-900">I prodotti del tuo negozio</legend>
-        <p id="prodotti-cosa" className="text-sm text-ink-700">I prodotti li mettiamo online noi, con te. Così sappiamo quanto tempo serve e, se un appuntamento non basta, quando tornare.</p>
-        <p className="mt-4 text-sm font-medium text-ink-800" id="prodotti-quanti">Quanti prodotti vuoi mettere online, più o meno?</p>
-        <div role="radiogroup" aria-labelledby="prodotti-quanti" className="mt-1 grid grid-cols-2 gap-2">
-          {QUANTI_PRODOTTI.map((q) => {
-            const attivo = prodotti === q;
-            return (
-              <label key={q} className="cursor-pointer">
-                <input type="radio" name="quanti-prodotti" value={q} checked={attivo} onChange={() => setProdotti(q)} className="peer sr-only" />
-                <span className={`block rounded-lg border-2 px-3 py-2 text-center text-sm font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 ${attivo ? 'border-primary-700 bg-primary-50 text-ink-900' : 'border-cream-200 text-ink-700 hover:border-primary-300'}`}>{NOMI_QUANTI[q]}</span>
-              </label>
-            );
-          })}
-        </div>
-        <p className="mt-4 text-sm font-medium text-ink-800" id="prodotti-giorni">In che giorni possiamo passare? Scegli tutti quelli che ti vanno bene.</p>
-        <div role="group" aria-labelledby="prodotti-giorni" className="mt-1 flex flex-wrap gap-2">
-          {GIORNI_SETTIMANA.map((g) => {
-            const attivo = giorniLiberi.includes(g);
-            return (
-              <label key={g} className="cursor-pointer">
-                <input type="checkbox" value={g} checked={attivo} onChange={() => setGiorniLiberi((v) => (attivo ? v.filter((x) => x !== g) : [...v, g]))} className="peer sr-only" />
-                <span className={`block rounded-lg border-2 px-3 py-2 text-sm font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 ${attivo ? 'border-primary-700 bg-primary-50 text-ink-900' : 'border-cream-200 text-ink-700 hover:border-primary-300'}`}>{NOMI_GIORNI[g]}</span>
-              </label>
-            );
-          })}
-        </div>
-        <p className="mt-4 text-sm font-medium text-ink-800" id="prodotti-momenti">In che momento della giornata?</p>
-        <div role="group" aria-labelledby="prodotti-momenti" className="mt-1 flex flex-wrap gap-2">
-          {MOMENTI.map((m) => {
-            const attivo = momenti.includes(m);
-            return (
-              <label key={m} className="cursor-pointer">
-                <input type="checkbox" value={m} checked={attivo} onChange={() => setMomenti((v) => (attivo ? v.filter((x) => x !== m) : [...v, m]))} className="peer sr-only" />
-                <span className={`block rounded-lg border-2 px-3 py-2 text-sm font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 ${attivo ? 'border-primary-700 bg-primary-50 text-ink-900' : 'border-cream-200 text-ink-700 hover:border-primary-300'}`}>{NOMI_MOMENTI[m]}</span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
-      )}
 
       <div className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5">
         <label className="block text-sm font-medium text-ink-800" htmlFor="email-titolare">La tua email</label>

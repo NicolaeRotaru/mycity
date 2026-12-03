@@ -8,7 +8,8 @@ import { cosaSceglieIlTitolare, type ScelteDelVenditore } from './scelte-del-ven
 export function introduzione(v: ScelteDelVenditore): string {
   const puo = cosaSceglieIlTitolare(v);
   if (puo.senzaAbbonamento) {
-    return 'Con il nostro venditore hai scelto di entrare su MyCity gratis: lo trovi già segnato. Se vuoi anche i servizi, scegli un abbonamento. Poi conferma.';
+    // 3/12 — Il «Solo MyCity» del venditore non si cambia più dal link (lib/agenzia/scelte-del-venditore.ts).
+    return 'Con il nostro venditore hai scelto di entrare su MyCity gratis, senza abbonamento: lo trovi già segnato, e non si cambia. Poi conferma.';
   }
   if (v.fascia) {
     const mycity = v.mycity === true ? ' e di stare su MyCity' : v.mycity === false ? ', solo i servizi senza MyCity' : '';

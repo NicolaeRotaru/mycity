@@ -17,6 +17,13 @@ import type { Abbonamento, ServizioAgenzia } from './preventivo';
  * Una regola dell'1/12 resta: si entra senza abbonamento solo dove il venditore ha messo il negozio su MyCity senza
  * abbonamento (il link di un'iscrizione del modulo 12, senza venditore, propone sempre un abbonamento).
  *
+ * 3/12/2026 verso le 08:30 — Nicola: «il cliente non può cambiare ciò che aveva selezionato il venditore». Il buco:
+ * il «Solo MyCity» del venditore si salva come abbonamento vuoto, e il titolare dal link poteva aggiungere Base,
+ * Business o Premium e i servizi. Ora MyCity sì senza abbonamento è una scelta del venditore come le altre: il titolare
+ * la vede e non la cambia. Nel modulo del venditore la voce «Nessuno» ora lo dice: «solo MyCity: dal link il titolare
+ * non lo aggiunge» (components/agenti/AggiungiAttivita.tsx; fino al 3/12 diceva «se vuole, lo sceglie dal link», collaudo
+ * del 3/12). Un abbonamento, se lo vuole, il titolare lo sceglie dopo dalla sua pagina.
+ *
  * Il controllo vero lo fa il server (`sceltaDelTitolareRifiutata`, nelle rotte del codice e della conferma): la pagina
  * mostra le stesse regole, ma un browser può mandare quello che vuole. Questo file si usa anche nel browser.
  */
@@ -56,12 +63,17 @@ export type CosaSceglieIlTitolare = {
   senzaAbbonamento: boolean;
 };
 
+/** Il venditore ha messo il negozio su MyCity senza abbonamento («Solo MyCity»): anche questa è una scelta sua. */
+export const soloMyCityDelVenditore = (v: ScelteDelVenditore): boolean => v.mycity === true && v.fascia === null;
+
 export function cosaSceglieIlTitolare(v: ScelteDelVenditore): CosaSceglieIlTitolare {
+  const soloMyCity = soloMyCityDelVenditore(v);
   return {
     mycity: v.mycity === null,
-    fascia: v.fascia === null,
-    servizi: !v.servizi || v.servizi.length === 0,
-    senzaAbbonamento: v.mycity === true && v.fascia === null,
+    fascia: v.fascia === null && !soloMyCity,
+    // Senza abbonamento i servizi non ci sono: con «Solo MyCity» non si scelgono.
+    servizi: !soloMyCity && (!v.servizi || v.servizi.length === 0),
+    senzaAbbonamento: soloMyCity,
   };
 }
 
@@ -69,6 +81,7 @@ export const FASCIA_DEL_VENDITORE = 'L’abbonamento l’hai scelto col nostro v
 /** Neutra: il «sì» può venire anche da un negozio già online prima della modalità demo, senza venditore (collaudo 2/12). */
 export const MYCITY_DEL_VENDITORE = 'Se stare su MyCity è già deciso: da qui non si cambia. Se vuoi cambiarlo, scrivici.';
 export const SERVIZI_DEL_VENDITORE = 'I servizi li hai scelti col nostro venditore: da qui non si cambiano. Se vuoi cambiarli, scrivici.';
+export const SOLO_MYCITY_DEL_VENDITORE = 'Col nostro venditore hai scelto MyCity senza abbonamento: da qui non si aggiunge. Se lo vuoi, lo scegli dalla tua pagina dopo essere entrato.';
 export const SENZA_ABBONAMENTO_NON_PREVISTO = 'Questo link non prevede l’ingresso gratis: scegli uno dei tre abbonamenti.';
 export const MYCITY_NON_LETTO = 'Non riesco a leggere la tua scheda in questo momento: riprova tra un minuto.';
 export const MYCITY_NON_SI_TOGLIE_ANCORA = 'Per ora MyCity non si può togliere da qui: scrivici e lo facciamo noi.';
@@ -93,6 +106,7 @@ export function sceltaDelTitolareRifiutata(
   t: { fascia: Abbonamento | null; mycity?: boolean; servizi?: readonly ServizioAgenzia[] },
 ): string | null {
   if (v.fascia !== null && t.fascia !== v.fascia) return FASCIA_DEL_VENDITORE;
+  if (soloMyCityDelVenditore(v) && t.fascia !== null) return SOLO_MYCITY_DEL_VENDITORE;
   if (v.mycity !== null && t.mycity !== undefined && t.mycity !== v.mycity) return MYCITY_DEL_VENDITORE;
   if (t.fascia === null && !cosaSceglieIlTitolare(v).senzaAbbonamento) return SENZA_ABBONAMENTO_NON_PREVISTO;
   if (v.servizi && v.servizi.length > 0 && t.servizi !== undefined && !stessiServizi(t.servizi, v.servizi)) return SERVIZI_DEL_VENDITORE;
@@ -105,7 +119,15 @@ export function sceltaDelTitolareRifiutata(
  * 999zm (allora il «no» non si può scrivere, e accettarlo vorrebbe dire metterlo in vetrina lo stesso). `mycity` assente:
  * niente da controllare.
  */
-export function mycityNonAccettabile(p: { mycityNonLetto?: boolean; senzaColonnaMyCity?: boolean }, mycity: boolean | undefined): string | null {
+export function mycityNonAccettabile(
+  p: { mycityNonLetto?: boolean; senzaColonnaMyCity?: boolean; fasciaScelta?: Abbonamento | null },
+  mycity: boolean | undefined,
+  /** L'abbonamento mandato dal titolare (`null` = nessuno); assente: non si controlla. */
+  fasciaDelTitolare?: Abbonamento | null,
+): string | null {
+  // 3/12 (collaudo) — Profilo non letto e nessun abbonamento del venditore: potrebbe essere un suo «Solo MyCity», che il
+  // `null` letto non mostra. Un abbonamento aggiunto dal titolare aspetta che il profilo si legga, anche senza `mycity`.
+  if (p.mycityNonLetto && (p.fasciaScelta ?? null) === null && fasciaDelTitolare !== undefined && fasciaDelTitolare !== null) return MYCITY_NON_LETTO;
   if (mycity === undefined) return null;
   if (p.mycityNonLetto) return MYCITY_NON_LETTO;
   if (mycity === false && p.senzaColonnaMyCity) return MYCITY_NON_SI_TOGLIE_ANCORA;

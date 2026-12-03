@@ -81,7 +81,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
   const rifiutata = sceltaDelTitolareRifiutata(scelteDelVenditore(preventivo), { fascia: eSoloMyCity(abbonamento) ? null : abbonamento, mycity });
   if (rifiutata) return ApiErrors.conflict(rifiutata);
   // Collaudo del 2/12: un profilo non letto, o «non su MyCity» senza la colonna della 999zm, non si prendono.
-  const mycityRifiutato = mycityNonAccettabile(preventivo, mycity);
+  const mycityRifiutato = mycityNonAccettabile(preventivo, mycity, eSoloMyCity(abbonamento) ? null : abbonamento);
   if (mycityRifiutato) return mycityRifiutato === MYCITY_NON_LETTO ? ApiErrors.unavailable(mycityRifiutato) : ApiErrors.conflict(mycityRifiutato);
 
   const nuovo = creaCodice({ link: codice, email });

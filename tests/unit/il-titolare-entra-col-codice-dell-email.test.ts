@@ -698,18 +698,20 @@ describe('2/12: quello che ha segnato il venditore, il titolare lo vede e non lo
     expect(db.sblocchi).toEqual([]);
   });
 
-  it('su MyCity sì e nessun abbonamento dal venditore: il titolare aggiunge il Base e i servizi, e resta su MyCity', async () => {
+  // 3/12/2026 verso le 08:30 — Nicola: «il cliente non può cambiare ciò che aveva selezionato il venditore». Prima qui il
+  // titolare aggiungeva il Base e i servizi al «Solo MyCity» del venditore; ora si ferma al codice e alla conferma.
+  it('«Solo MyCity» dal venditore: un abbonamento aggiunto dal titolare si ferma al codice e alla conferma', async () => {
     db.profilo = { visibile_senza_abbonamento: true, su_mycity: true };
-    const c = await chiediCodiceCon({ abbonamento: 'base', mycity: true });
-    const ok = await conferma(c, { abbonamento: 'base', mycity: true, servizi: ['social'] });
-    expect(ok.status).toBe(200);
-    expect(db.preventivo?.fascia_scelta).toBe('base');
-    expect(db.preventivo?.servizi_scelti).toEqual(['social']);
-    expect(db.sblocchi).toEqual(['base']);
-    // Con l'abbonamento si scrive solo il segno (collaudo del 2/12, difetto 3). Qui il negozio era già entrato gratis
-    // (visibile vero dall'1/12): quel segno resta, quindi scheda e pagella restano aperte com'erano.
-    expect(db.profiliScritti).toContainEqual({ su_mycity: true });
-    expect(db.testiAvvisi.join(' ')).toContain('e il negozio su MyCity');
+    const alCodice = await porta('codice', { email: EMAIL.email, abbonamento: 'base', mycity: true });
+    expect(alCodice.status).toBe(409);
+    expect((await alCodice.json()).error.message).toContain('Col nostro venditore hai scelto MyCity senza abbonamento');
+    const c = await chiediCodiceCon({ abbonamento: 'gratis', mycity: true });
+    const rifiutata = await conferma(c, { abbonamento: 'base', mycity: true, servizi: ['social'] });
+    expect(rifiutata.status).toBe(409);
+    expect((await rifiutata.json()).error.message).toContain('Col nostro venditore hai scelto MyCity senza abbonamento');
+    nienteCambia();
+    expect(db.preventivo?.fascia_scelta ?? null).toBeNull();
+    expect(db.sblocchi).toEqual([]);
   });
 
   it('i servizi del venditore: altri servizi si fermano alla conferma; gli stessi passano', async () => {
@@ -788,6 +790,19 @@ describe('2/12: quello che ha segnato il venditore, il titolare lo vede e non lo
     expect(r.status).toBe(503);
     expect((await r.json()).error.message).toContain('riprova');
     nienteCambia();
+  });
+
+  // Collaudo del 3/12: col profilo non letto il «Solo MyCity» del venditore non si vede, e senza `mycity` nel corpo il
+  // controllo di prima non scattava: un abbonamento mandato a mano passava, sbloccato in contanti.
+  it('3/12: profilo non letto e nessun abbonamento del venditore: un abbonamento mandato senza mycity aspetta (503)', async () => {
+    db.profilo = { visibile_senza_abbonamento: true, su_mycity: true };
+    const c = await chiediCodiceCon({ abbonamento: 'gratis', mycity: true });
+    db.profiloRotto = true;
+    const r = await conferma(c, { abbonamento: 'business', servizi: ['social'] });
+    expect(r.status).toBe(503);
+    expect((await r.json()).error.message).toContain('riprova');
+    nienteCambia();
+    expect(db.sblocchi).toEqual([]);
   });
 
   it('una pagina aperta prima di oggi (niente mycity) su un preventivo vecchio: si accetta e il profilo non si tocca', async () => {
