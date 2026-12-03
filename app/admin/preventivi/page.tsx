@@ -59,15 +59,16 @@ export default function PreventiviColLink() {
   const client = useQueryClient();
   const [fermando, setFermando] = useState<string | null>(null);
 
-  // 27/11/2026 — «Se non paga, fermalo tu» (o la disdetta): la pagina torna in demo, niente si cancella.
+  // 27/11/2026 — «Se non paga, fermalo tu» (o la disdetta): niente si cancella. 2/12/2026 (collaudo) — Chi è su MyCity
+  // (su_mycity, 999zl) resta in vetrina, perché MyCity è gratis: si chiudono scheda e servizi. Gli altri tornano in demo.
   async function ferma(r: Riga) {
-    if (!window.confirm(`Fermare l’abbonamento in contanti di ${r.negozio}? La sua pagina torna in demo.`)) return;
+    if (!window.confirm(`Fermare l’abbonamento in contanti di ${r.negozio}? Scheda e servizi si chiudono. Se il negozio è su MyCity resta in vetrina, perché MyCity è gratis; sennò la sua pagina torna in demo.`)) return;
     setFermando(r.sellerId);
     try {
       const risposta = await fetch('/api/admin/preventivi-col-link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sellerId: r.sellerId, azione: 'ferma-contanti' }) });
       const corpo = (await risposta.json().catch(() => null)) as { ok?: boolean; error?: { message?: string } } | null;
       if (!risposta.ok || !corpo?.ok) throw new Error(corpo?.error?.message ?? 'Non sono riuscito a fermarlo');
-      toast.success('Abbonamento fermato: la pagina è tornata in demo');
+      toast.success('Abbonamento fermato: scheda e servizi chiusi');
       await client.invalidateQueries({ queryKey: ['admin', 'preventivi-col-link'] });
       await client.invalidateQueries({ queryKey: ['admin', 'abbonamenti-in-contanti'] });
     } catch (e) {

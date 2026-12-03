@@ -706,7 +706,8 @@ describe('2/12: quello che ha segnato il venditore, il titolare lo vede e non lo
     expect(db.preventivo?.fascia_scelta).toBe('base');
     expect(db.preventivo?.servizi_scelti).toEqual(['social']);
     expect(db.sblocchi).toEqual(['base']);
-    // Con l'abbonamento solo il segno: scheda e pagella le apre il pagamento (collaudo del 2/12, difetto 3).
+    // Con l'abbonamento si scrive solo il segno (collaudo del 2/12, difetto 3). Qui il negozio era già entrato gratis
+    // (visibile vero dall'1/12): quel segno resta, quindi scheda e pagella restano aperte com'erano.
     expect(db.profiliScritti).toContainEqual({ su_mycity: true });
     expect(db.testiAvvisi.join(' ')).toContain('e il negozio su MyCity');
   });
