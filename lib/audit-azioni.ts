@@ -49,6 +49,8 @@ export const AZIONI_AUDIT = [
   'kyc.view',
   'kyc.upload',
   'kyc.submit',
+  // 3/12/2026 — la partita IVA di un negozio scritta dallo staff, col titolare accanto all'appuntamento.
+  'kyc.partita_iva',
   // 5/11/2026 (S05) — vetrina e contenuti: prima cambiavano senza lasciare traccia.
   'category.create',
   'category.update',
@@ -91,6 +93,7 @@ export const ETICHETTE_AZIONI_AUDIT: Record<AuditAction, string> = {
   'kyc.view': 'Dati personali o documenti consultati',
   'kyc.upload': 'Documento d’identità caricato',
   'kyc.submit': 'Verifica d’identità inviata',
+  'kyc.partita_iva': 'Partita IVA scritta dallo staff',
   'category.create': 'Categoria creata',
   'category.update': 'Categoria modificata',
   'category.delete': 'Categoria eliminata',

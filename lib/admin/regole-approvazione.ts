@@ -110,6 +110,18 @@ function scadenzeNonValide(p: ProfiloDaApprovare, oggi: string): string[] {
   return problemi;
 }
 
+/**
+ * 3/12/2026 — CHI PUÒ CHIEDERE DI APRIRE UN NEGOZIO: un cliente o un negozio (in attesa o respinto).
+ * Lo leggono la rotta della richiesta (app/api/seller/apply) e la pagina /sell. Prima la lista stava
+ * solo nella rotta: Nicola, entrato col suo account da amministratore, ha compilato tutto il modulo
+ * e solo all'invio ha letto «Questo account ha già un altro ruolo». Ora /sell lo dice prima del modulo.
+ */
+export const RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO = ['buyer', 'seller'] as const;
+
+export function puoChiedereUnNegozio(ruolo: string | null | undefined): boolean {
+  return (RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO as readonly string[]).includes(String(ruolo));
+}
+
 /** Toglie spazi e il prefisso «IT», come fa il modulo di iscrizione del negozio. */
 export function normalizzaPartitaIva(v: string): string {
   return v.replace(/\s+/g, '').toUpperCase().replace(/^IT/, '');

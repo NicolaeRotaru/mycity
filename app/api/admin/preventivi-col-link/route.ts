@@ -60,7 +60,10 @@ export const GET = withAdminAuth(async () => {
 
 const Ferma = z.object({ sellerId: z.string().uuid('Negozio non valido.'), azione: z.literal('ferma-contanti') });
 
-/** Ferma l'abbonamento in contanti di un negozio: la pagina torna in demo, la riga resta nello storico. */
+/**
+ * Ferma l'abbonamento in contanti di un negozio: la riga resta nello storico. Senza su MyCity la pagina torna in demo;
+ * con su MyCity (999zm) resta in vetrina, perché MyCity è gratis, e si chiudono scheda e servizi.
+ */
 export const POST = withAdminAuth(async ({ req, user }) => {
   let corpo: z.infer<typeof Ferma>;
   try {

@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *  · una riga del database con valori fuori elenco → «non risposto», non una risposta finta;
  *  · il titolare accetta «Solo MyCity» con le risposte → finiscono sul preventivo e nell'avviso a Nicola;
  *  · con un abbonamento le risposte non si scrivono e l'avviso non ne parla;
- *  · senza la colonna (999zl non applicata) si accetta lo stesso e l'avviso lo dice.
+ *  · senza la colonna (999zn non applicata) si accetta lo stesso e l'avviso lo dice.
  */
 
 const stato = vi.hoisted(() => ({
@@ -122,6 +122,6 @@ describe('Solo MyCity dal link, con le risposte', () => {
   it('senza la colonna si entra lo stesso e l avviso dice di segnarlo a mano', async () => {
     stato.colonnaMancante = true;
     expect((await accetta('gratis')).ok).toBe(true);
-    expect(stato.avvisi.at(-1)!.testo).toContain('NON salvato nel database (manca la migrazione 999zl)');
+    expect(stato.avvisi.at(-1)!.testo).toContain('NON salvato nel database (manca la migrazione 999zn)');
   });
 });

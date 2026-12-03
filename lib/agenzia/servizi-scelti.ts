@@ -65,16 +65,30 @@ export function notaConContatti(nota: string): boolean {
 
 const pulisciNota = (t: string) => t.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 
+const ElencoServizi = z.array(z.enum(SERVIZI_AGENZIA, { message: 'Un servizio non è fra quelli previsti.' }), { message: 'Scegli di quali servizi ha bisogno.' })
+  .max(SERVIZI_AGENZIA.length);
+const NotaInArrivo = z.string().transform(pulisciNota)
+  .pipe(z.string().max(NOTA_MASSIMA, `La nota è troppo lunga: al massimo ${NOTA_MASSIMA} caratteri.`).refine((t) => !notaConContatti(t), 'Nella nota niente email, telefoni o indirizzi web: sono indicazioni, non dati del titolare.'))
+  .optional()
+  .transform((t) => (t ? t : null));
+
 /** Quello che arriva dal browser dell'agente: almeno un servizio, nessuno fuori elenco, la nota corta e senza contatti. */
 export const ServiziInArrivo = z.object({
-  servizi: z.array(z.enum(SERVIZI_AGENZIA, { message: 'Un servizio non è fra quelli previsti.' }), { message: 'Scegli di quali servizi ha bisogno.' })
+  servizi: ElencoServizi
     .min(1, 'Scegli almeno un servizio di cui ha bisogno.')
-    .max(SERVIZI_AGENZIA.length)
     .transform((b) => SERVIZI_AGENZIA.filter((x) => b.includes(x))),
-  nota: z.string().transform(pulisciNota)
-    .pipe(z.string().max(NOTA_MASSIMA, `La nota è troppo lunga: al massimo ${NOTA_MASSIMA} caratteri.`).refine((t) => !notaConContatti(t), 'Nella nota niente email, telefoni o indirizzi web: sono indicazioni, non dati del titolare.'))
+  nota: NotaInArrivo,
+});
+
+/**
+ * 2/12/2026 — Nicola: «se il venditore non ha selezionato i servizi il cliente deve poterli selezionare». Dal modulo
+ * dell'agente i servizi sono facoltativi: senza, li sceglie il titolare dal link (lib/agenzia/scelte-del-venditore.ts).
+ */
+export const ServiziFacoltativi = z.object({
+  servizi: ElencoServizi
     .optional()
-    .transform((t) => (t ? t : null)),
+    .transform((b) => SERVIZI_AGENZIA.filter((x) => (b ?? []).includes(x))),
+  nota: NotaInArrivo,
 });
 export type ServiziScelti = { servizi: ServizioAgenzia[]; nota: string | null };
 

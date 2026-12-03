@@ -91,8 +91,17 @@ export const CAMPI_KYC_DA_AZZERARE = {
  * l'indirizzo. Dopo «cancella account» il commento spariva e la fotografia
  * restava online per sempre: l'unico dato ancora visibile dall'esterno era
  * proprio quello che sopravviveva alla cancellazione.
+ *
+ * 3/12/2026 (ondata 3) — «returns», le foto dei resi nel magazzino chiuso.
+ * Da oggi la foto del pacco rotto va in `returns/<cliente>/<ordine>/`
+ * (lib/storage/foto-del-reso.ts). Il magazzino e' chiuso, ma la foto con
+ * l'etichetta e l'indirizzo e' un dato della persona: alla cancellazione si
+ * svuota tutta la sua cartella, come negli altri tre. Se il magazzino nel
+ * deposito non c'e', non ha file da togliere e la cancellazione va avanti.
+ * Le foto vecchie in `products/<cliente>/returns/…` le toglie ancora
+ * CARTELLE_PERSONALI_NEI_SECCHI_PUBBLICI.
  */
-export const SECCHI_CON_FILE_PERSONALI = ['kyc-docs', 'cod-proof', 'reviews'] as const;
+export const SECCHI_CON_FILE_PERSONALI = ['kyc-docs', 'cod-proof', 'reviews', 'returns'] as const;
 
 /**
  * Cartelle personali DENTRO un secchio pubblico che tiene anche altro.

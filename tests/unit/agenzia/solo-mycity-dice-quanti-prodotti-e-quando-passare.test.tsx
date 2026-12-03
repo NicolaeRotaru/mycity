@@ -38,7 +38,9 @@ async function monta(gratis: boolean) {
   radice = createRoot(contenitore);
   await act(async () => {
     radice!.render(
-      <ConfermaAbbonamento codice={'c'.repeat(64)} fasce={fasce} iniziale={gratis ? 'gratis' : 'base'} segnata={gratis ? 'gratis' : 'base'} dalVenditore soloMyCity={gratis} giorni={giorniDellaVisita(new Date())} />,
+      // 3/12 — Dalla mycity#410 il venditore segna a parte MyCity e l'abbonamento: «Solo MyCity» è MyCity sì senza
+      // abbonamento; l'altro caso è il Base segnato dal venditore.
+      <ConfermaAbbonamento codice={'c'.repeat(64)} fasce={fasce} venditore={{ mycity: true, fascia: gratis ? null : 'base', servizi: null }} consigliata="base" giorni={giorniDellaVisita(new Date())} />,
     );
   });
   return contenitore;

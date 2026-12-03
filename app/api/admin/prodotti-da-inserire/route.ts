@@ -16,7 +16,7 @@ export const runtime = 'nodejs';
  * ha detto il titolare, in che giorni e momenti si può passare, e quanti prodotti sono già nella vetrina (in vendita,
  * `status = 'available'`). In cima l'appuntamento più vicino che deve ancora venire; poi chi non ce l'ha; in fondo gli
  * appuntamenti passati, dal più recente. Le attività archiviate (999zi) non ci sono. Appuntamento (999b) e risposte
- * (999zl) si leggono a parte: senza quelle colonne la lista si apre lo stesso, vuota di quei dati.
+ * (999zn) si leggono a parte: senza quelle colonne la lista si apre lo stesso, vuota di quei dati.
  * POST: Nicola scrive o corregge le risposte (per esempio dette al telefono).
  */
 type Profilo = { store_name: string | null; store_address: string | null; is_approved: boolean | null };
@@ -72,7 +72,7 @@ export const GET = withAdminAuth(async () => {
     admin.from('preventivi_con_codice').select('seller_id, prodotti_stimati, giorni_disponibili, momenti_disponibili').in('seller_id', ids).limit(PAGINA),
     contaInVetrina(admin, ids),
   ]);
-  if (risposte.error) logger.warn('[admin] risposte sui prodotti non lette: controlla la migrazione 999zl', { message: risposte.error.message });
+  if (risposte.error) logger.warn('[admin] risposte sui prodotti non lette: controlla la migrazione 999zn', { message: risposte.error.message });
 
   const visitaDi = new Map(((visite.error ? [] : visite.data ?? []) as { seller_id: string; visita_il: string | null }[]).map((v) => [v.seller_id, v.visita_il]));
   const risposteDi = new Map(((risposte.error ? [] : risposte.data ?? []) as Record<string, unknown>[]).map((r) => [String(r.seller_id), leggiDisponibilita(r)]));
@@ -120,7 +120,7 @@ export const POST = withAdminAuth(async ({ req, user }) => {
     return ApiErrors.invalidRequest('Richiesta non leggibile');
   }
   const salvate = await salvaDisponibilita(getAdminSupabase(), corpo.sellerId, corpo.disponibilita);
-  if (!salvate) return ApiErrors.unavailable('Non sono riuscito a salvare. Se si ripete, manca la migrazione 999zl nel database.');
+  if (!salvate) return ApiErrors.unavailable('Non sono riuscito a salvare. Se si ripete, manca la migrazione 999zn nel database.');
   logger.info('[admin] risposte sui prodotti scritte', { sellerId: corpo.sellerId, da: user.id });
   return NextResponse.json({ ok: true, data: corpo.disponibilita }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
 });

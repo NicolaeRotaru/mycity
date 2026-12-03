@@ -18,6 +18,7 @@ import { AdminPageTitle } from '@/components/admin/AdminUI';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import ArchiviaAttivita from '@/components/admin/ArchiviaAttivita';
+import PartitaIvaDalloStaff from '@/components/admin/PartitaIvaDalloStaff';
 import { ETICHETTE_MOTIVO, eMotivoArchivio, type MotivoArchivio } from '@/lib/account/archiviazione-motivi';
 import { friendlyError, apiErrorMessage } from '@/lib/errors';
 import { queryKeys } from '@/lib/queries/keys';
@@ -1523,7 +1524,18 @@ function DetailPanel({
 
         <DetailGroup title="Azienda" icon={ReceiptText}>
           <DetailRow label="Ragione sociale">{profile.business_legal_name ?? '—'}</DetailRow>
-          <DetailRow label="P.IVA"><code>{datoIdentita(datiIdentita, 'business_vat_number')}</code></DetailRow>
+          <DetailRow label="P.IVA">
+            {/* 3/12/2026 — Per un negozio la partita IVA la scrive anche lo staff, col titolare accanto. */}
+            {profile.role === 'seller' && datiIdentita && !datiIdentita.nonLetti ? (
+              <PartitaIvaDalloStaff
+                userId={profile.id}
+                attuale={datiIdentita.business_vat_number}
+                testo={datoIdentita(datiIdentita, 'business_vat_number')}
+              />
+            ) : (
+              <code>{datoIdentita(datiIdentita, 'business_vat_number')}</code>
+            )}
+          </DetailRow>
           <DetailRow label="Forma giuridica">{profile.business_form ?? '—'}</DetailRow>
           <DetailRow label="Sede legale">
             {[profile.business_address, profile.business_city].filter(Boolean).join(' — ') || 'non ancora inserita'}

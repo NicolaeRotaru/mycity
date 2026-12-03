@@ -3,6 +3,8 @@ import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { TIPI_ATTIVITA } from './tipi-attivita';
 import { indirizzoWebPubblico } from '@/lib/indirizzi-pubblici';
+import { dentroLAreaServita } from '@/lib/ordini/zona-di-consegna';
+import { indirizzoCerto, stessoIndirizzo } from './indirizzo-certo';
 
 /**
  * UN CLIENTE NUOVO DAL MODULO 12 ENTRA IN MYCITY — 25/11/2026.
@@ -93,7 +95,9 @@ export type PercheNonSiRiscrive = 'preventivo-chiuso' | 'rifiutata';
 export type EsitoIscrizione =
   | { ok: true; id: string; nuova: boolean; sito: string | null }
   | { ok: false; motivo: 'gia-con-accesso'; perche?: PercheNonSiRiscrive; dettaglio?: string }
-  | { ok: false; motivo: 'guasto'; dettaglio?: string };
+  | { ok: false; motivo: 'guasto'; dettaglio?: string }
+  // 3/12/2026 (collaudo) — Stesso nome e città di un'attività già iscritta, ma un'altra via: è un omonimo. Niente fusione.
+  | { ok: false; motivo: 'omonimo'; dettaglio: string };
 
 /** Cento anni: l'accesso resta chiuso finché il titolare non accetta il preventivo dal link. */
 const BLOCCO_ACCESSO = '876000h';
@@ -276,7 +280,7 @@ async function utenteDellAttivita(admin: SupabaseClient, email: string): Promise
   return prima.id ? { utente: { id: prima.id, bloccato: false, delSito: true }, cercato: true } : trovato;
 }
 
-export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): Promise<EsitoIscrizione> {
+export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita, posizione?: { lat: number; lon: number } | null): Promise<EsitoIscrizione> {
   const email = emailDiSistema(a);
   const guasto = (dettaglio: string): EsitoIscrizione => ({ ok: false, motivo: 'guasto', dettaglio });
 
@@ -338,10 +342,10 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): 
   if (!id) return guasto('utente non creato');
 
   // 2. Il profilo: venditore non approvato, fuori vetrina, coi dati pubblici dell'attività.
-  const profilo = await admin.from('profiles').select('id, approval_status, is_approved').eq('id', id).maybeSingle();
+  const profilo = await admin.from('profiles').select('id, approval_status, is_approved, store_address, store_lat, store_lng').eq('id', id).maybeSingle();
   // Un profilo non letto non è un profilo che non c'è: senza saperlo si rischierebbe di riscrivere un negozio approvato.
   if (profilo.error) return guasto(profilo.error.message);
-  const p = profilo.data as { approval_status?: string | null; is_approved?: boolean } | null;
+  const p = profilo.data as { approval_status?: string | null; is_approved?: boolean; store_address?: string | null; store_lat?: number | null; store_lng?: number | null } | null;
   if (p && (!nuova || recuperata) && (p.is_approved || (p.approval_status && p.approval_status !== 'pending'))) {
     // 28/11/2026 (onda 3, R11-007) — Rifiutata da Nicola in Admin → Utenti: non si riscrive (è una sua scelta), ma
     // non è nemmeno «ha già accettato il preventivo». Chi chiama dice di scrivere a Nicola.
@@ -350,6 +354,15 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): 
     }
     // Il titolare ha già accettato o è stato approvato: il modulo non riscrive più niente.
     return { ok: false, motivo: 'gia-con-accesso' };
+  }
+  // 3/12/2026 (collaudo dei minori, punto 5) — Il modulo 12 «Bar Sport, Via Verdi 30» dopo che l'agente aveva iscritto
+  // «Bar Sport, Via Roma 1» con la posizione: l'indirizzo diventava Via Verdi e la posizione restava quella di Via Roma.
+  // Due vie certe e diverse sono due negozi (la stessa regola della route dell'agente, app/api/agente/aggiungi/route.ts):
+  // non si fonde e non si sovrascrive niente, si rifiuta. Chi chiama lo scrive nel log e risponde 409.
+  const indirizzoDiPrima = typeof p?.store_address === 'string' && p.store_address.trim() ? p.store_address : null;
+  const viaDiPrima = indirizzoCerto(indirizzoDiPrima);
+  if (p && viaDiPrima && indirizzoCerto(a.indirizzo) && !stessoIndirizzo(indirizzoDiPrima, a.indirizzo)) {
+    return { ok: false, motivo: 'omonimo', dettaglio: `«${a.nome}» è già iscritta con un'altra via (${indirizzoDiPrima}); arrivata: ${a.indirizzo}` };
   }
   const valori: Record<string, unknown> = {
     role: 'seller',
@@ -363,8 +376,27 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita): 
   if (a.tipo_attivita || nuova) valori.business_type = a.tipo_attivita ?? 'negozio';
   // 28/11/2026 — Accorciato a 60 caratteri, come vuole il database: chi iscrive ne può mandare fino a 80.
   if (a.dettaglio || nuova) valori.business_type_detail = accorciaDettaglio(a.dettaglio) ?? null;
-  if (a.indirizzo) valori.store_address = a.citta && !a.indirizzo.toLowerCase().includes(a.citta.toLowerCase()) ? `${a.indirizzo}, ${a.citta}` : a.indirizzo;
+  // 3/12/2026 (terzo giro della mappa, difetto ③) — Due «Bar Sport» della stessa città hanno la stessa email di sistema,
+  // quindi qui sono lo stesso negozio. Il secondo invio, senza via, riscriveva l'indirizzo del primo e la sua posizione,
+  // che entra nel costo di consegna. Adesso: un indirizzo con la via non si sostituisce mai con uno senza via.
+  if (a.indirizzo && !(viaDiPrima && !indirizzoCerto(a.indirizzo))) {
+    valori.store_address = a.citta && !a.indirizzo.toLowerCase().includes(a.citta.toLowerCase()) ? `${a.indirizzo}, ${a.citta}` : a.indirizzo;
+  }
   if (a.citta) valori.city = a.citta;
+  // 1/12/2026 — La posizione sulla mappa (store_lat, store_lng): la manda solo il server, riletta dalla riga della mappa dei
+  // clienti (lib/agenti/clienti.ts, posizioneDallaMappa). Senza, un negozio iscritto dall'agente non diventava mai verde.
+  // Solo dentro l'area servita (migrazione 999q): fuori il database rifiuterebbe l'intero profilo.
+  // 3/12/2026 (terzo giro, difetto ③) — Fallimento chiuso: una posizione già scritta non si riscrive mai. Su un negozio che
+  // ha già un indirizzo si scrive solo se è la stessa via, certa da tutte e due le parti. Senza indirizzo di prima, solo
+  // per il negozio che nasce adesso (o che finisce adesso un'iscrizione rimasta a metà).
+  const posizioneGiaScritta = p?.store_lat != null || p?.store_lng != null;
+  const stessoPosto = indirizzoDiPrima
+    ? viaDiPrima && indirizzoCerto(a.indirizzo) && stessoIndirizzo(indirizzoDiPrima, a.indirizzo)
+    : nuova;
+  if (posizione && dentroLAreaServita(posizione.lat, posizione.lon) && !posizioneGiaScritta && stessoPosto) {
+    valori.store_lat = posizione.lat;
+    valori.store_lng = posizione.lon;
+  }
   // Il sito va nei canali della vetrina solo se è un indirizzo pubblico https, e solo alla nascita del
   // negozio: una vetrina che esiste già ha i canali scritti dal titolare, e non si toccano.
   const sito = indirizzoWebPubblico(a.sito);

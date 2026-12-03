@@ -965,6 +965,39 @@ export interface Database {
         };
         Relationships: [];
       };
+      debiti_dei_negozi: {
+        Row: {
+          id: string;
+          seller_id: string;
+          order_id: string;
+          chiave: string;
+          importo_cents: number;
+          motivo: string;
+          created_at: string;
+          saldato_il: string | null;
+        };
+        Insert: {
+          id?: string;
+          seller_id: string;
+          order_id: string;
+          chiave: string;
+          importo_cents: number;
+          motivo: string;
+          created_at?: string;
+          saldato_il?: string | null;
+        };
+        Update: {
+          id?: string;
+          seller_id?: string;
+          order_id?: string;
+          chiave?: string;
+          importo_cents?: number;
+          motivo?: string;
+          created_at?: string;
+          saldato_il?: string | null;
+        };
+        Relationships: [];
+      };
       disputes: {
         Row: {
           id: string;
@@ -2529,6 +2562,7 @@ export interface Database {
           visibile_senza_abbonamento: boolean;
           kyc_id_doc_expires_on: string | null;
           deletion_processing_at: string | null;
+          su_mycity: boolean | null;
         };
         Insert: {
           id: string;
@@ -2623,6 +2657,7 @@ export interface Database {
           visibile_senza_abbonamento?: boolean;
           kyc_id_doc_expires_on?: string | null;
           deletion_processing_at?: string | null;
+          su_mycity?: boolean | null;
         };
         Update: {
           id?: string;
@@ -2717,6 +2752,7 @@ export interface Database {
           visibile_senza_abbonamento?: boolean;
           kyc_id_doc_expires_on?: string | null;
           deletion_processing_at?: string | null;
+          su_mycity?: boolean | null;
         };
         Relationships: [];
       };

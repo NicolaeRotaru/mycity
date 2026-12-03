@@ -14,7 +14,8 @@ import VociAgente from '@/components/agenti/VociAgente';
 import type { Cliente, Stato } from '@/lib/agenti/clienti';
 import { PAROLA_STATO } from '@/lib/agenti/clienti';
 import { ICONE } from '@/components/agenti/IconaCategoria';
-import { CATEGORIE, COLORI, ORDINI, categoriaDi, coloreDi, daMostrare, metri, ordina, telDaChiamare, STATI_DOPO_LA_VISITA, type Ordine } from '@/lib/agenti/clienti-vista';
+import { Check } from 'lucide-react';
+import { CATEGORIE, COLORI, ORDINI, categoriaDi, coloreDi, conti as contiDi, daMostrare, forseGiaSuMyCity, metri, ordina, telDaChiamare, STATI_DOPO_LA_VISITA, type Ordine } from '@/lib/agenti/clienti-vista';
 
 const MappaClienti = dynamic(() => import('@/components/agenti/MappaClienti'), {
   ssr: false,
@@ -25,8 +26,8 @@ const ALL_ACCESSO = `/sign-in?returnTo=${encodeURIComponent('/agente/clienti')}`
 const PER_PAGINA = 40;
 type Risposta<T> = { ok?: boolean; data?: T; error?: { message?: string } } | null;
 
-function Pallino({ c }: { c: Pick<Cliente, 'stato' | 'presa' | 'tipo' | 'segmento'> }) {
-  const Icona = ICONE[categoriaDi(c)];
+function Pallino({ c }: { c: Pick<Cliente, 'stato' | 'presa' | 'tipo' | 'segmento' | 'suMyCity'> }) {
+  const Icona = c.suMyCity ? Check : ICONE[categoriaDi(c)];
   return (
     <span aria-hidden="true" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-white shadow-warm" style={{ background: COLORI[coloreDi(c)].tinta }}>
       <Icona size={14} color="#FFFFFF" strokeWidth={2.25} />
@@ -34,9 +35,27 @@ function Pallino({ c }: { c: Pick<Cliente, 'stato' | 'presa' | 'tipo' | 'segment
   );
 }
 
+/** 1/12/2026 — Un negozio già su MyCity: scheda semplice, niente «Ci vado io» né «Lascio»: non serve visitarlo. */
+function SchedaMyCity({ c }: { c: Cliente }) {
+  return (
+    <article className="rounded-2xl border border-surface-200 bg-white p-f3 shadow-warm-sm" aria-label={`Scheda di ${c.nome}`}>
+      <div className="flex items-start gap-f2">
+        <Pallino c={c} />
+        <div className="min-w-0">
+          <h2 className="font-serif text-lg font-extrabold leading-tight text-ink-900">{c.nome}</h2>
+          {c.tipo && <p className="text-sm text-ink-600">{c.tipo}</p>}
+        </div>
+      </div>
+      {c.indirizzo && <p className="mt-f2 text-sm text-ink-700">{c.indirizzo}</p>}
+      <p className="mt-f2 text-sm text-ink-700"><b>Già su MyCity:</b> non serve visitarlo.</p>
+      {c.vetrina && <a href={c.vetrina} className="mt-f2 inline-block rounded-full border border-ink-900 px-4 py-2 text-sm font-semibold text-ink-900">Apri la vetrina</a>}
+    </article>
+  );
+}
+
 type Azione = 'prendi' | 'lascia' | 'stato' | 'chiusa';
 
-function Scheda({ c, admin, occupato, onAzione }: { c: Cliente; admin: boolean; occupato: boolean; onAzione: (azione: Azione, stato?: Stato) => void }) {
+function Scheda({ c, admin, occupato, forse, onAzione }: { c: Cliente; admin: boolean; occupato: boolean; forse?: string; onAzione: (azione: Azione, stato?: Stato) => void }) {
   const tel = telDaChiamare(c.telefono);
   const puoCambiare = c.presa === 'mia' || admin;
   // 1/12/2026 — Nicola: le attività che Google Maps dà «chiuse definitivamente» vanno tolte. La toglie chi la trova chiusa,
@@ -60,6 +79,7 @@ function Scheda({ c, admin, occupato, onAzione }: { c: Cliente; admin: boolean; 
         {admin && c.presaDa && ` · ${c.presaDa}`}
         {!c.inFila && ' · non è più nella fila del lunedì'}
       </p>
+      {forse && <p className="mt-2 rounded-xl bg-secondary-50 px-3 py-2 text-sm font-semibold text-secondary-700" role="note">Forse è già su MyCity: {forse}. Controlla prima di andarci.</p>}
       {c.indirizzo && <p className="mt-2 text-sm text-ink-700">{c.indirizzo}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {tel ? <a href={`tel:${tel}`} className="rounded-full bg-ink-900 px-4 py-2 text-sm font-semibold text-white">Chiama {c.telefono}</a>
@@ -103,6 +123,8 @@ export default function PaginaClienti() {
   const [clienti, setClienti] = useState<Cliente[] | null>(null);
   const [admin, setAdmin] = useState(false);
   const [errore, setErrore] = useState<string | null>(null);
+  // 3/12/2026 — I negozi già su MyCity non si sono letti: la mappa resta, ma senza verdi, e la pagina lo dice.
+  const [avviso, setAvviso] = useState<string | null>(null);
   const [vista, setVista] = useState<'mappa' | 'lista'>('mappa');
   const [ordine, setOrdine] = useState<Ordine>('priorita');
   const [cerca, setCerca] = useState('');
@@ -115,9 +137,9 @@ export default function PaginaClienti() {
     try {
       const r = await fetch('/api/agente/clienti', { cache: 'no-store' });
       if (r.status === 401) { location.href = ALL_ACCESSO; return; }
-      const d = (await r.json().catch(() => null)) as Risposta<{ admin: boolean; clienti: Cliente[] }>;
+      const d = (await r.json().catch(() => null)) as Risposta<{ admin: boolean; clienti: Cliente[]; avviso?: string | null }>;
       if (!r.ok || !d?.data) { setErrore(d?.error?.message ?? 'La mappa non si carica: riprova fra poco.'); return; }
-      setClienti(d.data.clienti); setAdmin(d.data.admin); setErrore(null);
+      setClienti(d.data.clienti); setAdmin(d.data.admin); setAvviso(d.data.avviso ?? null); setErrore(null);
     } catch { setErrore('Niente rete, o il sito non risponde. Riprova fra un attimo.'); }
   }, []);
 
@@ -141,10 +163,8 @@ export default function PaginaClienti() {
   }, [visibili, ordine, io, cerca]);
   const senzaPosizione = useMemo(() => visibili.filter((c) => c.lat === null || c.lon === null).length, [visibili]);
   const scheda = useMemo(() => visibili.find((c) => c.osm === scelto) ?? null, [visibili, scelto]);
-  const conti = useMemo(() => ({
-    mie: visibili.filter((c) => c.presa === 'mia').length,
-    libere: visibili.filter((c) => c.presa === 'libera' && c.stato === 'da_visitare').length,
-  }), [visibili]);
+  const conti = useMemo(() => contiDi(visibili), [visibili]);
+  const forse = useMemo(() => forseGiaSuMyCity(visibili), [visibili]);
 
   async function tocca(osm: string, azione: Azione, stato?: Stato) {
     setOccupato(true);
@@ -176,7 +196,7 @@ export default function PaginaClienti() {
         Le attività entro 5 km da Pane Quotidiano, in ordine di priorità. Tocca «Ci vado io» e il cliente è tuo: gli altri lo vedono preso.
         Il primo contatto lo fai tu, di persona o al telefono.
       </p>
-      {clienti && <p className="mt-1 text-sm text-ink-700">{visibili.length} attività · {conti.libere} libere · {conti.mie} tue</p>}
+      {clienti && <p className="mt-1 text-sm text-ink-700">{visibili.length} attività · {conti.libere} libere · {conti.mie} tue{conti.suMyCity > 0 && ` · ${conti.suMyCity} già su MyCity`}</p>}
 
       <div className="mt-4 flex gap-2" role="tablist" aria-label="Come vederle">
         {(['mappa', 'lista'] as const).map((v) => (
@@ -188,6 +208,7 @@ export default function PaginaClienti() {
       </div>
 
       {errore && <p className="mt-3 rounded-xl bg-secondary-50 px-3 py-2 text-sm text-secondary-700" role="alert">{errore}</p>}
+      {avviso && <p className="mt-3 rounded-xl bg-secondary-50 px-3 py-2 text-sm text-secondary-700" role="status">{avviso}</p>}
       {!clienti && !errore && <p className="mt-4 text-sm text-ink-600" role="status">Carico la mappa…</p>}
       {clienti && !visibili.length && <p className="mt-4 text-sm text-ink-700">La mappa è ancora vuota: si riempie al prossimo giro del flusso, il lunedì alle 7:10.</p>}
 
@@ -207,7 +228,7 @@ export default function PaginaClienti() {
             })}
           </ul>
           <p className="mt-1 text-xs text-ink-500">La lista mostra le stesse attività, una sotto l’altra.</p>
-          {scheda ? <div className="mt-4"><Scheda c={scheda} admin={admin} occupato={occupato} onAzione={(a, s) => tocca(scheda.osm, a, s)} /></div>
+          {scheda ? <div className="mt-4">{scheda.suMyCity ? <SchedaMyCity c={scheda} /> : <Scheda c={scheda} admin={admin} occupato={occupato} forse={forse.get(scheda.osm)} onAzione={(a, s) => tocca(scheda.osm, a, s)} />}</div>
             : <p className="mt-3 text-sm text-ink-600">Tocca un puntino per aprire la scheda dell’attività.</p>}
         </div>
       )}
@@ -234,10 +255,11 @@ export default function PaginaClienti() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold text-ink-900">{c.nome}</span>
                     <span className="block truncate text-xs text-ink-600">{[c.tipo, metri(c.distanzaM), COLORI[coloreDi(c)].parola].filter(Boolean).join(' · ')}</span>
+                    {forse.has(c.osm) && <span className="block truncate text-xs font-semibold text-secondary-700">Forse è già su MyCity: {forse.get(c.osm)}</span>}
                   </span>
                   {c.punteggio !== null && <span className="shrink-0 text-xs text-ink-500" title="Priorità (punteggio della macchina)">{c.punteggio.toLocaleString('it-IT')}</span>}
                 </button>
-                {scelto === c.osm && <div className="px-3 pb-3"><Scheda c={c} admin={admin} occupato={occupato} onAzione={(a, s) => tocca(c.osm, a, s)} /></div>}
+                {scelto === c.osm && <div className="px-3 pb-3">{c.suMyCity ? <SchedaMyCity c={c} /> : <Scheda c={c} admin={admin} occupato={occupato} forse={forse.get(c.osm)} onAzione={(a, s) => tocca(c.osm, a, s)} />}</div>}
               </li>
             ))}
           </ol>

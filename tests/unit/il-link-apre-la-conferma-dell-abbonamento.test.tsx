@@ -27,6 +27,13 @@
  *  · senza l'ora non parte niente, e lo dice; «Cosa succede dopo» dice il giorno scelto;
  *  · la conferma manda l'orario scelto; «ho sbagliato email» non lo perde;
  *  · tutte le ore prese → «siamo al completo», si conferma lo stesso e la conferma parte senza visita.
+ *
+ * 2/12/2026 — Nicola: quello che ha scelto il venditore il titolare «può solo vedere», non lo cambia; quello che il
+ * venditore ha lasciato vuoto lo sceglie il titolare. Le prove del 27-28/11 in cui il titolare toccava un'altra fascia,
+ * o toglieva un servizio del venditore, ora le fa su un preventivo senza fascia (o senza servizi) del venditore; dove
+ * il venditore ha scelto, la prova controlla che si veda e non si possa cambiare. Nei preventivi di queste prove il
+ * venditore non ha detto niente su MyCity: la casella «Sul marketplace MyCity» è aperta e parte segnata, e la conferma
+ * manda `mycity: true`.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -74,6 +81,7 @@ vi.mock('@/lib/supabase/server', () => {
 
 import { FASCE, ABBONAMENTI, costruisciPreventivo, leggiImpostazioniAgenzia, type Preventivo } from '@/lib/agenzia/preventivo';
 import ConfermaDalLink from '@/app/preventivo/[codice]/page';
+import { SCELTO_COL_VENDITORE } from '@/app/preventivo/[codice]/ConfermaAbbonamento';
 import { giorniDellaVisita } from '@/lib/agenzia/visita-sdg';
 import LayoutDelLink from '@/app/preventivo/[codice]/layout';
 
@@ -108,6 +116,8 @@ const pulsante = (r: HTMLElement) => r.querySelector('button[type="submit"]') as
 const radio = (r: HTMLElement, f: string) => r.querySelector(`input[type="radio"][value="${f}"]`) as HTMLInputElement;
 const giornoVisita = (r: HTMLElement, g: string) => r.querySelector(`[data-giorno="${g}"] input`) as HTMLInputElement;
 const oraVisita = (r: HTMLElement, o: string) => r.querySelector(`[data-ora="${o}"] input`) as HTMLInputElement;
+/** La spunta delle condizioni: sopra ci sono anche la casella di MyCity (2/12) e quelle dei servizi (28/11). */
+const spunta = (r: HTMLElement) => r.querySelector('input[type="checkbox"]:not([name="servizi"]):not([name="mycity"])') as HTMLInputElement;
 /** Venerdì 27/11/2026, 17:45 a Piacenza. Lunedì 30/11 alle 10:00 di Piacenza è alle 9:00 UTC. */
 const ADESSO = new Date('2026-11-27T16:45:00Z');
 const LUNEDI_ALLE_10 = '2026-11-30T09:00:00.000Z';
@@ -169,18 +179,17 @@ afterEach(() => {
 });
 
 describe('il link apre la conferma, non la demo', () => {
-  it('il Business detto al venditore è già scelto, con «La tua scelta», e il pulsante lo conferma', async () => {
+  it('il Business detto al venditore si vede, «Scelto col venditore», senza le altre fasce da toccare, e il pulsante lo conferma', async () => {
     const r = disegna(await ConfermaDalLink({ params: params(), searchParams: cerca() }));
     expect(r.querySelector('h1')?.textContent).toBe('Grida Caffè, ecco il tuo abbonamento');
     expect(r.textContent).toContain('Con il nostro venditore hai scelto il Business');
-    for (const f of ABBONAMENTI) {
-      expect(r.querySelector(`input[type="radio"][value="${f}"]`), f).not.toBeNull();
-      expect(r.querySelector(`[data-fascia="${f}"]`)?.textContent, f).toContain(FASCE[f].nome);
-    }
-    expect(radio(r, 'business').hasAttribute('checked')).toBe(true);
-    expect(radio(r, 'base').hasAttribute('checked')).toBe(false);
-    expect(r.querySelector('[data-fascia="business"]')?.textContent).toContain('La tua scelta');
-    expect(r.querySelector('[data-fascia="base"]')?.textContent).not.toContain('La tua scelta');
+    expect(r.textContent).toContain('non si cambia');
+    // 2/12: solo la scheda del Business, ferma; niente pulsanti per scegliere un'altra fascia.
+    for (const f of ABBONAMENTI) expect(radio(r, f), f).toBeNull();
+    expect(r.querySelector('[data-fascia="business"]')?.getAttribute('data-bloccata')).toBe('si');
+    expect(r.querySelector('[data-fascia="business"]')?.textContent).toContain(SCELTO_COL_VENDITORE);
+    expect(r.querySelector('[data-fascia="base"]')).toBeNull();
+    expect(r.querySelector('[data-fascia="premium"]')).toBeNull();
     expect(pulsante(r).textContent).toBe('Confermo il Business e la visita');
     // Niente guscio della demo, niente pagine della demo, niente area del negozio prima della conferma.
     expect(r.querySelector('[data-testid="pannello-demo"]')).toBeNull();
@@ -199,18 +208,22 @@ describe('il link apre la conferma, non la demo', () => {
     const diversa = ABBONAMENTI.find((f) => f !== p.consigliato)!;
     stato.pc = { sellerId: 'gc-1', stato: 'aperto', fasciaScelta: diversa, nomeAttivita: 'Grida Caffè' };
     const r = disegna(await ConfermaDalLink({ params: params(), searchParams: cerca() }));
-    expect(radio(r, diversa).hasAttribute('checked')).toBe(true);
-    expect(radio(r, p.consigliato).hasAttribute('checked')).toBe(false);
-    expect(r.querySelector(`[data-fascia="${diversa}"]`)?.textContent).toContain('La tua scelta');
+    expect(r.querySelector(`[data-fascia="${diversa}"]`)?.textContent).toContain(SCELTO_COL_VENDITORE);
+    expect(r.querySelector(`[data-fascia="${p.consigliato}"]`)).toBeNull();
     expect(pulsante(r).textContent).toBe(`Confermo il ${FASCE[diversa].nome} e la visita`);
   });
 
-  it('con ?fascia= (dal pulsante della vecchia pagina della demo) è scelta quella, ma «La tua scelta» resta sul venditore', async () => {
+  it('con ?fascia= (dal pulsante della vecchia pagina della demo) vale comunque la fascia del venditore (2/12)', async () => {
+    const r = disegna(await ConfermaDalLink({ params: params(), searchParams: cerca({ fascia: 'premium' }) }));
+    expect(r.querySelector('[data-fascia="premium"]')).toBeNull();
+    expect(r.querySelector('[data-fascia="business"]')?.textContent).toContain(SCELTO_COL_VENDITORE);
+    expect(pulsante(r).textContent).toBe('Confermo il Business e la visita');
+  });
+
+  it('con ?fascia= e nessuna fascia del venditore, è scelta quella dell indirizzo', async () => {
+    stato.pc = { sellerId: 'gc-1', stato: 'aperto', fasciaScelta: null, nomeAttivita: 'Grida Caffè' };
     const r = disegna(await ConfermaDalLink({ params: params(), searchParams: cerca({ fascia: 'premium' }) }));
     expect(radio(r, 'premium').hasAttribute('checked')).toBe(true);
-    expect(radio(r, 'business').hasAttribute('checked')).toBe(false);
-    expect(r.querySelector('[data-fascia="business"]')?.textContent).toContain('La tua scelta');
-    expect(r.querySelector('[data-fascia="premium"]')?.textContent).not.toContain('La tua scelta');
     expect(pulsante(r).textContent).toBe('Confermo il Premium e la visita');
   });
 
@@ -263,24 +276,23 @@ async function primoPasso(r: HTMLElement, ora: string | null = '10:00') {
   if (ora) await premi(oraVisita(r, ora));
   await scriviEmail(r, 'titolare@grida.it');
   await scriviPassword(r, PASSWORD);
-  // La spunta delle condizioni (28/11: sopra ci sono anche le caselle dei servizi).
-  await premi(r.querySelector('input[type="checkbox"]:not([name="servizi"])') as HTMLInputElement);
+  await premi(spunta(r));
   await invia(r);
 }
 
 describe('il titolare tocca un altro abbonamento, conferma col codice dell email, ed entra', () => {
-  it('tocca il Premium, chiede il codice, lo scrive: la conferma manda il Premium e il browser entra nella sua pagina', async () => {
+  it('senza fascia del venditore tocca il Premium, chiede il codice, lo scrive: la conferma manda il Premium e il browser entra nella sua pagina', async () => {
+    // 2/12: la fascia la sceglie il titolare solo se il venditore non l'ha segnata (e così i servizi).
+    stato.pc = { sellerId: 'gc-1', stato: 'aperto', fasciaScelta: null, nomeAttivita: 'Grida Caffè', serviziScelti: null };
     const chiamate = serverFinto({ status: 200, corpo: { ok: true, data: { url: null, entra: '/seller/abbonamento', accessoInviato: true } } });
     const r = await monta(await ConfermaDalLink({ params: params(), searchParams: cerca() }));
-    expect(pulsante(r).textContent).toBe('Confermo il Business e la visita');
     await premi(radio(r, 'premium'));
     expect(radio(r, 'premium').checked).toBe(true);
     expect(pulsante(r).textContent).toBe('Confermo il Premium e la visita');
-    // «La tua scelta» resta sul Business: dice cosa aveva detto al venditore.
-    expect(r.querySelector('[data-fascia="business"]')?.textContent).toContain('La tua scelta');
+    await premi(r.querySelector('[data-servizio="sito_web"] input') as HTMLInputElement);
 
     await primoPasso(r);
-    expect(chiamate).toEqual([{ url: `/api/preventivo/${CODICE}/codice`, corpo: { email: 'titolare@grida.it', abbonamento: 'premium' } }]);
+    expect(chiamate).toEqual([{ url: `/api/preventivo/${CODICE}/codice`, corpo: { email: 'titolare@grida.it', abbonamento: 'premium', mycity: true } }]);
     // Il secondo passo: il riepilogo della scelta e il campo del codice.
     expect(r.textContent).toContain('Hai scelto il Premium');
     expect(r.textContent).toContain('È arrivato a titolare@grida.it');
@@ -288,7 +300,7 @@ describe('il titolare tocca un altro abbonamento, conferma col codice dell email
     await scriviCodice(r, '12 34 56');
     expect((r.querySelector('#codice-email') as HTMLInputElement).value).toBe('123456');
     await invia(r);
-    expect(chiamate[1]).toEqual({ url: `/api/preventivo/${CODICE}/accetta`, corpo: { email: 'titolare@grida.it', password: PASSWORD, abbonamento: 'premium', accettoCondizioni: true, codice: '123456', gettone: 'gettone-firmato', servizi: ['sito_web'], visita: LUNEDI_ALLE_10 } });
+    expect(chiamate[1]).toEqual({ url: `/api/preventivo/${CODICE}/accetta`, corpo: { email: 'titolare@grida.it', password: PASSWORD, abbonamento: 'premium', mycity: true, accettoCondizioni: true, codice: '123456', gettone: 'gettone-firmato', servizi: ['sito_web'], visita: LUNEDI_ALLE_10 } });
     expect(vai).toHaveBeenCalledWith('/seller/abbonamento');
   });
 
@@ -322,7 +334,7 @@ describe('il titolare tocca un altro abbonamento, conferma col codice dell email
     const r = await monta(await ConfermaDalLink({ params: params(), searchParams: cerca() }));
     await premi(oraVisita(r, '10:00'));
     await scriviEmail(r, 'titolare@grida.it');
-    await premi(r.querySelector('input[type="checkbox"]:not([name="servizi"])') as HTMLInputElement);
+    await premi(spunta(r));
     await invia(r);
     expect(posta).not.toHaveBeenCalled();
     expect(r.querySelector('[role="alert"]')?.textContent).toContain('password di almeno 8 caratteri');
@@ -375,7 +387,7 @@ describe('il titolare tocca un altro abbonamento, conferma col codice dell email
     await premi(oraVisita(r, '10:00'));
     await scriviEmail(r, 'titolare@grida.it');
     await scriviPassword(r, 'è'.repeat(37));
-    await premi(r.querySelector('input[type="checkbox"]:not([name="servizi"])') as HTMLInputElement);
+    await premi(spunta(r));
     await invia(r);
     expect(posta).not.toHaveBeenCalled();
     expect(r.querySelector('[role="alert"]')?.textContent).toContain('troppo lunga');
@@ -407,9 +419,11 @@ describe('il titolare tocca un altro abbonamento, conferma col codice dell email
   });
 
   it('«rimanda il codice» lo chiede di nuovo; «ho sbagliato email» torna alla scelta senza perderla', async () => {
+    stato.pc = { sellerId: 'gc-1', stato: 'aperto', fasciaScelta: null, nomeAttivita: 'Grida Caffè', serviziScelti: null };
     const chiamate = serverFinto({ status: 200, corpo: { ok: true, data: { url: null, entra: null, accessoInviato: true } } });
     const r = await monta(await ConfermaDalLink({ params: params(), searchParams: cerca() }));
     await premi(radio(r, 'base'));
+    await premi(r.querySelector('[data-servizio="social"] input') as HTMLInputElement);
     await primoPasso(r);
     const rimanda = [...r.querySelectorAll('button')].find((b) => b.textContent === 'rimanda il codice')!;
     await premi(rimanda);
@@ -419,6 +433,7 @@ describe('il titolare tocca un altro abbonamento, conferma col codice dell email
     const sbagliata = [...r.querySelectorAll('button')].find((b) => b.textContent === 'ho sbagliato email')!;
     await premi(sbagliata);
     expect(radio(r, 'base').checked).toBe(true);
+    expect((r.querySelector('[data-servizio="social"] input') as HTMLInputElement).checked).toBe(true);
     expect((r.querySelector('#email-titolare') as HTMLInputElement).value).toBe('titolare@grida.it');
     expect(oraVisita(r, '10:00').checked).toBe(true);
   });
@@ -576,40 +591,45 @@ describe('il titolare sceglie quando passa SDG', () => {
   });
 });
 
-// 28/11/2026, 01:40 — Nicola: i servizi li segna il venditore «però lo deve poter fare anche» il cliente. Nel link il
-// titolare li trova segnati e li può cambiare; senza nessun servizio non si conferma.
-describe('il titolare vede i servizi segnati dal venditore e li può cambiare (28/11)', () => {
+// 28/11/2026, 01:40 — Nicola: i servizi li segna il venditore «però lo deve poter fare anche» il cliente.
+// 2/12/2026 — Nicola: quelli segnati dal venditore il titolare «può solo vedere»; se il venditore non ne ha segnati,
+// li sceglie il titolare. Senza nessun servizio non si conferma.
+describe('i servizi: quelli del venditore si vedono e non si cambiano, sennò li sceglie il titolare (2/12)', () => {
   const casella = (r: HTMLElement, s: string) => r.querySelector(`[data-servizio="${s}"] input`) as HTMLInputElement;
-  it('trova segnato il servizio del venditore, ne aggiunge due e lo toglie: la conferma manda i suoi', async () => {
+  it('trova il servizio del venditore fermo, senza caselle da toccare: la conferma manda quello', async () => {
     const chiamate = serverFinto({ status: 200, corpo: { ok: true, data: { url: null, entra: null, accessoInviato: true } } });
     const r = await monta(await ConfermaDalLink({ params: params(), searchParams: cerca() }));
     expect(r.textContent).toContain('Di quali servizi hai bisogno?');
-    expect(r.textContent).toContain('Li trovi segnati come li hai scelti col nostro venditore');
-    expect(casella(r, 'sito_web').checked).toBe(true);
-    expect(casella(r, 'analisi').checked).toBe(false);
-    await premi(casella(r, 'analisi'));
-    await premi(casella(r, 'social'));
-    await premi(casella(r, 'sito_web'));
-    expect(casella(r, 'sito_web').checked).toBe(false);
+    expect(r.textContent).toContain('Li hai scelti col nostro venditore: qui li vedi, e non si cambiano.');
+    expect(r.querySelector('input[name="servizi"]')).toBeNull();
+    expect(r.querySelector('[data-servizio="sito_web"]')?.getAttribute('data-bloccato')).toBe('si');
+    expect(r.querySelector('[data-servizio="analisi"]')).toBeNull();
     await primoPasso(r);
     await scriviCodice(r, '123456');
     await invia(r);
-    expect(chiamate[1]?.corpo).toMatchObject({ servizi: ['social', 'analisi'] });
+    expect(chiamate[1]?.corpo).toMatchObject({ abbonamento: 'business', servizi: ['sito_web'] });
   });
 
-  it('se toglie tutti i servizi non parte niente, e lo dice', async () => {
+  it('se il venditore non ha segnato servizi li sceglie il titolare, e la conferma manda i suoi', async () => {
+    stato.pc = { sellerId: 'gc-1', stato: 'aperto', fasciaScelta: 'business', nomeAttivita: 'Grida Caffè', serviziScelti: null };
     const chiamate = serverFinto({ status: 200, corpo: { ok: true, data: { url: null, entra: null, accessoInviato: true } } });
     const r = await monta(await ConfermaDalLink({ params: params(), searchParams: cerca() }));
-    await premi(casella(r, 'sito_web'));
+    expect(['foto_video', 'sito_web', 'social', 'analisi'].some((s) => casella(r, s).checked)).toBe(false);
+    expect(r.textContent).not.toContain('Li hai scelti col nostro venditore');
+    await premi(casella(r, 'analisi'));
+    await premi(casella(r, 'social'));
+    await primoPasso(r);
+    await scriviCodice(r, '123456');
+    await invia(r);
+    expect(chiamate[1]?.corpo).toMatchObject({ abbonamento: 'business', servizi: ['social', 'analisi'] });
+  });
+
+  it('se il venditore non ha segnato servizi e il titolare non ne sceglie nessuno, non parte niente, e lo dice', async () => {
+    stato.pc = { sellerId: 'gc-1', stato: 'aperto', fasciaScelta: 'business', nomeAttivita: 'Grida Caffè', serviziScelti: null };
+    const chiamate = serverFinto({ status: 200, corpo: { ok: true, data: { url: null, entra: null, accessoInviato: true } } });
+    const r = await monta(await ConfermaDalLink({ params: params(), searchParams: cerca() }));
     await primoPasso(r);
     expect(chiamate).toHaveLength(0);
     expect(r.querySelector('[role="alert"]')?.textContent).toContain('Scegli almeno un servizio');
-  });
-
-  it('se il venditore non ha segnato niente (link vecchi) il titolare li sceglie da sé', async () => {
-    stato.pc = { sellerId: 'gc-1', stato: 'aperto', fasciaScelta: 'business', nomeAttivita: 'Grida Caffè', serviziScelti: null };
-    const r = await monta(await ConfermaDalLink({ params: params(), searchParams: cerca() }));
-    expect(['foto_video', 'sito_web', 'social', 'analisi'].some((s) => casella(r, s).checked)).toBe(false);
-    expect(r.textContent).not.toContain('Li trovi segnati');
   });
 });

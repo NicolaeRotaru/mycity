@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import type { Map as MappaLeaflet, LayerGroup } from 'leaflet';
 import type { Cliente } from '@/lib/agenti/clienti';
 import { createElement } from 'react';
+import { Check } from 'lucide-react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CATEGORIE, COLORI, categoriaDi, coloreDi, type Categoria, type Colore } from '@/lib/agenti/clienti-vista';
 import { ICONE } from './IconaCategoria';
@@ -15,12 +16,23 @@ const disegno = (cat: Categoria) => {
   if (!disegni.has(cat)) disegni.set(cat, renderToStaticMarkup(createElement(ICONE[cat], { size: 16, color: '#FFFFFF', strokeWidth: 2.25, 'aria-hidden': true })));
   return disegni.get(cat)!;
 };
-const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 /** Il segnaposto: l'icona della categoria su un tondo del colore dello stato. */
 export function htmlSegnaposto(nome: string, cat: Categoria, colore: Colore, scelto: boolean): string {
   const lato = scelto ? 36 : 28;
   return `<div role="img" aria-label="${esc(`${nome}: ${CATEGORIE[cat]}, ${COLORI[colore].parola}`)}" style="width:${lato}px;height:${lato}px;border-radius:50%;background:${COLORI[colore].tinta};border:${scelto ? '3px solid #1C1A18' : '2px solid #FFFFFF'};box-shadow:0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;">${disegno(cat)}</div>`;
+}
+
+/**
+ * Il segnaposto di un negozio già su MyCity (1/12/2026): lo stesso verde di «sì / iscritta», ma con la spunta bianca e
+ * un anello verde fuori dal bordo bianco, così si riconosce anche senza leggere. 34 px (un numero di Fibonacci),
+ * che si toccano meglio col dito dei 28 degli altri. Il nome letto dallo schermo è «Nome: già su MyCity».
+ */
+let spunta: string | null = null;
+export function htmlSegnapostoMyCity(nome: string, scelto: boolean): string {
+  spunta ??= renderToStaticMarkup(createElement(Check, { size: 18, color: '#FFFFFF', strokeWidth: 3, 'aria-hidden': true }));
+  return `<div role="img" aria-label="${esc(`${nome}: ${COLORI.mycity.parola}`)}" style="width:34px;height:34px;border-radius:50%;background:${COLORI.mycity.tinta};border:${scelto ? '3px solid #1C1A18' : '2px solid #FFFFFF'};box-shadow:0 0 0 2px ${COLORI.mycity.tinta},0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;">${spunta}</div>`;
 }
 
 /**
@@ -56,8 +68,8 @@ export default function MappaClienti({ clienti, scelto, onScegli, io }: Props) {
       if (annullato || !div.current || mappa.current) return;
       const m = L.map(div.current, { scrollWheelZoom: false }).setView([PANE_QUOTIDIANO.lat, PANE_QUOTIDIANO.lon], 14);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(m);
-      L.circleMarker([PANE_QUOTIDIANO.lat, PANE_QUOTIDIANO.lon], { radius: 8, color: '#1C1A18', weight: 3, fillColor: '#FFFFFF', fillOpacity: 1, interactive: false })
-        .bindTooltip('Pane Quotidiano', { direction: 'top' }).addTo(m);
+      // 1/12/2026: Pane Quotidiano non è più un pallino fermo. È un negozio di MyCity come gli altri: il segnaposto verde
+      // «già su MyCity», che si tocca. Qui resta solo il centro della vista.
       strato.current = L.layerGroup().addTo(m);
       mappa.current = m;
       pulisci = () => { m.remove(); mappa.current = null; strato.current = null; };
@@ -78,10 +90,13 @@ export default function MappaClienti({ clienti, scelto, onScegli, io }: Props) {
       for (const c of clienti) {
         if (c.lat === null || c.lon === null) continue;
         const sua = c.osm === scelto;
-        const lato = sua ? 36 : 28;
-        const icon = L.divIcon({ className: '', html: htmlSegnaposto(c.nome, categoriaDi(c), coloreDi(c), sua), iconSize: [lato, lato], iconAnchor: [lato / 2, lato / 2] });
+        const lato = c.suMyCity ? 34 : sua ? 36 : 28;
+        const html = c.suMyCity ? htmlSegnapostoMyCity(c.nome, sua) : htmlSegnaposto(c.nome, categoriaDi(c), coloreDi(c), sua);
+        const icon = L.divIcon({ className: '', html, iconSize: [lato, lato], iconAnchor: [lato / 2, lato / 2] });
         const p = L.marker([c.lat, c.lon], { icon, title: c.nome, alt: c.nome, keyboard: true, zIndexOffset: sua ? 1000 : 0 });
-        p.bindTooltip(c.nome, { direction: 'top' });
+        // 3/12/2026 (collaudo) — Leaflet mette il testo del fumetto come HTML: il nome viene da OpenStreetMap e da chi
+        // iscrive, quindi passa da `esc` come quello dentro il segnaposto.
+        p.bindTooltip(esc(c.nome), { direction: 'top' });
         p.on('click', () => scegli.current(c.osm));
         p.addTo(g);
         punti.push([c.lat, c.lon]);

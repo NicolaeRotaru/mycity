@@ -12,11 +12,11 @@ import { logger } from '@/lib/logger';
  *
  * COME FUNZIONA:
  *  · nel link del preventivo, chi sceglie «Solo MyCity» risponde a tre domande da un tocco: quanti prodotti, più o
- *    meno; in che giorni si può passare; in che momento della giornata. Vanno sul preventivo (migrazione 999zl);
+ *    meno; in che giorni si può passare; in che momento della giornata. Vanno sul preventivo (migrazione 999zn);
  *  · Admin → «Prodotti da inserire» elenca i negozi entrati così, con l'appuntamento, le risposte e quanti prodotti
  *    sono già in vetrina; da lì si apre il modulo del prodotto col negozio già scelto. Se il titolare ha risposto al
  *    telefono, Nicola corregge le risposte dalla stessa pagina.
- * Senza la 999zl nel database il titolare entra lo stesso: le risposte arrivano a Nicola nell'avviso.
+ * Senza la 999zn nel database il titolare entra lo stesso: le risposte arrivano a Nicola nell'avviso.
  * Giorni e momenti sono una scelta dell'AD, da confermare con Nicola: si cambiano in queste costanti.
  */
 
@@ -59,14 +59,14 @@ export function scriviDisponibilita(d: Disponibilita): string {
   return `${NOMI_QUANTI[d.prodotti]} prodotti · ${giorni} · ${momenti}`;
 }
 
-/** Le colonne della 999zl, lette dal database: una riga con valori fuori elenco vale «non risposto». */
+/** Le colonne della 999zn, lette dal database: una riga con valori fuori elenco vale «non risposto». */
 export function leggiDisponibilita(riga: { prodotti_stimati?: unknown; giorni_disponibili?: unknown; momenti_disponibili?: unknown } | null | undefined): Disponibilita | null {
   if (!riga) return null;
   const esito = Disponibilita.safeParse({ prodotti: riga.prodotti_stimati, giorni: riga.giorni_disponibili, momenti: riga.momenti_disponibili });
   return esito.success ? esito.data : null;
 }
 
-/** Salva le risposte sul preventivo del negozio. Vero se scritte; non lancia mai (senza la 999zl torna falso). */
+/** Salva le risposte sul preventivo del negozio. Vero se scritte; non lancia mai (senza la 999zn torna falso). */
 export async function salvaDisponibilita(admin: SupabaseClient, sellerId: string, d: Disponibilita): Promise<boolean> {
   try {
     const { data, error } = await admin
@@ -75,7 +75,7 @@ export async function salvaDisponibilita(admin: SupabaseClient, sellerId: string
       .eq('seller_id', sellerId)
       .select('seller_id');
     if (error) {
-      logger.warn('[prodotti-da-inserire] risposte non salvate: controlla la migrazione 999zl', { sellerId, message: error.message });
+      logger.warn('[prodotti-da-inserire] risposte non salvate: controlla la migrazione 999zn', { sellerId, message: error.message });
       return false;
     }
     return (data ?? []).length > 0;

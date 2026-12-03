@@ -66,7 +66,8 @@ export const RIQUADRO_DI_PIACENZA = AREA_SERVITA;
 
 export type EsitoDellaRicerca =
   // `nome`: il posto trovato come lo scrivono le mappe («Via Roma, Piacenza, …»), da far leggere a chi cerca.
-  | { esito: 'trovato'; lat: number; lng: number; nome: string | null }
+  // `soloLaVia`: il numero civico le mappe non lo conoscono, la posizione è quella della via (3/12/2026).
+  | { esito: 'trovato'; lat: number; lng: number; nome: string | null; soloLaVia?: true }
   | { esito: 'nessuno' }
   | { esito: 'servizio_giu'; status: number | null };
 
@@ -193,36 +194,78 @@ async function chiediAlleMappe(
   return Array.isArray(json) ? (json as RisultatoDelleMappe[]) : [];
 }
 
-/** La ricerca, una volta sola: la usano `coordinateDiUnIndirizzo` e la rotta /api/geocode. */
-export async function cercaUnIndirizzo(domanda: string): Promise<EsitoDellaRicerca> {
+/**
+ * 3/12/2026 — VIA ROMA 10 A PIACENZA NON SI TROVAVA PIÙ.
+ *
+ * Nicola, provando l'iscrizione di un negozio: «Via Roma 10, Piacenza» → «Indirizzo non trovato»,
+ * mentre «Via Roma, Piacenza» si trovava. Le mappe non hanno il civico 10 di Via Roma a Piacenza,
+ * ma l'hanno nelle Via Roma di altri paesi della provincia (Calendasco): ai cinque posti della
+ * risposta arrivano quelle, il controllo del comune le scarta giustamente, e non restava niente.
+ * Per Corso Vittorio Emanuele le mappe ripiegano da sole sulla via; per Via Roma no.
+ *
+ * Adesso, se la via col numero non dà niente di affidabile, si richiede la sola via, con gli stessi
+ * controlli di comune e CAP: la posizione è quella della via, e chi cerca lo sa (`soloLaVia`).
+ * Questa funzione dà la via senza il numero in fondo («10», «10/B», «10 bis», «, 10», «10, int. 3»);
+ * null se in fondo non c'è un numero: «Via 4 Novembre» resta com'è.
+ */
+export function viaSenzaCivico(via: string): string | null {
+  const m = via.match(
+    /^(.*?\p{L}.*?)[\s,]+(?:n\.?\s*|nr\.?\s*|civico\s+)?\d+\p{L}?(?:\s*[-–]\s*\d+\p{L}?)?(?:\s*\/\s*[\p{L}\d]+)?(?:\s+(?:bis|ter|quater|\p{L}))?(?:[\s,]+(?:int\.?|interno|scala|sc\.|piano|p\.)\s*[\p{L}\d]+)*\s*$/iu,
+  );
+  if (!m) return null;
+  const corta = m[1].replace(/[\s,]+$/, '').trim();
+  // «Strada Statale 45», «SP 10»: il numero è il nome della strada, non un civico (collaudo del 3/12).
+  if (/^(?:(?:strada|s\.?)\s*)?(?:statale|provinciale|regionale|comunale|vicinale|ss|sp|sr|sc|s\.?s\.?|s\.?p\.?)$/iu.test(corta)) return null;
+  return corta.length >= 3 ? corta : null;
+}
+
+/**
+ * La ricerca, una volta sola: la usano `coordinateDiUnIndirizzo` e la rotta /api/geocode.
+ *
+ * `ancheSoloLaVia` (3/12/2026): il ripiego sulla sola via lo chiede solo la mappa del negozio, dove
+ * chi cerca vede il segnaposto e lo sposta sul portone. La cassa e la rubrica no: lì la posizione
+ * diventa la verità della consegna (zona dei 5 km, coordinate salvate) e «nessuno» fa partire la
+ * campanella per misurare a mano. Un punto a metà di una via lunga la spegnerebbe (collaudo del 3/12).
+ */
+export async function cercaUnIndirizzo(
+  domanda: string,
+  { ancheSoloLaVia = false }: { ancheSoloLaVia?: boolean } = {},
+): Promise<EsitoDellaRicerca> {
   const { via, citta, cap, testo } = pezziDellaDomanda(domanda.slice(0, 300));
   if (via.length < 3) return { esito: 'nessuno' };
   const scritto = { citta, cap };
   const r = RIQUADRO_DI_PIACENZA;
   const comune = { format: 'json', countrycodes: 'it', addressdetails: '1', limit: '5' };
-  const cosa: Record<string, string> = citta
-    ? { street: via.replace(/,/g, ' ').replace(/\s+/g, ' ').trim(), city: citta, ...(cap ? { postalcode: cap } : {}) }
-    : { q: testo };
+  const nelRiquadro = { viewbox: `${r.ovest},${r.nord},${r.est},${r.sud}`, bounded: '1' };
+  const cosa = (v: string, intero: boolean): Record<string, string> =>
+    citta
+      ? { street: v.replace(/,/g, ' ').replace(/\s+/g, ' ').trim(), city: citta, ...(cap ? { postalcode: cap } : {}) }
+      : { q: intero ? testo : testo.replace(via, v) };
+  const corta = ancheSoloLaVia ? viaSenzaCivico(via) : null;
+
+  // L'ordine conta: prima nel riquadro (col numero, poi la sola via), poi fuori col numero solo se la
+  // città è scritta. La sola via fuori dal riquadro non si chiede: un negozio sta nel riquadro, e ogni
+  // domanda in più alle mappe allunga l'attesa (un tempo solo, 5 secondi) e avvicina il loro limite.
+  // Per un indirizzo di Piacenza col civico che le mappe non hanno sono due domande, come prima.
+  const tentativi: Array<{ cosa: Record<string, string>; riquadro: boolean; soloLaVia: boolean }> = [
+    { cosa: cosa(via, true), riquadro: true, soloLaVia: false },
+    ...(corta ? [{ cosa: cosa(corta, false), riquadro: true, soloLaVia: true }] : []),
+    ...(citta ? [{ cosa: cosa(via, true), riquadro: false, soloLaVia: false }] : []),
+  ];
 
   try {
     // Un tempo solo per tutta la ricerca, come prima: la cassa non aspetta più di 5 secondi.
     const segnale = AbortSignal.timeout(5_000);
-    const vicino = await chiediAlleMappe(
-      { ...cosa, ...comune, viewbox: `${r.ovest},${r.nord},${r.est},${r.sud}`, bounded: '1' },
-      segnale,
-    );
-    if (!Array.isArray(vicino)) return { esito: 'servizio_giu', status: vicino.giu };
-    for (const ris of vicino) {
-      const p = affidabile(ris, scritto, false);
-      if (p && dentroLAreaServita(p.lat, p.lng)) return { esito: 'trovato', ...p };
-    }
-    if (!citta) return { esito: 'nessuno' };
-
-    const lontano = await chiediAlleMappe({ ...cosa, ...comune }, segnale);
-    if (!Array.isArray(lontano)) return { esito: 'servizio_giu', status: lontano.giu };
-    for (const ris of lontano) {
-      const p = affidabile(ris, scritto, true);
-      if (p) return { esito: 'trovato', ...p };
+    for (const t of tentativi) {
+      const risultati = await chiediAlleMappe({ ...t.cosa, ...comune, ...(t.riquadro ? nelRiquadro : {}) }, segnale);
+      if (!Array.isArray(risultati)) return { esito: 'servizio_giu', status: risultati.giu };
+      for (const ris of risultati) {
+        // Dentro il riquadro un risultato senza comune si tiene; fuori il comune scritto è l'unica garanzia.
+        const p = affidabile(ris, scritto, !t.riquadro);
+        if (p && (!t.riquadro || dentroLAreaServita(p.lat, p.lng))) {
+          return { esito: 'trovato', ...p, ...(t.soloLaVia ? { soloLaVia: true as const } : {}) };
+        }
+      }
     }
     return { esito: 'nessuno' };
   } catch {

@@ -7,6 +7,7 @@ import { isStripeConfigured } from '@/lib/stripe/client';
 import { logger } from '@/lib/logger';
 import { SERVIZI_AGENZIA } from '@/lib/agenzia/preventivo';
 import { SCELTE_INGRESSO, eSoloMyCity } from '@/lib/agenzia/solo-mycity';
+import { MYCITY_NON_LETTO, mycityNonAccettabile, sceltaDelTitolareRifiutata, scelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { apriCassaDalLink } from '@/lib/agenzia/cassa-dal-link';
 import { pagamentoOnlineAttivo } from '@/lib/agenzia/pagamento-servizi';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
@@ -72,6 +73,9 @@ const Richiesta = z.object({
   // 28/11/2026 — I servizi confermati dal titolare: li trova segnati dal venditore e li può cambiare. Almeno uno,
   // solo fra i quattro. Assenti (pagina aperta prima di oggi): restano quelli del venditore.
   servizi: z.array(z.enum(SERVIZI_AGENZIA, { message: 'Un servizio non è fra quelli previsti.' })).min(1, 'Scegli almeno un servizio.').max(SERVIZI_AGENZIA.length).optional(),
+  // 2/12/2026 — Su MyCity sì o no, se il venditore l'ha lasciato al titolare. Se l'ha segnato il venditore, deve essere
+  // il suo (sotto). Assente (pagina aperta prima di oggi): vale quello del venditore, o non si cambia niente.
+  mycity: z.boolean().optional(),
   // 28/11/2026 — La password per rientrare da «Accedi». Facoltativa solo per le pagine aperte prima di oggi.
   // 3/12/2026 — Con «Solo MyCity»: quanti prodotti e quando si può passare a inserirli (lib/agenzia/prodotti-da-inserire.ts).
   // Facoltative per le pagine aperte prima di oggi; con un abbonamento non si guardano.
@@ -117,7 +121,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
   }
   const esito = Richiesta.safeParse(corpo);
   if (!esito.success) return ApiErrors.invalidRequest(esito.error.issues[0]?.message ?? 'Dati non validi');
-  const { email, abbonamento, codice: codiceEmail, gettone, visita, servizi, password, disponibilita } = esito.data;
+  const { email, abbonamento, codice: codiceEmail, gettone, visita, servizi, password, mycity, disponibilita } = esito.data;
   if (visita !== undefined && !orarioDellaVisitaValido(visita, new Date())) {
     return ApiErrors.invalidRequest(GIORNO_NON_PIU_VALIDO);
   }
@@ -140,8 +144,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
     return ApiErrors.unavailable('Non riesco a leggere il preventivo in questo momento. Riprova fra poco.');
   }
   if (!preventivo) return ApiErrors.notFound('Preventivo non trovato');
-  // «Solo MyCity» vale solo dove l'ha scelto l'agente davanti al titolare (lib/agenzia/solo-mycity.ts).
-  if (eSoloMyCity(abbonamento) && !preventivo.soloMyCity) return ApiErrors.conflict('Questo link non prevede l’ingresso gratis: scegli uno dei tre abbonamenti.');
+  // 2/12/2026 — Nicola: il titolare «non deve poter cambiare ciò che ha scelto il venditore, può solo vedere». Quello
+  // che il venditore ha segnato (MyCity, abbonamento, servizi) qui deve tornare uguale; «Solo MyCity» vale solo dove
+  // l'ha scelto il venditore (regola dell'1/12). lib/agenzia/scelte-del-venditore.ts.
+  const rifiutata = sceltaDelTitolareRifiutata(scelteDelVenditore(preventivo), { fascia: eSoloMyCity(abbonamento) ? null : abbonamento, mycity, servizi });
+  if (rifiutata) return ApiErrors.conflict(rifiutata);
+  // Collaudo del 2/12: un profilo non letto, o «non su MyCity» senza la colonna della 999zm, non si prendono.
+  const mycityRifiutato = mycityNonAccettabile(preventivo, mycity);
+  if (mycityRifiutato) return mycityRifiutato === MYCITY_NON_LETTO ? ApiErrors.unavailable(mycityRifiutato) : ApiErrors.conflict(mycityRifiutato);
 
   // 2-3) Si accetta, e si entra se in questo browser non c'è dentro un altro account.
   const sessione = sessioneDalLink(req.headers.get('cookie'));
@@ -153,6 +163,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
     fascia: abbonamento,
     visita,
     servizi,
+    mycity,
     password,
     disponibilita: eSoloMyCity(abbonamento) ? disponibilita : undefined,
     entraSubito: puoEntrare && sessione ? sessione.entra : undefined,

@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *  · un'attività archiviata (archivio aperto, 999zi) → non c'è;
  *  · più di 1000 prodotti in vendita (PostgREST ne dà 1000 per volta) → contati tutti, leggendo a pagine;
  *  · la vetrina si apre solo per i negozi approvati: `approvato` lo dice;
- *  · senza le colonne delle risposte (999zl non applicata) la lista si apre lo stesso, senza risposte;
+ *  · senza le colonne delle risposte (999zn non applicata) la lista si apre lo stesso, senza risposte;
  *  · il conteggio dei prodotti che cade → `null` («non contati»), mai 0;
  *  · Nicola scrive le risposte: valide → salvate; con la domenica → rifiutate senza scrivere.
  */
