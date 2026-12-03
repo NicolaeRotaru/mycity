@@ -74,6 +74,9 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
   // 26/11/2026 — Il posto che «Cerca» ha trovato, scritto per intero («Via Roma, Piacenza, …»): prima
   // il negozio vedeva solo il segnaposto e non leggeva da nessuna parte in quale città era finito.
   const [trovato, setTrovato] = useState<string | null>(null);
+  // 3/12/2026 — Trovata la via ma non il civico («Via Roma 10, Piacenza»): il segnaposto sta sulla via,
+  // e chi cerca deve saperlo per spostarlo sul negozio.
+  const [soloLaVia, setSoloLaVia] = useState(false);
   // Il testo è cambiato dopo l'ultima posizione data: la posizione vecchia non vale più (vedi sotto).
   const [daRicercare, setDaRicercare] = useState(false);
   // Una posizione fuori da Piacenza e dintorni non si conferma: qui il perché, finché non se ne dà una buona.
@@ -128,6 +131,8 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       const updatePos = (lat: number, lng: number) => {
         mossaRef.current += 1;
         setCoords({ lat, lng });
+        // Il segnaposto l'ha messo chi cerca: la posizione non è più quella «della via».
+        setSoloLaVia(false);
         // 26/11/2026 — Un tocco o un trascinamento fuori da Piacenza e dintorni non è il negozio.
         const buona = dentroLAreaServita(lat, lng);
         setConfermata(buona);
@@ -196,7 +201,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       const res = await fetch('/api/geocode', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ q: `${testo}${haCitta ? '' : ', Piacenza'}, Italia` }),
+        body: JSON.stringify({ q: `${testo}${haCitta ? '' : ', Piacenza'}, Italia`, ancheSoloLaVia: true }),
       });
       if (superata()) return;
       // Servizio degli indirizzi giù o limitato (429, 5xx): non è «indirizzo non trovato».
@@ -226,6 +231,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       }
       const nome = typeof data.nome === 'string' && data.nome.trim() ? data.nome.trim() : null;
       setTrovato(nome);
+      setSoloLaVia(false);
       // 26/11/2026 — Il primo risultato poteva essere la Via Roma di un'altra città, e si confermava
       // senza guardare dove fosse. Fuori da Piacenza e dintorni non si conferma e non si sposta il
       // segnaposto: si dice cosa è stato trovato e cosa fare.
@@ -236,6 +242,8 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       setAvvisoArea(null);
       setDaRicercare(false);
       setCoords({ lat, lng });
+      // Solo dentro l'area: fuori il segnaposto non si sposta e l'avviso «trascinalo» non ha senso.
+      setSoloLaVia(data.soloLaVia === true);
       setConfermata(true);
       onChange({ address, lat, lng, confermata: true });
     } catch {
@@ -264,6 +272,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         mossaRef.current += 1;
         setAvvisoArea(null);
         setDaRicercare(false);
+        setSoloLaVia(false);
         setCoords(newCoords);
         setConfermata(true);
         onChange({ ...newCoords, address: indirizzoRef.current, confermata: true });
@@ -307,6 +316,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
               if (confermata || searching) setDaRicercare(true);
               setConfermata(false);
               setTrovato(null);
+              setSoloLaVia(false);
               onChange({ address: e.target.value, lat: coords.lat, lng: coords.lng, confermata: false });
             }}
             onKeyDown={(e) => {
@@ -335,6 +345,11 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       {trovato && (
         <p className="text-xs text-ink-600">
           Trovato: <span className="font-medium">{trovato}</span>
+        </p>
+      )}
+      {trovato && soloLaVia && (
+        <p role="status" className="text-sm text-ink-700">
+          Ho trovato la via, ma non il numero civico: il segnaposto è sulla via. Trascinalo sul negozio, oppure tocca la mappa nel punto giusto.
         </p>
       )}
       {daRicercare && (
