@@ -91,6 +91,9 @@ describe('ondata 2 — rimborso dopo il bonifico del lunedì: il debito del nego
     expect(avvisi[0].user_id).toBe('admin-1');
     expect(String(avvisi[0].body)).toContain('fra i debiti di Pane Quotidiano');
     expect(String(avvisi[0].body)).toContain('Il prossimo bonifico non la toglie da solo');
+    // 3/12/2026 — Nessuna pagina del negozio mostra ancora i debiti: l'avviso non deve dire a Nicola che il negozio li vede.
+    expect(String(avvisi[0].body)).not.toContain('il negozio la vede');
+    expect(String(avvisi[0].body)).toContain('nessuna pagina del negozio');
 
     // Lo stesso rimborso ripreso con la stessa chiave non scrive un secondo debito.
     await resoDelMartedi().catch(() => {});

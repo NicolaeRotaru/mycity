@@ -2553,7 +2553,7 @@ async function avvisaDellaQuotaDaTrattenere(
     ? `Sull'ordine in contanti #${orderId.slice(0, 8)} il bonifico a ${negozio} è già segnato «Bonifico fatto», e adesso è partito un ` +
       `rimborso: la parte del negozio è ${cifra}. Va ripresa dal negozio: la trovi anche in «Da recuperare dal negozio» nella pagina dei bonifici.` +
       (debito && debito.esito !== 'non_scritto'
-        ? ` È scritta fra i debiti di ${negozio}, e il negozio la vede. Il prossimo bonifico non la toglie da solo: toglila tu, o chiedila al negozio.`
+        ? ` È scritta fra i debiti di ${negozio}. Per ora nessuna pagina del negozio glieli mostra: diglielo tu. Il prossimo bonifico non la toglie da solo: toglila tu, o chiedila al negozio.`
         : debito
           ? ` Attenzione: il debito di ${negozio} NON è stato scritto (${debito.motivo ?? 'errore sconosciuto'}). Tienine conto tu al prossimo bonifico.`
           : '')
