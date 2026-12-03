@@ -37,7 +37,8 @@ async function monta(giorni = giorniDellaVisita(new Date())) {
   document.body.appendChild(contenitore);
   radice = createRoot(contenitore);
   await act(async () => {
-    radice!.render(<ConfermaAbbonamento codice={'c'.repeat(64)} fasce={fasce} iniziale="gratis" segnata="gratis" dalVenditore soloMyCity giorni={giorni} />);
+    // 2/12/2026 — «Solo MyCity»: il venditore l'ha messo su MyCity, senza abbonamento e senza servizi.
+    radice!.render(<ConfermaAbbonamento codice={'c'.repeat(64)} fasce={fasce} venditore={{ mycity: true, fascia: null, servizi: null }} consigliata="business" giorni={giorni} />);
   });
   return contenitore;
 }

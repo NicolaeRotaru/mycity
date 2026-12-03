@@ -23,6 +23,9 @@ import { ABBONAMENTI, type Abbonamento } from './preventivo';
  *  · Nicola approva il negozio come sempre; da lì si vede sul marketplace e vende col 10% (`pricing.commissione`).
  *
  * Il listino resta com'è: chi vuole i servizi sceglie Base, Business o Premium, anche dallo stesso link.
+ *
+ * 2/12/2026 — MyCity e servizi non si escludono: su MyCity sì o no è una scelta a sé (`segnaSuMyCity` qui sotto,
+ * lib/agenzia/scelte-del-venditore.ts). «Solo MyCity» resta il nome di chi sta su MyCity senza abbonamento.
  */
 
 export const SOLO_MYCITY = 'gratis' as const;
@@ -39,30 +42,58 @@ export const SPIEGAZIONE_SOLO_MYCITY = `gratis, senza servizi: vende col ${PERCE
 export const eSoloMyCity = (v: unknown): v is SoloMyCity => v === SOLO_MYCITY;
 
 /**
- * L'agente ha scelto «Solo MyCity»: il negozio si vedrà anche senza abbonamento (dopo l'approvazione di Nicola),
- * e il link del preventivo si apre su «Solo MyCity» e non su una fascia scelta prima. Vero se tutte e due le
- * scritture sono riuscite. Non lancia mai.
+ * 2/12/2026 — Nicola: «si può selezionare MyCity o i servizi, ma uno non esclude l'altro» (lib/agenzia/scelte-del-venditore.ts).
+ * Su MyCity sì o no è una scelta a sé, scritta sul profilo:
+ *  · sì → `visibile_senza_abbonamento` (migrazione 709): approvato da Nicola, si vede anche senza abbonamento;
+ *  · no → `fuori_dal_marketplace` (migrazione 999zl): non si vede sul marketplace nemmeno con un abbonamento. È il
+ *    caso di chi vuole solo i servizi (sito, social), senza vendere su MyCity.
+ * Il segno lo scrive l'agente quando preme «Sì, aggiungi», o il titolare dal link se il venditore l'aveva lasciato
+ * vuoto. Vero se è scritto. Non lancia mai. Senza la 999zl nel database il «no» non si può scrivere: falso, e chi
+ * chiama lo dice (il negozio, approvato, si vedrebbe col suo abbonamento).
  */
-export async function segnaSoloMyCity(admin: SupabaseClient, idAttivita: string): Promise<boolean> {
+export async function segnaSuMyCity(admin: SupabaseClient, idAttivita: string, suMyCity: boolean): Promise<boolean> {
   try {
-    const profilo = await admin.from('profiles').update({ visibile_senza_abbonamento: true }).eq('id', idAttivita);
-    if (profilo.error) logger.error('[solo-mycity] segno sul profilo non scritto: il negozio resterebbe in demo', { idAttivita, message: profilo.error.message });
-    const preventivo = await admin.from('preventivi_con_codice').update({ fascia_scelta: null }).eq('seller_id', idAttivita).eq('stato', 'aperto');
-    if (preventivo.error) logger.warn('[solo-mycity] fascia di prima non tolta dal preventivo', { idAttivita, message: preventivo.error.message });
-    return !profilo.error && !preventivo.error;
+    const intero = await admin.from('profiles').update({ visibile_senza_abbonamento: suMyCity, fuori_dal_marketplace: !suMyCity }).eq('id', idAttivita);
+    if (!intero.error) return true;
+    if (!colonnaFuoriMancante(intero.error)) {
+      logger.error('[solo-mycity] scelta su MyCity non scritta sul profilo', { idAttivita, suMyCity, message: intero.error.message });
+      return false;
+    }
+    // Senza la 999zl: il «sì» si scrive lo stesso (la colonna nuova nascerebbe falsa), il «no» resta a metà.
+    const solo = await admin.from('profiles').update({ visibile_senza_abbonamento: suMyCity }).eq('id', idAttivita);
+    if (solo.error) logger.error('[solo-mycity] scelta su MyCity non scritta sul profilo', { idAttivita, suMyCity, message: solo.error.message });
+    if (!suMyCity) logger.warn('[solo-mycity] «non su MyCity» non scritto: manca la migrazione 999zl', { idAttivita });
+    return !solo.error && suMyCity;
   } catch (e) {
     logger.error('[solo-mycity] scrittura non riuscita', { idAttivita, errore: String(e) });
     return false;
   }
 }
 
-/** Il negozio entra gratis? Una lettura caduta (o la colonna della 709 che non c'è) vale «no»: si torna agli abbonamenti. */
-export async function entraGratis(admin: SupabaseClient, idAttivita: string): Promise<boolean> {
+/** La colonna della 999zl non c'è ancora (PostgREST o Postgres). */
+function colonnaFuoriMancante(e: { code?: string; message?: string }): boolean {
+  return e.code === 'PGRST204' || e.code === '42703' || (/fuori_dal_marketplace/.test(e.message ?? '') && /column|colonna|schema/i.test(e.message ?? ''));
+}
+
+/**
+ * Cosa dice il profilo su MyCity: `true` se ci sta, `false` se l'agente ha detto di no, `null` se nessuno l'ha detto
+ * (iscrizioni del modulo 12, preventivi nati prima del 2/12). Una lettura caduta vale `null`: il titolare sceglie da sé,
+ * e il server rifà lo stesso conto alla conferma.
+ */
+export async function leggiSceltaMyCity(admin: SupabaseClient, idAttivita: string): Promise<boolean | null> {
   try {
-    const { data, error } = await admin.from('profiles').select('visibile_senza_abbonamento').eq('id', idAttivita).maybeSingle();
-    if (error) return false;
-    return (data as { visibile_senza_abbonamento?: unknown } | null)?.visibile_senza_abbonamento === true;
+    const intero = await admin.from('profiles').select('visibile_senza_abbonamento, fuori_dal_marketplace').eq('id', idAttivita).maybeSingle();
+    let riga = intero.data as { visibile_senza_abbonamento?: unknown; fuori_dal_marketplace?: unknown } | null;
+    if (intero.error) {
+      if (!colonnaFuoriMancante(intero.error)) return null;
+      const solo = await admin.from('profiles').select('visibile_senza_abbonamento').eq('id', idAttivita).maybeSingle();
+      if (solo.error) return null;
+      riga = solo.data as { visibile_senza_abbonamento?: unknown } | null;
+    }
+    if (riga?.visibile_senza_abbonamento === true) return true;
+    if (riga?.fuori_dal_marketplace === true) return false;
+    return null;
   } catch {
-    return false;
+    return null;
   }
 }

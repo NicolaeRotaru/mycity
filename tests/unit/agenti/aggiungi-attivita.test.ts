@@ -462,14 +462,22 @@ describe('chi ha portato il cliente resta scritto sul preventivo (27/11, migrazi
 });
 
 // 28/11/2026, 01:10 e 01:25 — Nicola: il lavoro nasce dall'abbonamento «ma anche al servizio di cui ha bisogno»,
-// scelto dall'agente fra i quattro servizi prima di mandare il link. Senza servizi il server rifiuta; uno fuori elenco anche.
+// scelto dall'agente fra i quattro servizi prima di mandare il link. Uno fuori elenco si rifiuta.
+// 2/12/2026 — Nicola: «se il venditore non ha selezionato i servizi il cliente deve poterli selezionare»: senza servizi
+// si iscrive lo stesso, e il preventivo resta senza servizi, così li sceglie il titolare dal link.
 describe('quali servizi gli servono (28/11, migrazione 999h)', () => {
-  it('senza servizi, con un elenco vuoto o con un servizio fuori elenco il server rifiuta e non iscrive niente', async () => {
-    expect((await premi({ lavoro: LAVORO, fascia: 'business' })).status).toBe(400);
-    expect((await premi({ lavoro: LAVORO, fascia: 'business', servizi: [] })).status).toBe(400);
+  it('un servizio fuori elenco si rifiuta e non iscrive niente', async () => {
     expect((await premi({ lavoro: LAVORO, fascia: 'business', servizi: ['volantini'] })).status).toBe(400);
     expect((await premi({ lavoro: LAVORO, fascia: 'business', servizi: ['sito_web', 'prenotazioni'] })).status).toBe(400);
     expect(stato.iscritte).toHaveLength(0);
+  });
+
+  it('2/12: senza servizi si iscrive; il preventivo resta senza servizi e l avviso dice che li sceglie il titolare', async () => {
+    const r = await premi({ lavoro: LAVORO, mycity: true, fascia: 'business', servizi: [] });
+    expect(r.status).toBe(201);
+    await finito();
+    expect(stato.portati).toContainEqual({ valori: { servizi_scelti: null, nota_agente: null }, filtri: { seller_id: 'att-1', stato: 'aperto' } });
+    expect(stato.testiAvvisi.join(' ')).toContain('li sceglie il titolare dal link');
   });
 
   it('una nota troppo lunga o con un telefono si rifiuta; una nota giusta va sul preventivo e nell avviso a Nicola', async () => {
@@ -511,5 +519,47 @@ describe('dal secondo collaudo del 2/12', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// 2/12/2026 — Nicola: «si può selezionare MyCity o i servizi, ma uno non esclude l'altro». Su MyCity sì o no è una
+// scelta a sé, scritta sul profilo (lib/agenzia/solo-mycity.ts): il titolare la trova sul link e non la cambia.
+describe('2/12: su MyCity sì o no, insieme o senza abbonamento', () => {
+  const sulProfilo = () => stato.portati.filter((p) => 'fuori_dal_marketplace' in p.valori).map((p) => p.valori);
+
+  it('MyCity sì col Business: il segno «su MyCity» va sul profilo, la pagina si sblocca, l avviso lo dice', async () => {
+    const r = await premi({ lavoro: LAVORO, mycity: true, fascia: 'business', servizi: ['sito_web'] });
+    expect(r.status).toBe(201);
+    expect((await r.json()).data).toMatchObject({ fascia: 'business', mycity: true, segnato: true });
+    expect(sulProfilo()).toEqual([{ visibile_senza_abbonamento: true, fuori_dal_marketplace: false }]);
+    expect(stato.sblocchi).toEqual([{ id: 'att-1', fascia: 'business' }]);
+    expect(stato.testiAvvisi.join(' ')).toContain('e il negozio su MyCity');
+  });
+
+  it('MyCity no col Base: il segno «fuori» va sul profilo e l avviso dice che non va sul marketplace', async () => {
+    const r = await premi({ lavoro: LAVORO, mycity: false, fascia: 'base', servizi: ['social'] });
+    expect(r.status).toBe(201);
+    expect(sulProfilo()).toEqual([{ visibile_senza_abbonamento: false, fuori_dal_marketplace: true }]);
+    expect(stato.testiAvvisi.join(' ')).toContain('NON va sul marketplace');
+  });
+
+  it('MyCity no senza abbonamento, o niente detto: 400 e niente si iscrive', async () => {
+    expect((await premi({ lavoro: LAVORO, mycity: false, fascia: null })).status).toBe(400);
+    expect((await premi({ lavoro: LAVORO, mycity: false })).status).toBe(400);
+    expect((await premi({ lavoro: LAVORO })).status).toBe(400);
+    expect(stato.iscritte).toHaveLength(0);
+  });
+
+  it('MyCity sì senza abbonamento (e «gratis» della pagina di prima): niente sblocco, niente fascia né servizi sul preventivo', async () => {
+    for (const corpo of [{ lavoro: LAVORO, mycity: true, fascia: null, servizi: ['sito_web'] }, { lavoro: LAVORO, fascia: 'gratis' }]) {
+      stato.portati = [];
+      const r = await premi(corpo);
+      expect(r.status).toBe(201);
+      expect((await r.json()).data).toMatchObject({ fascia: 'gratis', mycity: true, sbloccata: false });
+      expect(sulProfilo()).toEqual([{ visibile_senza_abbonamento: true, fuori_dal_marketplace: false }]);
+      expect(stato.portati.map((p) => p.valori)).toContainEqual({ fascia_scelta: null });
+      expect(stato.portati.map((p) => p.valori)).toContainEqual({ servizi_scelti: null, nota_agente: null });
+    }
+    expect(stato.sblocchi).toEqual([]);
   });
 });

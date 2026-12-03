@@ -122,9 +122,10 @@ export async function segnaChiHaPortatoIlCliente(admin: SupabaseClient, idAttivi
  * Vero se è scritto.
  */
 export async function segnaIServiziScelti(admin: SupabaseClient, idAttivita: string, b: ServiziScelti): Promise<boolean> {
-  if (!b.servizi.length) return false;
+  // 2/12/2026 — Nessun servizio segnato: la colonna torna vuota, e il titolare li sceglie dal link (anche dopo un
+  // secondo «Sì, aggiungi» dell'agente con una scelta diversa).
   try {
-    const { error } = await admin.from('preventivi_con_codice').update({ servizi_scelti: b.servizi, nota_agente: b.nota }).eq('seller_id', idAttivita).eq('stato', 'aperto');
+    const { error } = await admin.from('preventivi_con_codice').update({ servizi_scelti: b.servizi.length ? b.servizi : null, nota_agente: b.nota }).eq('seller_id', idAttivita).eq('stato', 'aperto');
     return !error;
   } catch {
     return false;

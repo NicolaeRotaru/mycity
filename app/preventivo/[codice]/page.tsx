@@ -13,7 +13,8 @@ import { logger } from '@/lib/logger';
 import { giorniDellaVisita } from '@/lib/agenzia/visita-sdg';
 import { orariGiaPresi } from '@/lib/agenzia/orari-presi';
 import ConfermaAbbonamento, { type FasciaDaConfermare } from './ConfermaAbbonamento';
-import { SOLO_MYCITY } from '@/lib/agenzia/solo-mycity';
+import { cosaSceglieIlTitolare, scelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
+import { introduzione } from '@/lib/agenzia/introduzione-del-link';
 import SitoPronto from '@/components/seller/lavoro-consegnato/SitoPronto';
 import { sitoConsegnatoDi } from '@/lib/agenzia/lavoro-consegnato/registro';
 
@@ -68,8 +69,9 @@ export default async function ConfermaDalLink({
   }
   // Una fascia scritta male nel database non rompe la pagina: vale la consigliata.
   const dalVenditore = fasciaValida(demo.pc.fasciaScelta) ? demo.pc.fasciaScelta : null;
-  // 1/12/2026 — L'agente ha scelto «Solo MyCity»: il titolare entra gratis, senza servizi (lib/agenzia/solo-mycity.ts).
-  const soloMyCity = demo.pc.soloMyCity === true;
+  // 2/12/2026 — Quello che ha segnato il venditore: il titolare lo vede e non lo cambia (lib/agenzia/scelte-del-venditore.ts).
+  const venditore = { ...scelteDelVenditore(demo.pc), fascia: dalVenditore };
+  const puo = cosaSceglieIlTitolare(venditore);
   const fasce: FasciaDaConfermare[] = ABBONAMENTI.map((f) => {
     const primo = p.primoMeseScontato ? canonePrimoMese(p.prezzi[f]) : null;
     return {
@@ -87,14 +89,8 @@ export default async function ConfermaDalLink({
     <Cornice>
       <header>
         <p className="text-xs font-bold uppercase tracking-wide text-primary-700">Preventivo n. {p.numero}</p>
-        <h1 className="mt-1 font-serif text-2xl font-extrabold text-ink-900 sm:text-3xl">{p.attivita}, {soloMyCity && !dalVenditore ? 'ecco come entri su MyCity' : 'ecco il tuo abbonamento'}</h1>
-        <p className="mt-2 text-ink-700">
-          {soloMyCity && !dalVenditore
-            ? 'Con il nostro venditore hai scelto di entrare su MyCity gratis, senza servizi: lo trovi già segnato. Se vuoi anche i servizi, tocca un abbonamento. Poi conferma.'
-            : dalVenditore
-            ? `Con il nostro venditore hai scelto il ${FASCE[dalVenditore].nome}: lo trovi già segnato. Se preferisci un altro abbonamento, toccalo. Poi conferma.`
-            : 'Tocca l’abbonamento che preferisci e confermalo.'}
-        </p>
+        <h1 className="mt-1 font-serif text-2xl font-extrabold text-ink-900 sm:text-3xl">{p.attivita}, {puo.senzaAbbonamento ? 'ecco come entri su MyCity' : 'ecco il tuo abbonamento'}</h1>
+        <p className="mt-2 text-ink-700">{introduzione(venditore)}</p>
         <p className="mt-1 text-sm text-ink-600">{descriviAttivita(p.tipoAttivita)} · {FRASE_PARTNER}</p>
       </header>
       {/* 27/11/2026 — Nicola: il sito già fatto per lui si vede appena il titolare apre il link del venditore. Solo il sito. */}
@@ -103,12 +99,10 @@ export default async function ConfermaDalLink({
       <ConfermaAbbonamento
         codice={codice}
         fasce={fasce}
-        iniziale={fasciaDaIndirizzo(fascia) ?? dalVenditore ?? (soloMyCity ? SOLO_MYCITY : p.consigliato)}
-        segnata={dalVenditore ?? (soloMyCity ? SOLO_MYCITY : p.consigliato)}
-        dalVenditore={dalVenditore !== null || soloMyCity}
-        soloMyCity={soloMyCity}
+        venditore={venditore}
+        consigliata={p.consigliato}
+        iniziale={fasciaDaIndirizzo(fascia)}
         giorni={giorniDellaVisita(new Date(), await orariGiaPresi())}
-        serviziDelVenditore={demo.pc.serviziScelti ?? null}
       />
     </Cornice>
   );

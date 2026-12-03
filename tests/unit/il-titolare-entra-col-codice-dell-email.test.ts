@@ -32,7 +32,10 @@ const GC = '0de1905e-7000-4000-8000-0000000000aa';
 const CODICE = 'c'.repeat(64);
 
 const db = vi.hoisted(() => ({
-  preventivo: null as null | { seller_id: string; codice: string; stato: string; fascia_scelta: string | null; visita_il?: string | null; profiles: { store_name: string } },
+  preventivo: null as null | { seller_id: string; codice: string; stato: string; fascia_scelta: string | null; visita_il?: string | null; servizi_scelti?: string[] | null; profiles: { store_name: string } },
+  /** 2/12 — Il profilo dell'attività: su MyCity sì (visibile) o no (fuori), come l'ha segnato il venditore. */
+  profilo: { visibile_senza_abbonamento: false, fuori_dal_marketplace: false } as { visibile_senza_abbonamento: boolean; fuori_dal_marketplace: boolean },
+  profiliScritti: [] as Array<Record<string, unknown>>,
   /** L'errore che il database dà a una scrittura con la visita: ora già presa, o colonna che non c'è. */
   erroreVisita: null as null | { code: string; message: string },
   posta: [] as Array<Record<string, unknown>>,
@@ -133,8 +136,8 @@ vi.mock('@/lib/supabase/server', () => {
         if (t === 'preventivi_con_codice') return tabellaPreventivi();
         if (t === 'schede_clienti') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) };
         if (t === 'profiles') return {
-          update: () => ({ eq: async () => ({ error: null }) }),
-          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { visibile_senza_abbonamento: false }, error: null }) }) }),
+          update: (v: Record<string, unknown>) => { db.profiliScritti.push(v); return { eq: async () => ({ error: null }) }; },
+          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { ...db.profilo }, error: null }) }) }),
         };
         // Se scheda e pagella sono aperte (lib/agenzia/scheda-dopo-abbonamento.ts): nessun abbonamento.
         if (t === 'abbonamenti_servizi') return { select: () => ({ eq: () => ({ in: () => ({ limit: async () => ({ data: [], error: null }) }), limit: async () => ({ data: [], error: null }) }) }) };
@@ -190,7 +193,11 @@ const conferma = (c: { codice: string; gettone: string }, altro: Record<string, 
 beforeEach(() => {
   vi.resetModules();
   process.env.CODICE_PREVENTIVO_SECRET = 'segreto-delle-prove-lungo-almeno-32-caratteri';
-  db.preventivo = { seller_id: GC, codice: CODICE, stato: 'aperto', fascia_scelta: 'business', profiles: { store_name: 'Grida Caffè' } };
+  // 2/12/2026 — Qui il venditore non ha segnato l'abbonamento: lo sceglie il titolare (il Premium di EMAIL). Quello che il
+  // venditore segna non si cambia più dal link: lo provano le prove del 2/12 in fondo.
+  db.preventivo = { seller_id: GC, codice: CODICE, stato: 'aperto', fascia_scelta: null, profiles: { store_name: 'Grida Caffè' } };
+  db.profilo = { visibile_senza_abbonamento: false, fuori_dal_marketplace: false };
+  db.profiliScritti = [];
   db.posta = [];
   db.link = [];
   db.utente = [];
@@ -639,3 +646,111 @@ describe('la password scelta nel link', () => {
     expect(db.preventivo?.stato).toBe('aperto');
   });
 });
+
+describe('2/12: quello che ha segnato il venditore, il titolare lo vede e non lo cambia', () => {
+  // Nicola, 2/12: «il venditore non deve poter cambiare ciò che scelto il venditore, puo solo vedere» (il titolare);
+  // e «se il venditore non ha selezionato i servizi il cliente deve poterli selezionare».
+  const nienteCambia = () => {
+    expect(db.utente).toEqual([]);
+    expect(db.preventivo?.stato).toBe('aperto');
+    expect(db.sblocchi).toEqual([]);
+    expect(db.avvisi).toEqual([]);
+    expect(db.profiliScritti).toEqual([]);
+  };
+
+  it('il Business del venditore: un altro abbonamento si ferma già al codice e alla conferma; il Business passa', async () => {
+    db.preventivo!.fascia_scelta = 'business';
+    const r = await porta('codice', { email: EMAIL.email, abbonamento: 'premium' });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.message).toContain('col nostro venditore');
+    expect(db.posta).toEqual([]);
+    const c = await chiediCodiceCon({ abbonamento: 'business' });
+    const rifiutata = await conferma(c, { abbonamento: 'premium' });
+    expect(rifiutata.status).toBe(409);
+    expect((await rifiutata.json()).error.message).toContain('L’abbonamento l’hai scelto col nostro venditore');
+    nienteCambia();
+    const ok = await conferma(c, { abbonamento: 'business' });
+    expect(ok.status).toBe(200);
+    expect(db.preventivo?.fascia_scelta).toBe('business');
+  });
+
+  it('su MyCity sì dal venditore, senza abbonamento: togliere MyCity si ferma; entra gratis e il segno resta sì', async () => {
+    db.profilo = { visibile_senza_abbonamento: true, fuori_dal_marketplace: false };
+    const r = await porta('codice', { email: EMAIL.email, abbonamento: 'gratis', mycity: false });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.message).toContain('Se stare su MyCity l’hai deciso col nostro venditore');
+    const c = await chiediCodiceCon({ abbonamento: 'gratis', mycity: true });
+    const rifiutata = await conferma(c, { abbonamento: 'gratis', mycity: false });
+    expect(rifiutata.status).toBe(409);
+    nienteCambia();
+    const ok = await conferma(c, { abbonamento: 'gratis', mycity: true });
+    expect(ok.status).toBe(200);
+    expect(db.profiliScritti).toContainEqual({ visibile_senza_abbonamento: true, fuori_dal_marketplace: false });
+    expect(db.sblocchi).toEqual([]);
+  });
+
+  it('su MyCity sì e nessun abbonamento dal venditore: il titolare aggiunge il Base e i servizi, e resta su MyCity', async () => {
+    db.profilo = { visibile_senza_abbonamento: true, fuori_dal_marketplace: false };
+    const c = await chiediCodiceCon({ abbonamento: 'base', mycity: true });
+    const ok = await conferma(c, { abbonamento: 'base', mycity: true, servizi: ['social'] });
+    expect(ok.status).toBe(200);
+    expect(db.preventivo?.fascia_scelta).toBe('base');
+    expect(db.preventivo?.servizi_scelti).toEqual(['social']);
+    expect(db.sblocchi).toEqual(['base']);
+    expect(db.profiliScritti).toContainEqual({ visibile_senza_abbonamento: true, fuori_dal_marketplace: false });
+    expect(db.testiAvvisi.join(' ')).toContain('e il negozio su MyCity');
+  });
+
+  it('i servizi del venditore: altri servizi si fermano alla conferma; gli stessi passano', async () => {
+    db.preventivo!.fascia_scelta = 'base';
+    db.preventivo!.servizi_scelti = ['sito_web'];
+    const c = await chiediCodiceCon({ abbonamento: 'base' });
+    const rifiutata = await conferma(c, { abbonamento: 'base', servizi: ['sito_web', 'social'] });
+    expect(rifiutata.status).toBe(409);
+    expect((await rifiutata.json()).error.message).toContain('I servizi li hai scelti col nostro venditore');
+    nienteCambia();
+    const ok = await conferma(c, { abbonamento: 'base', servizi: ['sito_web'] });
+    expect(ok.status).toBe(200);
+  });
+
+  it('solo i servizi dal venditore (MyCity no): rimettere MyCity si ferma; confermato, il segno «fuori» si scrive', async () => {
+    db.preventivo!.fascia_scelta = 'base';
+    db.profilo = { visibile_senza_abbonamento: false, fuori_dal_marketplace: true };
+    const c = await chiediCodiceCon({ abbonamento: 'base', mycity: false });
+    const rifiutata = await conferma(c, { abbonamento: 'base', mycity: true, servizi: ['sito_web'] });
+    expect(rifiutata.status).toBe(409);
+    nienteCambia();
+    const ok = await conferma(c, { abbonamento: 'base', mycity: false, servizi: ['sito_web'] });
+    expect(ok.status).toBe(200);
+    expect(db.profiliScritti).toContainEqual({ visibile_senza_abbonamento: false, fuori_dal_marketplace: true });
+    expect(db.testiAvvisi.join(' ')).toContain('NON va sul marketplace');
+  });
+
+  it('niente segnato dal venditore (modulo 12): il titolare toglie MyCity e tiene l abbonamento; senza abbonamento no', async () => {
+    const gratis = await porta('codice', { email: EMAIL.email, abbonamento: 'gratis', mycity: true });
+    expect(gratis.status).toBe(409);
+    expect((await gratis.json()).error.message).toContain('non prevede l’ingresso gratis');
+    const c = await chiediCodiceCon({ abbonamento: 'business', mycity: false });
+    const ok = await conferma(c, { abbonamento: 'business', mycity: false, servizi: ['analisi'] });
+    expect(ok.status).toBe(200);
+    expect(db.profiliScritti).toContainEqual({ visibile_senza_abbonamento: false, fuori_dal_marketplace: true });
+  });
+
+  it('una pagina aperta prima di oggi (niente mycity) su un preventivo vecchio: si accetta e il profilo non si tocca', async () => {
+    const c = await chiediCodice();
+    const ok = await conferma(c);
+    expect(ok.status).toBe(200);
+    expect(db.profiliScritti.some((v) => 'fuori_dal_marketplace' in v)).toBe(false);
+  });
+});
+
+/** Chiede il codice con altre scelte (abbonamento, MyCity) e lo legge dall'email. */
+async function chiediCodiceCon(scelte: Record<string, unknown>): Promise<{ codice: string; gettone: string }> {
+  const r = await porta('codice', { email: EMAIL.email, ...scelte });
+  expect(r.status).toBe(200);
+  const corpo = await r.json();
+  const html = String(db.posta.at(-1)?.html ?? '');
+  const codice = /letter-spacing:8px[^>]*>(\d{6})</.exec(html)?.[1] ?? '';
+  db.posta = [];
+  return { codice, gettone: corpo.data?.gettone ?? '' };
+}

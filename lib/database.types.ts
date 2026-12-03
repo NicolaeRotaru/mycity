@@ -2518,6 +2518,7 @@ export interface Database {
           business_type: string | null;
           business_type_detail: string | null;
           visibile_senza_abbonamento: boolean;
+          fuori_dal_marketplace: boolean;
           kyc_id_doc_expires_on: string | null;
           deletion_processing_at: string | null;
         };
@@ -2612,6 +2613,7 @@ export interface Database {
           business_type?: string | null;
           business_type_detail?: string | null;
           visibile_senza_abbonamento?: boolean;
+          fuori_dal_marketplace?: boolean;
           kyc_id_doc_expires_on?: string | null;
           deletion_processing_at?: string | null;
         };
@@ -2706,6 +2708,7 @@ export interface Database {
           business_type?: string | null;
           business_type_detail?: string | null;
           visibile_senza_abbonamento?: boolean;
+          fuori_dal_marketplace?: boolean;
           kyc_id_doc_expires_on?: string | null;
           deletion_processing_at?: string | null;
         };
