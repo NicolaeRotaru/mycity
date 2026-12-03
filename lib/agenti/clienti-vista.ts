@@ -7,9 +7,10 @@ import type { Cliente, Stato } from './clienti';
  *  2. altrimenti la prenotazione: presa da me (terracotta), presa da un altro (grigio), libera (blu inchiostro chiaro).
  */
 
-export type Colore = 'si' | 'no' | 'visitata' | 'mia' | 'altro' | 'libera';
+export type Colore = 'mycity' | 'si' | 'no' | 'visitata' | 'mia' | 'altro' | 'libera';
 
-export function coloreDi(c: Pick<Cliente, 'stato' | 'presa'>): Colore {
+export function coloreDi(c: Pick<Cliente, 'stato' | 'presa'> & { suMyCity?: boolean }): Colore {
+  if (c.suMyCity) return 'mycity';
   if (c.stato === 'si' || c.stato === 'iscritta') return 'si';
   if (c.stato === 'no') return 'no';
   if (c.stato === 'visitata') return 'visitata';
@@ -24,6 +25,8 @@ export const COLORI: Record<Colore, { tinta: string; parola: string }> = {
   altro: { tinta: '#8A8580', parola: 'presa da un altro' },
   visitata: { tinta: '#E8A33D', parola: 'visitata' },
   si: { tinta: '#5A7C42', parola: 'sì / iscritta' },
+  // 1/12/2026: lo stesso verde di «sì / iscritta», ma col segno di spunta nel segnaposto: è già dentro, non si visita.
+  mycity: { tinta: '#5A7C42', parola: 'già su MyCity' },
   no: { tinta: '#651C1A', parola: 'no' },
 };
 
@@ -38,8 +41,8 @@ export const ORDINI: { valore: Ordine; parola: string }[] = [
   { valore: 'mie', parola: 'Le mie per prime' },
 ];
 
-const PESO_STATO: Record<Colore, number> = { mia: 0, libera: 1, visitata: 2, si: 3, no: 4, altro: 5 };
-const perPriorita = (a: Cliente, b: Cliente) => (b.punteggio ?? -1) - (a.punteggio ?? -1) || (a.distanzaM ?? 1e9) - (b.distanzaM ?? 1e9) || a.nome.localeCompare(b.nome, 'it');
+const PESO_STATO: Record<Colore, number> = { mia: 0, libera: 1, visitata: 2, si: 3, no: 4, altro: 5, mycity: 6 };
+const perPriorita = (a: Cliente, b: Cliente) => Number(Boolean(a.suMyCity)) - Number(Boolean(b.suMyCity)) || (b.punteggio ?? -1) - (a.punteggio ?? -1) || (a.distanzaM ?? 1e9) - (b.distanzaM ?? 1e9) || a.nome.localeCompare(b.nome, 'it');
 
 /** Metri fra due punti (formula dell'emisenoverso), come nel flusso 16. */
 export function metriFra(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
@@ -119,4 +122,98 @@ export function categoriaDi(c: Pick<Cliente, 'tipo' | 'segmento'>): Categoria {
   const tipo = (c.tipo ?? '').trim().toLowerCase();
   for (const [re, cat] of PER_TIPO) if (tipo && re.test(tipo)) return cat;
   return PER_SEGMENTO[(c.segmento ?? '').trim().toLowerCase()] ?? 'altri';
+}
+
+/**
+ * I conti in cima alla pagina (1/12/2026). I negozi già su MyCity non sono «da visitare»: non entrano nelle libere.
+ */
+export function conti(visibili: Cliente[]) {
+  return {
+    mie: visibili.filter((c) => c.presa === 'mia').length,
+    libere: visibili.filter((c) => !c.suMyCity && c.presa === 'libera' && c.stato === 'da_visitare').length,
+    suMyCity: visibili.filter((c) => c.suMyCity).length,
+  };
+}
+
+/**
+ * «FORSE È GIÀ SU MYCITY» — 1/12/2026, rifatta il 3/12 (terzo giro). Il caso vero: «Torrefazione Pelizzeni» è ancora libera
+ * nella fila di n8n, a 8 m da Pane Quotidiano, e su MyCity c'è «Pelizzeni Andrea» senza posizione. Regola prudente, solo un
+ * avviso (la voce non si nasconde e non si accorpa niente).
+ *  · CONTA PRIMA IL NOME. Due attività sono forse la stessa solo se i nomi hanno in comune una parola che dice CHI è: almeno
+ *    6 lettere, e non un mestiere, un luogo, un nome di persona, una via o una parola di richiamo («antica», «sapori»).
+ *    La vicinanza da sola non basta più: col secondo collaudo, a 40 m e coi nomi diversi, l'avviso usciva per tutti i vicini
+ *    del centro, e la Torrefazione Pelizzeni veniva avvisata come «Pane Quotidiano».
+ *  · DUE NOMI UGUALI bastano sempre (collaudo del 3/12): «Bar Roma», «Da Gino», «Caffè Duomo» sono fatti di parole corte o
+ *    comuni, e senza questa regola non davano più l'avviso nemmeno a 2 m. Uguali vuol dire uguali senza maiuscole, accenti,
+ *    apostrofi e punteggiatura («L'Angolo del Pane» e «L’Angolo del Pane»).
+ *  · Fra più negozi col nome giusto vince il nome uguale, poi quello con più parole in comune, poi il più vicino.
+ *  · Stesso nome ma oltre 1,5 km, con la posizione di tutti e due: è un altro posto, nessun avviso.
+ */
+export const DISTANZA_MASSIMA_OMONIMO_M = 1500;
+const GENERICHE = new Set([
+  // mestieri e negozi
+  'pasticceria', 'macelleria', 'ristorante', 'torrefazione', 'alimentari', 'gastronomia', 'panetteria', 'panificio', 'caffetteria',
+  'salumeria', 'gelateria', 'pizzeria', 'trattoria', 'osteria', 'rosticceria', 'tabaccheria', 'ferramenta', 'drogheria', 'ortofrutta',
+  'frutteria', 'latteria', 'formaggi', 'enoteca', 'fioraio', 'fiorista', 'parrucchiere', 'parrucchieri', 'parrucchiera', 'barbiere',
+  'estetica', 'estetista', 'farmacia', 'libreria', 'cartoleria', 'gioielleria', 'profumeria', 'erboristeria', 'abbigliamento',
+  'calzature', 'ristoro', 'paninoteca', 'pescheria', 'bottega', 'negozio', 'laboratorio', 'artigiano', 'artigianale', 'casalinghi',
+  'giocattoli', 'lavanderia', 'lavasecco', 'ottica', 'vivaio', 'cucina', 'birreria', 'pasticcerie', 'gommista', 'officina',
+  'carrozzeria', 'elettricista', 'idraulico', 'merceria', 'tappezzeria', 'arredamenti', 'arredamento', 'immobiliare', 'agenzia',
+  'assicurazioni', 'edicola', 'dentistico', 'dentista', 'medico', 'veterinario', 'palestra', 'supermercato', 'minimarket',
+  'emporio', 'spaccio', 'mercato', 'boutique', 'bistrot', 'cremeria', 'gelati', 'salumi', 'liquori', 'viaggi', 'studio', 'atelier',
+  // luoghi e vie
+  'piacenza', 'piacentina', 'piacentino', 'piacentini', 'centro', 'storico', 'stazione', 'piazza', 'piazzale', 'stradone', 'strada',
+  'cittadella', 'farnese', 'garibaldi', 'cavour', 'mazzini', 'gramsci', 'matteotti', 'vittorio', 'emanuele', 'roma', 'italia',
+  'europa', 'trento', 'trieste', 'venezia', 'milano', 'genova', 'emilia', 'borgo', 'castello', 'duomo', 'portici',
+  // parole di richiamo
+  'mycity', 'tradizione', 'italiana', 'italiano', 'antica', 'antico', 'angolo', 'sapori', 'sapore', 'delizie', 'delizia', 'fratelli',
+  'famiglia', 'giardino', 'cantina', 'market', 'express', 'piccolo', 'piccola', 'grande', 'nuovo', 'nuova', 'vecchio', 'vecchia',
+  'store', 'service', 'servizi', 'center', 'gourmet', 'prodotti', 'tipici', 'tipico', 'specialita', 'biologico', 'naturale', 'natura',
+  'golosita', 'qualita', 'corner', 'emozioni', 'bonta', 'dolcezze', 'mondo', 'gusto', 'gusti', 'casa',
+  // dal collaudo del 3/12: altri mestieri, cucine e luoghi che davano avvisi falsi («Tabacchi Rossi» ~ «Bar Tabacchi Verdi»)
+  'tabacchi', 'sartoria', 'sarto', 'napoletana', 'napoletano', 'estetico', 'estetica', 'antonino', 'cavalli', 'cinese', 'cinesi',
+  'barber', 'barbershop', 'locanda', 'fornaio', 'fornai', 'friggitoria', 'kebab', 'sushi', 'giapponese', 'indiano', 'indiana',
+  'pizzeria', 'piadineria', 'creperia', 'yogurteria', 'cioccolateria', 'focacceria', 'vineria', 'spaghetteria', 'hamburgeria',
+  'lounge', 'family', 'beauty', 'nails', 'wellness', 'fitness', 'consulenze', 'onoranze', 'funebri', 'autoscuola', 'scuola',
+  'sant', 'santa', 'santo', 'savino', 'giuliana', 'raimondo', 'eufemia', 'francesco', 'agostino', 'sisto', 'cortemaggiore',
+  'pontenure', 'podenzano', 'rivergaro', 'castelsangiovanni', 'fiorenzuola', 'bobbio', 'gossolengo', 'rottofreno', 'caorso',
+  // i cognomi più comuni a Piacenza e in Italia: da soli non dicono quale negozio sia
+  'ferrari', 'bianchi', 'romano', 'colombo', 'marino', 'giordano', 'mancini', 'lombardi', 'barbieri', 'fontana', 'santoro',
+  'mariani', 'rinaldi', 'caruso', 'ferrara', 'martini', 'gentile', 'martinelli', 'vitale', 'coppola', 'bertuzzi', 'bersani',
+  'molinari', 'ferrero', 'cattaneo', 'guerra', 'grassi', 'pellegrini', 'carbone', 'russo', 'esposito', 'ricci', 'marchi',
+  // nomi di persona
+  'giovanni', 'giuseppe', 'antonio', 'francesco', 'andrea', 'stefano', 'roberto', 'alessandro', 'massimo', 'claudio', 'franco',
+  'angelo', 'davide', 'simone', 'matteo', 'lorenzo', 'michele', 'daniele', 'gianni', 'sergio', 'enrico', 'giorgio', 'alberto',
+  'maurizio', 'luciano', 'giulia', 'francesca', 'chiara', 'silvia', 'barbara', 'patrizia', 'cristina', 'monica', 'sabrina',
+  'federica', 'valentina', 'alessandra', 'roberta', 'daniela', 'giovanna', 'elisabetta', 'raffaella', 'rosanna',
+]);
+const semplice = (nome: string) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const parole = (nome: string) => new Set(semplice(nome).split(' ').filter((w) => w.length >= 6 && !GENERICHE.has(w)));
+
+/** Per ogni voce della fila ancora da visitare: il nome del negozio su MyCity che forse è lo stesso. */
+export function forseGiaSuMyCity(clienti: Cliente[]): Map<string, string> {
+  const dentro = clienti.filter((c) => c.suMyCity);
+  const trovati = new Map<string, string>();
+  if (!dentro.length) return trovati;
+  const paroleDentro = dentro.map((d) => parole(d.nome));
+  const nomiDentro = dentro.map((d) => semplice(d.nome));
+  for (const c of clienti) {
+    if (c.suMyCity || c.stato === 'esclusa') continue;
+    const mie = parole(c.nome);
+    const mioNome = semplice(c.nome);
+    if (!mie.size && !mioNome) continue;
+    let migliore: { nome: string; comuni: number; m: number } | null = null;
+    dentro.forEach((d, i) => {
+      // Il nome uguale vale più di qualunque numero di parole in comune.
+      const comuni = mioNome && mioNome === nomiDentro[i] ? Number.MAX_SAFE_INTEGER : [...mie].filter((w) => paroleDentro[i].has(w)).length;
+      if (!comuni) return; // il nome conta per primo: senza un nome uguale o una parola in comune, la vicinanza non basta
+      const m = c.lat !== null && c.lon !== null && d.lat !== null && d.lon !== null
+        ? metriFra({ lat: c.lat, lon: c.lon }, { lat: d.lat, lon: d.lon }) : null;
+      if (m !== null && m > DISTANZA_MASSIMA_OMONIMO_M) return;
+      const dist = m ?? 1e9;
+      if (!migliore || comuni > migliore.comuni || (comuni === migliore.comuni && dist < migliore.m)) migliore = { nome: d.nome, comuni, m: dist };
+    });
+    if (migliore) trovati.set(c.osm, (migliore as { nome: string }).nome);
+  }
+  return trovati;
 }

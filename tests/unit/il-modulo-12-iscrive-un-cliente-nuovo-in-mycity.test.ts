@@ -164,6 +164,17 @@ describe('il negozio nasce come Ora del Gusto', () => {
     }
   });
 
+  it('lo stesso nome e città con un’altra via certa è un omonimo: 409, niente fusione e niente sovrascrittura (collaudo del 3/12)', async () => {
+    const a = (await (await chiama(BAR)).json()) as { id_attivita: string };
+    const r = await chiama({ ...BAR, indirizzo: 'Via Verdi 30' });
+    expect(r.status).toBe(409);
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe('OMONIMO');
+    expect(String(db.profili.get(a.id_attivita)!.store_address)).toContain('Via Roma 1');
+    expect(db.utenti.size).toBe(1);
+    // la stessa via scritta in un altro modo resta lo stesso negozio
+    expect((await chiama({ ...BAR, indirizzo: 'via roma, 1 - 29121 Piacenza PC' })).status).toBe(200);
+  });
+
   it('lo stesso nome e città mandati due volte non creano due negozi né cambiano il link', async () => {
     const a = (await (await chiama(BAR)).json()) as { id_attivita: string };
     const codice = db.link.get(a.id_attivita)!.codice;
