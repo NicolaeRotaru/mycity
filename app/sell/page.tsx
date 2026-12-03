@@ -15,7 +15,8 @@ import { Button } from '@/components/ui/Button';
 import { queryKeys, invalidaProfiloDiChiEntrato } from '@/lib/queries/keys';
 import { X, Hourglass, Home, Mail, Pencil } from 'lucide-react';
 import { tipoDelProfilo } from '@/lib/agenzia/tipi-attivita';
-import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase } from '@/lib/admin/regole-approvazione';
+import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase, puoChiedereUnNegozio } from '@/lib/admin/regole-approvazione';
+import { esciEVaiAllAccesso } from '@/lib/auth/uscita';
 
 /**
  * QUANTO CI METTIAMO A RISPONDERE A CHI CHIEDE DI VENDERE — scritto una volta sola.
@@ -116,6 +117,17 @@ export default function SellPage() {
     );
   }
 
+  // STATO: account con un altro ruolo (amministratore, fattorino). 3/12/2026 — Nicola, entrato col suo
+  // account da amministratore, ha compilato tutto il modulo e solo all'invio ha letto «Questo account ha
+  // già un altro ruolo». La regola è la stessa della rotta: si dice prima, con la via d'uscita.
+  if (profile && !puoChiedereUnNegozio(profile.role)) {
+    return (
+      <div className="container mx-auto p-6 max-w-2xl">
+        <AltroRuoloNotice email={profile.email ?? null} ruolo={profile.role ?? null} />
+      </div>
+    );
+  }
+
   // STATO: già in attesa di approvazione.
   // Ondata 10 — «pending» da solo non basta: la funzione del database che crea
   // il profilo fa nascere OGNI profilo in 'pending', anche chi non ha mai
@@ -193,6 +205,43 @@ export default function SellPage() {
         onSubmit={(data) => submit.mutate(data)}
         isLoading={submit.isPending}
       />
+    </div>
+  );
+}
+
+const NOMI_DEI_RUOLI: Record<string, string> = { admin: 'da amministratore', rider: 'da fattorino' };
+
+function AltroRuoloNotice({ email, ruolo }: { email: string | null; ruolo: string | null }) {
+  const router = useRouter();
+  const [uscendo, setUscendo] = useState(false);
+  const nome = (ruolo && NOMI_DEI_RUOLI[ruolo]) ?? 'con un altro ruolo';
+  return (
+    <div className="bg-white border-2 border-secondary-200 rounded-2xl p-8 text-center">
+      <h1 className="text-2xl font-extrabold text-ink-900 mb-2">Con questo account non si apre un negozio</h1>
+      <p className="text-ink-600 mb-2">
+        Sei entrato{email ? <> come <strong>{email}</strong></> : null}, che su MyCity è un account {nome}.
+      </p>
+      <p className="text-ink-600 mb-6">
+        Un negozio ha bisogno di un account suo, con un&apos;altra email. Esci e registralo da capo.
+      </p>
+      <Button
+        size="lg"
+        loading={uscendo}
+        onClick={async () => {
+          setUscendo(true);
+          try {
+            await esciEVaiAllAccesso(router, { verso: '/sign-up?role=seller&returnTo=/sell' });
+          } catch {
+            setUscendo(false);
+            toast.error('Uscita non riuscita. Riprova.');
+          }
+        }}
+      >
+        Esci e registra il negozio
+      </Button>
+      <p className="text-sm text-ink-500 mt-4">
+        Per una prova puoi anche aprire questa pagina in una finestra in incognito, senza uscire da qui.
+      </p>
     </div>
   );
 }
