@@ -399,7 +399,7 @@ export async function accettaPreventivoColCodice(input: {
       ...(gratis
         ? disponibilita
           ? [`Prodotti da inserire: ${scriviDisponibilita(disponibilita)}${disponibilitaSalvata ? ' (in Admin → Prodotti da inserire).' : ': ATTENZIONE, NON salvato nel database (manca la migrazione 999zn), segnalo a mano.'}`]
-          : ['Non ha detto quanti prodotti né quando passare: chiediglielo e scrivilo in Admin → Prodotti da inserire.']
+          : ['Chiedigli quanti prodotti ha e quando puoi passare a inserirli, poi scrivilo in Admin → Prodotti da inserire.']
         : []),
       profiloCompilato
         ? 'Il negozio è in revisione, ma arriva dal preventivo: mancano i dati dell’iscrizione (IBAN, documenti). Non approvarlo prima di averli.'

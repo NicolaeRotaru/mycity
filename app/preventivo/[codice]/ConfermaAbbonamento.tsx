@@ -8,7 +8,6 @@ import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, SOLO_MYCITY } from '@/lib/agenz
 import { cosaSceglieIlTitolare, type ScelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { ETICHETTE_SERVIZI, SERVIZI_AGENZIA, SPIEGAZIONE_AL_TITOLARE, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
 import { FRASE_CONTANTI, PAGAMENTO_ONLINE_SERVIZI } from '@/lib/agenzia/pagamento-servizi';
-import { GIORNI_SETTIMANA, MOMENTI, NOMI_GIORNI, NOMI_MOMENTI, NOMI_QUANTI, QUANTI_PRODOTTI, type GiornoSettimana, type Momento, type QuantiProdotti } from '@/lib/agenzia/prodotti-da-inserire';
 import { APPUNTAMENTO_GRATIS, DURATA_VISITA, GIORNO_DA_SCEGLIERE, GIORNO_NON_PIU_VALIDO, ORA_GIA_PRESA, type GiornoVisita } from '@/lib/agenzia/visita-sdg';
 import { PasswordInput } from '@/components/ui/Field';
 import { byteDellaPassword, eFraseDellaPassword, PASSWORD_MASSIMA, PASSWORD_MINIMA, PASSWORD_TROPPO_LUNGA } from '@/lib/agenzia/password-dal-link';
@@ -123,10 +122,6 @@ export default function ConfermaAbbonamento({
   /** Il giorno aperto (si vede subito il primo) e l'orario scelto per la visita di SDG: quello lo tocca il titolare. */
   const [giorno, setGiorno] = useState<string | null>(giorni[0]?.giorno ?? null);
   const [visita, setVisita] = useState<string | null>(null);
-  /** 3/12/2026 — Con «Solo MyCity»: quanti prodotti e quando possiamo passare a inserirli (lib/agenzia/prodotti-da-inserire.ts). */
-  const [prodotti, setProdotti] = useState<QuantiProdotti | null>(null);
-  const [giorniLiberi, setGiorniLiberi] = useState<GiornoSettimana[]>([]);
-  const [momenti, setMomenti] = useState<Momento[]>([]);
   /** Gli orari che il server ha rifiutato in questa pagina: si barrano come quelli già presi. */
   const [rifiutati, setRifiutati] = useState<ReadonlySet<string>>(new Set());
   const scelta = fasce.find((f) => f.id === fascia) ?? fasce[0];
@@ -201,10 +196,6 @@ export default function ConfermaAbbonamento({
       setErrore(gratis ? 'Scegli il giorno e l’ora dell’appuntamento.' : 'Scegli il giorno e l’ora in cui passiamo da te.');
       return;
     }
-    if (gratis && (!prodotti || giorniLiberi.length === 0 || momenti.length === 0)) {
-      setErrore(!prodotti ? 'Dicci più o meno quanti prodotti vuoi mettere online.' : giorniLiberi.length === 0 ? 'Scegli almeno un giorno in cui possiamo passare a inserire i prodotti.' : 'Scegli almeno un momento della giornata in cui possiamo passare.');
-      return;
-    }
     if (password.length < PASSWORD_MINIMA) {
       setErrore(`Scegli una password di almeno ${PASSWORD_MINIMA} caratteri: ti serve per rientrare nella tua pagina.`);
       return;
@@ -226,7 +217,7 @@ export default function ConfermaAbbonamento({
     setErrore(null);
     setInvio(true);
     try {
-      const r = await chiedi('accetta', { email, password, abbonamento: fascia ?? SOLO_MYCITY, mycity, accettoCondizioni: true, codice: codiceEmail, gettone, ...(gratis ? (prodotti ? { disponibilita: { prodotti, giorni: giorniLiberi, momenti } } : {}) : { servizi }), ...(visita ? { visita } : {}) });
+      const r = await chiedi('accetta', { email, password, abbonamento: fascia ?? SOLO_MYCITY, mycity, accettoCondizioni: true, codice: codiceEmail, gettone, ...(gratis ? {} : { servizi }), ...(visita ? { visita } : {}) });
       if (r) {
         const dove = r.data?.url ?? r.data?.entra ?? null;
         if (dove) {
@@ -472,49 +463,6 @@ export default function ConfermaAbbonamento({
           </>
         )}
       </fieldset>
-
-      {gratis && (
-      <fieldset className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5" aria-describedby="prodotti-cosa" data-testid="prodotti-da-inserire">
-        <legend className="px-1 text-lg font-bold text-ink-900">I prodotti del tuo negozio</legend>
-        <p id="prodotti-cosa" className="text-sm text-ink-700">I prodotti li mettiamo online noi, con te. Così sappiamo quanto tempo serve e, se un appuntamento non basta, quando tornare.</p>
-        <p className="mt-4 text-sm font-medium text-ink-800" id="prodotti-quanti">Quanti prodotti vuoi mettere online, più o meno?</p>
-        <div role="radiogroup" aria-labelledby="prodotti-quanti" className="mt-1 grid grid-cols-2 gap-2">
-          {QUANTI_PRODOTTI.map((q) => {
-            const attivo = prodotti === q;
-            return (
-              <label key={q} className="cursor-pointer">
-                <input type="radio" name="quanti-prodotti" value={q} checked={attivo} onChange={() => setProdotti(q)} className="peer sr-only" />
-                <span className={`block rounded-lg border-2 px-3 py-2 text-center text-sm font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 ${attivo ? 'border-primary-700 bg-primary-50 text-ink-900' : 'border-cream-200 text-ink-700 hover:border-primary-300'}`}>{NOMI_QUANTI[q]}</span>
-              </label>
-            );
-          })}
-        </div>
-        <p className="mt-4 text-sm font-medium text-ink-800" id="prodotti-giorni">In che giorni possiamo passare? Scegli tutti quelli che ti vanno bene.</p>
-        <div role="group" aria-labelledby="prodotti-giorni" className="mt-1 flex flex-wrap gap-2">
-          {GIORNI_SETTIMANA.map((g) => {
-            const attivo = giorniLiberi.includes(g);
-            return (
-              <label key={g} className="cursor-pointer">
-                <input type="checkbox" value={g} checked={attivo} onChange={() => setGiorniLiberi((v) => (attivo ? v.filter((x) => x !== g) : [...v, g]))} className="peer sr-only" />
-                <span className={`block rounded-lg border-2 px-3 py-2 text-sm font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 ${attivo ? 'border-primary-700 bg-primary-50 text-ink-900' : 'border-cream-200 text-ink-700 hover:border-primary-300'}`}>{NOMI_GIORNI[g]}</span>
-              </label>
-            );
-          })}
-        </div>
-        <p className="mt-4 text-sm font-medium text-ink-800" id="prodotti-momenti">In che momento della giornata?</p>
-        <div role="group" aria-labelledby="prodotti-momenti" className="mt-1 flex flex-wrap gap-2">
-          {MOMENTI.map((m) => {
-            const attivo = momenti.includes(m);
-            return (
-              <label key={m} className="cursor-pointer">
-                <input type="checkbox" value={m} checked={attivo} onChange={() => setMomenti((v) => (attivo ? v.filter((x) => x !== m) : [...v, m]))} className="peer sr-only" />
-                <span className={`block rounded-lg border-2 px-3 py-2 text-sm font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 ${attivo ? 'border-primary-700 bg-primary-50 text-ink-900' : 'border-cream-200 text-ink-700 hover:border-primary-300'}`}>{NOMI_MOMENTI[m]}</span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
-      )}
 
       <div className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5">
         <label className="block text-sm font-medium text-ink-800" htmlFor="email-titolare">La tua email</label>

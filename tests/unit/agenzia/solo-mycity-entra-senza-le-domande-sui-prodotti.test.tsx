@@ -2,13 +2,12 @@
  * @vitest-environment jsdom
  */
 /**
- * 3/12/2026 — Nicola: prima di inserire i prodotti di un cliente «Solo MyCity» vuole sapere quanti sono e in che giorni
- * e fascia oraria può passare. Nel link del preventivo (dato → atteso):
- *  · «Solo MyCity» → si vedono le tre domande; con un abbonamento no;
- *  · ora dell'appuntamento scelta, quantità no → «Dicci più o meno quanti prodotti…», nessuna richiesta parte;
- *  · quantità scelta, nessun giorno → «Scegli almeno un giorno…», nessuna richiesta parte;
- *  · tutto compilato, codice dell'email scritto → la conferma manda al server le tre risposte (collaudo del 3/12:
- *    nessuna prova guardava il corpo inviato, e senza il campo il titolare entrava lo stesso, a risposte perse).
+ * 3/12/2026 — Nicola ha chiesto le tre domande sui prodotti nel link del preventivo (mycity#413), poi le ha viste sul
+ * telefono e ha detto di togliere tutto il riquadro «I prodotti del tuo negozio». Quanti prodotti e quando passare
+ * li chiede lui al telefono e li scrive in Admin → Prodotti da inserire. Nel link (dato → atteso):
+ *  · «Solo MyCity» o abbonamento → il riquadro e le sue domande non ci sono;
+ *  · «Solo MyCity», ora scelta, email, password, condizioni, codice → si entra, e al server non va nessuna
+ *    risposta sui prodotti (prima, senza le tre risposte, la conferma si fermava).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act } from 'react';
@@ -63,27 +62,20 @@ const scrivi = async (el: Element | null, valore: string) => {
 };
 const risposta = (corpo: unknown) => Promise.resolve({ ok: true, json: async () => corpo });
 
-describe('«Solo MyCity» dice quanti prodotti e quando passare', () => {
-  it('le domande ci sono solo con Solo MyCity', async () => {
-    expect((await monta(true)).querySelector('[data-testid="prodotti-da-inserire"]')).toBeTruthy();
-    act(() => radice?.unmount());
-    expect((await monta(false)).querySelector('[data-testid="prodotti-da-inserire"]')).toBeNull();
+describe('«Solo MyCity» entra senza le domande sui prodotti', () => {
+  it('il riquadro «I prodotti del tuo negozio» non c\'è, né con Solo MyCity né con un abbonamento', async () => {
+    for (const gratis of [true, false]) {
+      const c = await monta(gratis);
+      expect(c.querySelector('[data-testid="prodotti-da-inserire"]')).toBeNull();
+      expect(c.querySelector('input[name="quanti-prodotti"]')).toBeNull();
+      expect(c.textContent).not.toContain('I prodotti del tuo negozio');
+      expect(c.textContent).not.toContain('In che momento della giornata?');
+      act(() => radice?.unmount());
+      contenitore?.remove();
+    }
   });
 
-  it('senza quantità e senza giorni non si entra e nessuna richiesta parte', async () => {
-    const chiamate = vi.fn();
-    vi.stubGlobal('fetch', chiamate);
-    const c = await monta(true);
-    await clic(c.querySelector('input[name="ora-visita"]:not([disabled])'));
-    await invia(c);
-    expect(c.querySelector('[role="alert"]')?.textContent).toBe('Dicci più o meno quanti prodotti vuoi mettere online.');
-    await clic(c.querySelector('input[name="quanti-prodotti"][value="21-50"]'));
-    await invia(c);
-    expect(c.querySelector('[role="alert"]')?.textContent).toBe('Scegli almeno un giorno in cui possiamo passare a inserire i prodotti.');
-    expect(chiamate).not.toHaveBeenCalled();
-  });
-
-  it('tutto compilato: la conferma manda al server le tre risposte', async () => {
+  it('con l\'ora scelta si entra, e al server non va nessuna risposta sui prodotti', async () => {
     const corpi: { percorso: string; corpo: Record<string, unknown> }[] = [];
     vi.stubGlobal('fetch', (url: string, init: { body: string }) => {
       const percorso = url.split('/').pop()!;
@@ -92,19 +84,17 @@ describe('«Solo MyCity» dice quanti prodotti e quando passare', () => {
     });
     const c = await monta(true);
     await clic(c.querySelector('input[name="ora-visita"]:not([disabled])'));
-    await clic(c.querySelector('input[name="quanti-prodotti"][value="51-100"]'));
-    await clic(c.querySelector('[data-testid="prodotti-da-inserire"] input[value="sab"]'));
-    await clic(c.querySelector('[data-testid="prodotti-da-inserire"] input[value="mar"]'));
-    await clic(c.querySelector('[data-testid="prodotti-da-inserire"] input[value="pomeriggio"]'));
     await scrivi(c.querySelector('#email-titolare'), 'titolare@esempio.it');
     await scrivi(c.querySelector('#password-titolare'), 'una-password-lunga');
     await clic(c.querySelector('input[type="checkbox"].mt-1'));
     await invia(c);
+    expect(c.querySelector('[role="alert"]')).toBeNull();
     expect(corpi.map((x) => x.percorso)).toEqual(['codice']);
     await scrivi(c.querySelector('#codice-email'), '123456');
     await invia(c);
     const accetta = corpi.find((x) => x.percorso === 'accetta');
     expect(accetta?.corpo.abbonamento).toBe('gratis');
-    expect(accetta?.corpo.disponibilita).toEqual({ prodotti: '51-100', giorni: ['sab', 'mar'], momenti: ['pomeriggio'] });
+    expect(accetta?.corpo).not.toHaveProperty('disponibilita');
+    expect(accetta?.corpo).toHaveProperty('visita');
   });
 });
