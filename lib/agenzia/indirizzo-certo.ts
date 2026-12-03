@@ -15,11 +15,50 @@ export function indirizzoCerto(x: string | null | undefined): boolean {
   return VIA.test(t) || /\d/.test(t.replace(/\b\d{5}\b/g, ''));
 }
 
-/** Due indirizzi sono lo stesso posto? Si confrontano lettere e numeri, senza maiuscole, spazi e punteggiatura. */
+/**
+ * Due indirizzi sono lo stesso posto? 3/12/2026 (collaudo): prima bastava che uno fosse dentro l'altro, e «Via Roma 1»
+ * valeva come «Via Roma 12», «Via Roma» come «Via Roma 45». Ora si confrontano la via e il civico, a parole intere:
+ * stessa via e stesso civico. Uno col civico e l'altro senza non sono lo stesso posto. Non contano maiuscole, accenti,
+ * punteggiatura, CAP, «Piacenza», «PC», «Italia», le iniziali («Via G. Verdi») e le preposizioni («Via dei Mille»);
+ * le abbreviazioni («V.le», «P.zza», «C.so») valgono come la parola intera. Quello che viene dopo il civico (la città,
+ * «scala B») e prima del nome della via (il nome del negozio) non conta.
+ * Se uno dei due è vuoto si risponde sì: decide chi chiama, con `indirizzoCerto`.
+ */
+const ABBREVIAZIONI: [RegExp, string][] = [
+  [/\bv\.\s*le\b/g, 'viale'],
+  [/\bp\.?\s*zza\b/g, 'piazza'],
+  [/\bp\.\s*za\b/g, 'piazza'],
+  [/\bp\.\s*le\b/g, 'piazzale'],
+  [/\bc\.\s*so\b/g, 'corso'],
+  [/\bstr\./g, 'strada'],
+  [/\bloc\./g, 'localita'],
+  [/\bfraz\./g, 'frazione'],
+];
+const NOMI_DI_VIA = /^(?:via|viale|piazza|piazzale|corso|strada|stradone|stradella|largo|vicolo|vico|borgo|galleria|localita|frazione|contrada|cantone|lungo\w+)$/;
+const FUORI = new Set(['piacenza', 'pc', 'italia', 'italy', 'n', 'nr', 'num', 'numero', 'civ', 'civico', 'di', 'del', 'della', 'dello', 'dei', 'degli', 'delle', 'al', 'alla', 'snc']);
+
+function viaECivico(x: string | null | undefined): { via: string; civico: string } | null {
+  let t = String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  for (const [re, parola] of ABBREVIAZIONI) t = t.replace(re, parola);
+  const pezzi = t.split(/[^a-z0-9]+/).filter((p) => p && !/^\d{5}$/.test(p));
+  // Il civico è l'ultimo numero (il CAP è già fuori), con la lettera che lo segue: «6/B» e «6b» sono lo stesso.
+  let i = -1;
+  for (let k = pezzi.length - 1; k >= 0; k--) if (/^\d/.test(pezzi[k])) { i = k; break; }
+  let civico = '';
+  let prima = pezzi;
+  if (i >= 0) {
+    civico = pezzi[i] + (/^[a-z]$/.test(pezzi[i + 1] ?? '') ? pezzi[i + 1] : '');
+    prima = pezzi.slice(0, i);
+  }
+  const inizio = prima.findIndex((p) => NOMI_DI_VIA.test(p));
+  const via = (inizio >= 0 ? prima.slice(inizio) : prima).filter((p) => p.length > 1 && !FUORI.has(p)).join(' ');
+  if (!via && !civico) return null;
+  return { via, civico };
+}
+
 export function stessoIndirizzo(a: string | null | undefined, b: string | null | undefined): boolean {
-  const pulito = (x: string | null | undefined) => String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-  const x = pulito(a);
-  const y = pulito(b);
+  const x = viaECivico(a);
+  const y = viaECivico(b);
   if (!x || !y) return true;
-  return x.includes(y) || y.includes(x);
+  return x.via === y.via && x.civico === y.civico;
 }

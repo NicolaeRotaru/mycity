@@ -95,7 +95,9 @@ export type PercheNonSiRiscrive = 'preventivo-chiuso' | 'rifiutata';
 export type EsitoIscrizione =
   | { ok: true; id: string; nuova: boolean; sito: string | null }
   | { ok: false; motivo: 'gia-con-accesso'; perche?: PercheNonSiRiscrive; dettaglio?: string }
-  | { ok: false; motivo: 'guasto'; dettaglio?: string };
+  | { ok: false; motivo: 'guasto'; dettaglio?: string }
+  // 3/12/2026 (collaudo) — Stesso nome e città di un'attività già iscritta, ma un'altra via: è un omonimo. Niente fusione.
+  | { ok: false; motivo: 'omonimo'; dettaglio: string };
 
 /** Cento anni: l'accesso resta chiuso finché il titolare non accetta il preventivo dal link. */
 const BLOCCO_ACCESSO = '876000h';
@@ -353,6 +355,15 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita, p
     // Il titolare ha già accettato o è stato approvato: il modulo non riscrive più niente.
     return { ok: false, motivo: 'gia-con-accesso' };
   }
+  // 3/12/2026 (collaudo dei minori, punto 5) — Il modulo 12 «Bar Sport, Via Verdi 30» dopo che l'agente aveva iscritto
+  // «Bar Sport, Via Roma 1» con la posizione: l'indirizzo diventava Via Verdi e la posizione restava quella di Via Roma.
+  // Due vie certe e diverse sono due negozi (la stessa regola della route dell'agente, app/api/agente/aggiungi/route.ts):
+  // non si fonde e non si sovrascrive niente, si rifiuta. Chi chiama lo scrive nel log e risponde 409.
+  const indirizzoDiPrima = typeof p?.store_address === 'string' && p.store_address.trim() ? p.store_address : null;
+  const viaDiPrima = indirizzoCerto(indirizzoDiPrima);
+  if (p && viaDiPrima && indirizzoCerto(a.indirizzo) && !stessoIndirizzo(indirizzoDiPrima, a.indirizzo)) {
+    return { ok: false, motivo: 'omonimo', dettaglio: `«${a.nome}» è già iscritta con un'altra via (${indirizzoDiPrima}); arrivata: ${a.indirizzo}` };
+  }
   const valori: Record<string, unknown> = {
     role: 'seller',
     is_approved: false,
@@ -368,8 +379,6 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita, p
   // 3/12/2026 (terzo giro della mappa, difetto ③) — Due «Bar Sport» della stessa città hanno la stessa email di sistema,
   // quindi qui sono lo stesso negozio. Il secondo invio, senza via, riscriveva l'indirizzo del primo e la sua posizione,
   // che entra nel costo di consegna. Adesso: un indirizzo con la via non si sostituisce mai con uno senza via.
-  const indirizzoDiPrima = typeof p?.store_address === 'string' && p.store_address.trim() ? p.store_address : null;
-  const viaDiPrima = indirizzoCerto(indirizzoDiPrima);
   if (a.indirizzo && !(viaDiPrima && !indirizzoCerto(a.indirizzo))) {
     valori.store_address = a.citta && !a.indirizzo.toLowerCase().includes(a.citta.toLowerCase()) ? `${a.indirizzo}, ${a.citta}` : a.indirizzo;
   }

@@ -157,14 +157,24 @@ export async function leggiSuMyCity(db: SupabaseClient): Promise<{ clienti: Clie
       righe.push(...pagina);
       if (pagina.length < 1000) break;
     }
+    // 3/12/2026 (collaudo) — Archivio e abbonamenti a pagine, come i profili: PostgREST dà al massimo 1000 righe, e oltre
+    // quella soglia un negozio archiviato sarebbe tornato verde.
     const archiviate = new Set<string>();
-    const arch = await db.from('attivita_archiviate').select('id_attivita').is('riaperta_il', null);
-    if (arch.error) { logger.error('[agente-clienti] negozi su MyCity: lettura dell\'archivio non riuscita, nessun verde', { errore: arch.error.message }); return senzaVerdi; }
-    for (const a of (arch.data ?? []) as Riga[]) archiviate.add(String(a.id_attivita));
+    for (let da = 0; da < 50000; da += 1000) {
+      const arch = await db.from('attivita_archiviate').select('id, id_attivita').is('riaperta_il', null).order('id', { ascending: true }).range(da, da + 999);
+      if (arch.error) { logger.error('[agente-clienti] negozi su MyCity: lettura dell\'archivio non riuscita, nessun verde', { errore: arch.error.message }); return senzaVerdi; }
+      const pagina = (arch.data ?? []) as Riga[];
+      for (const a of pagina) archiviate.add(String(a.id_attivita));
+      if (pagina.length < 1000) break;
+    }
     const conAbbonamento = new Set<string>();
-    const abb = await db.from('abbonamenti_servizi').select('seller_id, stato').in('stato', ['active', 'past_due']);
-    if (abb.error) logger.error('[agente-clienti] negozi su MyCity: lettura degli abbonamenti non riuscita, link alla vetrina solo per chi è visibile senza abbonamento', { errore: abb.error.message });
-    for (const a of (abb.data ?? []) as Riga[]) conAbbonamento.add(String(a.seller_id));
+    for (let da = 0; da < 50000; da += 1000) {
+      const abb = await db.from('abbonamenti_servizi').select('id, seller_id, stato').in('stato', ['active', 'past_due']).order('id', { ascending: true }).range(da, da + 999);
+      if (abb.error) { logger.error('[agente-clienti] negozi su MyCity: lettura degli abbonamenti non riuscita, link alla vetrina solo per chi è visibile senza abbonamento', { errore: abb.error.message }); break; }
+      const pagina = (abb.data ?? []) as Riga[];
+      for (const a of pagina) conAbbonamento.add(String(a.seller_id));
+      if (pagina.length < 1000) break;
+    }
     const clienti = righe
       .filter((r) => !archiviate.has(String(r.id)))
       .map((r) => suMyCity(r, r.visibile_senza_abbonamento === true || conAbbonamento.has(String(r.id))))
@@ -196,8 +206,15 @@ export function chiaveDellaMappa(link: unknown): string | null {
   return `${pulisciTesto(decodifica(u.pathname)).replace(/\/+$/, '')}?${pulisciTesto(cercato)}`;
 }
 
-/** Le parole dell'indirizzo che non dicono niente su quale attività sia: non servono a cercare la riga. */
-const PAROLE_DEL_LINK = new Set(['https', 'www', 'google', 'com', 'maps', 'search', 'place', 'api', 'query', 'piacenza']);
+/**
+ * Le parole del link che non dicono niente su quale attività sia: non servono a cercare la riga. Dal collaudo del 3/12
+ * anche «italia», «via», «pc» e simili: con «italia» come pezzo cercato tornavano più di 500 righe e il tetto tagliava
+ * quella giusta («Da Mo, Via Po 1, 29121 Piacenza PC, Italia»).
+ */
+const PAROLE_DEL_LINK = new Set([
+  'https', 'www', 'google', 'com', 'maps', 'search', 'place', 'api', 'query', 'data', 'piacenza', 'pc', 'italia', 'italy', 'it',
+  'via', 'viale', 'piazza', 'piazzale', 'corso', 'strada', 'stradone', 'vicolo', 'largo', 'borgo', 'localita', 'frazione',
+]);
 
 /**
  * La posizione di un'attività, riletta dal server dalla riga della mappa (mai dal browser). L'agente apre la scheda dal
@@ -212,13 +229,15 @@ export async function posizioneDallaMappa(db: SupabaseClient, linkMaps: string |
   if (!chiave || !linkMaps) return null;
   let u: URL;
   try { u = new URL(linkMaps.trim()); } catch { return null; }
-  // Il pezzo più lungo fatto solo di lettere e cifre semplici: un accento o un apostrofo spezzano la parola, così il pezzo
-  // c'è uguale in tutti e due i modi di scrivere il link («caff» sta in «Caff%C3%A8» e in «caffe»).
+  // Si cercano TUTTI i pezzi del nome, nel loro ordine («%da%mo%po%»): un pezzo è fatto solo di lettere e cifre semplici,
+  // e un accento o un apostrofo lo spezzano, così c'è uguale in tutti e due i modi di scrivere il link («caff» sta in
+  // «Caff%C3%A8» e in «caffe»). Niente pezzi di sole cifre (il CAP, il civico: «%2C%20» ne contiene) e niente parole del
+  // link. Prima si cercava solo il pezzo più lungo, e «italia» o «via» prendevano quasi tutta la fila (collaudo del 3/12).
   const testo = `${decodifica(u.pathname)} ${u.searchParams.get('query') ?? u.searchParams.get('q') ?? ''}`.toLowerCase();
-  const pezzo = testo.split(/[^a-z0-9]+/).filter((p) => p.length >= 3 && !PAROLE_DEL_LINK.has(p)).sort((x, y) => y.length - x.length)[0];
+  const pezzi = testo.split(/[^a-z0-9]+/).filter((p) => p.length >= 2 && !/^\d+$/.test(p) && !PAROLE_DEL_LINK.has(p)).slice(0, 12);
   const domanda = db.from('clienti_da_visitare').select('mappa, lat, lon');
-  const { data, error } = pezzo
-    ? await domanda.ilike('mappa', `%${pezzo}%`).limit(500)
+  const { data, error } = pezzi.length
+    ? await domanda.ilike('mappa', `%${pezzi.join('%')}%`).limit(1000)
     : await domanda.in('mappa', [...new Set([linkMaps, linkMaps.replace(/%27/gi, "'"), linkMaps.replace(/'/g, '%27')])]).limit(20);
   if (error) { logger.error('[agente-aggiungi] posizione dalla mappa non letta', { errore: error.message }); return null; }
   const righe = ((data ?? []) as Riga[]).filter((r) => chiaveDellaMappa(r.mappa) === chiave);

@@ -143,7 +143,10 @@ export function conti(visibili: Cliente[]) {
  *    6 lettere, e non un mestiere, un luogo, un nome di persona, una via o una parola di richiamo («antica», «sapori»).
  *    La vicinanza da sola non basta più: col secondo collaudo, a 40 m e coi nomi diversi, l'avviso usciva per tutti i vicini
  *    del centro, e la Torrefazione Pelizzeni veniva avvisata come «Pane Quotidiano».
- *  · Fra più negozi col nome giusto vince quello con più parole in comune, poi il più vicino.
+ *  · DUE NOMI UGUALI bastano sempre (collaudo del 3/12): «Bar Roma», «Da Gino», «Caffè Duomo» sono fatti di parole corte o
+ *    comuni, e senza questa regola non davano più l'avviso nemmeno a 2 m. Uguali vuol dire uguali senza maiuscole, accenti,
+ *    apostrofi e punteggiatura («L'Angolo del Pane» e «L’Angolo del Pane»).
+ *  · Fra più negozi col nome giusto vince il nome uguale, poi quello con più parole in comune, poi il più vicino.
  *  · Stesso nome ma oltre 1,5 km, con la posizione di tutti e due: è un altro posto, nessun avviso.
  */
 export const DISTANZA_MASSIMA_OMONIMO_M = 1500;
@@ -167,14 +170,25 @@ const GENERICHE = new Set([
   'famiglia', 'giardino', 'cantina', 'market', 'express', 'piccolo', 'piccola', 'grande', 'nuovo', 'nuova', 'vecchio', 'vecchia',
   'store', 'service', 'servizi', 'center', 'gourmet', 'prodotti', 'tipici', 'tipico', 'specialita', 'biologico', 'naturale', 'natura',
   'golosita', 'qualita', 'corner', 'emozioni', 'bonta', 'dolcezze', 'mondo', 'gusto', 'gusti', 'casa',
+  // dal collaudo del 3/12: altri mestieri, cucine e luoghi che davano avvisi falsi («Tabacchi Rossi» ~ «Bar Tabacchi Verdi»)
+  'tabacchi', 'sartoria', 'sarto', 'napoletana', 'napoletano', 'estetico', 'estetica', 'antonino', 'cavalli', 'cinese', 'cinesi',
+  'barber', 'barbershop', 'locanda', 'fornaio', 'fornai', 'friggitoria', 'kebab', 'sushi', 'giapponese', 'indiano', 'indiana',
+  'pizzeria', 'piadineria', 'creperia', 'yogurteria', 'cioccolateria', 'focacceria', 'vineria', 'spaghetteria', 'hamburgeria',
+  'lounge', 'family', 'beauty', 'nails', 'wellness', 'fitness', 'consulenze', 'onoranze', 'funebri', 'autoscuola', 'scuola',
+  'sant', 'santa', 'santo', 'savino', 'giuliana', 'raimondo', 'eufemia', 'francesco', 'agostino', 'sisto', 'cortemaggiore',
+  'pontenure', 'podenzano', 'rivergaro', 'castelsangiovanni', 'fiorenzuola', 'bobbio', 'gossolengo', 'rottofreno', 'caorso',
+  // i cognomi più comuni a Piacenza e in Italia: da soli non dicono quale negozio sia
+  'ferrari', 'bianchi', 'romano', 'colombo', 'marino', 'giordano', 'mancini', 'lombardi', 'barbieri', 'fontana', 'santoro',
+  'mariani', 'rinaldi', 'caruso', 'ferrara', 'martini', 'gentile', 'martinelli', 'vitale', 'coppola', 'bertuzzi', 'bersani',
+  'molinari', 'ferrero', 'cattaneo', 'guerra', 'grassi', 'pellegrini', 'carbone', 'russo', 'esposito', 'ricci', 'marchi',
   // nomi di persona
   'giovanni', 'giuseppe', 'antonio', 'francesco', 'andrea', 'stefano', 'roberto', 'alessandro', 'massimo', 'claudio', 'franco',
   'angelo', 'davide', 'simone', 'matteo', 'lorenzo', 'michele', 'daniele', 'gianni', 'sergio', 'enrico', 'giorgio', 'alberto',
   'maurizio', 'luciano', 'giulia', 'francesca', 'chiara', 'silvia', 'barbara', 'patrizia', 'cristina', 'monica', 'sabrina',
   'federica', 'valentina', 'alessandra', 'roberta', 'daniela', 'giovanna', 'elisabetta', 'raffaella', 'rosanna',
 ]);
-const parole = (nome: string) =>
-  new Set(nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 6 && !GENERICHE.has(w)));
+const semplice = (nome: string) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const parole = (nome: string) => new Set(semplice(nome).split(' ').filter((w) => w.length >= 6 && !GENERICHE.has(w)));
 
 /** Per ogni voce della fila ancora da visitare: il nome del negozio su MyCity che forse è lo stesso. */
 export function forseGiaSuMyCity(clienti: Cliente[]): Map<string, string> {
@@ -182,14 +196,17 @@ export function forseGiaSuMyCity(clienti: Cliente[]): Map<string, string> {
   const trovati = new Map<string, string>();
   if (!dentro.length) return trovati;
   const paroleDentro = dentro.map((d) => parole(d.nome));
+  const nomiDentro = dentro.map((d) => semplice(d.nome));
   for (const c of clienti) {
     if (c.suMyCity || c.stato === 'esclusa') continue;
     const mie = parole(c.nome);
-    if (!mie.size) continue;
+    const mioNome = semplice(c.nome);
+    if (!mie.size && !mioNome) continue;
     let migliore: { nome: string; comuni: number; m: number } | null = null;
     dentro.forEach((d, i) => {
-      const comuni = [...mie].filter((w) => paroleDentro[i].has(w)).length;
-      if (!comuni) return; // il nome conta per primo: senza una parola in comune, la vicinanza non basta
+      // Il nome uguale vale più di qualunque numero di parole in comune.
+      const comuni = mioNome && mioNome === nomiDentro[i] ? Number.MAX_SAFE_INTEGER : [...mie].filter((w) => paroleDentro[i].has(w)).length;
+      if (!comuni) return; // il nome conta per primo: senza un nome uguale o una parola in comune, la vicinanza non basta
       const m = c.lat !== null && c.lon !== null && d.lat !== null && d.lon !== null
         ? metriFra({ lat: c.lat, lon: c.lon }, { lat: d.lat, lon: d.lon }) : null;
       if (m !== null && m > DISTANZA_MASSIMA_OMONIMO_M) return;

@@ -16,7 +16,7 @@ const disegno = (cat: Categoria) => {
   if (!disegni.has(cat)) disegni.set(cat, renderToStaticMarkup(createElement(ICONE[cat], { size: 16, color: '#FFFFFF', strokeWidth: 2.25, 'aria-hidden': true })));
   return disegni.get(cat)!;
 };
-const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 /** Il segnaposto: l'icona della categoria su un tondo del colore dello stato. */
 export function htmlSegnaposto(nome: string, cat: Categoria, colore: Colore, scelto: boolean): string {
@@ -94,7 +94,9 @@ export default function MappaClienti({ clienti, scelto, onScegli, io }: Props) {
         const html = c.suMyCity ? htmlSegnapostoMyCity(c.nome, sua) : htmlSegnaposto(c.nome, categoriaDi(c), coloreDi(c), sua);
         const icon = L.divIcon({ className: '', html, iconSize: [lato, lato], iconAnchor: [lato / 2, lato / 2] });
         const p = L.marker([c.lat, c.lon], { icon, title: c.nome, alt: c.nome, keyboard: true, zIndexOffset: sua ? 1000 : 0 });
-        p.bindTooltip(c.nome, { direction: 'top' });
+        // 3/12/2026 (collaudo) — Leaflet mette il testo del fumetto come HTML: il nome viene da OpenStreetMap e da chi
+        // iscrive, quindi passa da `esc` come quello dentro il segnaposto.
+        p.bindTooltip(esc(c.nome), { direction: 'top' });
         p.on('click', () => scegli.current(c.osm));
         p.addTo(g);
         punti.push([c.lat, c.lon]);

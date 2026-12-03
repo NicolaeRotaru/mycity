@@ -152,6 +152,10 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
       if (fatto.perche === 'rifiutata') return ApiErrors.conflict('Nicola ha rifiutato questa attività in Admin → Utenti: non è su MyCity e da qui non si riapre. Se va ripresa, scrivi a Nicola.');
       return ApiErrors.conflict('Questa attività ha già accettato il preventivo: è già su MyCity.');
     }
+    if (fatto.motivo === 'omonimo') {
+      logger.warn('[agente-aggiungi] omonimo con un’altra via: non iscritta', { dettaglio: fatto.dettaglio });
+      return ApiErrors.conflict(`Su MyCity c’è già un’attività «${attivita.nome}» con un altro indirizzo. Per non mescolare due negozi diversi, scrivi a Nicola.`);
+    }
     logger.error('[agente-aggiungi] iscrizione non riuscita', { dettaglio: fatto.dettaglio });
     return ApiErrors.unavailable('Non sono riuscito ad aggiungere l’attività. Riprova fra poco.');
   }
