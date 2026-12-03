@@ -227,7 +227,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
     return (
       <section className={c('riquadro')} aria-labelledby="conferma-aggiungi">
         <h2 id="conferma-aggiungi">Il titolare di {nome} ha detto sì?</h2>
-        <p>Il sito aggiunge l’attività, nascosta, e crea il suo link. Con un abbonamento sblocca subito la sua pagina. Quello che segni qui il titolare lo trova segnato sul link e non lo può cambiare, anche «Nessuno». Se scegli un abbonamento e lasci vuoti i servizi, i servizi li sceglie lui.</p>
+        <p>Il sito aggiunge l’attività, nascosta, e crea il suo link. Con un abbonamento sblocca subito la sua pagina. Quello che segni qui il titolare lo trova segnato sul link e non lo può cambiare, anche se non scegli un abbonamento. Se scegli un abbonamento e lasci vuoti i servizi, i servizi li sceglie lui.</p>
         <fieldset className={c('fasce')} disabled={fase === 'invio'}>
           <legend>Lo mettiamo su MyCity?</legend>
           <span className={c('nota')}>Gratis: vende col {PERCENTO_SUL_VENDUTO} su quello che vende tramite MyCity. Non esclude l’abbonamento.</span>
@@ -245,8 +245,8 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
         <fieldset className={c('fasce')} disabled={fase === 'invio'}>
           <legend>Che abbonamento ha scelto?</legend>
           <label className={c(fascia === null ? 'fascia scelta' : 'fascia')}>
+            {/* 3/12/2026 — Nicola: via la parola «Nessuno», che sul telefono andava a capo lettera per lettera. Resta la spiegazione. */}
             <input type="radio" name={`fascia-${lavoro}`} value="nessuno" checked={fascia === null} onChange={() => setFascia(null)} />
-            <span><b>Nessuno</b></span>
             <span className={c('nota')}>solo MyCity: dal link il titolare non lo aggiunge</span>
           </label>
           {ID_FASCE.map((id) => (

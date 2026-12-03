@@ -145,10 +145,6 @@ export default function PaginaAgente() {
     }
   }
 
-  async function incolla() {
-    try { const t = await navigator.clipboard.readText(); if (t) setTesto(t.trim()); } catch { /* il telefono non lo permette: si incolla a mano */ }
-  }
-
   const percento = fase === 'leggo' ? Math.min(12, secondi * 3) : fase === 'cerca' ? Math.min(95, 12 + secondi * 1.4) : 100;
   const passo = (soglia: number) => (secondi >= soglia ? 'fatto' : 'ora');
 
@@ -179,11 +175,9 @@ export default function PaginaAgente() {
             </div>
             <div className={c('casella')}>
               <label htmlFor="link">Link di Google Maps</label>
-              <div className={c('rigaCerca')}>
-                <input id="link" className={c('campo')} type="text" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false}
-                  placeholder="https://maps.app.goo.gl/…" value={testo} onChange={(e) => setTesto(e.target.value)} />
-                <button type="button" className={c('bottone secondario')} onClick={incolla}>Incolla</button>
-              </div>
+              {/* 3/12/2026 — Nicola: via il bottone «Incolla». Il link si incolla nella casella, come gli altri. */}
+              <input id="link" className={c('campo')} type="text" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false}
+                placeholder="https://maps.app.goo.gl/…" value={testo} onChange={(e) => setTesto(e.target.value)} />
             </div>
             <div className={c('casella')}>
               <label htmlFor="social">Social</label>
