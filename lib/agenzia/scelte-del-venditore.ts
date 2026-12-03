@@ -102,7 +102,7 @@ export function sceltaDelTitolareRifiutata(
 /**
  * Il «su MyCity» mandato dal titolare si può prendere? Due casi che `sceltaDelTitolareRifiutata` non vede (collaudo del
  * 2/12): il profilo non si è letto (allora il `null` non vuol dire «lo sceglie il titolare»), o manca la colonna della
- * 999zl (allora il «no» non si può scrivere, e accettarlo vorrebbe dire metterlo in vetrina lo stesso). `mycity` assente:
+ * 999zm (allora il «no» non si può scrivere, e accettarlo vorrebbe dire metterlo in vetrina lo stesso). `mycity` assente:
  * niente da controllare.
  */
 export function mycityNonAccettabile(p: { mycityNonLetto?: boolean; senzaColonnaMyCity?: boolean }, mycity: boolean | undefined): string | null {

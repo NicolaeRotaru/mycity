@@ -1,4 +1,4 @@
--- 999zl — Su MyCity e i servizi non si escludono: una colonna per dire sì o no al marketplace (02/12/2026).
+-- 999zm — Su MyCity e i servizi non si escludono: una colonna per dire sì o no al marketplace (02/12/2026).
 --
 -- Nicola, 02/12/2026, in chat all'AD, guardando il modulo del venditore e il link del preventivo: «si può selezionare
 -- MyCity o i servizi, ma uno non esclude l'altro». Le scelte sono tre e indipendenti: il negozio su MyCity (gratis, col
@@ -22,7 +22,8 @@
 --     `su_mycity` vero si vede anche senza abbonamento, perché MyCity è gratis. Con `su_mycity` vuoto vale la regola
 --     di prima, uguale.
 --
--- NUMERO. «999zl» viene dopo «999zk_» nell'ordine di byte (LC_ALL=C sort), come chiede «Migrazioni a mano».
+-- NUMERO. «999zm» viene dopo «999zl_» nell'ordine di byte (LC_ALL=C sort), come chiede «Migrazioni a mano». Era «999zl»: il 3/12 alle 02:20
+-- è passato a «999zm» perché la 999zl è andata ai debiti dei negozi (mycity#411), unita prima.
 -- SI PUÒ RIESEGUIRE: la colonna si aggiunge solo se manca, la funzione si riscrive uguale.
 -- NON si applica a mano da sola: la lancia Nicola, o l'AD con la sua firma.
 -- SENZA QUESTA MIGRAZIONE il sito funziona come prima: «No, solo i servizi» non si può scegliere (il server lo rifiuta
@@ -37,7 +38,7 @@ BEGIN;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS su_mycity boolean;
 
 COMMENT ON COLUMN public.profiles.su_mycity IS
-  'Sul marketplace MyCity sì (true) o no (false, solo i servizi); NULL se nessuno l''ha detto. Indipendente dall''abbonamento ai servizi e da visibile_senza_abbonamento (che apre anche scheda e pagella). Lo scrive solo il server (lib/agenzia/solo-mycity.ts). Migrazione 999zl, 02/12/2026.';
+  'Sul marketplace MyCity sì (true) o no (false, solo i servizi); NULL se nessuno l''ha detto. Indipendente dall''abbonamento ai servizi e da visibile_senza_abbonamento (che apre anche scheda e pagella). Lo scrive solo il server (lib/agenzia/solo-mycity.ts). Migrazione 999zm, 02/12/2026.';
 
 -- ② La vetrina: la regola della 999zi, più il sì e il no ------------------------------------------------
 CREATE OR REPLACE FUNCTION public.negozio_in_vetrina(p_id uuid)
@@ -66,6 +67,6 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.negozio_in_vetrina(uuid) IS
-  'Il negozio si vede sul marketplace: venditore approvato, non archiviato (999zi), non «solo i servizi» (su_mycity falso, 999zl), E (su MyCity per scelta, 999zl / già online prima del 24/11/2026 o entrato gratis, 709 / abbonamento ai servizi active o past_due). Modalità demo, migrazione 709.';
+  'Il negozio si vede sul marketplace: venditore approvato, non archiviato (999zi), non «solo i servizi» (su_mycity falso, 999zm), E (su MyCity per scelta, 999zm / già online prima del 24/11/2026 o entrato gratis, 709 / abbonamento ai servizi active o past_due). Modalità demo, migrazione 709.';
 
 COMMIT;

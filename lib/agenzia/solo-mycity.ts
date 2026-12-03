@@ -43,7 +43,7 @@ export const eSoloMyCity = (v: unknown): v is SoloMyCity => v === SOLO_MYCITY;
 
 /**
  * 2/12/2026 — Nicola: «si può selezionare MyCity o i servizi, ma uno non esclude l'altro» (lib/agenzia/scelte-del-venditore.ts).
- * Su MyCity sì o no è una scelta a sé, scritta sul profilo in `su_mycity` (migrazione 999zl): vero = sul marketplace,
+ * Su MyCity sì o no è una scelta a sé, scritta sul profilo in `su_mycity` (migrazione 999zm): vero = sul marketplace,
  * falso = solo i servizi (non si vede nemmeno con un abbonamento), vuoto = nessuno l'ha detto.
  *
  * `visibile_senza_abbonamento` (709) NON vuol dire «sì»: apre anche la scheda del cliente e la pagella, che sono a
@@ -55,7 +55,7 @@ export const eSoloMyCity = (v: unknown): v is SoloMyCity => v === SOLO_MYCITY;
  * Il segno lo scrive l'agente quando preme «Sì, aggiungi», o il titolare dal link se il venditore l'aveva lasciato
  * vuoto. Vero se è scritto. Non lancia mai.
  *
- * Senza la 999zl nel database: il «sì» senza abbonamento si scrive come l'1/12; il «sì» con l'abbonamento non ha niente
+ * Senza la 999zm nel database: il «sì» senza abbonamento si scrive come l'1/12; il «sì» con l'abbonamento non ha niente
  * da scrivere (il negozio si vede finché l'abbonamento è in corso, come prima); il «no» non si può scrivere (falso). Le
  * rotte il «no» lo rifiutano prima, con `colonnaSuMyCityPresente`.
  */
@@ -74,7 +74,7 @@ export async function segnaSuMyCity(
       return false;
     }
     if (!suMyCity) {
-      logger.warn('[solo-mycity] «non su MyCity» non scritto: manca la migrazione 999zl', { idAttivita });
+      logger.warn('[solo-mycity] «non su MyCity» non scritto: manca la migrazione 999zm', { idAttivita });
       return false;
     }
     if (conAbbonamento) return true;
@@ -87,13 +87,13 @@ export async function segnaSuMyCity(
   }
 }
 
-/** La colonna della 999zl non c'è ancora (PostgREST o Postgres). */
+/** La colonna della 999zm non c'è ancora (PostgREST o Postgres). */
 function colonnaSuMyCityMancante(e: { code?: string; message?: string }): boolean {
   return e.code === 'PGRST204' || e.code === '42703' || (/su_mycity/.test(e.message ?? '') && /column|colonna|schema/i.test(e.message ?? ''));
 }
 
 /**
- * C'è la colonna `su_mycity` (999zl)? Senza, «No, solo i servizi» non si può scrivere, e chi chiama lo rifiuta prima
+ * C'è la colonna `su_mycity` (999zm)? Senza, «No, solo i servizi» non si può scrivere, e chi chiama lo rifiuta prima
  * di iscrivere o confermare: meglio un no detto subito che un «no» che sul link diventa «sì» (collaudo del 2/12).
  * Una lettura caduta per un altro motivo non blocca: vale «sì», e se poi la scrittura non riesce, l'avviso lo dice.
  */
@@ -112,13 +112,13 @@ export type SceltaMyCityLetta = {
   suMyCity: boolean | null;
   /** Falso se la lettura è caduta: chi controlla non deve fidarsi del `null`. */
   letta: boolean;
-  /** Falso se manca la colonna della 999zl: il «no» non si può scrivere. */
+  /** Falso se manca la colonna della 999zm: il «no» non si può scrivere. */
   colonna: boolean;
 };
 
 /**
  * Legge `su_mycity`; se è vuoto, `visibile_senza_abbonamento` vero vale «sì» (entrato gratis dall'1/12, o online da
- * prima della modalità demo). Senza la 999zl legge solo quello.
+ * prima della modalità demo). Senza la 999zm legge solo quello.
  */
 export async function leggiSceltaMyCity(admin: SupabaseClient, idAttivita: string): Promise<SceltaMyCityLetta> {
   try {

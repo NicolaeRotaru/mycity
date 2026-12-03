@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { logger } from '@/lib/logger';
+import { dentroLAreaServita } from '@/lib/ordini/zona-di-consegna';
 
 /**
  * LA MAPPA DEI CLIENTI DA VISITARE — 28/11/2026 (migrazione 999i).
@@ -53,6 +55,10 @@ export type Cliente = {
   presa: Presa;
   /** Solo per l'admin: l'email dell'agente che l'ha presa. */
   presaDa?: string | null;
+  /** 1/12/2026 — Vero se l'attività è già un negozio iscritto a MyCity: non serve visitarla (vedi `suMyCity`). */
+  suMyCity?: boolean;
+  /** Il link alla vetrina pubblica, solo se il negozio si vede in pubblico (`/store/<id>`). */
+  vetrina?: string | null;
 };
 
 const COLONNE = 'osm, nome, tipo, segmento, indirizzo, telefono, sito, lat, lon, distanza_m, punteggio, perche, offerta, mappa, dossier, settimana, in_fila, prenotata_da, stato';
@@ -89,8 +95,162 @@ export function perIlTelefono(r: Riga, chi: Chi, emailDi: Map<string, string> = 
   return c;
 }
 
-/** Tutta la mappa, per un agente o per l'admin. Lancia per un guasto (tabella mancante, database giù). */
-export async function leggiClienti(db: SupabaseClient, chi: Chi): Promise<Cliente[]> {
+/**
+ * «GIÀ SU MYCITY» — 1/12/2026. Nicola: la strategia ora è inserire tutte le attività di Piacenza (MyCity gratis); l'agente
+ * deve vedere chi è già dentro per non tornarci, e Nicola vede quanti ne sono entrati. Si leggono dalla tabella `profiles`
+ * (role = seller), con le stesse coordinate che usa la pagina «Vicino a te» (store_lat, store_lng).
+ *  · «Già su MyCity» = ogni negozio iscritto e non archiviato, anche se nascosto o in attesa di approvazione (entrato con
+ *    «Solo MyCity»): così nessuno lo reinserisce due volte. Un negozio rifiutato non è entrato, e non c'è.
+ *  · I negozi di prova non contano: le 16 semine di seeds/001 (id `11111111-1111-1111-1111-…`: Casa Linda e gli altri) e
+ *    quelli che Nicola chiama «PROVA - …» (nome che inizia con «prova»). Nella tabella non c'è una colonna «demo»: sono i
+ *    due soli segni sicuri. (Regola più larga: a collaudo del 1/12 sui dati veri c'era «PROVA - Raquel Cafè», approvato.)
+ *  · Una posizione fuori dall'area servita (migrazione 999q: 0/0, latitudine e longitudine invertite) non va sulla mappa:
+ *    il negozio resta solo in lista, e non sposta l'inquadratura.
+ *  · Niente dati personali: solo nome, tipo, indirizzo e coordinate del negozio. Il link alla vetrina c'è solo se la regola
+ *    unica `negozio_in_vetrina` (709 e 999zi) la mostra: `is_approved` vero (anche con `approval_status` «rejected»: la
+ *    regola guarda solo `is_approved`), non archiviato, e col segno «visibile senza abbonamento» o un abbonamento attivo.
+ */
+export const ID_NEGOZI_DI_PROVA = '11111111-1111-1111-1111-';
+
+/** «PROVA - Raquel Cafè»: un negozio fatto per provare, non un'attività vera. */
+const NOME_DI_PROVA = /^\s*prova\b/i;
+
+export function suMyCity(r: Riga, inVetrina: boolean): Cliente | null {
+  const id = typeof r.id === 'string' ? r.id : '';
+  const nome = testo(r.store_name);
+  if (!id || !nome) return null;
+  if (id.startsWith(ID_NEGOZI_DI_PROVA) || NOME_DI_PROVA.test(nome)) return null;
+  // Rifiutato e mai approvato = non è entrato. Approvato (is_approved) è in vetrina anche se rifiutato dopo: è dentro.
+  if (r.role !== 'seller' || (r.approval_status === 'rejected' && r.is_approved !== true)) return null;
+  let lat = numero(r.store_lat), lon = numero(r.store_lng);
+  if (lat === null || lon === null || !dentroLAreaServita(lat, lon)) { lat = null; lon = null; }
+  return {
+    osm: `mycity/${id}`, nome, tipo: testo(r.business_type_detail) ?? testo(r.business_type), segmento: null,
+    indirizzo: testo(r.store_address), telefono: null, sito: null, lat, lon, distanzaM: null, punteggio: null,
+    perche: null, offerta: null, mappa: null, dossier: null, settimana: null, inFila: true,
+    stato: 'iscritta', presa: 'libera', suMyCity: true,
+    vetrina: inVetrina && r.is_approved === true ? `/store/${id}` : null,
+  };
+}
+
+/**
+ * Non fa cadere la mappa, ma i guasti si scrivono nel registro (prima erano muti) e si cade dalla parte prudente:
+ *  · profili illeggibili: nessun verde (la pagina resta quella di prima);
+ *  · archivio illeggibile: nessun verde, perché non si sa quali negozi sono archiviati e uno archiviato non deve tornare
+ *    verde né avere il link alla vetrina; meglio nessun verde che uno falso;
+ *  · abbonamenti illeggibili: i verdi restano, ma il link alla vetrina c'è solo per chi ha il segno «visibile senza
+ *    abbonamento» (che da solo basta a metterlo in vetrina).
+ */
+/** 3/12/2026 (terzo giro) — Quello che la pagina scrive quando i negozi già su MyCity non si leggono: prima spariva tutto in silenzio. */
+export const AVVISO_SU_MYCITY = 'Non riesco a leggere i negozi già su MyCity: i segnaposto verdi per ora non si vedono. Prima di andare da un negozio, controlla che non sia già dentro. Riprova fra poco.';
+
+export async function leggiSuMyCity(db: SupabaseClient): Promise<{ clienti: Cliente[]; avviso: string | null }> {
+  const senzaVerdi = { clienti: [] as Cliente[], avviso: AVVISO_SU_MYCITY };
+  try {
+    const righe: Riga[] = [];
+    for (let da = 0; da < 20000; da += 1000) {
+      const { data, error } = await db.from('profiles')
+        .select('id, role, store_name, store_address, store_lat, store_lng, business_type, business_type_detail, is_approved, approval_status, visibile_senza_abbonamento')
+        .eq('role', 'seller').order('id', { ascending: true }).range(da, da + 999);
+      if (error) { logger.error('[agente-clienti] negozi su MyCity: lettura dei profili non riuscita', { errore: error.message }); return senzaVerdi; }
+      const pagina = (data ?? []) as Riga[];
+      righe.push(...pagina);
+      if (pagina.length < 1000) break;
+    }
+    // 3/12/2026 (collaudo) — Archivio e abbonamenti a pagine, come i profili: PostgREST dà al massimo 1000 righe, e oltre
+    // quella soglia un negozio archiviato sarebbe tornato verde.
+    const archiviate = new Set<string>();
+    for (let da = 0; da < 50000; da += 1000) {
+      const arch = await db.from('attivita_archiviate').select('id, id_attivita').is('riaperta_il', null).order('id', { ascending: true }).range(da, da + 999);
+      if (arch.error) { logger.error('[agente-clienti] negozi su MyCity: lettura dell\'archivio non riuscita, nessun verde', { errore: arch.error.message }); return senzaVerdi; }
+      const pagina = (arch.data ?? []) as Riga[];
+      for (const a of pagina) archiviate.add(String(a.id_attivita));
+      if (pagina.length < 1000) break;
+    }
+    const conAbbonamento = new Set<string>();
+    for (let da = 0; da < 50000; da += 1000) {
+      const abb = await db.from('abbonamenti_servizi').select('id, seller_id, stato').in('stato', ['active', 'past_due']).order('id', { ascending: true }).range(da, da + 999);
+      if (abb.error) { logger.error('[agente-clienti] negozi su MyCity: lettura degli abbonamenti non riuscita, link alla vetrina solo per chi è visibile senza abbonamento', { errore: abb.error.message }); break; }
+      const pagina = (abb.data ?? []) as Riga[];
+      for (const a of pagina) conAbbonamento.add(String(a.seller_id));
+      if (pagina.length < 1000) break;
+    }
+    const clienti = righe
+      .filter((r) => !archiviate.has(String(r.id)))
+      .map((r) => suMyCity(r, r.visibile_senza_abbonamento === true || conAbbonamento.has(String(r.id))))
+      .filter((c): c is Cliente => c !== null);
+    return { clienti, avviso: null };
+  } catch (e) {
+    logger.error('[agente-clienti] negozi su MyCity: lettura non riuscita', { errore: String(e) });
+    return senzaVerdi;
+  }
+}
+
+/**
+ * LA CHIAVE DI UN LINK DELLA MAPPA — 3/12/2026 (terzo giro, difetto ①). Il flusso 16 scrive il link con
+ * `encodeURIComponent`, che lascia l'apostrofo dritto: «query=L'Angolo%20del%20Pane». La scheda lo rilegge con `new URL`,
+ * che lo riscrive «L%27Angolo»: confrontati lettera per lettera, i due link non erano mai uguali, e «L'Angolo del Pane»
+ * non prendeva mai la posizione. Qui si confronta quello che il link DICE, non come è scritto: percorso e testo cercato
+ * decodificati, apostrofi tipografici resi dritti, senza accenti, maiuscole e spazi doppi. Solo link di www.google.com/maps.
+ */
+const APOSTROFI = /[\u2018\u2019\u02bc\u00b4`]/g;
+const pulisciTesto = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(APOSTROFI, "'").toLowerCase().replace(/\s+/g, ' ').trim();
+const decodifica = (t: string) => { try { return decodeURIComponent(t); } catch { return t; } };
+
+export function chiaveDellaMappa(link: unknown): string | null {
+  if (typeof link !== 'string' || !link.trim() || link.length > 600) return null;
+  let u: URL;
+  try { u = new URL(link.trim()); } catch { return null; }
+  if (u.protocol !== 'https:' || u.hostname !== 'www.google.com' || !u.pathname.startsWith('/maps/')) return null;
+  const cercato = u.searchParams.get('query') ?? u.searchParams.get('q') ?? '';
+  return `${pulisciTesto(decodifica(u.pathname)).replace(/\/+$/, '')}?${pulisciTesto(cercato)}`;
+}
+
+/**
+ * Le parole del link che non dicono niente su quale attività sia: non servono a cercare la riga. Dal collaudo del 3/12
+ * anche «italia», «via», «pc» e simili: con «italia» come pezzo cercato tornavano più di 500 righe e il tetto tagliava
+ * quella giusta («Da Mo, Via Po 1, 29121 Piacenza PC, Italia»).
+ */
+const PAROLE_DEL_LINK = new Set([
+  'https', 'www', 'google', 'com', 'maps', 'search', 'place', 'api', 'query', 'data', 'piacenza', 'pc', 'italia', 'italy', 'it',
+  'via', 'viale', 'piazza', 'piazzale', 'corso', 'strada', 'stradone', 'vicolo', 'largo', 'borgo', 'localita', 'frazione',
+]);
+
+/**
+ * La posizione di un'attività, riletta dal server dalla riga della mappa (mai dal browser). L'agente apre la scheda dal
+ * pulsante «Analizza» della mappa, che porta il link di Google Maps: quel link è la chiave della riga di
+ * `clienti_da_visitare`. Una riga sola e dentro l'area servita (999q), altrimenti niente: non si inventa.
+ * Dal 3/12 la riga si cerca per chiave (`chiaveDellaMappa`): prima un pezzo del nome senza accenti né apostrofi, che il
+ * database cerca senza maiuscole, poi il confronto vero sulla chiave intera. Due righe con la stessa chiave (due «Bar
+ * Sport» senza via) restano «non so»: nessuna posizione.
+ */
+export async function posizioneDallaMappa(db: SupabaseClient, linkMaps: string | null | undefined): Promise<{ lat: number; lon: number } | null> {
+  const chiave = chiaveDellaMappa(linkMaps);
+  if (!chiave || !linkMaps) return null;
+  let u: URL;
+  try { u = new URL(linkMaps.trim()); } catch { return null; }
+  // Si cercano TUTTI i pezzi del nome, nel loro ordine («%da%mo%po%»): un pezzo è fatto solo di lettere e cifre semplici,
+  // e un accento o un apostrofo lo spezzano, così c'è uguale in tutti e due i modi di scrivere il link («caff» sta in
+  // «Caff%C3%A8» e in «caffe»). Niente pezzi di sole cifre (il CAP, il civico: «%2C%20» ne contiene) e niente parole del
+  // link. Prima si cercava solo il pezzo più lungo, e «italia» o «via» prendevano quasi tutta la fila (collaudo del 3/12).
+  const testo = `${decodifica(u.pathname)} ${u.searchParams.get('query') ?? u.searchParams.get('q') ?? ''}`.toLowerCase();
+  const pezzi = testo.split(/[^a-z0-9]+/).filter((p) => p.length >= 2 && !/^\d+$/.test(p) && !PAROLE_DEL_LINK.has(p)).slice(0, 12);
+  const domanda = db.from('clienti_da_visitare').select('mappa, lat, lon');
+  const { data, error } = pezzi.length
+    ? await domanda.ilike('mappa', `%${pezzi.join('%')}%`).limit(1000)
+    : await domanda.in('mappa', [...new Set([linkMaps, linkMaps.replace(/%27/gi, "'"), linkMaps.replace(/'/g, '%27')])]).limit(20);
+  if (error) { logger.error('[agente-aggiungi] posizione dalla mappa non letta', { errore: error.message }); return null; }
+  const righe = ((data ?? []) as Riga[]).filter((r) => chiaveDellaMappa(r.mappa) === chiave);
+  if (righe.length !== 1) return null;
+  const lat = numero(righe[0].lat), lon = numero(righe[0].lon);
+  return lat !== null && lon !== null && dentroLAreaServita(lat, lon) ? { lat, lon } : null;
+}
+
+/**
+ * Tutta la mappa, per un agente o per l'admin, con l'avviso da mostrare se i negozi già su MyCity non si leggono (3/12).
+ * Lancia per un guasto della fila (tabella mancante, database giù).
+ */
+export async function leggiMappa(db: SupabaseClient, chi: Chi): Promise<{ clienti: Cliente[]; avviso: string | null }> {
   const righe: Riga[] = [];
   // PostgREST restituisce al massimo 1000 righe per volta: si legge a pagine (la fila è circa 650, ma cresce).
   for (let da = 0; da < 20000; da += 1000) {
@@ -108,7 +268,13 @@ export async function leggiClienti(db: SupabaseClient, chi: Chi): Promise<Client
       emailDi = new Map(((data ?? []) as Riga[]).map((a) => [String(a.user_id), String(a.email)]));
     }
   }
-  return righe.map((r) => perIlTelefono(r, chi, emailDi));
+  const gia = await leggiSuMyCity(db);
+  return { clienti: [...righe.map((r) => perIlTelefono(r, chi, emailDi)), ...gia.clienti], avviso: gia.avviso };
+}
+
+/** Tutta la mappa, senza l'avviso (per chi non lo mostra). Lancia per un guasto. */
+export async function leggiClienti(db: SupabaseClient, chi: Chi): Promise<Cliente[]> {
+  return (await leggiMappa(db, chi)).clienti;
 }
 
 /** Per l'admin, la riga dopo un'azione con l'email di chi l'ha presa (senza, la pagina scriverebbe «un agente»). */

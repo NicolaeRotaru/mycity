@@ -37,7 +37,7 @@ const stato = vi.hoisted(() => ({
   flusso16: [] as Record<string, unknown>[],
   // 2/12/2026 — Il lavoro che la rotta lascia «dopo la risposta» (`after`): la prova lo aspetta con `finito()`.
   sospesi: [] as Promise<unknown>[],
-  // 2/12/2026 (collaudo) — Il database senza la colonna della 999zl, e gli abbonamenti ancora in corso.
+  // 2/12/2026 (collaudo) — Il database senza la colonna della 999zm, e gli abbonamenti ancora in corso.
   senzaColonna: false,
   abbonamentiInCorso: [] as { fascia: string }[],
 }));
@@ -537,7 +537,7 @@ describe('dal secondo collaudo del 2/12', () => {
 
 // 2/12/2026 — Nicola: «si può selezionare MyCity o i servizi, ma uno non esclude l'altro». Su MyCity sì o no è una
 // scelta a sé, scritta sul profilo (lib/agenzia/solo-mycity.ts): il titolare la trova sul link e non la cambia.
-// Collaudo del 2/12: il segno è `su_mycity` (999zl). `visibile_senza_abbonamento` apre anche scheda e pagella, che sono a
+// Collaudo del 2/12: il segno è `su_mycity` (999zm). `visibile_senza_abbonamento` apre anche scheda e pagella, che sono a
 // pagamento: si scrive vero solo per chi entra gratis («Solo MyCity»), come l'1/12.
 describe('2/12: su MyCity sì o no, insieme o senza abbonamento', () => {
   const sulProfilo = () => stato.portati.filter((p) => 'su_mycity' in p.valori).map((p) => p.valori);
@@ -579,8 +579,8 @@ describe('2/12: su MyCity sì o no, insieme o senza abbonamento', () => {
     expect(stato.sblocchi).toEqual([]);
   });
 
-  // Collaudo del 2/12, difetto 2: senza la 999zl il «no» non si scrive, e sul link diventava un sì già spuntato.
-  it('MyCity no senza la colonna della 999zl: 503, lo dice, e niente si iscrive; il sì passa', async () => {
+  // Collaudo del 2/12, difetto 2: senza la 999zm il «no» non si scrive, e sul link diventava un sì già spuntato.
+  it('MyCity no senza la colonna della 999zm: 503, lo dice, e niente si iscrive; il sì passa', async () => {
     stato.senzaColonna = true;
     const r = await premi({ lavoro: LAVORO, mycity: false, fascia: 'base', servizi: ['social'] });
     expect(r.status).toBe(503);

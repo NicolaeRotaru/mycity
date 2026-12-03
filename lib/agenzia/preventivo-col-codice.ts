@@ -88,7 +88,7 @@ export type PreventivoColCodice = {
   suMyCity?: boolean | null;
   /** 2/12 (collaudo) — Il profilo non si è potuto leggere: il `null` di `suMyCity` non vuol dire «nessuno l'ha detto». */
   mycityNonLetto?: boolean;
-  /** 2/12 — Manca la colonna della 999zl: «non su MyCity» non si può scrivere, e le rotte lo rifiutano. */
+  /** 2/12 — Manca la colonna della 999zm: «non su MyCity» non si può scrivere, e le rotte lo rifiutano. */
   senzaColonnaMyCity?: boolean;
 };
 
@@ -378,7 +378,7 @@ export async function accettaPreventivoColCodice(input: {
       ...(mycitySegnato
         ? []
         : [suMyCity === false
-          ? 'ATTENZIONE: il segno «non su MyCity» non si è scritto (manca la migrazione 999zl?): approvato, si vedrebbe sul marketplace col suo abbonamento. Sistemalo prima di approvarlo.'
+          ? 'ATTENZIONE: il segno «non su MyCity» non si è scritto (manca la migrazione 999zm?): approvato, si vedrebbe sul marketplace col suo abbonamento. Sistemalo prima di approvarlo.'
           : 'ATTENZIONE: il segno «su MyCity» non si è scritto: senza abbonamento attivo resterebbe nascosto anche dopo l’approvazione. Sistemalo a mano.']),
       ...(gratis ? [] : [serviziValidi ? `Servizi confermati: ${serviziValidi.map((x) => ETICHETTE_SERVIZI[x]).join(', ')}.` : 'Servizi: tutti e quattro (nessuna scelta).']),
       ...(gratis

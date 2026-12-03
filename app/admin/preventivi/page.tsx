@@ -60,7 +60,7 @@ export default function PreventiviColLink() {
   const [fermando, setFermando] = useState<string | null>(null);
 
   // 27/11/2026 — «Se non paga, fermalo tu» (o la disdetta): niente si cancella. 2/12/2026 (collaudo) — Chi è su MyCity
-  // (su_mycity, 999zl) resta in vetrina, perché MyCity è gratis: si chiudono scheda e servizi. Gli altri tornano in demo.
+  // (su_mycity, 999zm) resta in vetrina, perché MyCity è gratis: si chiudono scheda e servizi. Gli altri tornano in demo.
   async function ferma(r: Riga) {
     if (!window.confirm(`Fermare l’abbonamento in contanti di ${r.negozio}? Scheda e servizi si chiudono. Se il negozio è su MyCity resta in vetrina, perché MyCity è gratis; sennò la sua pagina torna in demo.`)) return;
     setFermando(r.sellerId);

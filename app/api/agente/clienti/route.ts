@@ -11,7 +11,7 @@ import { CorpoTroppoGrande, jsonRichiesta } from '@/lib/api/corpo';
 import { logger } from '@/lib/logger';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { conAgente } from '@/lib/agenti/rotta';
-import { leggiClienti, prendi, lascia, segnaChiusa, segnaStato, statoValido, OSM, type Chi, type Esito } from '@/lib/agenti/clienti';
+import { leggiMappa, prendi, lascia, segnaChiusa, segnaStato, statoValido, OSM, type Chi, type Esito } from '@/lib/agenti/clienti';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,8 +23,9 @@ const GUASTO = 'Non riesco a leggere la mappa dei clienti in questo momento. Con
 export const GET = conAgente({ name: 'agente-clienti', max: 300, windowMs: 60 * 60_000 }, async ({ user, profile }) => {
   const chi: Chi = { id: user.id, admin: profile?.role === 'admin' };
   try {
-    const clienti = await leggiClienti(getAdminSupabase(), chi);
-    return NextResponse.json({ ok: true, data: { admin: chi.admin, clienti } }, { headers: nessunaCache });
+    // 3/12/2026 — `avviso`: i negozi già su MyCity non si sono letti, e la pagina lo dice (prima i verdi sparivano muti).
+    const { clienti, avviso } = await leggiMappa(getAdminSupabase(), chi);
+    return NextResponse.json({ ok: true, data: { admin: chi.admin, clienti, avviso } }, { headers: nessunaCache });
   } catch (e) {
     logger.error('[agente-clienti] lettura non riuscita', { errore: String(e) });
     return ApiErrors.unavailable(GUASTO);

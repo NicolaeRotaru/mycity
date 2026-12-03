@@ -33,10 +33,10 @@ const CODICE = 'c'.repeat(64);
 
 const db = vi.hoisted(() => ({
   preventivo: null as null | { seller_id: string; codice: string; stato: string; fascia_scelta: string | null; visita_il?: string | null; servizi_scelti?: string[] | null; profiles: { store_name: string } },
-  /** 2/12 — Il profilo dell'attività: su MyCity sì o no (`su_mycity`, 999zl), come l'ha segnato il venditore. */
+  /** 2/12 — Il profilo dell'attività: su MyCity sì o no (`su_mycity`, 999zm), come l'ha segnato il venditore. */
   profilo: { visibile_senza_abbonamento: false, su_mycity: null } as { visibile_senza_abbonamento: boolean; su_mycity: boolean | null },
   profiliScritti: [] as Array<Record<string, unknown>>,
-  /** 2/12 (collaudo) — Il database senza la colonna della 999zl, o la lettura del profilo che cade. */
+  /** 2/12 (collaudo) — Il database senza la colonna della 999zm, o la lettura del profilo che cade. */
   senzaColonnaMyCity: false,
   profiloRotto: false,
   /** L'errore che il database dà a una scrittura con la visita: ora già presa, o colonna che non c'è. */
@@ -768,8 +768,8 @@ describe('2/12: quello che ha segnato il venditore, il titolare lo vede e non lo
     expect(ok.status).toBe(200);
   });
 
-  // Difetto 2: senza la 999zl il «no» non si scrive. Il server lo rifiuta invece di mettere il negozio in vetrina.
-  it('senza la colonna della 999zl: togliere MyCity si ferma già al codice; tenerlo passa', async () => {
+  // Difetto 2: senza la 999zm il «no» non si scrive. Il server lo rifiuta invece di mettere il negozio in vetrina.
+  it('senza la colonna della 999zm: togliere MyCity si ferma già al codice; tenerlo passa', async () => {
     db.senzaColonnaMyCity = true;
     const r = await porta('codice', { email: EMAIL.email, abbonamento: 'business', mycity: false });
     expect(r.status).toBe(409);

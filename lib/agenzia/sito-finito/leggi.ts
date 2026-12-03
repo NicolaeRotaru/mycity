@@ -160,8 +160,8 @@ async function sitoDalProfilo(admin: ReturnType<typeof getAdminSupabase>, o: Rig
   // indirizzi: il lavoro resta nell'Archivio, l'indirizzo pubblico risponde «non c'è». Riaprendola torna com'era.
   if (await archiviata(admin, o.seller_id)) return { stato: 'nessuno' };
   const pers = normalizeCustomization(prof.store_customization);
-  // 2/12/2026 (collaudo) — Chi ha scelto solo i servizi (su_mycity falso, 999zl) non è sul marketplace: il suo sito non
-  // porta a una vetrina nascosta con «Ordina su MyCity». Letto a parte: senza la 999zl il sito si apre lo stesso.
+  // 2/12/2026 (collaudo) — Chi ha scelto solo i servizi (su_mycity falso, 999zm) non è sul marketplace: il suo sito non
+  // porta a una vetrina nascosta con «Ordina su MyCity». Letto a parte: senza la 999zm il sito si apre lo stesso.
   const fuoriDaMyCity = prof.is_approved === true && (await leggiSceltaMyCity(admin, o.seller_id)).suMyCity === false;
 
   return {

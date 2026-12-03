@@ -74,6 +74,14 @@ export async function POST(req: Request): Promise<NextResponse> {
         { status: 409 },
       );
     }
+    if (fatto.motivo === 'omonimo') {
+      // 3/12/2026 (collaudo) — Stesso nome e città, un'altra via: due negozi diversi. Non si fonde e non si ritenta.
+      logger.warn('[nuova-attivita] omonimo con un’altra via: non iscritta', { dettaglio: fatto.dettaglio });
+      return NextResponse.json(
+        { ok: false, error: { code: 'OMONIMO', message: 'Su MyCity c’è già un’attività con questo nome e un altro indirizzo: per non mescolare due negozi diversi non la iscrivo. Scrivi a Nicola.' } },
+        { status: 409 },
+      );
+    }
     logger.error('[nuova-attivita] iscrizione non riuscita', { dettaglio: fatto.dettaglio });
     return ApiErrors.unavailable('Non sono riuscito a iscrivere l’attività. Riprova fra poco.');
   }

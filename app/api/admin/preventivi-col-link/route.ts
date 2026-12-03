@@ -62,7 +62,7 @@ const Ferma = z.object({ sellerId: z.string().uuid('Negozio non valido.'), azion
 
 /**
  * Ferma l'abbonamento in contanti di un negozio: la riga resta nello storico. Senza su MyCity la pagina torna in demo;
- * con su MyCity (999zl) resta in vetrina, perché MyCity è gratis, e si chiudono scheda e servizi.
+ * con su MyCity (999zm) resta in vetrina, perché MyCity è gratis, e si chiudono scheda e servizi.
  */
 export const POST = withAdminAuth(async ({ req, user }) => {
   let corpo: z.infer<typeof Ferma>;
