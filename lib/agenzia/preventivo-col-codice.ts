@@ -13,6 +13,7 @@ import { sbloccaInContanti, sbloccoRiuscito } from '@/lib/agenzia/abbonamento-co
 import { ORA_GIA_PRESA, scriviVisita } from '@/lib/agenzia/visita-sdg';
 import { creaOrdineSdg } from '@/lib/agenzia/ordine-sdg';
 import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, entraGratis, eSoloMyCity, type SceltaIngresso } from '@/lib/agenzia/solo-mycity';
+import { salvaDisponibilita, scriviDisponibilita, type Disponibilita } from '@/lib/agenzia/prodotti-da-inserire';
 import { ETICHETTE_SERVIZI, leggiServiziScelti, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
 import { fraseDellaPasswordRifiutata } from '@/lib/agenzia/password-dal-link';
 
@@ -189,6 +190,8 @@ export async function accettaPreventivoColCodice(input: {
   servizi?: ServizioAgenzia[];
   /** 28/11 — La password scelta nel link (già controllata da chi chiama). Assente: si rientra dall'email. */
   password?: string;
+  /** 3/12 — Con «Solo MyCity»: quanti prodotti e quando passare (già controllati da chi chiama). Assenti: pagina vecchia. */
+  disponibilita?: Disponibilita;
   /** Apre la sessione del titolare col gettone monouso; vero se è entrato. Assente: entra dall'email. */
   entraSubito?: (gettone: string) => Promise<boolean>;
 }): Promise<EsitoAccettazione> {
@@ -330,6 +333,11 @@ export async function accettaPreventivoColCodice(input: {
     if (scritti.error) logger.warn('[preventivo-codice] servizi confermati non scritti: controlla la migrazione 999h', { sellerId: id, message: scritti.error.message });
   }
 
+  // 1-ter) 3/12 — Con «Solo MyCity», quanti prodotti e quando passare: per Admin → Prodotti da inserire. Prima della 999zl
+  // la colonna non c'è: si va avanti, e le risposte arrivano a Nicola nell'avviso qui sotto.
+  const disponibilita = gratis ? input.disponibilita : undefined;
+  const disponibilitaSalvata = disponibilita ? await salvaDisponibilita(admin, id, disponibilita) : false;
+
   // 2-bis) Con il pagamento online spento, la pagina del negozio si sblocca nella fascia accettata: i contanti
   // si ritirano al primo servizio. Con il pagamento online acceso la sblocca il webhook di Stripe, come prima.
   // 28/11/2026 (onda 3, R11-004) — Se è il primo abbonamento del negozio (l'agente non l'aveva già sbloccato),
@@ -353,6 +361,11 @@ export async function accettaPreventivoColCodice(input: {
         : visita
           ? [`Il team di SDG passa da lui ${scriviVisita(visita)} (piano editoriale, foto e video)${visitaSalvata ? '.' : ': ATTENZIONE, il giorno NON è salvato nel database (manca la migrazione 999b), segnalo a mano a SDG.'}`]
           : ['Non ha scelto il giorno della visita di SDG: chiamalo per fissarlo.']),
+      ...(gratis
+        ? disponibilita
+          ? [`Prodotti da inserire: ${scriviDisponibilita(disponibilita)}${disponibilitaSalvata ? ' (in Admin → Prodotti da inserire).' : ': ATTENZIONE, NON salvato nel database (manca la migrazione 999zl), segnalo a mano.'}`]
+          : ['Non ha detto quanti prodotti né quando passare: chiediglielo e scrivilo in Admin → Prodotti da inserire.']
+        : []),
       profiloCompilato
         ? 'Il negozio è in revisione, ma arriva dal preventivo: mancano i dati dell’iscrizione (IBAN, documenti). Non approvarlo prima di averli.'
         : 'ATTENZIONE: il profilo non si è aggiornato (non è in revisione): sistemalo a mano.',
@@ -365,7 +378,7 @@ export async function accettaPreventivoColCodice(input: {
             ? [`La sua pagina è sbloccata col ${nomeFascia}${sblocco.esito === 'cambiata' ? ` (l'agente aveva scelto il ${FASCE[sblocco.da].nome})` : ''}, fino alla disdetta. Pagamento in contanti, al primo servizio: accordati col titolare per incassarlo.`]
             : [`ATTENZIONE: la sua pagina NON si è sbloccata col ${nomeFascia}: sistemalo a mano. Pagamento in contanti, di persona.`]),
     ].join(' '),
-    '/admin/preventivi',
+    gratis ? '/admin/prodotti-da-inserire' : '/admin/preventivi',
     { unaVoltaPer: `preventivo-codice:${id}` },
   ).catch((e: unknown) => logger.warn('[preventivo-codice] avviso a Nicola non partito', { sellerId: id, errore: String(e) }));
   // 27/11/2026 — L'ordine di servizio arriva a SDG (lib/agenzia/ordine-sdg.ts): non lancia mai. Collaudo 28/11: i

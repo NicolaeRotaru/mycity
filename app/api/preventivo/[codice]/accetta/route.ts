@@ -16,6 +16,7 @@ import { sessioneDalLink, type SessioneDalLink } from '@/lib/agenzia/entra-dal-l
 import { richiestaDalSito } from '@/lib/agenzia/richiesta-dal-sito';
 import { GIORNO_DA_SCEGLIERE, GIORNO_NON_PIU_VALIDO, cePostoLibero, orarioDellaVisitaValido } from '@/lib/agenzia/visita-sdg';
 import { orariGiaPresi } from '@/lib/agenzia/orari-presi';
+import { Disponibilita } from '@/lib/agenzia/prodotti-da-inserire';
 import { avvisaDelLinkFermoPerOggi, messaggioDelLinkFermo } from '@/lib/agenzia/link-fermo-per-oggi';
 import { byteDellaPassword, PASSWORD_MASSIMA, PASSWORD_MINIMA, PASSWORD_TROPPO_LUNGA } from '@/lib/agenzia/password-dal-link';
 
@@ -72,6 +73,9 @@ const Richiesta = z.object({
   // solo fra i quattro. Assenti (pagina aperta prima di oggi): restano quelli del venditore.
   servizi: z.array(z.enum(SERVIZI_AGENZIA, { message: 'Un servizio non è fra quelli previsti.' })).min(1, 'Scegli almeno un servizio.').max(SERVIZI_AGENZIA.length).optional(),
   // 28/11/2026 — La password per rientrare da «Accedi». Facoltativa solo per le pagine aperte prima di oggi.
+  // 3/12/2026 — Con «Solo MyCity»: quanti prodotti e quando si può passare a inserirli (lib/agenzia/prodotti-da-inserire.ts).
+  // Facoltative per le pagine aperte prima di oggi; con un abbonamento non si guardano.
+  disponibilita: Disponibilita.optional(),
   password: z
     .string()
     .min(PASSWORD_MINIMA, `La password deve avere almeno ${PASSWORD_MINIMA} caratteri.`)
@@ -113,7 +117,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
   }
   const esito = Richiesta.safeParse(corpo);
   if (!esito.success) return ApiErrors.invalidRequest(esito.error.issues[0]?.message ?? 'Dati non validi');
-  const { email, abbonamento, codice: codiceEmail, gettone, visita, servizi, password } = esito.data;
+  const { email, abbonamento, codice: codiceEmail, gettone, visita, servizi, password, disponibilita } = esito.data;
   if (visita !== undefined && !orarioDellaVisitaValido(visita, new Date())) {
     return ApiErrors.invalidRequest(GIORNO_NON_PIU_VALIDO);
   }
@@ -150,6 +154,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
     visita,
     servizi,
     password,
+    disponibilita: eSoloMyCity(abbonamento) ? disponibilita : undefined,
     entraSubito: puoEntrare && sessione ? sessione.entra : undefined,
   });
   if (!accettato.ok) {
