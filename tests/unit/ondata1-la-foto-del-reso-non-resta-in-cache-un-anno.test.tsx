@@ -23,6 +23,13 @@ const stato = vi.hoisted(() => ({
   caricamenti: [] as Array<{ secchio: string; cacheEffettiva: string }>,
 }));
 
+// Qui si prova la foto RIPIEGATA nel secchio pubblico (`products`). Dal 3/12/2026 il modulo carica nel
+// magazzino chiuso `returns` (provato in onda3-r04-002 e onda3-le-foto-dei-resi-nel-magazzino-chiuso-davvero):
+// il ripiego resta, quando il magazzino nel deposito manca, e la sua cache resta corta.
+vi.mock('@/lib/storage/foto-del-reso', async (orig) => ({
+  ...(await orig<typeof import('@/lib/storage/foto-del-reso')>()),
+  secchioDelleFotoDelReso: () => 'products',
+}));
 vi.mock('@/lib/storage/carica-immagine', async (orig) => {
   const vero = await orig<typeof import('@/lib/storage/carica-immagine')>();
   return {

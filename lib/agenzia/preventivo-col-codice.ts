@@ -12,7 +12,8 @@ import { pagamentoOnlineAttivo } from '@/lib/agenzia/pagamento-servizi';
 import { sbloccaInContanti, sbloccoRiuscito } from '@/lib/agenzia/abbonamento-contanti';
 import { ORA_GIA_PRESA, scriviVisita } from '@/lib/agenzia/visita-sdg';
 import { creaOrdineSdg } from '@/lib/agenzia/ordine-sdg';
-import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, entraGratis, eSoloMyCity, type SceltaIngresso } from '@/lib/agenzia/solo-mycity';
+import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, eSoloMyCity, leggiSceltaMyCity, segnaSuMyCity, type SceltaIngresso } from '@/lib/agenzia/solo-mycity';
+import { scelteDelVenditore, suMyCityAllaFine } from '@/lib/agenzia/scelte-del-venditore';
 import { ETICHETTE_SERVIZI, leggiServiziScelti, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
 import { fraseDellaPasswordRifiutata } from '@/lib/agenzia/password-dal-link';
 
@@ -80,6 +81,15 @@ export type PreventivoColCodice = {
   serviziScelti?: ServizioAgenzia[] | null;
   /** 1/12/2026 — L'agente ha scelto «Solo MyCity»: il link offre l'ingresso gratis (lib/agenzia/solo-mycity.ts). */
   soloMyCity?: boolean;
+  /**
+   * 2/12/2026 — Su MyCity sì (`true`) o no (`false`), come l'ha segnato il venditore; `null` se non l'ha segnato
+   * (modulo 12, preventivi di prima). Assente: vale `soloMyCity`.
+   */
+  suMyCity?: boolean | null;
+  /** 2/12 (collaudo) — Il profilo non si è potuto leggere: il `null` di `suMyCity` non vuol dire «nessuno l'ha detto». */
+  mycityNonLetto?: boolean;
+  /** 2/12 — Manca la colonna della 999zm: «non su MyCity» non si può scrivere, e le rotte lo rifiutano. */
+  senzaColonnaMyCity?: boolean;
 };
 
 /** Il preventivo di un codice, o `null` se il codice non è nella forma giusta o non esiste. */
@@ -108,8 +118,12 @@ export async function leggiPreventivoColCodice(codice: string): Promise<Preventi
   } catch {
     serviziScelti = null;
   }
-  const soloMyCity = await entraGratis(admin, riga.seller_id);
-  return { sellerId: riga.seller_id, stato: riga.stato, fasciaScelta: riga.fascia_scelta, nomeAttivita: String(profilo?.store_name ?? '').trim() || 'La tua attività', serviziScelti, soloMyCity };
+  const mycity = await leggiSceltaMyCity(admin, riga.seller_id);
+  return {
+    sellerId: riga.seller_id, stato: riga.stato, fasciaScelta: riga.fascia_scelta, nomeAttivita: String(profilo?.store_name ?? '').trim() || 'La tua attività', serviziScelti,
+    soloMyCity: mycity.suMyCity === true, suMyCity: mycity.suMyCity,
+    ...(mycity.letta ? {} : { mycityNonLetto: true }), ...(mycity.colonna ? {} : { senzaColonnaMyCity: true }),
+  };
 }
 
 export type EsitoAccettazione =
@@ -187,6 +201,11 @@ export async function accettaPreventivoColCodice(input: {
   visita?: string;
   /** 28/11 — I servizi confermati dal titolare (già controllati da chi chiama). Assenti: restano quelli del venditore. */
   servizi?: ServizioAgenzia[];
+  /**
+   * 2/12/2026 — Su MyCity sì o no, detto dal titolare (già controllato da chi chiama: se l'aveva segnato il venditore,
+   * vale il suo). Assente e senza scelta del venditore: non si cambia niente, come prima.
+   */
+  mycity?: boolean;
   /** 28/11 — La password scelta nel link (già controllata da chi chiama). Assente: si rientra dall'email. */
   password?: string;
   /** Apre la sessione del titolare col gettone monouso; vero se è entrato. Assente: entra dall'email. */
@@ -197,6 +216,8 @@ export async function accettaPreventivoColCodice(input: {
   // 2/12/2026 — Nicola: l'appuntamento vale anche per «Solo MyCity» (stesso calendario, stessa colonna).
   const visita = input.visita;
   const servizi = !gratis && input.servizi?.length ? leggiServiziScelti(input.servizi, null).servizi : null;
+  // 2/12/2026 — Su MyCity alla fine: quello del venditore, sennò quello del titolare; senza abbonamento è sempre sì.
+  const suMyCity = gratis ? true : suMyCityAllaFine(scelteDelVenditore(preventivo), { mycity: input.mycity });
   if (preventivo.stato === 'accettato') {
     return { ok: false, motivo: 'GIA_ACCETTATO', messaggio: 'Questo preventivo è già stato accettato: controlla la tua email per entrare.' };
   }
@@ -322,6 +343,9 @@ export async function accettaPreventivoColCodice(input: {
   if (profilo.error) logger.error('[preventivo-codice] profilo non compilato', { sellerId: id, message: profilo.error.message });
   const profiloCompilato = !profilo.error;
 
+  // 2-ter) 2/12/2026 — Su MyCity sì o no (lib/agenzia/solo-mycity.ts): approvato, si vede sul marketplace solo col sì.
+  const mycitySegnato = suMyCity === null ? true : await segnaSuMyCity(admin, id, suMyCity, { conAbbonamento: !gratis });
+
   // 1-bis) 28/11 — I servizi confermati dal titolare vanno sul preventivo prima che nasca l'ordine. Prima della 999h
   // la colonna non c'è: si va avanti, e all'ordine arrivano lo stesso (creaOrdineSdg qui sotto).
   const serviziValidi = servizi ?? preventivo.serviziScelti ?? null;
@@ -344,7 +368,18 @@ export async function accettaPreventivoColCodice(input: {
   await notifyAdmins(
     `${preventivo.nomeAttivita} ha accettato il preventivo`,
     [
-      `${gratis ? `${NOME_SOLO_MYCITY}, gratis: nessun abbonamento e nessun servizio; approvato, si vede anche senza abbonamento e vende col ${PERCENTO_SUL_VENDUTO}.` : `Abbonamento ${FASCE[fascia].nome}.`} Email data dal titolare: ${email} — controlla col titolare che sia la sua.`,
+      `${gratis
+        ? `${NOME_SOLO_MYCITY}, gratis: nessun abbonamento e nessun servizio; approvato, si vede anche senza abbonamento e vende col ${PERCENTO_SUL_VENDUTO}.`
+        : suMyCity === true
+          ? `Abbonamento ${FASCE[fascia].nome}, e il negozio su MyCity: approvato, si vede sul marketplace e vende col ${PERCENTO_SUL_VENDUTO}.`
+          : suMyCity === false
+            ? `Abbonamento ${FASCE[fascia].nome}, solo i servizi: il negozio NON va sul marketplace.`
+            : `Abbonamento ${FASCE[fascia].nome}.`} Email data dal titolare: ${email} — controlla col titolare che sia la sua.`,
+      ...(mycitySegnato
+        ? []
+        : [suMyCity === false
+          ? 'ATTENZIONE: il segno «non su MyCity» non si è scritto (manca la migrazione 999zm?): approvato, si vedrebbe sul marketplace col suo abbonamento. Sistemalo prima di approvarlo.'
+          : 'ATTENZIONE: il segno «su MyCity» non si è scritto: senza abbonamento attivo resterebbe nascosto anche dopo l’approvazione. Sistemalo a mano.']),
       ...(gratis ? [] : [serviziValidi ? `Servizi confermati: ${serviziValidi.map((x) => ETICHETTE_SERVIZI[x]).join(', ')}.` : 'Servizi: tutti e quattro (nessuna scelta).']),
       ...(gratis
         ? visita

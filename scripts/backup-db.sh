@@ -25,7 +25,7 @@
 # ci sono, la copia delle immagini non parte e lo dice a chiare lettere:
 #   - STORAGE_SYNC_SOURCE   remote rclone del fornitore, es. "supabase:"
 #   - STORAGE_SYNC_DEST     remote rclone di destinazione, es. "b2:mycity-foto"
-#   - STORAGE_SYNC_BUCKETS  quali secchi copiare (default: products stories reviews)
+#   - STORAGE_SYNC_BUCKETS  quali secchi copiare (default: products stories reviews returns)
 #   - STORAGE_SYNC_STORICO  dove finiscono i file spariti dall'origine
 #                           (default: "<STORAGE_SYNC_DEST>-storico"; con una
 #                           cartella dentro il secchio il «-storico» va sul
@@ -274,10 +274,14 @@ echo "[backup] Rotation done (retention: ${RETENTION_DAYS} days)"
 # `cod-proof`: sono documenti d'identita', fatture e prove di pagamento, e
 # portarli su un fornitore terzo e' una decisione con dentro il GDPR. Si
 # aggiungono a mano in STORAGE_SYNC_BUCKETS, dopo quella decisione.
+#
+# 3/12/2026 (ondata 3) — `returns` entra fra quelli di default. Sono le foto dei resi: fino a ieri
+# stavano in `products` e venivano gia' copiate li'. Spostate nel magazzino chiuso, senza questa
+# riga le foto nuove sarebbero rimaste fuori dalla copia.
 # ─────────────────────────────────────────────────────────────────────────────
 SORGENTE_FOTO="${STORAGE_SYNC_SOURCE:-}"
 DESTINAZIONE_FOTO="${STORAGE_SYNC_DEST:-}"
-SECCHI_FOTO="${STORAGE_SYNC_BUCKETS:-products stories reviews}"
+SECCHI_FOTO="${STORAGE_SYNC_BUCKETS:-products stories reviews returns}"
 
 # 3/9/2026 (R180, secondo giro) — LA COPIA DELLE FOTO ERA UNO SPECCHIO, E UNO
 # SPECCHIO NON E' UNA COPIA DI SICUREZZA.
@@ -410,7 +414,8 @@ STORICO_FOTO="${STORAGE_SYNC_STORICO:-${STORICO_PREDEFINITO}}"
 FOTO_RIAPERTE=0
 MEMORIA_COPIA="${DEST_PULITA}/_memoria-copia"
 # Gli stessi di SECCHI_CON_FILE_PERSONALI in lib/account/cancellazione.ts (una prova li tiene uguali).
-SECCHI_SVUOTATI_DALL_APP="kyc-docs cod-proof reviews"
+# `returns` (foto dei resi) dal 3/12/2026: la cancellazione di un account svuota la cartella del cliente.
+SECCHI_SVUOTATI_DALL_APP="kyc-docs cod-proof reviews returns"
 MEMORIA_LETTA=""
 SECCHI_ROSSI=""
 GUASTO_RIEPILOGO=""

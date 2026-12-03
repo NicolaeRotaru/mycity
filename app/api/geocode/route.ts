@@ -28,9 +28,12 @@ export async function POST(req: Request) {
   if (!rl.allowed) return NextResponse.json({ lat: null, lng: null, error: 'rate_limited' }, { status: 429 });
 
   let q = '';
+  let ancheSoloLaVia = false;
   try {
-    const body = (await jsonRichiesta(req, TETTO_JSON)) as { q?: unknown };
+    const body = (await jsonRichiesta(req, TETTO_JSON)) as { q?: unknown; ancheSoloLaVia?: unknown };
     q = typeof body.q === 'string' ? body.q.trim().slice(0, 300) : '';
+    // 3/12/2026 — Il ripiego sulla sola via lo chiede solo la mappa del negozio (lib/geocodifica.ts).
+    ancheSoloLaVia = body.ancheSoloLaVia === true;
   } catch {
     return NextResponse.json({ lat: null, lng: null }, { status: 400 });
   }
@@ -39,7 +42,7 @@ export async function POST(req: Request) {
   // 26/11/2026 — La ricerca è quella della cassa (lib/geocodifica.ts), non più un testo libero col
   // primo risultato d'Italia: «Via Roma 10, 29121 Piacenza» finiva a Podenzano e la zona diceva
   // «troppo lontano» prima ancora di «Ordina».
-  const esito = await cercaUnIndirizzo(q);
+  const esito = await cercaUnIndirizzo(q, { ancheSoloLaVia });
   if (esito.esito === 'servizio_giu') {
     if (esito.status != null) logger.warn('[geocode] Nominatim ha risposto con un errore', { status: esito.status });
     else logger.warn('[geocode] Nominatim non raggiungibile', { qlen: q.length });
@@ -51,5 +54,11 @@ export async function POST(req: Request) {
   if (esito.esito === 'nessuno') return NextResponse.json({ lat: null, lng: null });
   // 26/11/2026 — Anche il nome del posto trovato: il negozio che cerca «Via Roma 12» legge sotto il
   // campo in quale città è finito, invece di vedere solo un segnaposto su una mappa.
-  return NextResponse.json({ lat: esito.lat, lng: esito.lng, ...(esito.nome ? { nome: esito.nome } : {}) });
+  // 3/12/2026 — `soloLaVia`: trovata la via ma non il civico; il negozio sposta il segnaposto sul portone.
+  return NextResponse.json({
+    lat: esito.lat,
+    lng: esito.lng,
+    ...(esito.nome ? { nome: esito.nome } : {}),
+    ...(esito.soloLaVia ? { soloLaVia: true } : {}),
+  });
 }

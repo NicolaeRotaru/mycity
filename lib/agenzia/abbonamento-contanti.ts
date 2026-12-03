@@ -182,6 +182,8 @@ export async function segnaLaSceltaSulPreventivo(admin: SupabaseClient, sellerId
  * titolare). La riga non si cancella: passa a `canceled` e resta nello storico. La pagina torna in demo da sola:
  * la vetrina guarda solo gli abbonamenti in corso, e scheda e rapporto non contano un abbonamento in contanti
  * fermato (`statoCheApre`, lib/agenzia/scheda-dopo-abbonamento.ts). Un abbonamento Stripe non si tocca mai da qui.
+ * 2/12/2026 — Chi ha detto sì a MyCity (`su_mycity`, 999zm) resta in vetrina: MyCity è gratis, si chiudono solo
+ * scheda, rapporto e servizi.
  * Restituisce quante righe ha fermato (0 se non ce n'era una in corso), o `null` per un guasto.
  */
 export async function fermaInContanti(admin: SupabaseClient, sellerId: string): Promise<number | null> {

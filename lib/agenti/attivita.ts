@@ -3,7 +3,7 @@ import { env } from '@/lib/env';
 import { FASCE as LISTINO, type Abbonamento, type ServizioAgenzia } from '@/lib/agenzia/preventivo';
 import { fraseVisita } from '@/lib/agenzia/visita';
 import { leggiServiziScelti } from '@/lib/agenzia/servizi-scelti';
-import { entraGratis } from '@/lib/agenzia/solo-mycity';
+import { leggiSceltaMyCity } from '@/lib/agenzia/solo-mycity';
 import { passiDiSdg, type Passo } from '@/lib/agenti/passi-di-sdg';
 
 export { passiDiSdg, type Passo };
@@ -83,7 +83,9 @@ export async function attivitaDelLavoro(admin: SupabaseClient, lavoro: string, c
   const accettato = riga.stato === 'accettato';
   // «Solo MyCity»: nessuna fascia sul preventivo (la conferma la scrive null), nessun ordine di SDG, e il segno sul
   // profilo (lib/agenzia/solo-mycity.ts). Senza il segno non si dice «gratis»: meglio un abbonamento da leggere.
-  const gratis = !o && fascia === null && (await entraGratis(admin, riga.seller_id));
+  // 3/12 — Dalla mycity#410 il segno è «su MyCity sì» (`su_mycity`, o `visibile_senza_abbonamento` se è vuoto), letto
+  // da `leggiSceltaMyCity`: senza abbonamento e senza ordine di SDG, «sì» vuol dire «Solo MyCity».
+  const gratis = !o && fascia === null && (await leggiSceltaMyCity(admin, riga.seller_id)).suMyCity === true;
   // Prima l'ordine di SDG (ha i servizi confermati dal titolare anche se la scrittura sul preventivo è caduta).
   const servizi = gratis
     ? []

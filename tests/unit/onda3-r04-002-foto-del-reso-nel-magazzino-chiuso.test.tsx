@@ -19,7 +19,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
  *   · nessuno può dichiarare `returns` senza che la cancellazione dell'account lo svuoti.
  */
 const stato = vi.hoisted(() => ({
-  conosceIResi: false,
+  /** `null`: comanda la regola VERA di lib/storage/regole-secchi.ts; `true`/`false`: la si finge. */
+  conosceIResi: null as boolean | null,
   caricamenti: [] as Array<{ secchio: string; cartella: string }>,
   manca: false,
   rimossi: [] as Array<{ secchio: string; percorsi: string[] }>,
@@ -29,12 +30,16 @@ const stato = vi.hoisted(() => ({
 
 vi.mock('@/lib/storage/regole-secchi', async (orig) => {
   const vero = await orig<typeof import('@/lib/storage/regole-secchi')>();
-  const resi = { ...vero.regolaDelSecchio('cod-proof'), nome: 'returns', pubblico: false, tettoNelDeposito: true };
+  const vera = vero.secchioConosciuto('returns');
+  const resi = vera
+    ? vero.regolaDelSecchio('returns')
+    : { ...vero.regolaDelSecchio('cod-proof'), nome: 'returns', pubblico: false, tettoNelDeposito: true };
+  const conosce = () => stato.conosceIResi ?? vera;
   return {
     ...vero,
-    secchioConosciuto: (n: string) => (n === 'returns' ? stato.conosceIResi : vero.secchioConosciuto(n)),
-    regolaDelSecchio: (n: string) => (n === 'returns' && stato.conosceIResi ? resi : vero.regolaDelSecchio(n)),
-    attributoAccept: (n?: string) => vero.attributoAccept(n === 'returns' ? 'products' : n),
+    secchioConosciuto: (n: string) => (n === 'returns' ? conosce() : vero.secchioConosciuto(n)),
+    regolaDelSecchio: (n: string) => (n === 'returns' && conosce() ? resi : vero.regolaDelSecchio(n)),
+    attributoAccept: (n?: string) => vero.attributoAccept(n === 'returns' && !vera ? 'products' : n),
   };
 });
 vi.mock('@/lib/storage/carica-immagine', async (orig) => ({
@@ -125,7 +130,7 @@ async function invia() {
 
 beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://archivio.supabase.co';
-  stato.conosceIResi = false;
+  stato.conosceIResi = null;
   stato.manca = false;
   stato.caricamenti = [];
   stato.rimossi = [];
@@ -159,7 +164,21 @@ describe('il riferimento della foto privata', () => {
 });
 
 describe('il modulo del reso', () => {
-  it('finché `returns` non ha la sua regola tutto resta com era: products, cartella returns/<ordine>', async () => {
+  it('con la regola VERA dei magazzini la foto va in returns e il reso salva l indirizzo authenticated', async () => {
+    // Nessuna finta: comanda lib/storage/regole-secchi.ts (la 500 è applicata, letto il 3/12/2026).
+    await monta(createElement(PaginaReso));
+    await allegaUnaFoto();
+    expect(stato.caricamenti, 'la foto del pacco rotto finisce ancora nel magazzino pubblico').toEqual([
+      { secchio: 'returns', cartella: 'ordine-1' },
+    ]);
+    await invia();
+    const inviate = (stato.inviati[0] as { photoUrls: string[] }).photoUrls;
+    expect(inviate).toEqual(['https://archivio.supabase.co/storage/v1/object/authenticated/returns/cliente-1/ordine-1/1-foto.jpg']);
+    expect(inviate.some((u) => u.includes('/object/public/')), 'nel reso è finito un indirizzo pubblico').toBe(false);
+  });
+
+  it('se `returns` perde la sua regola tutto torna com era: products, cartella returns/<ordine>', async () => {
+    stato.conosceIResi = false;
     await monta(createElement(PaginaReso));
     await allegaUnaFoto();
     await invia();
@@ -197,6 +216,7 @@ describe('il modulo del reso', () => {
   });
 
   it('la foto staccata dal modulo si toglie anche dall archivio', async () => {
+    stato.conosceIResi = false;
     await monta(createElement(PaginaReso));
     await allegaUnaFoto();
     const togli = c.querySelector('button[aria-label="Togli la foto 1"]') as HTMLButtonElement;

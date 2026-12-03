@@ -37,6 +37,9 @@ const stato = vi.hoisted(() => ({
   flusso16: [] as Record<string, unknown>[],
   // 2/12/2026 — Il lavoro che la rotta lascia «dopo la risposta» (`after`): la prova lo aspetta con `finito()`.
   sospesi: [] as Promise<unknown>[],
+  // 2/12/2026 (collaudo) — Il database senza la colonna della 999zm, e gli abbonamenti ancora in corso.
+  senzaColonna: false,
+  abbonamentiInCorso: [] as { fascia: string }[],
 }));
 
 vi.mock('@/lib/agenti/rete', async (originale) => ({
@@ -75,11 +78,19 @@ vi.mock('@/lib/agenzia/abbonamento-contanti', () => ({
 vi.mock('@/lib/supabase/server', () => ({
   getAdminSupabase: () => ({
     from: (tabella: string) => ({
-      select: (colonne: string) => ({ eq: () => ({ maybeSingle: async () => {
-        if (tabella === 'profiles') return { data: stato.profilo, error: null };
-        if (colonne === 'codice') return { data: stato.codice ? { codice: stato.codice } : null, error: null };
-        return { data: { stato: 'aperto', lavoro: stato.lavoroDelGia }, error: null };
-      } }) }),
+      select: (colonne: string) => ({
+        eq: () => ({
+          maybeSingle: async () => {
+            if (tabella === 'profiles') return { data: stato.profilo, error: null };
+            if (colonne === 'codice') return { data: stato.codice ? { codice: stato.codice } : null, error: null };
+            return { data: { stato: 'aperto', lavoro: stato.lavoroDelGia }, error: null };
+          },
+          in: () => ({ limit: async () => ({ data: tabella === 'abbonamenti_servizi' ? stato.abbonamentiInCorso : [], error: null }) }),
+        }),
+        limit: async () => (stato.senzaColonna && colonne.includes('su_mycity')
+          ? { data: null, error: { code: '42703', message: 'column profiles.su_mycity does not exist' } }
+          : { data: [], error: null }),
+      }),
       // 27/11/2026 — Chi ha portato il cliente (999c): si registra cosa si scrive sul preventivo, e con quali filtri.
       update: (valori: Record<string, unknown>) => {
         const filtri: Record<string, unknown> = {};
@@ -130,6 +141,8 @@ beforeEach(() => {
   stato.profilo = { business_type: 'negozio', business_type_detail: null, store_address: null, store_customization: null };
   stato.flusso16 = [];
   stato.sospesi = [];
+  stato.senzaColonna = false;
+  stato.abbonamentiInCorso = [];
 });
 
 /** Aspetta che il lavoro dopo la risposta sia finito (solo a scheda pronta: a scheda in corso aspetta l'AD). */
@@ -462,14 +475,22 @@ describe('chi ha portato il cliente resta scritto sul preventivo (27/11, migrazi
 });
 
 // 28/11/2026, 01:10 e 01:25 — Nicola: il lavoro nasce dall'abbonamento «ma anche al servizio di cui ha bisogno»,
-// scelto dall'agente fra i quattro servizi prima di mandare il link. Senza servizi il server rifiuta; uno fuori elenco anche.
+// scelto dall'agente fra i quattro servizi prima di mandare il link. Uno fuori elenco si rifiuta.
+// 2/12/2026 — Nicola: «se il venditore non ha selezionato i servizi il cliente deve poterli selezionare»: senza servizi
+// si iscrive lo stesso, e il preventivo resta senza servizi, così li sceglie il titolare dal link.
 describe('quali servizi gli servono (28/11, migrazione 999h)', () => {
-  it('senza servizi, con un elenco vuoto o con un servizio fuori elenco il server rifiuta e non iscrive niente', async () => {
-    expect((await premi({ lavoro: LAVORO, fascia: 'business' })).status).toBe(400);
-    expect((await premi({ lavoro: LAVORO, fascia: 'business', servizi: [] })).status).toBe(400);
+  it('un servizio fuori elenco si rifiuta e non iscrive niente', async () => {
     expect((await premi({ lavoro: LAVORO, fascia: 'business', servizi: ['volantini'] })).status).toBe(400);
     expect((await premi({ lavoro: LAVORO, fascia: 'business', servizi: ['sito_web', 'prenotazioni'] })).status).toBe(400);
     expect(stato.iscritte).toHaveLength(0);
+  });
+
+  it('2/12: senza servizi si iscrive; il preventivo resta senza servizi e l avviso dice che li sceglie il titolare', async () => {
+    const r = await premi({ lavoro: LAVORO, mycity: true, fascia: 'business', servizi: [] });
+    expect(r.status).toBe(201);
+    await finito();
+    expect(stato.portati).toContainEqual({ valori: { servizi_scelti: null, nota_agente: null }, filtri: { seller_id: 'att-1', stato: 'aperto' } });
+    expect(stato.testiAvvisi.join(' ')).toContain('li sceglie il titolare dal link');
   });
 
   it('una nota troppo lunga o con un telefono si rifiuta; una nota giusta va sul preventivo e nell avviso a Nicola', async () => {
@@ -511,5 +532,87 @@ describe('dal secondo collaudo del 2/12', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// 2/12/2026 — Nicola: «si può selezionare MyCity o i servizi, ma uno non esclude l'altro». Su MyCity sì o no è una
+// scelta a sé, scritta sul profilo (lib/agenzia/solo-mycity.ts): il titolare la trova sul link e non la cambia.
+// Collaudo del 2/12: il segno è `su_mycity` (999zm). `visibile_senza_abbonamento` apre anche scheda e pagella, che sono a
+// pagamento: si scrive vero solo per chi entra gratis («Solo MyCity»), come l'1/12.
+describe('2/12: su MyCity sì o no, insieme o senza abbonamento', () => {
+  const sulProfilo = () => stato.portati.filter((p) => 'su_mycity' in p.valori).map((p) => p.valori);
+
+  it('MyCity sì col Business: il segno «su MyCity» va sul profilo, la pagina si sblocca, l avviso lo dice', async () => {
+    const r = await premi({ lavoro: LAVORO, mycity: true, fascia: 'business', servizi: ['sito_web'] });
+    expect(r.status).toBe(201);
+    expect((await r.json()).data).toMatchObject({ fascia: 'business', mycity: true, segnato: true });
+    // Col Business solo il segno: scheda e pagella le apre il pagamento, non il «sì».
+    expect(sulProfilo()).toEqual([{ su_mycity: true }]);
+    expect(stato.sblocchi).toEqual([{ id: 'att-1', fascia: 'business' }]);
+    expect(stato.testiAvvisi.join(' ')).toContain('e il negozio su MyCity');
+  });
+
+  it('MyCity no col Base: il segno «fuori» va sul profilo e l avviso dice che non va sul marketplace', async () => {
+    const r = await premi({ lavoro: LAVORO, mycity: false, fascia: 'base', servizi: ['social'] });
+    expect(r.status).toBe(201);
+    expect(sulProfilo()).toEqual([{ su_mycity: false, visibile_senza_abbonamento: false }]);
+    expect(stato.testiAvvisi.join(' ')).toContain('NON va sul marketplace');
+  });
+
+  it('MyCity no senza abbonamento, o niente detto: 400 e niente si iscrive', async () => {
+    expect((await premi({ lavoro: LAVORO, mycity: false, fascia: null })).status).toBe(400);
+    expect((await premi({ lavoro: LAVORO, mycity: false })).status).toBe(400);
+    expect((await premi({ lavoro: LAVORO })).status).toBe(400);
+    expect(stato.iscritte).toHaveLength(0);
+  });
+
+  it('MyCity sì senza abbonamento (e «gratis» della pagina di prima): niente sblocco, niente fascia né servizi sul preventivo', async () => {
+    for (const corpo of [{ lavoro: LAVORO, mycity: true, fascia: null, servizi: ['sito_web'] }, { lavoro: LAVORO, fascia: 'gratis' }]) {
+      stato.portati = [];
+      const r = await premi(corpo);
+      expect(r.status).toBe(201);
+      expect((await r.json()).data).toMatchObject({ fascia: 'gratis', mycity: true, sbloccata: false });
+      expect(sulProfilo()).toEqual([{ su_mycity: true, visibile_senza_abbonamento: true }]);
+      expect(stato.portati.map((p) => p.valori)).toContainEqual({ fascia_scelta: null });
+      expect(stato.portati.map((p) => p.valori)).toContainEqual({ servizi_scelti: null, nota_agente: null });
+    }
+    expect(stato.sblocchi).toEqual([]);
+  });
+
+  // Collaudo del 2/12, difetto 2: senza la 999zm il «no» non si scrive, e sul link diventava un sì già spuntato.
+  it('MyCity no senza la colonna della 999zm: 503, lo dice, e niente si iscrive; il sì passa', async () => {
+    stato.senzaColonna = true;
+    const r = await premi({ lavoro: LAVORO, mycity: false, fascia: 'base', servizi: ['social'] });
+    expect(r.status).toBe(503);
+    expect((await r.json()).error.message).toContain('aggiornamento del database');
+    expect(stato.iscritte).toHaveLength(0);
+    expect((await premi({ lavoro: LAVORO, mycity: true, fascia: 'base', servizi: ['social'] })).status).toBe(201);
+  });
+
+  // Difetto 6: un secondo «Sì» che gira MyCity con la stessa fascia non avvisava Nicola.
+  it('secondo «Sì» con la stessa fascia, da MyCity sì a no: Nicola è avvisato del cambio', async () => {
+    stato.esitoIscrizione = { ok: true, id: 'att-1', nuova: false, sito: null };
+    stato.esitoSblocco = { esito: 'gia-sbloccata', fascia: 'business' };
+    stato.profilo = { ...stato.profilo, su_mycity: true };
+    const r = await premi({ lavoro: LAVORO, mycity: false, fascia: 'business', servizi: ['sito_web'] });
+    expect(r.status).toBe(200);
+    expect(stato.avvisi).toEqual(['Ora del Gusto: ora solo i servizi, fuori dal marketplace']);
+    expect(stato.testiAvvisi[0]).toContain('Prima era su MyCity: ora NON va sul marketplace.');
+  });
+
+  it('secondo «Sì» uguale al primo: nessun avviso nuovo', async () => {
+    stato.esitoIscrizione = { ok: true, id: 'att-1', nuova: false, sito: null };
+    stato.esitoSblocco = { esito: 'gia-sbloccata', fascia: 'business' };
+    stato.profilo = { ...stato.profilo, su_mycity: true };
+    await premi({ lavoro: LAVORO, mycity: true, fascia: 'business', servizi: ['sito_web'] });
+    expect(stato.avvisi).toEqual([]);
+  });
+
+  // Difetto 5 (c'era dall'1/12): l'avviso diceva «nessun abbonamento» con un Business in contanti ancora in corso.
+  it('secondo «Sì» con Solo MyCity mentre un Business è ancora in corso: l avviso lo dice', async () => {
+    stato.esitoIscrizione = { ok: true, id: 'att-1', nuova: false, sito: null };
+    stato.abbonamentiInCorso = [{ fascia: 'business' }];
+    await premi({ lavoro: LAVORO, mycity: true, fascia: null });
+    expect(stato.testiAvvisi.join(' ')).toContain('risulta ancora in corso il suo abbonamento Business');
   });
 });

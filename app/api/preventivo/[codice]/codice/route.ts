@@ -9,6 +9,7 @@ import { codiceDelPreventivoTemplate } from '@/lib/email/templates';
 import { FASCE } from '@/lib/agenzia/preventivo';
 import { SCELTE_INGRESSO, eSoloMyCity } from '@/lib/agenzia/solo-mycity';
 import { CODICE_VALIDO, leggiPreventivoColCodice } from '@/lib/agenzia/preventivo-col-codice';
+import { MYCITY_NON_LETTO, mycityNonAccettabile, sceltaDelTitolareRifiutata, scelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { creaCodice } from '@/lib/agenzia/codice-dal-link';
 import { richiestaDalSito } from '@/lib/agenzia/richiesta-dal-sito';
 import { avvisaDelLinkFermoPerOggi, messaggioDelLinkFermo } from '@/lib/agenzia/link-fermo-per-oggi';
@@ -29,6 +30,9 @@ export const runtime = 'nodejs';
 const Richiesta = z.object({
   email: z.string().trim().toLowerCase().max(254).email('Scrivi un’email valida'),
   abbonamento: z.enum(SCELTE_INGRESSO, { message: 'Scegli uno dei tre abbonamenti' }),
+  // 2/12/2026 — Su MyCity sì o no (lib/agenzia/scelte-del-venditore.ts): si controlla già qui, così chi ha cambiato
+  // una scelta del venditore non aspetta un codice che poi non vale.
+  mycity: z.boolean().optional(),
 });
 
 const QUARTO_D_ORA = 15 * 60_000;
@@ -61,7 +65,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
   }
   const esito = Richiesta.safeParse(corpo);
   if (!esito.success) return ApiErrors.invalidRequest(esito.error.issues[0]?.message ?? 'Dati non validi');
-  const { email, abbonamento } = esito.data;
+  const { email, abbonamento, mycity } = esito.data;
 
   let preventivo;
   try {
@@ -73,6 +77,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
   if (!preventivo) return ApiErrors.notFound('Preventivo non trovato');
   if (preventivo.stato === 'accettato') return ApiErrors.conflict('Questo preventivo è già stato accettato: controlla la tua email per entrare.');
   if (preventivo.stato === 'chiuso') return ApiErrors.conflict('Questo preventivo non è più valido. Scrivici e te ne prepariamo uno nuovo.');
+  // 2/12/2026 — Quello che ha segnato il venditore il titolare non lo cambia (il controllo vero è alla conferma).
+  const rifiutata = sceltaDelTitolareRifiutata(scelteDelVenditore(preventivo), { fascia: eSoloMyCity(abbonamento) ? null : abbonamento, mycity });
+  if (rifiutata) return ApiErrors.conflict(rifiutata);
+  // Collaudo del 2/12: un profilo non letto, o «non su MyCity» senza la colonna della 999zm, non si prendono.
+  const mycityRifiutato = mycityNonAccettabile(preventivo, mycity);
+  if (mycityRifiutato) return mycityRifiutato === MYCITY_NON_LETTO ? ApiErrors.unavailable(mycityRifiutato) : ApiErrors.conflict(mycityRifiutato);
 
   const nuovo = creaCodice({ link: codice, email });
   if (!nuovo) {

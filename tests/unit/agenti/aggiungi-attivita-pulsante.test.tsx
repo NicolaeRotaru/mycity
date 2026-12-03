@@ -26,8 +26,11 @@ async function monta(extra: Record<string, unknown> = {}) {
   return radice;
 }
 const bottone = (r: HTMLElement, testo: string) => [...r.querySelectorAll('button')].find((b) => b.textContent === testo) as HTMLButtonElement;
-const scegli = async (r: HTMLElement, valore: string, servizio: string | null = 'sito_web') => {
-  const radio = r.querySelector(`input[type="radio"][value="${valore}"]`) as HTMLInputElement;
+// 2/12/2026 — Prima «Lo mettiamo su MyCity?» (sì / no), poi l'abbonamento («gratis» = nessuno), poi i servizi.
+const scegli = async (r: HTMLElement, valore: string, servizio: string | null = 'sito_web', mycity: 'si' | 'no' = 'si') => {
+  const suMyCity = r.querySelector(`input[type="radio"][value="${mycity}"]`) as HTMLInputElement;
+  await act(async () => { suMyCity.click(); });
+  const radio = r.querySelector(`input[type="radio"][value="${valore === 'gratis' ? 'nessuno' : valore}"]`) as HTMLInputElement;
   await act(async () => { radio.click(); });
   // 28/11/2026 — Insieme all'abbonamento, almeno un servizio.
   const casella = servizio ? (r.querySelector(`input[type="checkbox"][value="${servizio}"]`) as HTMLInputElement | null) : null;
@@ -62,35 +65,64 @@ describe('il pulsante sotto la scheda', () => {
     expect(r.textContent).not.toContain('è il loro?');
   });
 
-  it('28/11: con l abbonamento ma senza un servizio il «Sì» resta spento; più servizi e la nota partono insieme', async () => {
+  it('2/12: i servizi sono facoltativi: senza, il «Sì» si accende e li sceglie il titolare; più servizi e la nota partono insieme', async () => {
     const chiamate: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_url: string, o: { body: string }) => {
       chiamate.push(o.body);
-      return new Response(JSON.stringify({ ok: true, data: { nuova: true, link: null, avvisato: true, fascia: 'business', sbloccata: true, giaOnline: false } }), { status: 201 });
+      return new Response(JSON.stringify({ ok: true, data: { nuova: true, link: 'https://www.mycity-marketplace.com/preventivo/abc', avvisato: true, fascia: 'business', sbloccata: true, giaOnline: false } }), { status: 201 });
     }));
     const r = await monta();
     await act(async () => { bottone(r, 'Aggiungi attività').click(); });
+    // I servizi compaiono solo con un abbonamento.
+    expect(r.textContent).not.toContain('Di quali servizi ha bisogno?');
+    await scegli(r, 'business', null);
     expect(r.textContent).toContain('Di quali servizi ha bisogno?');
     expect(r.textContent).toContain('Gestione social e Google');
     expect(r.textContent).toContain('Analisi di mercato');
     expect([...r.querySelectorAll('input[type="checkbox"]')].map((x) => (x as HTMLInputElement).value)).toEqual(['foto_video', 'sito_web', 'social', 'analisi']);
     expect([...r.querySelectorAll('input[type="checkbox"]')].some((x) => (x as HTMLInputElement).checked)).toBe(false);
-    await scegli(r, 'business', null);
-    expect(bottone(r, 'Sì, aggiungi').disabled).toBe(true);
+    expect(bottone(r, 'Sì, aggiungi').disabled).toBe(false);
     await act(async () => { bottone(r, 'Sì, aggiungi').click(); });
-    expect(chiamate).toHaveLength(0);
-    await scegli(r, 'business', 'analisi');
-    await scegli(r, 'business', 'foto_video');
-    const nota = r.querySelector('textarea') as HTMLTextAreaElement;
+    expect(JSON.parse(chiamate[0])).toEqual({ lavoro: '11111111-2222-4333-8444-555555555555', mycity: true, fascia: 'business', servizi: [] });
+    expect(r.textContent).toContain('I servizi non li hai segnati: li sceglie il titolare dal link.');
+    expect(r.textContent).toContain('Il negozio va anche su MyCity');
+
+    act(() => root?.unmount()); document.body.innerHTML = '';
+    const r2 = await monta();
+    await act(async () => { bottone(r2, 'Aggiungi attività').click(); });
+    await scegli(r2, 'business', 'analisi');
+    await scegli(r2, 'business', 'foto_video');
+    const nota = r2.querySelector('textarea') as HTMLTextAreaElement;
     expect(nota.maxLength).toBe(200);
     await act(async () => {
       const imposta = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
       imposta.call(nota, 'vuole far vedere la sala per le feste');
       nota.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(bottone(r, 'Sì, aggiungi').disabled).toBe(false);
+    await act(async () => { bottone(r2, 'Sì, aggiungi').click(); });
+    expect(JSON.parse(chiamate[1])).toEqual({ lavoro: '11111111-2222-4333-8444-555555555555', mycity: true, fascia: 'business', servizi: ['analisi', 'foto_video'], nota: 'vuole far vedere la sala per le feste' });
+    expect(r2.textContent).toContain('non lo può cambiare');
+  });
+
+  it('2/12: «No, solo i servizi» senza abbonamento tiene spento il «Sì» e lo dice; col Base parte, fuori da MyCity', async () => {
+    const chiamate: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, o: { body: string }) => {
+      chiamate.push(o.body);
+      return new Response(JSON.stringify({ ok: true, data: { nuova: true, link: null, avvisato: true, fascia: 'base', mycity: false, sbloccata: true, giaOnline: false, segnato: false } }), { status: 201 });
+    }));
+    const r = await monta();
+    await act(async () => { bottone(r, 'Aggiungi attività').click(); });
+    await scegli(r, 'gratis', null, 'no');
+    expect(bottone(r, 'Sì, aggiungi').disabled).toBe(true);
+    expect(r.textContent).toContain('Senza MyCity serve un abbonamento');
     await act(async () => { bottone(r, 'Sì, aggiungi').click(); });
-    expect(JSON.parse(chiamate[0])).toEqual({ lavoro: '11111111-2222-4333-8444-555555555555', fascia: 'business', servizi: ['analisi', 'foto_video'], nota: 'vuole far vedere la sala per le feste' });
+    expect(chiamate).toHaveLength(0);
+    await scegli(r, 'base', 'social', 'no');
+    await act(async () => { bottone(r, 'Sì, aggiungi').click(); });
+    expect(JSON.parse(chiamate[0])).toEqual({ lavoro: '11111111-2222-4333-8444-555555555555', mycity: false, fascia: 'base', servizi: ['social'] });
+    expect(r.textContent).toContain('Solo i servizi: il negozio non va sul marketplace.');
+    // Il segno «fuori da MyCity» non scritto si legge.
+    expect(r.textContent).toContain('Non sono riuscito a segnarlo fuori da MyCity');
   });
 
   it('chiede conferma, poi aggiunge e mostra il link del preventivo', async () => {
@@ -105,8 +137,10 @@ describe('il pulsante sotto la scheda', () => {
     expect(chiamate).toHaveLength(0);
     // Nessuna fascia scelta in partenza, nemmeno la consigliata: il «Sì» è spento.
     expect(r.textContent).toContain('Che abbonamento ha scelto?');
-    expect([...r.querySelectorAll('input[type="radio"]')].map((x) => (x as HTMLInputElement).value)).toEqual(['gratis', 'base', 'business', 'premium']);
-    expect([...r.querySelectorAll('input[type="radio"]')].some((x) => (x as HTMLInputElement).checked)).toBe(false);
+    // 2/12/2026 — Due domande: su MyCity (niente segnato in partenza) e l'abbonamento (parte da «Nessuno»).
+    expect(r.textContent).toContain('Lo mettiamo su MyCity?');
+    expect([...r.querySelectorAll('input[type="radio"]')].map((x) => (x as HTMLInputElement).value)).toEqual(['si', 'no', 'nessuno', 'base', 'business', 'premium']);
+    expect([...r.querySelectorAll('input[type="radio"]')].filter((x) => (x as HTMLInputElement).checked).map((x) => (x as HTMLInputElement).value)).toEqual(['nessuno']);
     expect(r.textContent).toContain('consigliato');
     expect(bottone(r, 'Sì, aggiungi').disabled).toBe(true);
     await act(async () => { bottone(r, 'Sì, aggiungi').click(); });
@@ -114,7 +148,7 @@ describe('il pulsante sotto la scheda', () => {
     await scegli(r, 'premium');
     expect(bottone(r, 'Sì, aggiungi').disabled).toBe(false);
     await act(async () => { bottone(r, 'Sì, aggiungi').click(); });
-    expect(chiamate).toEqual([{ url: '/api/agente/aggiungi', corpo: JSON.stringify({ lavoro: '11111111-2222-4333-8444-555555555555', fascia: 'premium', servizi: ['sito_web'] }) }]);
+    expect(chiamate).toEqual([{ url: '/api/agente/aggiungi', corpo: JSON.stringify({ lavoro: '11111111-2222-4333-8444-555555555555', mycity: true, fascia: 'premium', servizi: ['sito_web'] }) }]);
     expect(r.textContent).toContain('Ora del Gusto è su MyCity');
     expect(r.textContent).toContain('sbloccata col Premium');
     expect(r.textContent).toContain('https://www.mycity-marketplace.com/preventivo/abc');
@@ -139,7 +173,7 @@ describe('il pulsante sotto la scheda', () => {
     expect(r.querySelector('input[type="checkbox"][value="sito_web"]')).toBeNull();
     expect(bottone(r, 'Sì, aggiungi').disabled).toBe(false);
     await act(async () => { bottone(r, 'Sì, aggiungi').click(); });
-    expect(chiamate).toEqual([JSON.stringify({ lavoro: '11111111-2222-4333-8444-555555555555', fascia: 'gratis' })]);
+    expect(chiamate).toEqual([JSON.stringify({ lavoro: '11111111-2222-4333-8444-555555555555', mycity: true, fascia: null })]);
     expect(r.textContent).toContain('Entra gratis, senza servizi');
     expect(r.textContent).toContain('«Solo MyCity» già segnato');
     expect(r.textContent).not.toContain('contanti');

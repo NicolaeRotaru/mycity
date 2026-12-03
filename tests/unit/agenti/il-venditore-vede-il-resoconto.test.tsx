@@ -231,7 +231,10 @@ describe('dove lo vede il venditore', () => {
     const r = await monta(createElement(AggiungiAttivita, { lavoro: LAVORO, nome: 'Caffè di Prova', vai: (u: string) => { andato.push(u); } }));
     const bottone = (t: string) => [...r.querySelectorAll('button')].find((b) => b.textContent === t) as HTMLButtonElement;
     await act(async () => { bottone('Aggiungi attività').click(); });
-    await act(async () => { (r.querySelector(`input[value="${scelta}"]`) as HTMLInputElement).click(); });
+    // 3/12 — Dalla mycity#410 le domande sono separate: prima «Lo mettiamo su MyCity?» (sì), poi l'abbonamento
+    // («Solo MyCity» = nessuno). Prima era un solo gruppo con «gratis» accanto ai tre abbonamenti.
+    await act(async () => { (r.querySelector('input[type="radio"][value="si"]') as HTMLInputElement).click(); });
+    await act(async () => { (r.querySelector(`input[type="radio"][value="${scelta === 'gratis' ? 'nessuno' : scelta}"]`) as HTMLInputElement).click(); });
     if (scelta !== 'gratis') await act(async () => { (r.querySelector('input[type="checkbox"][value="sito_web"]') as HTMLInputElement).click(); });
     await act(async () => { bottone('Sì, aggiungi').click(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(CONTROLLA_OGNI_MS); });
