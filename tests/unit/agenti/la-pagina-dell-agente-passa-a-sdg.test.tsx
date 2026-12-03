@@ -48,6 +48,8 @@ async function dopoIlSi() {
   await act(async () => { root!.render(createElement(AggiungiAttivita, { lavoro: LAVORO, nome: 'Caffè di Prova', consigliato: 'business', vai: (u: string) => { andato.push(u); } })); });
   const bottone = (t: string) => [...radice.querySelectorAll('button')].find((b) => b.textContent === t) as HTMLButtonElement;
   await act(async () => { bottone('Aggiungi attività').click(); });
+  // 2/12/2026 — Prima «Lo mettiamo su MyCity?», poi l'abbonamento.
+  await act(async () => { (radice.querySelector('input[value="si"]') as HTMLInputElement).click(); });
   await act(async () => { (radice.querySelector('input[value="business"]') as HTMLInputElement).click(); });
   await act(async () => { (radice.querySelector('input[type="checkbox"][value="sito_web"]') as HTMLInputElement).click(); });
   await act(async () => { bottone('Sì, aggiungi').click(); });
