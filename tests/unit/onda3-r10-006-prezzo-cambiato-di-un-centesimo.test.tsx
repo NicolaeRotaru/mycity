@@ -18,7 +18,7 @@ import { prezzoCambiato } from '@/lib/ordini/prezzo-cambiato';
 import { formatPrice } from '@/lib/format';
 import { accendi } from './aiuti/schermo';
 
-const stato = vi.hoisted(() => ({ prezzi: {} as Record<string, number> }));
+const stato = vi.hoisted(() => ({ prezzi: {} as Record<string, number>, letture: 0 }));
 
 vi.mock('next/link', () => ({ default: (p: { children?: unknown }) => p.children ?? null }));
 vi.mock('next/image', () => ({ default: () => null }));
@@ -40,7 +40,10 @@ const json = (dati: unknown) => new Response(JSON.stringify(dati), { status: 200
 globalThis.fetch = (async (input: unknown) => {
   const url = String(typeof input === 'object' && input !== null && 'url' in input ? (input as { url: unknown }).url : input);
   if (url.includes('/api/consegna/veloce')) return json({ possibile: true });
-  if (url.includes('/rest/v1/products')) return json(Object.entries(stato.prezzi).map(([id, price]) => ({ id, stock: 50, price })));
+  if (url.includes('/rest/v1/products')) {
+    stato.letture += 1;
+    return json(Object.entries(stato.prezzi).map(([id, price]) => ({ id, stock: 50, price })));
+  }
   if (url.includes('/rest/v1/')) return json([]);
   return new Response('', { status: 503 });
 }) as unknown as typeof fetch;
@@ -53,6 +56,7 @@ afterEach(() => {
   localStorage.clear();
   vi.useRealTimers();
   stato.prezzi = {};
+  stato.letture = 0;
 });
 
 /** Il carrello con una riga salvata a `salvato`, mentre la banca dati dice `oggi`. */
@@ -64,8 +68,14 @@ async function carrello(salvato: number, oggi: number): Promise<string> {
     { id: 'p-1', name: 'Pane di grano', price: salvato, quantity: 1, sellerId: 'neg-a', storeName: 'Forno' },
   ]));
   schermo = accendi(CartPage);
-  for (let i = 0; i < 12; i++) {
+  // 3/12/2026 — Prima 12 giri fissi. Sotto il carico della CI il primo carrello del file (a freddo) non arrivava
+  // a leggere i prezzi in 12 giri, e la prova cadeva senza nessun difetto (mycity#411, due volte di fila).
+  // Adesso si aspetta che i prezzi siano letti, poi altri 12 giri; al massimo 10 secondi veri.
+  const fine = performance.now() + 10_000;
+  let dopo = 0;
+  while (dopo < 12 && performance.now() < fine) {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    if (stato.letture > 0) dopo += 1;
   }
   return schermo.radice.textContent ?? '';
 }

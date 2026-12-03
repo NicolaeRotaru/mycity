@@ -14,6 +14,7 @@ import { ibanValido, normalizzaIban } from '@/app/sell/iban';
 import { MAX_DETTAGLIO_ATTIVITA, TIPI_ATTIVITA, descriviAttivita } from '@/lib/agenzia/tipi-attivita';
 import { cittaDallIndirizzo, indiziDelTitolare, inviaNuovaAttivitaAlFlusso } from '@/lib/agenzia/nuovo-cliente-n8n';
 import { dentroLAreaServita, FRASE_NEGOZIO_FUORI_AREA } from '@/lib/ordini/zona-di-consegna';
+import { RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO } from '@/lib/admin/regole-approvazione';
 
 export const runtime = 'nodejs';
 
@@ -44,7 +45,8 @@ export const runtime = 'nodejs';
  * non tocca niente e la risposta lo dice.
  */
 
-const RUOLI_CHE_POSSONO_CHIEDERE = ['buyer', 'seller'] as const;
+// 3/12/2026 — La lista sta in lib/admin/regole-approvazione.ts: la legge anche la pagina /sell.
+const RUOLI_CHE_POSSONO_CHIEDERE = RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO;
 const STATI_CHE_POSSONO_CHIEDERE = ['pending', 'rejected'] as const;
 
 /**
