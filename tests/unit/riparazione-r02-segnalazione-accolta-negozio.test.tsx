@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * R02-003 (12/11/2026, dopo il QA) — «Accolta» su un negozio: lo sospende solo se è approvato (un
- * negozio già sospeso non blocca più la decisione); su una recensione l'opzione è spenta.
+ * negozio già sospeso non blocca più la decisione); su un messaggio l'opzione è spenta (la recensione dall'ondata 3 si nasconde).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, createElement } from 'react';
@@ -104,8 +104,10 @@ describe('R02-003 · «Accolta» su negozi e recensioni', () => {
     expect(aggiornamenti).toHaveLength(1);
   });
 
-  it('recensione: «Accolta» è spenta', async () => {
-    RIGA.tipo = 'recensione';
+  // Ondata 3 (03/12/2026): la recensione adesso si accoglie (si nasconde, vedi
+  // ondata3-recensione-nascosta-dal-pannello.test.tsx). Il messaggio no: non ha ancora come nascondersi.
+  it('messaggio: «Accolta» è spenta', async () => {
+    RIGA.tipo = 'messaggio';
     const { box, root } = await apri();
     const opzione = box.querySelector('li select option[value="accolta"]') as HTMLOptionElement;
     expect(opzione.disabled).toBe(true);

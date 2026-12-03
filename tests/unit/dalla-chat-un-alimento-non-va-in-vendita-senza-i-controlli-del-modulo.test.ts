@@ -293,7 +293,9 @@ describe('«pubblica» dalla chat passa dagli stessi controlli del modulo', () =
     const casi: { prodotto: Record<string, unknown>; patch: Record<string, unknown> }[] = [
       // In vendita, spostato fra gli alimentari: si ferma, sulla scheda e sul server.
       { prodotto: tagliere, patch: { category_slug: 'alimentari' } },
-      // In vendita, stessa categoria di primo livello: passa, e la scheda tace.
+      // In vendita senza allergeni, spostata in un'altra sottocategoria degli alimentari: si ferma.
+      // 2/12/2026 — Era «passa»: la regola della 126. In produzione c'e' la 195, che ricontrolla
+      // Allergeni e Ingredienti a ogni cambio di categoria: il database l'avrebbe rifiutata.
       { prodotto: { ...bozzaDellaFocaccia({}), status: 'available' }, patch: { category_slug: 'alimentari', subcategory_name: 'Pane e forno' } },
       // In vendita, un ritocco di prezzo: passa, e la scheda tace.
       { prodotto: tagliere, patch: { price: 3.8 } },
@@ -320,7 +322,7 @@ describe('«pubblica» dalla chat passa dagli stessi controlli del modulo', () =
       }
     }
     // Le due strade ci sono tutte e due: la prova non gira a vuoto.
-    expect(stati).toEqual([400, 200, 200, 400, 200]);
+    expect(stati).toEqual([400, 400, 200, 400, 200]);
   });
 
   it('un ritocco di prezzo su un alimento gia in vendita non viene bloccato', async () => {
@@ -570,18 +572,27 @@ describe('collaudo del 15/10: i casi che nessuna prova teneva', () => {
     expect(db.scritture).toEqual([]);
   });
 
-  it('spostare dentro gli alimentari un alimento gia in vendita non butta via le migliorie', async () => {
+  // 2/12/2026 — Questa prova diceva «passa e scrive category_id 'pane'»: la regola della 126.
+  // In produzione c'e' solo la 195, che su un alimento in vendita ricontrolla Allergeni e
+  // Ingredienti quando cambia la categoria: quella scrittura andava in 23514. Ora si ferma
+  // prima, col motivo; la descrizione da sola, senza spostamento, passa ancora.
+  it('spostare in un\'altra sottocategoria un alimento in vendita senza allergeni si ferma prima del database', async () => {
     db.prodotti = [{ ...bozzaDellaFocaccia({}), status: 'available', category_id: 'alim' }];
-    const { status } = await applica('bozza-focaccia', {
+    const { status, json } = await applica('bozza-focaccia', {
       description: 'Focaccia genovese alta e morbida, del forno',
       category_slug: 'alimentari',
       subcategory_name: 'Pane e forno',
     });
+    expect(status).toBe(400);
+    expect(json.error?.message).toContain('Allergeni');
+    expect(db.scritture).toEqual([]);
+  });
+
+  it('la sola descrizione migliorata di un alimento vecchio in vendita passa', async () => {
+    db.prodotti = [{ ...bozzaDellaFocaccia({}), status: 'available', category_id: 'alim' }];
+    const { status } = await applica('bozza-focaccia', { description: 'Focaccia genovese alta e morbida, del forno' });
     expect(status).toBe(200);
-    expect(db.scritture[0].valori).toMatchObject({
-      description: 'Focaccia genovese alta e morbida, del forno',
-      category_id: 'pane',
-    });
+    expect(db.scritture[0].valori).toMatchObject({ description: 'Focaccia genovese alta e morbida, del forno' });
   });
 
   it('se l assistente propone tutti e nove i campi protetti, il motivo arriva intero, non «Riprova»', async () => {

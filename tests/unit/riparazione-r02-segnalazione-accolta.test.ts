@@ -59,8 +59,10 @@ describe('R02-003 · accogliere una segnalazione su un prodotto', () => {
     expect(audit[0]).toMatchObject({ action: 'product.hide', targetId: PRODOTTO });
   });
 
-  it('una recensione non passa da qui e non si tocca nessun prodotto', async () => {
-    segnalazione = { id: ID, tipo: 'recensione', oggetto_id: PRODOTTO };
+  // Ondata 3 (03/12/2026): la recensione adesso passa da qui (si nasconde, vedi
+  // ondata3-le-recensioni-si-nascondono.test.ts); il negozio no, si sospende dalla moderazione.
+  it('un negozio non passa da qui e non si tocca nessun prodotto', async () => {
+    segnalazione = { id: ID, tipo: 'negozio', oggetto_id: PRODOTTO };
     const res = await chiama();
     expect(res.status).toBe(409);
     expect(scritture).toEqual([]);

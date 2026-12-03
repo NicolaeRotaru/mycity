@@ -21,13 +21,14 @@ import BarcodeScanner from '@/components/seller/BarcodeScanner';
 import AIDescriptionButton from '@/components/AIDescriptionButton';
 import { Button } from '@/components/ui/Button';
 import { Input, Textarea, Select, Checkbox } from '@/components/ui/Field';
-import { getAttributesForCategory, AI_ATTR_TO_FIELD, attributoSpuntato } from '@/lib/category-attributes';
+import { getAttributesForCategory, AI_ATTR_TO_FIELD, attributoSpuntato, findLabelForKey, NESSUN_ALLERGENE } from '@/lib/category-attributes';
 import { cn } from '@/lib/cn';
 import { supabase } from '@/lib/supabase/client';
 import { apiErrorMessage, friendlyError } from '@/lib/errors';
 import { formatPrice } from '@/lib/format';
 import { scontoMostrato } from '@/lib/sconto-mostrato';
 import { uploadProductImages } from '@/lib/products/uploadImages';
+import { cosaMancaDopoLaModifica } from '@/lib/products/prontoPerLaVendita';
 import {
   avvisoDopoIlPatch,
   chiaveCampo,
@@ -112,6 +113,46 @@ function prezzoDelCampo(v: unknown): number {
 }
 
 type Category = { id: string; name: string; slug: string; parent_id: string | null; richiede_dichiarazioni_alimentari?: boolean | null };
+
+/** Una voce che non dice niente: testo vuoto, casella non spuntata, elenco vuoto. */
+function voceVuota(v: unknown): boolean {
+  return v === null || v === undefined || v === false || (typeof v === 'string' && v.trim() === '') ||
+    (Array.isArray(v) && v.length === 0);
+}
+
+/**
+ * 2/12/2026 — Gli attributi che il modulo deve scrivere, o `undefined` se non vanno scritti.
+ *
+ * Il modulo mandava sempre gli attributi. Una casella spuntata e poi tolta
+ * lascia `bio: false`, una chiave in piu': per il database gli attributi sono
+ * diversi e il guardiano degli alimenti (migrazione 195) ricontrolla la scheda.
+ * Chi cambiava solo il prezzo di una focaccia vecchia senza allergeni si vedeva
+ * rifiutare il salvataggio. Qui si confrontano voce per voce, per significato:
+ * se non dicono niente di nuovo non partono, e in banca dati restano quelli di
+ * prima. Nel dubbio (un valore annidato in un altro ordine) partono, e decide
+ * `cosaMancaDopoLaModifica`, che li confronta come il database.
+ */
+function attributiDaScrivere(
+  prima: Record<string, unknown> | null | undefined,
+  dopo: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const piene = (a: Record<string, unknown> | null | undefined) => Object.entries(a ?? {}).filter(([, v]) => !voceVuota(v));
+  const vecchie = new Map(piene(prima).map(([k, v]) => [k, JSON.stringify(v)]));
+  const nuove = piene(dopo);
+  const uguali = nuove.length === vecchie.size && nuove.every(([k, v]) => vecchie.get(k) === JSON.stringify(v));
+  return uguali ? undefined : dopo;
+}
+
+const PER_SALVARE_GLI_ALLERGENI = `Per salvare aggiungi gli allergeni. Se non ne contiene, scrivi «${NESSUN_ALLERGENE}».`;
+const PER_SALVARE_GLI_INGREDIENTI = 'Per salvare aggiungi gli ingredienti.';
+
+/** La frase accanto al tasto, quando il salvataggio verrebbe rifiutato. `null` = si salva. */
+function frasePerSalvare(mancanti: string[]): string | null {
+  if (mancanti.length === 0) return null;
+  if (mancanti.includes(findLabelForKey('allergeni'))) return PER_SALVARE_GLI_ALLERGENI;
+  if (mancanti.includes(findLabelForKey('ingredienti'))) return PER_SALVARE_GLI_INGREDIENTI;
+  return `Per salvare compila: ${mancanti.join(', ')}.`;
+}
 
 /**
  * R33-025 — «COMPILA CON UNA FOTO» NON SCRIVE SOPRA LA MANO DEL NEGOZIANTE.
@@ -348,6 +389,8 @@ export default function ProductForm({
     setConsegnaSceltaDalNegoziante(true);
   };
   const [status, setStatus] = useState<string>(initialValues?.status ?? 'available');
+  /** La frase accanto al tasto quando il salvataggio verrebbe rifiutato (vedi sotto, nell'invio). */
+  const [perSalvare, setPerSalvare] = useState<string | null>(null);
   // R13-014 — il valore dell'apertura si legge UNA volta: la spunta parte da qui e il salvataggio
   // la confronta con questo. Ricalcolato a ogni disegno, se `initialValues` cambiava dopo (una
   // rilettura del prodotto) il confronto si spostava e una spunta mai toccata riscriveva la banca dati.
@@ -928,11 +971,48 @@ export default function ProductForm({
        * cui il prodotto diventa comprabile.
        */
       const finalStatus = mode === 'create' ? (intent === 'draft' ? 'draft' : 'available') : status;
-      if (finalStatus !== 'draft') {
+      /**
+       * 2/12/2026 — UN ALIMENTO GIA' IN VENDITA SI SALVA SE IL DATABASE LO ACCETTA.
+       *
+       * Il modulo pretendeva la scheda intera anche da una focaccia vecchia gia'
+       * in vendita, salvata prima che gli allergeni fossero obbligatori: non si
+       * poteva cambiarle nemmeno il prezzo. E mandava sempre gli attributi, cosi'
+       * una casella spuntata e tolta bastava al database per rifiutarla. Ora la
+       * regola e' quella del database (migrazione 195, in `cosaMancaDopoLaModifica`):
+       * un prezzo passa; un attributo o la categoria cambiati vogliono Allergeni e
+       * Ingredienti, e la frase accanto al tasto dice cosa aggiungere. Niente parte
+       * se il database lo rifiuterebbe.
+       */
+      setPerSalvare(null);
+      const attributiNuovi = mode === 'create' ? attributes : attributiDaScrivere(initialValues?.attributes, attributes);
+      const statoAllApertura = initialValues?.status ?? 'available';
+      if (mode === 'edit' && statoAllApertura === 'available' && finalStatus === 'available') {
+        const frase = frasePerSalvare(cosaMancaDopoLaModifica({
+          prima: {
+            status: statoAllApertura,
+            name: initialValues?.name ?? null,
+            description: initialValues?.description ?? null,
+            price: initialValues?.price ?? null,
+            category_id: initialValues?.category_id ?? null,
+            images: initialValues?.images ?? null,
+            attributes: initialValues?.attributes ?? null,
+          },
+          update: { status: finalStatus, category_id: values.category_id || null, ...(attributiNuovi ? { attributes } : {}) },
+          categories: categories as unknown as Parameters<typeof cosaMancaDopoLaModifica>[0]['categories'],
+        }));
+        if (frase) {
+          setPerSalvare(frase);
+          toast.error(frase);
+          return;
+        }
+      } else if (finalStatus === 'available') {
+        // 3/12/2026 — Solo chi diventa comprabile. «Esaurito» non si compra: il database (195)
+        // e la rotta lo accettano anche senza allergeni, e il modulo non lo fermava a ragione.
         const mancanti = attrFields
           .filter((f) => f.required && !String(attributes[f.key] ?? '').trim())
           .map((f) => f.label);
         if (mancanti.length > 0) {
+          if (mode === 'edit') setPerSalvare(frasePerSalvare(mancanti));
           toast.error(
             mancanti.length === 1
               ? `Prima di pubblicare devi compilare «${mancanti[0]}».`
@@ -966,6 +1046,8 @@ export default function ProductForm({
         servizio: { tipo, durataMinuti: durataValida(durataMinuti), dove: doveServizio, eraServizio },
       });
       if (hasVariants) payload.stock = totalVariantStock(variants);
+      // Attributi che non dicono niente di nuovo: non partono (vedi `attributiDaScrivere`).
+      if (mode === 'edit' && attributiNuovi === undefined) delete (payload as Partial<ProductPayload>).attributes;
       /**
        * 31/10/2026 — IL NEGOZIO DICE QUALI PRODOTTI SONO ESCLUSI DAL RECESSO.
        * Pane e freschi, e cio' che si fa su ordinazione, non si rendono per
@@ -1573,6 +1655,9 @@ export default function ProductForm({
           </div>
         </div>
 
+        {perSalvare && (
+          <p role="alert" className="text-sm font-semibold text-rose-700">{perSalvare}</p>
+        )}
         {/* AZIONI */}
         {mode === 'create' ? (
           <div className="flex flex-col sm:flex-row gap-2">

@@ -119,12 +119,18 @@ describe('sulla strada della carta la posta spenta avvisa gli amministratori', (
     await paga();
     expect(alServizioDiPosta, 'senza chiave non deve partire niente').toHaveLength(0);
     const viste = dellaPostaSpenta();
-    // Conferma al cliente e «Nuovo ordine» al negozio chiedono la stessa campanella (chiave
-    // `posta-spenta:<ordine>`, la stessa della strada dei contanti): ne resta una per ordine.
-    expect(viste, 'l ordine pagato con la carta nasceva senza email e nessuno lo sapeva').toHaveLength(1);
-    expect(viste[0].body).toContain('RESEND_API_KEY');
-    expect(viste[0].body).toContain('#ordine-c');
-    expect(viste[0].body).toContain('Avvisa tu il negozio');
+    // 3/12/2026 (collaudo dell'ondata 2) — Questa sessione non ha `customer_email`: la conferma al
+    // cliente non può andare in coda e chiede di avvisare a mano; il «Nuovo ordine» al negozio è in
+    // coda e ha la campanella dell'ordine (`posta-spenta:<ordine>`). Prima ne restava una sola, con
+    // «Avvisa tu il negozio», anche se l'email del negozio era in coda.
+    expect(viste, 'l ordine pagato con la carta nasceva senza email e nessuno lo sapeva').toHaveLength(2);
+    for (const c of viste) {
+      expect(c.body).toContain('RESEND_API_KEY');
+      expect(c.body).toContain('#ordine-c');
+      expect(c.body).not.toContain('Avvisa tu il negozio');
+    }
+    expect(viste.filter((c) => /in coda/.test(c.body) && /avviso al negozio/.test(c.body))).toHaveLength(1);
+    expect(viste.filter((c) => /Avvisa tu/.test(c.body) && /conferma al cliente/.test(c.body))).toHaveLength(1);
   });
 
   it('senza RESEND_FROM sul sito vero: lo stesso', async () => {
@@ -133,8 +139,8 @@ describe('sulla strada della carta la posta spenta avvisa gli amministratori', (
     vi.stubEnv('RESEND_FROM', '');
     await paga();
     expect(alServizioDiPosta).toHaveLength(0);
-    expect(dellaPostaSpenta()).toHaveLength(1);
-    expect(dellaPostaSpenta()[0].body).toContain('RESEND_FROM');
+    expect(dellaPostaSpenta()).toHaveLength(2);
+    for (const c of dellaPostaSpenta()) expect(c.body).toContain('RESEND_FROM');
   });
 
   it('con la posta accesa: nessun avviso falso', async () => {

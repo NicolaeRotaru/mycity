@@ -83,7 +83,7 @@ function dove(s: Pick<Segnalazione, 'tipo' | 'oggetto_id'>): string | null {
   return null;
 }
 
-type RecensioneSegnalata = { di: 'prodotto' | 'negozio'; link: string | null; voto: number; testo: string | null; scritta: string | null };
+type RecensioneSegnalata = { di: 'prodotto' | 'negozio'; link: string | null; voto: number; testo: string | null; scritta: string | null; nascosta?: boolean };
 
 /**
  * 27/11/2026 (R01-006) — LO STAFF DECIDE VEDENDO LA RECENSIONE.
@@ -92,7 +92,21 @@ type RecensioneSegnalata = { di: 'prodotto' | 'negozio'; link: string | null; vo
  * era di un prodotto o di un negozio (sono due tabelle). La legge la rotta delle segnalazioni,
  * che risponde solo agli amministratori.
  */
-function RecensioneDaDecidere({ id }: { id: string }) {
+function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazioneId: string }) {
+  // 03/12/2026 (ondata 3) — Una recensione nascosta per errore si rimette visibile da qui.
+  const rimetti = useMutation({
+    mutationFn: async () => {
+      const r = await fetch('/api/admin/segnalazioni/accogli', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: segnalazioneId, azione: 'rimetti' }),
+      });
+      const corpo = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+      if (!r.ok) throw new Error(corpo?.error?.message ?? 'La recensione non è tornata visibile. Riprova.');
+    },
+    onSuccess: () => { toast.success('La recensione è di nuovo visibile.'); void lettura.refetch(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
   const lettura = useQuery({
     queryKey: [...CHIAVE, 'recensione', id],
     queryFn: async (): Promise<RecensioneSegnalata | null> => {
@@ -125,6 +139,19 @@ function RecensioneDaDecidere({ id }: { id: string }) {
       <p className="mt-1 whitespace-pre-line break-words [overflow-wrap:anywhere] text-ink-700">
         {rec.testo?.trim() || '(senza testo: solo il voto)'}
       </p>
+      {rec.nascosta && (
+        <p className="mt-1 text-xs text-ink-600" data-recensione-nascosta={id}>
+          Nascosta: il pubblico non la vede e non conta nella media.{' '}
+          <button
+            type="button"
+            onClick={() => { if (!rimetti.isPending) rimetti.mutate(); }}
+            disabled={rimetti.isPending}
+            className="font-semibold text-primary-700 hover:underline disabled:opacity-50"
+          >
+            {rimetti.isPending ? 'Rimetto…' : 'Rimetti visibile'}
+          </button>
+        </p>
+      )}
     </div>
   );
 }
@@ -135,9 +162,10 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
   const [motivazione, setMotivazione] = useState(s.esito_motivato ?? '');
   const serveMotivo = decisione !== 'in_esame';
   // R02-003 — Si può accogliere solo ciò che da qui si sa togliere: il prodotto (va in bozza) e
-  // il negozio (si sospende). Recensioni e messaggi non hanno ancora un'azione di rimozione.
+  // il negozio (si sospende). I messaggi non hanno ancora un'azione di rimozione.
   // 27/11/2026 (R01-013) — Anche la domanda sotto un prodotto: accogliere la nasconde.
-  const puoTogliere = s.tipo === 'prodotto' || s.tipo === 'negozio' || s.tipo === 'domanda';
+  // 03/12/2026 (ondata 3) — Anche la recensione: accogliere la nasconde (resta nel database).
+  const puoTogliere = s.tipo === 'prodotto' || s.tipo === 'negozio' || s.tipo === 'domanda' || s.tipo === 'recensione';
   const motivoValido = motivazione.trim().length >= MOTIVAZIONE_MINIMA;
 
   const decidi = useMutation({
@@ -197,6 +225,19 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
             .eq('id', s.oggetto_id)
             .maybeSingle();
           if (erroreLettura || ancora) throw new Error('La domanda non è stata nascosta: decisione non registrata. Riprova.');
+        }
+      }
+      if (decisione === 'accolta' && s.tipo === 'recensione') {
+        // 03/12/2026 (ondata 3) — «Accolta» nasconde la recensione PRIMA di registrare la decisione,
+        // come per il prodotto. Se il database non ha ancora la modifica, la rotta lo dice.
+        const r = await fetch('/api/admin/segnalazioni/accogli', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: s.id, motivo: motivazione.trim().slice(0, 500) }),
+        });
+        const corpo = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+        if (!r.ok) {
+          throw new Error(`${corpo?.error?.message ?? 'La recensione non è stata nascosta.'} Decisione non registrata.`);
         }
       }
       if (decisione === 'accolta' && !puoTogliere) {
@@ -263,7 +304,7 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
       </div>
       {/* R02-021 — Un link lungo incollato da chi segnala usciva dalla scheda e allargava la pagina sul telefono. */}
       {s.dettaglio && <p className="mt-2 whitespace-pre-line break-words [overflow-wrap:anywhere] text-ink-700">{s.dettaglio}</p>}
-      {s.tipo === 'recensione' && <RecensioneDaDecidere id={s.oggetto_id} />}
+      {s.tipo === 'recensione' && <RecensioneDaDecidere id={s.oggetto_id} segnalazioneId={s.id} />}
       <p className="mt-1 text-xs text-ink-500">
         Chi ha segnalato: {s.segnalante_id ? 'utente registrato' : 'senza account'}
         {s.email_contatto ? ` · ${s.email_contatto}` : ''}
@@ -294,6 +335,8 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
                 ? 'Accolta: il negozio viene sospeso'
                 : s.tipo === 'domanda'
                 ? 'Accolta: la domanda viene nascosta'
+                : s.tipo === 'recensione'
+                ? 'Accolta: la recensione viene nascosta'
                 : 'Accolta (non disponibile: questo contenuto non si toglie da qui)'}
             </option>
             <option value="respinta">Respinta</option>

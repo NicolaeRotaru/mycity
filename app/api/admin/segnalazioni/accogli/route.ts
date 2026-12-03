@@ -19,7 +19,78 @@ export const runtime = 'nodejs';
  * va in bozza (fuori dalla vetrina: si vede solo con status 'available'), l'azione finisce nel
  * registro, e solo se la scrittura è riuscita la decisione e il suo esito partono.
  */
-const Corpo = z.object({ id: z.string().uuid() });
+const Corpo = z.object({
+  id: z.string().uuid(),
+  // 03/12/2026 (ondata 3) — «rimetti» vale solo per una recensione: la torna a far vedere.
+  azione: z.enum(['togli', 'rimetti']).default('togli'),
+  motivo: z.string().trim().max(500).optional(),
+});
+
+/**
+ * 03/12/2026 (ondata 3) — UNA RECENSIONE ACCOLTA SI NASCONDE, NON SI CANCELLA.
+ *
+ * I Termini promettono di togliere le recensioni non genuine, ma da qui si toglievano solo i
+ * prodotti: una recensione accolta restava pubblicata, o si poteva solo cancellare. Adesso la
+ * riga resta nel database con nascosta_il, nascosta_da e il motivo (migrazione 999zo): la regola
+ * di lettura la toglie al pubblico e dalle medie. L'autore riceve una notifica semplice.
+ * «rimetti» la fa tornare visibile. Senza la migrazione non si nasconde niente e lo si dice.
+ */
+const COLONNE_NASCOSTA = ['nascosta_il', 'nascosta_da', 'motivo_nascosta'] as const;
+const SERVE_LA_MIGRAZIONE =
+  'Per nascondere una recensione serve prima una modifica al database. Finché non c\'è, la recensione resta visibile.';
+type RigaRecensione = { id: string; user_id: string | null; product_id?: string | null; store_id?: string | null };
+
+async function nascondiORimetti(
+  admin: ReturnType<typeof getAdminSupabase>,
+  recensioneId: string,
+  nascondi: boolean,
+  adminId: string,
+  motivo: string | undefined,
+): Promise<NextResponse> {
+  const patch = nascondi
+    ? { nascosta_il: new Date().toISOString(), nascosta_da: adminId, motivo_nascosta: motivo || 'Segnalazione accolta dallo staff' }
+    : { nascosta_il: null, nascosta_da: null, motivo_nascosta: null };
+  // «recensione» vale per due tabelle (prodotti e negozi): si prova la prima, poi la seconda.
+  for (const tabella of ['reviews', 'store_reviews'] as const) {
+    const { data, error } = tabella === 'reviews'
+      ? await admin.from('reviews').update(patch).eq('id', recensioneId).select('id, user_id, product_id')
+      : await admin.from('store_reviews').update(patch).eq('id', recensioneId).select('id, user_id, store_id');
+    if (error && colonnaNonTrovata(error, COLONNE_NASCOSTA)) {
+      logger.warn('[segnalazioni] recensione non nascosta: manca la migrazione 999zo', { recensione: recensioneId });
+      return NextResponse.json(
+        { ok: false, error: { code: 'MIGRAZIONE_MANCANTE', message: SERVE_LA_MIGRAZIONE } },
+        { status: 409 },
+      );
+    }
+    if (error) {
+      logger.error('[segnalazioni] recensione non aggiornata', { recensione: recensioneId, tabella, error: error.message });
+      return ApiErrors.internal(nascondi ? 'Non sono riuscito a nascondere la recensione' : 'Non sono riuscito a rimettere visibile la recensione');
+    }
+    const riga = ((data ?? []) as RigaRecensione[])[0];
+    if (!riga) continue;
+    logger.info('[segnalazioni] recensione ' + (nascondi ? 'nascosta' : 'rimessa visibile'), { recensione: riga.id, tabella, admin: adminId });
+    const link = riga.product_id ? `/product/${riga.product_id}` : riga.store_id ? `/store/${riga.store_id}` : null;
+    let autoreAvvisato = false;
+    if (riga.user_id) {
+      const { error: erroreNotifica } = await admin.from('notifications').insert({
+        user_id: riga.user_id,
+        category: 'system',
+        title: nascondi ? 'La tua recensione è stata nascosta' : 'La tua recensione è di nuovo visibile',
+        body: nascondi
+          ? 'Abbiamo ricevuto una segnalazione e l\'abbiamo controllata. La tua recensione ora non si vede più. Se pensi che sia un errore, scrivici.'
+          : 'L\'abbiamo controllata di nuovo. Adesso la tua recensione si vede come prima.',
+        link,
+      });
+      // La recensione è già nascosta: una notifica caduta non la fa tornare indietro, ma si dice.
+      if (erroreNotifica) logger.error('[segnalazioni] autore della recensione non avvisato', { recensione: riga.id, error: erroreNotifica.message });
+      else autoreAvvisato = true;
+    }
+    return NextResponse.json({ ok: true, recensione: riga.id, nascosta: nascondi, autoreAvvisato }, { status: 200 });
+  }
+  // Non c'è in nessuna delle due tabelle: cancellata da chi l'aveva scritta, quindi è già fuori.
+  if (!nascondi) return ApiErrors.notFound('La recensione non c\'è più');
+  return NextResponse.json({ ok: true, recensione: recensioneId, giaAssente: true }, { status: 200 });
+}
 
 export const POST = withAdminAuth(async ({ user, req }): Promise<NextResponse> => {
   let corpo;
@@ -38,8 +109,14 @@ export const POST = withAdminAuth(async ({ user, req }): Promise<NextResponse> =
   if (erroreLettura) return ApiErrors.internal('Non riesco a leggere la segnalazione');
   if (!segnalazione) return ApiErrors.notFound('Segnalazione non trovata');
   const s = segnalazione as { id: string; tipo: string; oggetto_id: string };
+  if (s.tipo === 'recensione') {
+    return nascondiORimetti(admin, s.oggetto_id, corpo.azione === 'togli', user.id, corpo.motivo);
+  }
+  if (corpo.azione === 'rimetti') {
+    return ApiErrors.conflict('Da qui si rimette visibile solo una recensione.');
+  }
   if (s.tipo !== 'prodotto') {
-    return ApiErrors.conflict('Da qui si tolgono solo i prodotti.');
+    return ApiErrors.conflict('Da qui si tolgono solo i prodotti e le recensioni.');
   }
 
   // 28/11/2026 (R01-010, onda 2) — IL VENDITORE LO RIMETTEVA IN VENDITA DA SOLO. La bozza da sola non

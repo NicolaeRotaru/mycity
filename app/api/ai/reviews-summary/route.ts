@@ -9,6 +9,7 @@ import { MODELS, AiConfigError } from '@/lib/ai/client';
 import { runMessage, AiCallError, mapAiError } from '@/lib/ai/run';
 import { recinta, REGOLA_TESTO_DI_TERZI } from '@/lib/ai/recinto';
 import { getAdminSupabase } from '@/lib/supabase/server';
+import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
 import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 
 /**
@@ -94,15 +95,21 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   if (!prodotto) return ApiErrors.notFound('Prodotto non trovato.');
   if (prodotto.seller_id !== user.id) return ApiErrors.forbidden('Questo prodotto non e\' tuo.');
 
-  const { data: righe } = await admin
+  // 03/12/2026 (ondata 3) — Il client di servizio salta la regola di lettura: le recensioni nascoste
+  // dallo staff (nascosta_il, migrazione 999zo) si tolgono qui, nel codice. Senza la colonna si
+  // legge come prima.
+  const leggi = (colonne: string) => admin
     .from('reviews')
-    .select('rating, comment')
+    .select(colonne)
     .eq('product_id', productId)
     .order('created_at', { ascending: false })
     .limit(MAX_REVIEWS);
+  let { data: righe, error: erroreRighe } = await leggi('rating, comment, nascosta_il');
+  if (erroreRighe && colonnaNonTrovata(erroreRighe, ['nascosta_il'])) ({ data: righe, error: erroreRighe } = await leggi('rating, comment'));
 
   // #200 — Ogni recensione dentro il suo recinto: e' testo scritto da terzi.
-  const reviews = ((righe ?? []) as Array<{ rating: number | null; comment: string | null }>)
+  const reviews = ((righe ?? []) as unknown as Array<{ rating: number | null; comment: string | null; nascosta_il?: string | null }>)
+    .filter((r) => !r.nascosta_il)
     .filter((r) => typeof r.comment === 'string' && r.comment.trim().length > 0)
     .map((r) => {
       const stelle = typeof r.rating === 'number' ? ` (${Math.max(1, Math.min(5, Math.round(r.rating)))}/5)` : '';

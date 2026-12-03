@@ -358,10 +358,13 @@ describe('il lotto e i campi obbligatori (R36)', () => {
     expect(res.status).toBe(200);
     const scritte = db.scritture.filter((s) => s.tabella === 'products');
     expect(scritte).toHaveLength(1);
+    // 03/12/2026 — Regola del database in produzione (migrazione 195): su un alimento in vendita senza
+    // allergeni il cambio di categoria è rifiutato (23514). Il lotto scrive la descrizione e lascia la
+    // categoria com'è: così la descrizione nuova non va persa, che è quello che questa prova protegge.
     expect(scritte[0].valori).toMatchObject({
       description: 'Focaccia genovese alta e morbida, del forno',
-      category_id: 'pane',
     });
+    expect(scritte[0].valori).not.toHaveProperty('category_id');
   });
 });
 

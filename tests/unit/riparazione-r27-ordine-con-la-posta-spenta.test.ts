@@ -213,7 +213,8 @@ describe('sul sito vero, con la posta spenta, l ordine non nasce in silenzio', (
     expect(new Set(viste.map((c) => c.opzioni?.unaVoltaPer)).size, 'una campanella per ordine').toBe(NEGOZI.length);
     for (const c of viste) {
       expect(c.corpo).toContain('RESEND_API_KEY');
-      expect(c.corpo).toContain('Avvisa tu il negozio');
+      // 2/12/2026 (ondata 2) — Le due email sono in coda: la campanella lo dice e non chiede più di avvisare a mano.
+      expect(c.corpo).toContain('in coda');
     }
   });
 

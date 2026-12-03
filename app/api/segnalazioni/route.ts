@@ -7,6 +7,7 @@ import { rateLimitAsync, getClientIp } from '@/lib/rate-limit';
 import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { logger } from '@/lib/logger';
 import { withAdminAuth } from '@/lib/api/middleware';
+import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
 import { comunicaEsito, MOTIVAZIONE_MINIMA } from './esito/comunica';
 import { motivoLeggibile, oggettoConArticolo } from '@/lib/admin/segnalazioni-testi';
 import { sendEmail } from '@/lib/email/client';
@@ -379,14 +380,23 @@ async function contenutoAncoraOnline(
   // quando la recensione non è più pubblicata. Prima ogni recensione accolta riceveva 409, e
   // l'esito non partiva mai. «recensione» vale per due tabelle (come nel POST qui sopra): basta
   // che sia ancora in una delle due per fermarsi. Una lettura caduta si ferma, come sopra.
+  // 03/12/2026 (ondata 3) — Una recensione si toglie NASCONDENDOLA (nascosta_il, migrazione 999zo):
+  // la riga resta, quindi «esiste» non vuol più dire «pubblicata». Senza la colonna vale la regola
+  // di prima (pubblicata finché la riga c'è).
   if (s.tipo === 'recensione') {
     for (const tabella of ['reviews', 'store_reviews']) {
-      const { data: r, error: e } = await admin.from(tabella).select('id').eq('id', s.oggetto_id).maybeSingle();
+      let { data: r, error: e } = await admin.from(tabella).select('id, nascosta_il').eq('id', s.oggetto_id).maybeSingle();
+      if (e && colonnaNonTrovata(e, ['nascosta_il'])) {
+        ({ data: r, error: e } = await admin.from(tabella).select('id').eq('id', s.oggetto_id).maybeSingle());
+      }
       if (e) return NON_VERIFICATO;
-      if (r) return 'La recensione è ancora pubblicata: toglila prima di comunicare «rimosso».';
+      if (r && !(r as { nascosta_il?: string | null }).nascosta_il) {
+        return 'La recensione è ancora pubblicata: nascondila prima di comunicare «rimosso».';
+      }
     }
     return null;
   }
+  // Un messaggio della chat non ha ancora un modo di essere nascosto: serve una colonna sua.
   return 'Questo tipo di contenuto non si toglie da qui: l\'esito «rimosso» non può partire.';
 }
 
@@ -428,26 +438,31 @@ export const PATCH = withAdminAuth(async ({ req }) => {
  */
 const IdRecensione = z.string().uuid();
 
+/** 03/12/2026 (ondata 3) — Lo staff vede anche se è nascosta; senza la colonna (999zo) legge come prima. */
+async function leggiRecensione(admin: ReturnType<typeof getAdminSupabase>, tabella: 'reviews' | 'store_reviews', colonne: string, id: string) {
+  const prima = await admin.from(tabella).select(`${colonne}, nascosta_il`).eq('id', id).maybeSingle();
+  if (!prima.error || !colonnaNonTrovata(prima.error, ['nascosta_il'])) return prima;
+  return admin.from(tabella).select(colonne).eq('id', id).maybeSingle();
+}
+
 export const GET = withAdminAuth(async ({ req }) => {
   const id = IdRecensione.safeParse(new URL(req.url).searchParams.get('recensione'));
   if (!id.success) return ApiErrors.invalidRequest('Recensione non valida');
   const admin = getAdminSupabase();
-  const { data: p, error: e1 } = await admin
-    .from('reviews').select('product_id, rating, comment, created_at').eq('id', id.data).maybeSingle();
+  const { data: p, error: e1 } = await leggiRecensione(admin, 'reviews', 'product_id, rating, comment, created_at', id.data);
   if (e1) return ApiErrors.internal('Recensione non letta: riprova');
   if (p) {
-    const r = p as { product_id: string | null; rating: number; comment: string | null; created_at: string | null };
+    const r = p as unknown as { product_id: string | null; rating: number; comment: string | null; created_at: string | null; nascosta_il?: string | null };
     return NextResponse.json({
-      recensione: { di: 'prodotto', link: r.product_id ? `/product/${r.product_id}` : null, voto: r.rating, testo: r.comment, scritta: r.created_at },
+      recensione: { di: 'prodotto', link: r.product_id ? `/product/${r.product_id}` : null, voto: r.rating, testo: r.comment, scritta: r.created_at, nascosta: Boolean(r.nascosta_il) },
     });
   }
-  const { data: n, error: e2 } = await admin
-    .from('store_reviews').select('store_id, rating, comment, created_at').eq('id', id.data).maybeSingle();
+  const { data: n, error: e2 } = await leggiRecensione(admin, 'store_reviews', 'store_id, rating, comment, created_at', id.data);
   if (e2) return ApiErrors.internal('Recensione non letta: riprova');
   if (n) {
-    const r = n as { store_id: string; rating: number; comment: string | null; created_at: string | null };
+    const r = n as unknown as { store_id: string; rating: number; comment: string | null; created_at: string | null; nascosta_il?: string | null };
     return NextResponse.json({
-      recensione: { di: 'negozio', link: `/store/${r.store_id}`, voto: r.rating, testo: r.comment, scritta: r.created_at },
+      recensione: { di: 'negozio', link: `/store/${r.store_id}`, voto: r.rating, testo: r.comment, scritta: r.created_at, nascosta: Boolean(r.nascosta_il) },
     });
   }
   return NextResponse.json({ recensione: null });

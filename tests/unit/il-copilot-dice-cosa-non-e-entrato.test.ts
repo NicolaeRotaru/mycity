@@ -229,9 +229,12 @@ describe('il Copilot in blocco: un allergene chiesto insieme ad altro non divent
 describe('quando il database rifiuta, la punteggiatura dell avviso non raddoppia', () => {
   it('due prodotti fermi dal guardiano degli allergeni: niente «».;» ne «»..»', async () => {
     db.erroreDiScrittura = RIFIUTO_DEL_GUARDIANO;
+    // 2/12/2026 — La modifica e' un'etichetta, non un attributo: con la regola della 195 il sito
+    // ferma da solo un attributo cambiato su un alimento senza allergeni, prima del database.
+    // Qui conta la punteggiatura del rifiuto del database, che si simula.
     const { avviso } = await esitoDi([
-      { productId: 'torta', patch: { attributes: { marca: 'Forno Rossi' } } },
-      { productId: 'segale', patch: { attributes: { marca: 'Forno Rossi' } } },
+      { productId: 'torta', patch: { tags: ['novita'] } },
+      { productId: 'segale', patch: { tags: ['novita'] } },
     ]);
     expect(avviso.testo).toContain('«Torta di riso»: Un prodotto alimentare');
     expect(avviso.testo).toContain('«Pane di segale»: Un prodotto alimentare');
@@ -242,9 +245,17 @@ describe('quando il database rifiuta, la punteggiatura dell avviso non raddoppia
 
   it('il messaggio tecnico di un vincolo, e un solo prodotto: un punto solo in fondo', async () => {
     db.erroreDiScrittura = { code: '23514', message: 'new row violates check constraint "products_name_len"' };
-    const { avviso } = await esitoDi([{ productId: 'torta', patch: { attributes: { marca: 'Forno Rossi' } } }]);
+    const { avviso } = await esitoDi([{ productId: 'torta', patch: { tags: ['novita'] } }]);
     expect(avviso.testo.endsWith('controllala.'), avviso.testo).toBe(true);
     expect(avviso.testo, avviso.testo).not.toMatch(/\.\.$/);
+  });
+
+  it('un attributo cambiato su un alimento in vendita senza allergeni: lo ferma il sito, prima del database (195)', async () => {
+    const { avviso } = await esitoDi([{ productId: 'torta', patch: { attributes: { marca: 'Forno Rossi' } } }]);
+    expect(db.scritture).toEqual([]);
+    expect(avviso.testo).toContain('«Torta di riso»');
+    expect(avviso.testo).toContain('Allergeni');
+    expect(avviso.testo, avviso.testo).not.toMatch(/\.;|\.\.$/);
   });
 
   it('una scritta solo in parte e una ferma insieme: due frasi, ognuna col suo punto', async () => {

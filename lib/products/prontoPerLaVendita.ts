@@ -58,6 +58,11 @@ export type SchedaDaVendere = {
   categoriaTop: string | null | undefined;
   numeroFoto: number;
   attributes: Record<string, unknown> | null | undefined;
+  /**
+   * Vero se la categoria chiede le dichiarazioni degli alimenti (radice «alimentari» o una
+   * categoria con `richiede_dichiarazioni_alimentari`, migrazione 363). Se manca vale lo slug.
+   */
+  alimentare?: boolean;
 };
 
 /** Le etichette dei campi obbligatori della categoria che sono vuoti. */
@@ -111,13 +116,19 @@ export type ProdottoAttuale = {
  *    primo livello → solo i campi che la categoria nuova rende obbligatori. Una
  *    forchetta spostata fra gli alimentari diventerebbe un alimento in vetrina
  *    senza allergeni; il resto della scheda era gia' in vetrina e non e' questa
- *    modifica a cambiarlo. Con la stessa categoria di primo livello — una
- *    focaccia che passa da «Alimentari» ad «Alimentari / Pane» — i campi
- *    obbligatori sono gli stessi: fermarla buttava via, nel lavoro massivo,
- *    anche il nome e la descrizione migliorati di un alimento vecchio, salvato
- *    prima che gli allergeni fossero obbligatori (collaudo del 15/10);
- *  - `null`: nessun controllo — un prezzo, un tag su un prodotto gia' in
- *    vendita: e' lavoro normale.
+ *    modifica a cambiarlo;
+ *  - `dichiarazioni`: un alimento gia' in vendita resta nella stessa radice ma
+ *    cambia sottocategoria (da «Alimentari» ad «Alimentari / Pane») o cambia
+ *    gli attributi → solo Allergeni e Ingredienti. E' la regola del guardiano
+ *    del database (migrazioni 195 e 363): su un prodotto gia' in vendita
+ *    controlla ogni volta che cambiano `attributes` o `category_id`;
+ *  - `null`: nessun controllo — un prezzo, una scorta, un tag su un prodotto
+ *    gia' in vendita: e' lavoro normale, e il database lo lascia passare.
+ *
+ * 2/12/2026 — Prima la stessa radice voleva dire «nessun controllo»: era la
+ * regola della 126, che guardava solo la categoria. La 195 l'ha sostituita e
+ * in produzione c'e' solo lei. Una focaccia vecchia senza allergeni spostata
+ * in «Pane», o col peso corretto, passava qui e il database la rifiutava.
  */
 export function controlloDellaModifica(m: {
   statoPrima: unknown;
@@ -125,16 +136,60 @@ export function controlloDellaModifica(m: {
   /** Lo slug della categoria di PRIMO livello, prima e dopo la modifica. */
   categoriaPrima: string | null;
   categoriaDopo: string | null;
-}): 'vendita' | 'categoria' | null {
+  /** La modifica scrive un'altra categoria, anche dentro la stessa radice. */
+  cambiaCategoria?: boolean;
+  /** La modifica scrive attributi diversi da quelli di prima, confrontati come fa il database. */
+  cambianoAttributi?: boolean;
+}): 'vendita' | 'categoria' | 'dichiarazioni' | null {
   if (m.statoDopo !== 'available') return null;
   if (m.statoPrima !== 'available') return 'vendita';
-  return m.categoriaDopo !== m.categoriaPrima ? 'categoria' : null;
+  if (m.categoriaDopo !== m.categoriaPrima) return 'categoria';
+  return m.cambiaCategoria || m.cambianoAttributi ? 'dichiarazioni' : null;
+}
+
+/** Le chiavi che il guardiano del database pretende da un alimento in vendita (195, 363). */
+const CHIAVI_DEL_GUARDIANO = ['allergeni', 'ingredienti'] as const;
+
+/** Vuoto come lo legge il guardiano: `btrim(coalesce(attributes ->> chiave, ''))`. */
+function vuotoPerIlDatabase(v: unknown): boolean {
+  if (v === null || v === undefined) return true;
+  return (typeof v === 'object' ? JSON.stringify(v) : String(v)).trim() === '';
+}
+
+/** Allergeni e Ingredienti vuoti, se la categoria e' alimentare (etichette del modulo). */
+export function dichiarazioniAlimentariVuote(
+  s: Pick<SchedaDaVendere, 'alimentare' | 'categoriaTop' | 'attributes'>,
+): string[] {
+  if (!(s.alimentare ?? s.categoriaTop === 'alimentari')) return [];
+  const attr = s.attributes ?? {};
+  return CHIAVI_DEL_GUARDIANO.filter((k) => vuotoPerIlDatabase(attr[k])).map((k) => findLabelForKey(k));
+}
+
+/** Il JSON con le chiavi in ordine: due oggetti uguali per `jsonb` danno lo stesso testo. */
+function jsonComeIlDatabase(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(jsonComeIlDatabase).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    const chiavi = Object.keys(o).filter((k) => o[k] !== undefined).sort();
+    return `{${chiavi.map((k) => `${JSON.stringify(k)}:${jsonComeIlDatabase(o[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
+/** Vero se il database vedra' attributi diversi (`NEW.attributes IS DISTINCT FROM OLD.attributes`). */
+export function attributiDiversi(prima: unknown, dopo: unknown): boolean {
+  return jsonComeIlDatabase(prima) !== jsonComeIlDatabase(dopo);
 }
 
 /** Cosa manca per passare il controllo, con le parole del modulo. Vuoto = si puo'. */
-function cosaMancaPerIlControllo(controllo: 'vendita' | 'categoria' | null, s: SchedaDaVendere): string[] {
+function cosaMancaPerIlControllo(controllo: ReturnType<typeof controlloDellaModifica>, s: SchedaDaVendere): string[] {
   if (controllo === null) return [];
-  return controllo === 'vendita' ? cosaMancaPerVendere(s) : campiObbligatoriVuoti(s.categoriaTop, s.attributes);
+  const dichiarazioni = dichiarazioniAlimentariVuote(s);
+  if (controllo === 'dichiarazioni') return dichiarazioni;
+  // 3/12/2026 — I campi della radice non bastano: «Gastronomia» con `richiede_dichiarazioni_alimentari`
+  // (363) non ha campi suoi, ma per il guardiano (195) e' un alimento: Allergeni e Ingredienti sempre.
+  const base = controllo === 'vendita' ? cosaMancaPerVendere(s) : campiObbligatoriVuoti(s.categoriaTop, s.attributes);
+  return [...base, ...dichiarazioni.filter((d) => !base.includes(d))];
 }
 
 /** Il controllo da fare PRIMA di scrivere una modifica dell'assistente (vedi `controlloDellaModifica`). */
@@ -156,19 +211,28 @@ export function daCompletareDopoLaModifica(opts: {
   categories: CategoryRow[];
 }): { mancanti: string[]; categoriaNuova: string | null } {
   const { prima, update, categories } = opts;
-  const albero = categories.map((c) => ({ id: c.id, slug: c.slug, parent_id: c.parent_id }));
+  const albero = categories.map((c) => ({
+    id: c.id,
+    slug: c.slug,
+    parent_id: c.parent_id,
+    richiede_dichiarazioni_alimentari:
+      (c as { richiede_dichiarazioni_alimentari?: boolean | null }).richiede_dichiarazioni_alimentari ?? null,
+  }));
   const valore = <K extends keyof ProdottoAttuale>(k: K) =>
     (k in update ? update[k] : prima[k]) as ProdottoAttuale[K];
   const categoryId = valore('category_id');
-  const { topSlug } = getAttributesForCategory(albero, categoryId);
+  const { topSlug, fields } = getAttributesForCategory(albero, categoryId);
   const categoriaPrima = getAttributesForCategory(albero, prima.category_id).topSlug;
   const controllo = controlloDellaModifica({
     statoPrima: prima.status,
     statoDopo: valore('status'),
     categoriaPrima,
     categoriaDopo: topSlug,
+    cambiaCategoria: 'category_id' in update && (update.category_id || null) !== (prima.category_id || null),
+    cambianoAttributi: 'attributes' in update && attributiDiversi(prima.attributes, update.attributes),
   });
   const mancanti = cosaMancaPerIlControllo(controllo, {
+    alimentare: fields === CATEGORY_ATTRIBUTES.alimentari,
     name: valore('name'),
     description: valore('description'),
     price: valore('price'),
@@ -590,6 +654,11 @@ export function dichiarazioniInVetrina(prodotto: SchedaDellaChat): { etichetta: 
     .map((f) => ({ etichetta: f.label, valore: valoreLeggibile(prodotto.attributes[f.key]) }));
 }
 
+/** Vero se la proposta nomina una sottocategoria. Una voce scritta male (non testo) non conta. */
+function nominaUnaSottocategoria(v: unknown): boolean {
+  return typeof v === 'string' && v.trim() !== '';
+}
+
 /**
  * R36 — Cosa mostra la scheda di una proposta prima di Applica, con la regola
  * del server (`controlloDellaModifica`): `null` se il server non controllera'
@@ -617,10 +686,18 @@ export function avvisoSullaPubblicazione(
     statoDopo: (SELLER_STATUSES as readonly unknown[]).includes(proposta.status) ? proposta.status : prodotto.status,
     categoriaPrima: prodotto.categorySlug,
     categoriaDopo: dopo.categorySlug,
+    // 2/12/2026 — La scheda della chat non sa in quale sottocategoria sta il prodotto: se la
+    // proposta ne nomina una, il server puo' scrivere un'altra categoria e il database (195)
+    // ricontrolla Allergeni e Ingredienti. Meglio un avviso in piu' che un rifiuto dopo Applica.
+    cambiaCategoria: nominaUnaSottocategoria((proposta as { subcategory_name?: unknown }).subcategory_name),
+    cambianoAttributi: attributiDiversi(prodotto.attributes, dopo.attributes),
   });
   if (controllo === null) return null;
+  const mancanti = cosaMancaPerIlControllo(controllo, schedaDaVendere(dopo));
+  // Un ritocco a una scheda gia' in vendita che non manca di niente: la scheda tace, come prima.
+  if (controllo === 'dichiarazioni' && mancanti.length === 0) return null;
   return {
-    mancanti: cosaMancaPerIlControllo(controllo, schedaDaVendere(dopo)),
+    mancanti,
     dichiarazioni: dichiarazioniInVetrina(dopo),
     categoriaNuova: dopo.categorySlug !== prodotto.categorySlug ? dopo.categorySlug : null,
   };
