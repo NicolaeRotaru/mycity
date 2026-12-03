@@ -97,8 +97,9 @@ export default function ConfermaAbbonamento({
   giorni: GiornoVisita[];
 }) {
   const puo = cosaSceglieIlTitolare(venditore);
-  // «Nessun abbonamento» si sceglie solo dove il venditore ha messo il negozio su MyCity senza abbonamento.
-  const [fascia, setFascia] = useState<Abbonamento | null>(venditore.fascia ?? iniziale ?? (puo.senzaAbbonamento ? null : consigliata));
+  // 3/12/2026 — «Solo MyCity» del venditore: nessun abbonamento, fermo come le altre sue scelte. `iniziale` (?fascia=)
+  // vale solo dove l'abbonamento lo sceglie il titolare.
+  const [fascia, setFascia] = useState<Abbonamento | null>(venditore.fascia ?? (puo.fascia ? (iniziale ?? consigliata) : null));
   const gratis = fascia === null;
   // Su MyCity: quello del venditore; se l'ha lasciato vuoto parte segnato (prima l'abbonamento comprendeva la vetrina).
   const [mycity, setMycity] = useState<boolean>(venditore.mycity ?? true);
@@ -320,23 +321,13 @@ export default function ConfermaAbbonamento({
         )}
       </fieldset>
 
+      {/* 3/12 — Con «Solo MyCity» del venditore non c'è nessun abbonamento da vedere o da scegliere. */}
+      {(puo.fascia || venditore.fascia !== null) && (
       <fieldset data-riquadro="abbonamento" className="mt-6">
         <legend className="text-lg font-bold text-ink-900">{puo.fascia ? 'L’abbonamento ai servizi' : 'Il tuo abbonamento ai servizi'}</legend>
         <p className="mt-1 text-sm text-ink-600">{puo.fascia
-          ? (puo.senzaAbbonamento ? 'Se vuoi anche i servizi, scegli un abbonamento: ognuno li comprende tutti, cambia quanto.' : 'Ognuno comprende tutti i servizi: cambia quanto.')
+          ? 'Ognuno comprende tutti i servizi: cambia quanto.'
           : 'L’hai scelto col nostro venditore: qui lo vedi, e non si cambia.'}</p>
-        {puo.senzaAbbonamento && (
-          <label data-fascia={SOLO_MYCITY} className="mt-3 block cursor-pointer">
-            <input type="radio" name="fascia" value={SOLO_MYCITY} checked={gratis} onChange={() => setFascia(null)} className="peer sr-only" />
-            <span className={`flex flex-col rounded-2xl border-2 p-4 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-2 ${gratis ? 'border-primary-700 bg-primary-50' : 'border-cream-200 bg-surface-0'}`}>
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="font-serif text-xl font-bold text-ink-900">Nessun abbonamento</span>
-                {gratis && <Check size={18} className="ml-auto text-primary-700" aria-hidden />}
-              </span>
-              <span className="mt-2 block text-sm text-ink-700">{NOME_SOLO_MYCITY}, gratis, senza servizi. Se un giorno li vuoi, scegli un abbonamento dalla tua pagina.</span>
-            </span>
-          </label>
-        )}
         <div className={`mt-3 grid gap-3 ${puo.fascia ? 'md:grid-cols-3' : ''}`}>
           {fasce.filter((f) => puo.fascia || f.id === venditore.fascia).map((f) => {
             const attiva = f.id === fascia;
@@ -348,7 +339,7 @@ export default function ConfermaAbbonamento({
                   <span className="font-serif text-xl font-bold text-ink-900">{f.nome}</span>
                   {!puo.fascia
                     ? <span className="rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">{SCELTO_COL_VENDITORE}</span>
-                    : f.id === consigliata && !puo.senzaAbbonamento && <span className="rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">Consigliato</span>}
+                    : f.id === consigliata && <span className="rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">Consigliato</span>}
                   {attiva && <Check size={18} className="ml-auto text-primary-700" aria-hidden />}
                 </span>
                 <span className="mt-1 block text-lg font-extrabold text-ink-900">{f.canone}</span>
@@ -372,6 +363,7 @@ export default function ConfermaAbbonamento({
           })}
         </div>
       </fieldset>
+      )}
 
       {!gratis && (<>
       <fieldset data-riquadro="servizi" className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5" aria-describedby="servizi-cosa">
