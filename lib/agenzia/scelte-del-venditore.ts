@@ -66,12 +66,22 @@ export function cosaSceglieIlTitolare(v: ScelteDelVenditore): CosaSceglieIlTitol
 }
 
 export const FASCIA_DEL_VENDITORE = 'L’abbonamento l’hai scelto col nostro venditore: da qui non si cambia. Se vuoi cambiarlo, scrivici.';
-export const MYCITY_DEL_VENDITORE = 'Se stare su MyCity l’hai deciso col nostro venditore: da qui non si cambia. Se vuoi cambiarlo, scrivici.';
+/** Neutra: il «sì» può venire anche da un negozio già online prima della modalità demo, senza venditore (collaudo 2/12). */
+export const MYCITY_DEL_VENDITORE = 'Se stare su MyCity è già deciso: da qui non si cambia. Se vuoi cambiarlo, scrivici.';
 export const SERVIZI_DEL_VENDITORE = 'I servizi li hai scelti col nostro venditore: da qui non si cambiano. Se vuoi cambiarli, scrivici.';
 export const SENZA_ABBONAMENTO_NON_PREVISTO = 'Questo link non prevede l’ingresso gratis: scegli uno dei tre abbonamenti.';
+export const MYCITY_NON_LETTO = 'Non riesco a leggere la tua scheda in questo momento: riprova tra un minuto.';
+export const MYCITY_NON_SI_TOGLIE_ANCORA = 'Per ora MyCity non si può togliere da qui: scrivici e lo facciamo noi.';
 
-const stessiServizi = (a: readonly ServizioAgenzia[], b: readonly ServizioAgenzia[]) =>
-  a.length === b.length && a.every((x) => b.includes(x));
+/**
+ * Gli stessi servizi, come insiemi: l'ordine e i doppioni non contano, perché chi scrive toglie i doppioni. Il collaudo
+ * del 2/12 l'ha visto: contando i doppioni, `['social','social']` passava al posto di sito e social.
+ */
+const stessiServizi = (a: readonly ServizioAgenzia[], b: readonly ServizioAgenzia[]) => {
+  const x = new Set(a);
+  const y = new Set(b);
+  return x.size === y.size && [...x].every((s) => y.has(s));
+};
 
 /**
  * La scelta mandata dal titolare rispetta quella del venditore? `null` se sì, altrimenti il messaggio da mostrargli.
@@ -86,6 +96,19 @@ export function sceltaDelTitolareRifiutata(
   if (v.mycity !== null && t.mycity !== undefined && t.mycity !== v.mycity) return MYCITY_DEL_VENDITORE;
   if (t.fascia === null && !cosaSceglieIlTitolare(v).senzaAbbonamento) return SENZA_ABBONAMENTO_NON_PREVISTO;
   if (v.servizi && v.servizi.length > 0 && t.servizi !== undefined && !stessiServizi(t.servizi, v.servizi)) return SERVIZI_DEL_VENDITORE;
+  return null;
+}
+
+/**
+ * Il «su MyCity» mandato dal titolare si può prendere? Due casi che `sceltaDelTitolareRifiutata` non vede (collaudo del
+ * 2/12): il profilo non si è letto (allora il `null` non vuol dire «lo sceglie il titolare»), o manca la colonna della
+ * 999zl (allora il «no» non si può scrivere, e accettarlo vorrebbe dire metterlo in vetrina lo stesso). `mycity` assente:
+ * niente da controllare.
+ */
+export function mycityNonAccettabile(p: { mycityNonLetto?: boolean; senzaColonnaMyCity?: boolean }, mycity: boolean | undefined): string | null {
+  if (mycity === undefined) return null;
+  if (p.mycityNonLetto) return MYCITY_NON_LETTO;
+  if (mycity === false && p.senzaColonnaMyCity) return MYCITY_NON_SI_TOGLIE_ANCORA;
   return null;
 }
 

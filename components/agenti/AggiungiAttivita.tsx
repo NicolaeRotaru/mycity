@@ -161,7 +161,8 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
     const nomeFascia = fascia ? FASCE[fascia].nome : '';
     return (
       <section className={c('riquadro fatto')} role="status" aria-live="polite">
-        <h2>{gia ? `${nome} era già su MyCity` : `${nome} è su MyCity`}</h2>
+        {/* Collaudo del 2/12: con «No, solo i servizi» il titolo non dice «è su MyCity». */}
+        <h2>{mycity === false ? (gia ? `${nome} era già aggiunta: solo i servizi` : `${nome} è aggiunta, solo coi servizi`) : gia ? `${nome} era già su MyCity` : `${nome} è su MyCity`}</h2>
         {gratis
           ? segnato
             ? <p>Entra gratis, senza servizi. Sul marketplace la sua vetrina si vede dopo l’approvazione di Nicola, anche senza abbonamento, e vende col {PERCENTO_SUL_VENDUTO}.</p>

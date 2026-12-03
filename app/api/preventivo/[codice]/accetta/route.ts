@@ -7,7 +7,7 @@ import { isStripeConfigured } from '@/lib/stripe/client';
 import { logger } from '@/lib/logger';
 import { SERVIZI_AGENZIA } from '@/lib/agenzia/preventivo';
 import { SCELTE_INGRESSO, eSoloMyCity } from '@/lib/agenzia/solo-mycity';
-import { sceltaDelTitolareRifiutata, scelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
+import { MYCITY_NON_LETTO, mycityNonAccettabile, sceltaDelTitolareRifiutata, scelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { apriCassaDalLink } from '@/lib/agenzia/cassa-dal-link';
 import { pagamentoOnlineAttivo } from '@/lib/agenzia/pagamento-servizi';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
@@ -145,6 +145,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
   // l'ha scelto il venditore (regola dell'1/12). lib/agenzia/scelte-del-venditore.ts.
   const rifiutata = sceltaDelTitolareRifiutata(scelteDelVenditore(preventivo), { fascia: eSoloMyCity(abbonamento) ? null : abbonamento, mycity, servizi });
   if (rifiutata) return ApiErrors.conflict(rifiutata);
+  // Collaudo del 2/12: un profilo non letto, o «non su MyCity» senza la colonna della 999zl, non si prendono.
+  const mycityRifiutato = mycityNonAccettabile(preventivo, mycity);
+  if (mycityRifiutato) return mycityRifiutato === MYCITY_NON_LETTO ? ApiErrors.unavailable(mycityRifiutato) : ApiErrors.conflict(mycityRifiutato);
 
   // 2-3) Si accetta, e si entra se in questo browser non c'è dentro un altro account.
   const sessione = sessioneDalLink(req.headers.get('cookie'));

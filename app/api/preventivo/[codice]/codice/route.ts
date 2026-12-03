@@ -9,7 +9,7 @@ import { codiceDelPreventivoTemplate } from '@/lib/email/templates';
 import { FASCE } from '@/lib/agenzia/preventivo';
 import { SCELTE_INGRESSO, eSoloMyCity } from '@/lib/agenzia/solo-mycity';
 import { CODICE_VALIDO, leggiPreventivoColCodice } from '@/lib/agenzia/preventivo-col-codice';
-import { sceltaDelTitolareRifiutata, scelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
+import { MYCITY_NON_LETTO, mycityNonAccettabile, sceltaDelTitolareRifiutata, scelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { creaCodice } from '@/lib/agenzia/codice-dal-link';
 import { richiestaDalSito } from '@/lib/agenzia/richiesta-dal-sito';
 import { avvisaDelLinkFermoPerOggi, messaggioDelLinkFermo } from '@/lib/agenzia/link-fermo-per-oggi';
@@ -80,6 +80,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ codice: string
   // 2/12/2026 — Quello che ha segnato il venditore il titolare non lo cambia (il controllo vero è alla conferma).
   const rifiutata = sceltaDelTitolareRifiutata(scelteDelVenditore(preventivo), { fascia: eSoloMyCity(abbonamento) ? null : abbonamento, mycity });
   if (rifiutata) return ApiErrors.conflict(rifiutata);
+  // Collaudo del 2/12: un profilo non letto, o «non su MyCity» senza la colonna della 999zl, non si prendono.
+  const mycityRifiutato = mycityNonAccettabile(preventivo, mycity);
+  if (mycityRifiutato) return mycityRifiutato === MYCITY_NON_LETTO ? ApiErrors.unavailable(mycityRifiutato) : ApiErrors.conflict(mycityRifiutato);
 
   const nuovo = creaCodice({ link: codice, email });
   if (!nuovo) {

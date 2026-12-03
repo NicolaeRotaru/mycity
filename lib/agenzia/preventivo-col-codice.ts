@@ -86,6 +86,10 @@ export type PreventivoColCodice = {
    * (modulo 12, preventivi di prima). Assente: vale `soloMyCity`.
    */
   suMyCity?: boolean | null;
+  /** 2/12 (collaudo) — Il profilo non si è potuto leggere: il `null` di `suMyCity` non vuol dire «nessuno l'ha detto». */
+  mycityNonLetto?: boolean;
+  /** 2/12 — Manca la colonna della 999zl: «non su MyCity» non si può scrivere, e le rotte lo rifiutano. */
+  senzaColonnaMyCity?: boolean;
 };
 
 /** Il preventivo di un codice, o `null` se il codice non è nella forma giusta o non esiste. */
@@ -114,8 +118,12 @@ export async function leggiPreventivoColCodice(codice: string): Promise<Preventi
   } catch {
     serviziScelti = null;
   }
-  const suMyCity = await leggiSceltaMyCity(admin, riga.seller_id);
-  return { sellerId: riga.seller_id, stato: riga.stato, fasciaScelta: riga.fascia_scelta, nomeAttivita: String(profilo?.store_name ?? '').trim() || 'La tua attività', serviziScelti, soloMyCity: suMyCity === true, suMyCity };
+  const mycity = await leggiSceltaMyCity(admin, riga.seller_id);
+  return {
+    sellerId: riga.seller_id, stato: riga.stato, fasciaScelta: riga.fascia_scelta, nomeAttivita: String(profilo?.store_name ?? '').trim() || 'La tua attività', serviziScelti,
+    soloMyCity: mycity.suMyCity === true, suMyCity: mycity.suMyCity,
+    ...(mycity.letta ? {} : { mycityNonLetto: true }), ...(mycity.colonna ? {} : { senzaColonnaMyCity: true }),
+  };
 }
 
 export type EsitoAccettazione =
@@ -336,7 +344,7 @@ export async function accettaPreventivoColCodice(input: {
   const profiloCompilato = !profilo.error;
 
   // 2-ter) 2/12/2026 — Su MyCity sì o no (lib/agenzia/solo-mycity.ts): approvato, si vede sul marketplace solo col sì.
-  const mycitySegnato = suMyCity === null ? true : await segnaSuMyCity(admin, id, suMyCity);
+  const mycitySegnato = suMyCity === null ? true : await segnaSuMyCity(admin, id, suMyCity, { conAbbonamento: !gratis });
 
   // 1-bis) 28/11 — I servizi confermati dal titolare vanno sul preventivo prima che nasca l'ordine. Prima della 999h
   // la colonna non c'è: si va avanti, e all'ordine arrivano lo stesso (creaOrdineSdg qui sotto).

@@ -1,4 +1,5 @@
 import { getAdminSupabase } from '@/lib/supabase/server';
+import { leggiSceltaMyCity } from '@/lib/agenzia/solo-mycity';
 import { logger } from '@/lib/logger';
 import { env } from '@/lib/env';
 import { giornoAPiacenza } from '@/lib/armonia';
@@ -159,12 +160,15 @@ async function sitoDalProfilo(admin: ReturnType<typeof getAdminSupabase>, o: Rig
   // indirizzi: il lavoro resta nell'Archivio, l'indirizzo pubblico risponde «non c'è». Riaprendola torna com'era.
   if (await archiviata(admin, o.seller_id)) return { stato: 'nessuno' };
   const pers = normalizeCustomization(prof.store_customization);
+  // 2/12/2026 (collaudo) — Chi ha scelto solo i servizi (su_mycity falso, 999zl) non è sul marketplace: il suo sito non
+  // porta a una vetrina nascosta con «Ordina su MyCity». Letto a parte: senza la 999zl il sito si apre lo stesso.
+  const fuoriDaMyCity = prof.is_approved === true && (await leggiSceltaMyCity(admin, o.seller_id)).suMyCity === false;
 
   return {
     stato: 'online',
     dati: {
       sellerId: o.seller_id,
-      vetrinaAperta: prof.is_approved === true,
+      vetrinaAperta: prof.is_approved === true && !fuoriDaMyCity,
       nome: o.nome_attivita,
       sottotitolo: sito.sottotitolo || o.nome_attivita,
       citta: o.dati_attivita?.citta ?? null,

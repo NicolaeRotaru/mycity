@@ -36,9 +36,9 @@ import { attivitaGiaIscritta, iscriviAttivita } from '@/lib/agenzia/nuova-attivi
 import { avviaDopoLIscrizione } from '@/lib/agenzia/dopo-iscrizione';
 import { instagramDelTitolare, schedaGoogleDelTitolare } from '@/lib/agenzia/indizi-del-titolare';
 import { instagramPerIlFlusso } from '@/lib/agenti/conferma-ad';
-import { FASCE } from '@/lib/agenzia/preventivo';
+import { FASCE, type Abbonamento } from '@/lib/agenzia/preventivo';
 import { sbloccaInContanti, sbloccoRiuscito, segnaLaSceltaSulPreventivo } from '@/lib/agenzia/abbonamento-contanti';
-import { PERCENTO_SUL_VENDUTO, SCELTE_INGRESSO, SOLO_MYCITY, segnaSuMyCity } from '@/lib/agenzia/solo-mycity';
+import { PERCENTO_SUL_VENDUTO, SCELTE_INGRESSO, SOLO_MYCITY, colonnaSuMyCityPresente, leggiSceltaMyCity, segnaSuMyCity } from '@/lib/agenzia/solo-mycity';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -89,6 +89,20 @@ async function schedaDelGia(admin: ReturnType<typeof getAdminSupabase>, idAttivi
     return String((data as { lavoro?: unknown }).lavoro ?? '').toLowerCase() === lavoro.toLowerCase() ? 'stessa' : 'altra';
   } catch {
     return 'altra';
+  }
+}
+
+/**
+ * La fascia di un abbonamento ancora in corso (contanti o online), o `null`. Una lettura caduta vale `null`: serve solo
+ * a non dire «nessun abbonamento» a Nicola quando ce n'è uno (collaudo del 2/12).
+ */
+async function abbonamentoInCorso(admin: ReturnType<typeof getAdminSupabase>, idAttivita: string): Promise<Abbonamento | null> {
+  try {
+    const { data, error } = await admin.from('abbonamenti_servizi').select('fascia').eq('seller_id', idAttivita).in('stato', ['active', 'past_due']).limit(1);
+    const fascia = error ? null : (data?.[0] as { fascia?: unknown } | undefined)?.fascia;
+    return typeof fascia === 'string' && fascia in FASCE ? (fascia as Abbonamento) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -153,6 +167,11 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   if (gia && !(indirizzoCerto(gia.indirizzo) && indirizzoCerto(attivita.indirizzo)) && (await schedaDelGia(admin, gia.id, dati.lavoro)) === 'altra') {
     return ApiErrors.conflict(`Su MyCity c’è già un’attività «${attivita.nome}», e senza la via non so se è la stessa. Rifai la scheda col link di Google Maps, oppure scrivi a Nicola.`);
   }
+  // 2/12/2026 (collaudo) — Senza la colonna della 999zl «No, solo i servizi» non si scrive, e sul link diventerebbe un sì
+  // già spuntato. Si dice subito, prima di iscrivere: niente a metà.
+  if (dati.mycity === false && !(await colonnaSuMyCityPresente(admin))) {
+    return ApiErrors.unavailable('«No, solo i servizi» si potrà segnare dopo un aggiornamento del database che fa Nicola. Per ora non aggiungere questa attività: scrivi a Nicola.');
+  }
   const fatto = await iscriviAttivita(admin, attivita);
   if (!fatto.ok) {
     if (fatto.motivo === 'gia-con-accesso') {
@@ -188,13 +207,17 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   // 2/12/2026 — Su MyCity sì o no, se l'agente l'ha detto (lib/agenzia/solo-mycity.ts): approvato, il negozio si vede
   // sul marketplace solo col sì. Il titolare lo trova segnato sul link e non lo cambia.
   const mycity = dati.mycity;
-  const mycitySegnato = mycity === null ? true : await segnaSuMyCity(admin, fatto.id, mycity);
+  // Collaudo del 2/12: un secondo «Sì» che gira il negozio da MyCity sì a no (o il contrario) va detto a Nicola.
+  const mycityPrima = mycity === null || fatto.nuova ? null : (await leggiSceltaMyCity(admin, fatto.id)).suMyCity;
+  const mycityCambiata = mycityPrima !== null && mycityPrima !== mycity;
+  const mycitySegnato = mycity === null ? true : await segnaSuMyCity(admin, fatto.id, mycity, { conAbbonamento: dati.fascia !== null });
   if (!mycitySegnato) logger.warn('[agente-aggiungi] scelta su MyCity non scritta', { id: fatto.id, mycity });
   const avvisoMyCity = mycitySegnato
     ? ''
     : mycity
       ? ' ATTENZIONE: il segno «su MyCity» non si è scritto: sistemalo a mano, sennò senza abbonamento il negozio resta nascosto anche dopo l’approvazione.'
-      : ' ATTENZIONE: il segno «non su MyCity» non si è scritto (manca la migrazione 999zl?): approvato, si vedrebbe sul marketplace col suo abbonamento.';
+      : ' ATTENZIONE: il segno «non su MyCity» non si è scritto: approvato, si vedrebbe sul marketplace col suo abbonamento.';
+  const avvisoCambio = mycityCambiata ? ` Prima era ${mycityPrima ? 'su MyCity' : 'solo coi servizi, fuori dal marketplace'}: ora ${mycity ? 'è su MyCity' : 'NON va sul marketplace'}.` : '';
 
   // 1/12/2026 — «Solo MyCity»: nessun abbonamento da sbloccare, nessun servizio. Il negozio si vedrà anche senza
   // abbonamento, dopo l'approvazione di Nicola; il titolare entra confermando dal link. 2/12: dal link può aggiungere
@@ -207,6 +230,9 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
       logger.warn('[agente-aggiungi] fascia di prima non tolta dal preventivo', { id: fatto.id, errore: String(e) });
     }
     await segnaIServiziScelti(admin, fatto.id, { servizi: [], nota: null });
+    // Collaudo del 2/12 (c'era dall'1/12): un abbonamento in contanti sbloccato da un «Sì» di prima non si ferma da qui,
+    // perché fermare un abbonamento lo decide Nicola. Ma l'avviso non deve dire «nessun abbonamento» se ce n'è uno.
+    const ancoraInCorso = fatto.nuova ? null : await abbonamentoInCorso(admin, fatto.id);
     avvia();
     logger.info('[agente-aggiungi] attività aggiunta solo su MyCity, gratis', { id: fatto.id, nuova: fatto.nuova, conLink: Boolean(link), segnato: mycitySegnato });
     const avvisatoGratis = await notifyAdmins(
@@ -214,6 +240,8 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
       `L'agente ${email} ha premuto «Aggiungi attività» e ha scelto «Solo MyCity»: nessun abbonamento, nessun servizio. `
         + `Quando il titolare conferma dal link, il negozio arriva fra quelli da approvare; approvato, si vede sul marketplace anche senza abbonamento e vende col ${PERCENTO_SUL_VENDUTO}. `
         + 'Dal link il titolare può aggiungere un abbonamento e i servizi.'
+        + (ancoraInCorso ? ` ATTENZIONE: risulta ancora in corso il suo abbonamento ${FASCE[ancoraInCorso].nome}, sbloccato prima: da qui non si ferma. Se non lo vuole più, fermalo tu.` : '')
+        + avvisoCambio
         + avvisoMyCity,
       '/admin/preventivi',
       { unaVoltaPer: fatto.nuova ? `agente-aggiungi:${fatto.id}` : `agente-aggiungi:${fatto.id}:${SOLO_MYCITY}:${new Date().toISOString()}` },
@@ -250,7 +278,7 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   // pagamento) una pagina che si sblocca adesso va detta a Nicola, sennò «se non paga, fermalo tu» si annulla.
   const sbloccataOra = sblocco.esito === 'sbloccata';
   // 2/12/2026 — Anche un segno su MyCity non scritto va detto a Nicola, sennò lo scopre solo dalla vetrina.
-  const avvisoDovuto = fatto.nuova || fasciaCambiata || sbloccataOra || !mycitySegnato;
+  const avvisoDovuto = fatto.nuova || fasciaCambiata || sbloccataOra || !mycitySegnato || mycityCambiata;
   if (avvisoDovuto) {
     const pagina = sblocco.esito === 'gia-online'
       ? `Ha già un abbonamento ${FASCE[sblocco.fascia].nome} pagato online: quello resta.`
@@ -262,14 +290,18 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
         ? `${attivita.nome}: l'abbonamento passa dal ${FASCE[sblocco.da].nome} al ${nomeFascia}`
         : fatto.nuova
           ? `${attivita.nome} ha detto sì col ${nomeFascia}: attività aggiunta dall'agente`
-          : `${attivita.nome}: la pagina si è sbloccata di nuovo col ${nomeFascia}`,
+          : sbloccataOra
+            ? `${attivita.nome}: la pagina si è sbloccata di nuovo col ${nomeFascia}`
+            : mycityCambiata
+              ? `${attivita.nome}: ${mycity ? 'ora va su MyCity' : 'ora solo i servizi, fuori dal marketplace'}`
+              : `${attivita.nome}: l'agente ha ripremuto «Aggiungi attività» col ${nomeFascia}`,
       `L'agente ${email} ha premuto «Aggiungi attività» e ha scelto il ${nomeFascia}`
         + (mycity === true ? `, e il negozio su MyCity (approvato, vende col ${PERCENTO_SUL_VENDUTO})` : mycity === false ? ', solo i servizi: il negozio NON va sul marketplace' : '')
         + `. ${scelti.servizi.length ? `Servizi scelti: ${scelti.servizi.map((x) => ETICHETTE_SERVIZI[x]).join(', ')}` : 'Servizi: nessuno segnato, li sceglie il titolare dal link'}${scelti.nota ? ` (nota dell'agente: «${scelti.nota}»)` : ''}. ${pagina} `
-        + `Il negozio è iscritto, nascosto e senza accesso finché il titolare non accetta il preventivo; il link lo trovi in Admin → Preventivi col link.${avvisoMyCity}`,
+        + `Il negozio è iscritto, nascosto e senza accesso finché il titolare non accetta il preventivo; il link lo trovi in Admin → Preventivi col link.${avvisoCambio}${avvisoMyCity}`,
       '/admin/preventivi',
       // Una volta per attività alla nascita; ogni cambio di fascia e ogni nuovo sblocco ha il suo avviso.
-      { unaVoltaPer: fatto.nuova ? `agente-aggiungi:${fatto.id}` : `agente-aggiungi:${fatto.id}:${sblocco.esito}:${fascia}:${new Date().toISOString()}` },
+      { unaVoltaPer: fatto.nuova ? `agente-aggiungi:${fatto.id}` : `agente-aggiungi:${fatto.id}:${sblocco.esito}:${fascia}:${String(mycity)}:${new Date().toISOString()}` },
     ).then(() => true, (e: unknown) => {
       logger.warn('[agente-aggiungi] avviso a Nicola non partito', { id: fatto.id, errore: String(e) });
       return false;

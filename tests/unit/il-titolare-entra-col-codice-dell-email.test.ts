@@ -33,9 +33,12 @@ const CODICE = 'c'.repeat(64);
 
 const db = vi.hoisted(() => ({
   preventivo: null as null | { seller_id: string; codice: string; stato: string; fascia_scelta: string | null; visita_il?: string | null; servizi_scelti?: string[] | null; profiles: { store_name: string } },
-  /** 2/12 — Il profilo dell'attività: su MyCity sì (visibile) o no (fuori), come l'ha segnato il venditore. */
-  profilo: { visibile_senza_abbonamento: false, fuori_dal_marketplace: false } as { visibile_senza_abbonamento: boolean; fuori_dal_marketplace: boolean },
+  /** 2/12 — Il profilo dell'attività: su MyCity sì o no (`su_mycity`, 999zl), come l'ha segnato il venditore. */
+  profilo: { visibile_senza_abbonamento: false, su_mycity: null } as { visibile_senza_abbonamento: boolean; su_mycity: boolean | null },
   profiliScritti: [] as Array<Record<string, unknown>>,
+  /** 2/12 (collaudo) — Il database senza la colonna della 999zl, o la lettura del profilo che cade. */
+  senzaColonnaMyCity: false,
+  profiloRotto: false,
   /** L'errore che il database dà a una scrittura con la visita: ora già presa, o colonna che non c'è. */
   erroreVisita: null as null | { code: string; message: string },
   posta: [] as Array<Record<string, unknown>>,
@@ -137,7 +140,11 @@ vi.mock('@/lib/supabase/server', () => {
         if (t === 'schede_clienti') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) };
         if (t === 'profiles') return {
           update: (v: Record<string, unknown>) => { db.profiliScritti.push(v); return { eq: async () => ({ error: null }) }; },
-          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { ...db.profilo }, error: null }) }) }),
+          select: (colonne: string) => ({ eq: () => ({ maybeSingle: async () => {
+            if (colonne.includes('su_mycity') && db.senzaColonnaMyCity) return { data: null, error: { code: '42703', message: 'column profiles.su_mycity does not exist' } };
+            if (colonne.includes('su_mycity') && db.profiloRotto) return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
+            return { data: { ...db.profilo }, error: null };
+          } }) }),
         };
         // Se scheda e pagella sono aperte (lib/agenzia/scheda-dopo-abbonamento.ts): nessun abbonamento.
         if (t === 'abbonamenti_servizi') return { select: () => ({ eq: () => ({ in: () => ({ limit: async () => ({ data: [], error: null }) }), limit: async () => ({ data: [], error: null }) }) }) };
@@ -196,8 +203,10 @@ beforeEach(() => {
   // 2/12/2026 — Qui il venditore non ha segnato l'abbonamento: lo sceglie il titolare (il Premium di EMAIL). Quello che il
   // venditore segna non si cambia più dal link: lo provano le prove del 2/12 in fondo.
   db.preventivo = { seller_id: GC, codice: CODICE, stato: 'aperto', fascia_scelta: null, profiles: { store_name: 'Grida Caffè' } };
-  db.profilo = { visibile_senza_abbonamento: false, fuori_dal_marketplace: false };
+  db.profilo = { visibile_senza_abbonamento: false, su_mycity: null };
   db.profiliScritti = [];
+  db.senzaColonnaMyCity = false;
+  db.profiloRotto = false;
   db.posta = [];
   db.link = [];
   db.utente = [];
@@ -675,29 +684,30 @@ describe('2/12: quello che ha segnato il venditore, il titolare lo vede e non lo
   });
 
   it('su MyCity sì dal venditore, senza abbonamento: togliere MyCity si ferma; entra gratis e il segno resta sì', async () => {
-    db.profilo = { visibile_senza_abbonamento: true, fuori_dal_marketplace: false };
+    db.profilo = { visibile_senza_abbonamento: true, su_mycity: true };
     const r = await porta('codice', { email: EMAIL.email, abbonamento: 'gratis', mycity: false });
     expect(r.status).toBe(409);
-    expect((await r.json()).error.message).toContain('Se stare su MyCity l’hai deciso col nostro venditore');
+    expect((await r.json()).error.message).toContain('Se stare su MyCity è già deciso');
     const c = await chiediCodiceCon({ abbonamento: 'gratis', mycity: true });
     const rifiutata = await conferma(c, { abbonamento: 'gratis', mycity: false });
     expect(rifiutata.status).toBe(409);
     nienteCambia();
     const ok = await conferma(c, { abbonamento: 'gratis', mycity: true });
     expect(ok.status).toBe(200);
-    expect(db.profiliScritti).toContainEqual({ visibile_senza_abbonamento: true, fuori_dal_marketplace: false });
+    expect(db.profiliScritti).toContainEqual({ su_mycity: true, visibile_senza_abbonamento: true });
     expect(db.sblocchi).toEqual([]);
   });
 
   it('su MyCity sì e nessun abbonamento dal venditore: il titolare aggiunge il Base e i servizi, e resta su MyCity', async () => {
-    db.profilo = { visibile_senza_abbonamento: true, fuori_dal_marketplace: false };
+    db.profilo = { visibile_senza_abbonamento: true, su_mycity: true };
     const c = await chiediCodiceCon({ abbonamento: 'base', mycity: true });
     const ok = await conferma(c, { abbonamento: 'base', mycity: true, servizi: ['social'] });
     expect(ok.status).toBe(200);
     expect(db.preventivo?.fascia_scelta).toBe('base');
     expect(db.preventivo?.servizi_scelti).toEqual(['social']);
     expect(db.sblocchi).toEqual(['base']);
-    expect(db.profiliScritti).toContainEqual({ visibile_senza_abbonamento: true, fuori_dal_marketplace: false });
+    // Con l'abbonamento solo il segno: scheda e pagella le apre il pagamento (collaudo del 2/12, difetto 3).
+    expect(db.profiliScritti).toContainEqual({ su_mycity: true });
     expect(db.testiAvvisi.join(' ')).toContain('e il negozio su MyCity');
   });
 
@@ -715,14 +725,14 @@ describe('2/12: quello che ha segnato il venditore, il titolare lo vede e non lo
 
   it('solo i servizi dal venditore (MyCity no): rimettere MyCity si ferma; confermato, il segno «fuori» si scrive', async () => {
     db.preventivo!.fascia_scelta = 'base';
-    db.profilo = { visibile_senza_abbonamento: false, fuori_dal_marketplace: true };
+    db.profilo = { visibile_senza_abbonamento: false, su_mycity: false };
     const c = await chiediCodiceCon({ abbonamento: 'base', mycity: false });
     const rifiutata = await conferma(c, { abbonamento: 'base', mycity: true, servizi: ['sito_web'] });
     expect(rifiutata.status).toBe(409);
     nienteCambia();
     const ok = await conferma(c, { abbonamento: 'base', mycity: false, servizi: ['sito_web'] });
     expect(ok.status).toBe(200);
-    expect(db.profiliScritti).toContainEqual({ visibile_senza_abbonamento: false, fuori_dal_marketplace: true });
+    expect(db.profiliScritti).toContainEqual({ su_mycity: false, visibile_senza_abbonamento: false });
     expect(db.testiAvvisi.join(' ')).toContain('NON va sul marketplace');
   });
 
@@ -733,14 +743,57 @@ describe('2/12: quello che ha segnato il venditore, il titolare lo vede e non lo
     const c = await chiediCodiceCon({ abbonamento: 'business', mycity: false });
     const ok = await conferma(c, { abbonamento: 'business', mycity: false, servizi: ['analisi'] });
     expect(ok.status).toBe(200);
-    expect(db.profiliScritti).toContainEqual({ visibile_senza_abbonamento: false, fuori_dal_marketplace: true });
+    expect(db.profiliScritti).toContainEqual({ su_mycity: false, visibile_senza_abbonamento: false });
+  });
+
+  it('niente segnato e il titolare tiene MyCity con un abbonamento: solo il segno, scheda e pagella restano chiuse', async () => {
+    const c = await chiediCodiceCon({ abbonamento: 'business', mycity: true });
+    const ok = await conferma(c, { abbonamento: 'business', mycity: true, servizi: ['analisi'] });
+    expect(ok.status).toBe(200);
+    expect(db.profiliScritti).toContainEqual({ su_mycity: true });
+    expect(db.profiliScritti.some((v) => v.visibile_senza_abbonamento === true)).toBe(false);
+  });
+
+  // Collaudo del 2/12, difetto 1: i doppioni passavano il controllo, e SDG riceveva un servizio solo.
+  it('i servizi del venditore: i doppioni non li sostituiscono; lo stesso insieme, in un altro ordine, passa', async () => {
+    db.preventivo!.fascia_scelta = 'base';
+    db.preventivo!.servizi_scelti = ['sito_web', 'social'];
+    const c = await chiediCodiceCon({ abbonamento: 'base' });
+    const doppi = await conferma(c, { abbonamento: 'base', servizi: ['social', 'social'] });
+    expect(doppi.status).toBe(409);
+    expect((await doppi.json()).error.message).toContain('I servizi li hai scelti col nostro venditore');
+    nienteCambia();
+    const ok = await conferma(c, { abbonamento: 'base', servizi: ['social', 'sito_web', 'social'] });
+    expect(ok.status).toBe(200);
+  });
+
+  // Difetto 2: senza la 999zl il «no» non si scrive. Il server lo rifiuta invece di mettere il negozio in vetrina.
+  it('senza la colonna della 999zl: togliere MyCity si ferma già al codice; tenerlo passa', async () => {
+    db.senzaColonnaMyCity = true;
+    const r = await porta('codice', { email: EMAIL.email, abbonamento: 'business', mycity: false });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.message).toContain('Per ora MyCity non si può togliere da qui');
+    expect(db.posta).toEqual([]);
+    const c = await chiediCodiceCon({ abbonamento: 'business', mycity: true });
+    const ok = await conferma(c, { abbonamento: 'business', mycity: true, servizi: ['analisi'] });
+    expect(ok.status).toBe(200);
+  });
+
+  // Difetto 10: una lettura caduta valeva «lo sceglie il titolare».
+  it('se il profilo non si legge, una scelta su MyCity non si prende: 503, e niente cambia', async () => {
+    const c = await chiediCodiceCon({ abbonamento: 'business', mycity: true });
+    db.profiloRotto = true;
+    const r = await conferma(c, { abbonamento: 'business', mycity: false, servizi: ['analisi'] });
+    expect(r.status).toBe(503);
+    expect((await r.json()).error.message).toContain('riprova');
+    nienteCambia();
   });
 
   it('una pagina aperta prima di oggi (niente mycity) su un preventivo vecchio: si accetta e il profilo non si tocca', async () => {
     const c = await chiediCodice();
     const ok = await conferma(c);
     expect(ok.status).toBe(200);
-    expect(db.profiliScritti.some((v) => 'fuori_dal_marketplace' in v)).toBe(false);
+    expect(db.profiliScritti.some((v) => 'su_mycity' in v)).toBe(false);
   });
 });
 

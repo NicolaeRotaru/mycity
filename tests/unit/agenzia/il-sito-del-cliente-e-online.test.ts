@@ -351,6 +351,17 @@ describe('leggiSitoDelCliente', () => {
     expect(r.dati.eventi).toEqual([{ data: '2026-12-06', testo: 'Mercati di Natale in Piazza Duomo' }, { data: '2026-12-13', testo: 'Manufatto in Piazza Duomo' }]);
     expect(db.filtri).toContain('ordini_sdg.eq(sito_stato,pronto)');
   });
+  // 2/12/2026 (collaudo) — Chi ha scelto solo i servizi non è sul marketplace: niente «Ordina su MyCity» nel suo sito.
+  it('solo i servizi (su_mycity falso) → online, ma senza il link alla vetrina; su MyCity o niente detto → col link', async () => {
+    db.profilo = { data: profilo({ su_mycity: false }), error: null };
+    const fuori = await leggiSitoDelCliente('raquel-cafe-ffb27af9');
+    expect(fuori.stato === 'online' && fuori.dati.vetrinaAperta).toBe(false);
+    for (const su of [true, null, undefined]) {
+      db.profilo = { data: profilo({ su_mycity: su }), error: null };
+      const r = await leggiSitoDelCliente('raquel-cafe-ffb27af9');
+      expect(r.stato === 'online' && r.dati.vetrinaAperta, String(su)).toBe(true);
+    }
+  });
   it('il piano fatto dal sito (non dall’AD) non porta appuntamenti', () => {
     expect(eventiDelPiano(PIANO as never, 'sito')).toEqual([]);
   });
