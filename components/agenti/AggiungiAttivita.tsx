@@ -202,7 +202,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
         {link ? (
           <>
             <p className={c('nota')}>{gratis
-              ? 'Manda questo link al titolare: trova «Solo MyCity» già segnato, preme «Entro su MyCity» ed entra. Se vuole anche i servizi, dallo stesso link può scegliere un abbonamento.'
+              ? 'Manda questo link al titolare: trova «Solo MyCity» già segnato, e non lo può cambiare. Preme «Entro su MyCity» ed entra. Se poi vuole i servizi, sceglie un abbonamento dalla sua pagina.'
               : `Manda questo link al titolare: trova già segnato quello che avete scelto insieme (il ${nomeFascia}${servizi.length ? ' e i servizi' : ''}), e non lo può cambiare.${servizi.length ? '' : ' I servizi li sceglie lui.'} Preme «Confermo» ed entra.`}</p>
             <p className={c('link')}>{link}</p>
             <button type="button" className={c('bottone')} onClick={copia}>{copiato ? 'Copiato' : 'Copia il link'}</button>
@@ -227,7 +227,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
     return (
       <section className={c('riquadro')} aria-labelledby="conferma-aggiungi">
         <h2 id="conferma-aggiungi">Il titolare di {nome} ha detto sì?</h2>
-        <p>Il sito aggiunge l’attività, nascosta, e crea il suo link. Con un abbonamento sblocca subito la sua pagina. Quello che segni qui il titolare lo trova segnato sul link e non lo può cambiare; quello che lasci vuoto lo sceglie lui.</p>
+        <p>Il sito aggiunge l’attività, nascosta, e crea il suo link. Con un abbonamento sblocca subito la sua pagina. Quello che segni qui il titolare lo trova segnato sul link e non lo può cambiare, anche «Nessuno». Se scegli un abbonamento e lasci vuoti i servizi, i servizi li sceglie lui.</p>
         <fieldset className={c('fasce')} disabled={fase === 'invio'}>
           <legend>Lo mettiamo su MyCity?</legend>
           <span className={c('nota')}>Gratis: vende col {PERCENTO_SUL_VENDUTO} su quello che vende tramite MyCity. Non esclude l’abbonamento.</span>
@@ -247,7 +247,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
           <label className={c(fascia === null ? 'fascia scelta' : 'fascia')}>
             <input type="radio" name={`fascia-${lavoro}`} value="nessuno" checked={fascia === null} onChange={() => setFascia(null)} />
             <span><b>Nessuno</b></span>
-            <span className={c('nota')}>se vuole, lo sceglie dal link</span>
+            <span className={c('nota')}>solo MyCity: dal link il titolare non lo aggiunge</span>
           </label>
           {ID_FASCE.map((id) => (
             <label key={id} className={c(fascia === id ? 'fascia scelta' : 'fascia')}>

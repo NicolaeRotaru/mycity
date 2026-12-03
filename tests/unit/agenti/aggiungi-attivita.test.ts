@@ -40,6 +40,8 @@ const stato = vi.hoisted(() => ({
   // 2/12/2026 (collaudo) — Il database senza la colonna della 999zm, e gli abbonamenti ancora in corso.
   senzaColonna: false,
   abbonamentiInCorso: [] as { fascia: string }[],
+  // 3/12/2026 (collaudo) — La scelta del venditore non si scrive sul preventivo.
+  sceltaRotta: false,
 }));
 
 vi.mock('@/lib/agenti/rete', async (originale) => ({
@@ -73,7 +75,7 @@ vi.mock('@/lib/stripe/webhook/comune', () => ({ notifyAdmins: async (titolo: str
 vi.mock('@/lib/agenzia/abbonamento-contanti', () => ({
   sbloccaInContanti: async (_a: unknown, id: string, fascia: string) => { stato.sblocchi.push({ id, fascia }); return stato.esitoSblocco; },
   sbloccoRiuscito: (e: { esito: string }) => e.esito !== 'guasto',
-  segnaLaSceltaSulPreventivo: async (_a: unknown, id: string, fascia: string) => { stato.scelte.push({ id, fascia }); return true; },
+  segnaLaSceltaSulPreventivo: async (_a: unknown, id: string, fascia: string) => { stato.scelte.push({ id, fascia }); return !stato.sceltaRotta; },
 }));
 vi.mock('@/lib/supabase/server', () => ({
   getAdminSupabase: () => ({
@@ -143,6 +145,7 @@ beforeEach(() => {
   stato.sospesi = [];
   stato.senzaColonna = false;
   stato.abbonamentiInCorso = [];
+  stato.sceltaRotta = false;
 });
 
 /** Aspetta che il lavoro dopo la risposta sia finito (solo a scheda pronta: a scheda in corso aspetta l'AD). */
@@ -374,6 +377,17 @@ describe('l abbonamento scelto dal titolare sblocca la sua pagina (27/11)', () =
     expect(stato.avvisi[0]).toContain('Premium');
     expect(stato.testiAvvisi[0]).toContain('sbloccata col Premium');
     expect(stato.testiAvvisi[0]).toContain('contanti');
+  });
+
+  // 3/12/2026 (collaudo) — Con MyCity sì, un abbonamento non scritto sul preventivo fa del link un «Solo MyCity» fermo
+  // (lib/agenzia/scelte-del-venditore.ts): il titolare entrerebbe gratis con la pagina sbloccata. Prima finiva solo nel log.
+  it('3/12: se l abbonamento non si scrive sul link del titolare, Nicola lo sa anche quando niente altro cambia', async () => {
+    stato.esitoIscrizione = { ok: true, id: 'att-1', nuova: false, sito: null };
+    stato.esitoSblocco = { esito: 'gia-sbloccata', fascia: 'business' };
+    stato.sceltaRotta = true;
+    await premi({ lavoro: LAVORO, mycity: true, fascia: 'business', servizi: ['sito_web'] });
+    expect(stato.avvisi).toHaveLength(1);
+    expect(stato.testiAvvisi[0]).toContain('il Business non si è scritto sul link del titolare: il link lo farebbe entrare su MyCity gratis');
   });
 
   it('premere di nuovo con un altro abbonamento lo cambia e riavvisa; con lo stesso non riavvisa', async () => {

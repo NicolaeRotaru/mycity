@@ -792,6 +792,19 @@ describe('2/12: quello che ha segnato il venditore, il titolare lo vede e non lo
     nienteCambia();
   });
 
+  // Collaudo del 3/12: col profilo non letto il «Solo MyCity» del venditore non si vede, e senza `mycity` nel corpo il
+  // controllo di prima non scattava: un abbonamento mandato a mano passava, sbloccato in contanti.
+  it('3/12: profilo non letto e nessun abbonamento del venditore: un abbonamento mandato senza mycity aspetta (503)', async () => {
+    db.profilo = { visibile_senza_abbonamento: true, su_mycity: true };
+    const c = await chiediCodiceCon({ abbonamento: 'gratis', mycity: true });
+    db.profiloRotto = true;
+    const r = await conferma(c, { abbonamento: 'business', servizi: ['social'] });
+    expect(r.status).toBe(503);
+    expect((await r.json()).error.message).toContain('riprova');
+    nienteCambia();
+    expect(db.sblocchi).toEqual([]);
+  });
+
   it('una pagina aperta prima di oggi (niente mycity) su un preventivo vecchio: si accetta e il profilo non si tocca', async () => {
     const c = await chiediCodice();
     const ok = await conferma(c);

@@ -20,8 +20,9 @@ import type { Abbonamento, ServizioAgenzia } from './preventivo';
  * 3/12/2026 verso le 08:30 — Nicola: «il cliente non può cambiare ciò che aveva selezionato il venditore». Il buco:
  * il «Solo MyCity» del venditore si salva come abbonamento vuoto, e il titolare dal link poteva aggiungere Base,
  * Business o Premium e i servizi. Ora MyCity sì senza abbonamento è una scelta del venditore come le altre: il titolare
- * la vede e non la cambia. Nel modulo del venditore l'abbonamento vuoto vuol dire sempre «nessuno»
- * (components/agenti/AggiungiAttivita.tsx). Un abbonamento, se lo vuole, lo sceglie dopo dalla sua pagina.
+ * la vede e non la cambia. Nel modulo del venditore la voce «Nessuno» ora lo dice: «solo MyCity: dal link il titolare
+ * non lo aggiunge» (components/agenti/AggiungiAttivita.tsx; fino al 3/12 diceva «se vuole, lo sceglie dal link», collaudo
+ * del 3/12). Un abbonamento, se lo vuole, il titolare lo sceglie dopo dalla sua pagina.
  *
  * Il controllo vero lo fa il server (`sceltaDelTitolareRifiutata`, nelle rotte del codice e della conferma): la pagina
  * mostra le stesse regole, ma un browser può mandare quello che vuole. Questo file si usa anche nel browser.
@@ -118,7 +119,15 @@ export function sceltaDelTitolareRifiutata(
  * 999zm (allora il «no» non si può scrivere, e accettarlo vorrebbe dire metterlo in vetrina lo stesso). `mycity` assente:
  * niente da controllare.
  */
-export function mycityNonAccettabile(p: { mycityNonLetto?: boolean; senzaColonnaMyCity?: boolean }, mycity: boolean | undefined): string | null {
+export function mycityNonAccettabile(
+  p: { mycityNonLetto?: boolean; senzaColonnaMyCity?: boolean; fasciaScelta?: Abbonamento | null },
+  mycity: boolean | undefined,
+  /** L'abbonamento mandato dal titolare (`null` = nessuno); assente: non si controlla. */
+  fasciaDelTitolare?: Abbonamento | null,
+): string | null {
+  // 3/12 (collaudo) — Profilo non letto e nessun abbonamento del venditore: potrebbe essere un suo «Solo MyCity», che il
+  // `null` letto non mostra. Un abbonamento aggiunto dal titolare aspetta che il profilo si legga, anche senza `mycity`.
+  if (p.mycityNonLetto && (p.fasciaScelta ?? null) === null && fasciaDelTitolare !== undefined && fasciaDelTitolare !== null) return MYCITY_NON_LETTO;
   if (mycity === undefined) return null;
   if (p.mycityNonLetto) return MYCITY_NON_LETTO;
   if (mycity === false && p.senzaColonnaMyCity) return MYCITY_NON_SI_TOGLIE_ANCORA;

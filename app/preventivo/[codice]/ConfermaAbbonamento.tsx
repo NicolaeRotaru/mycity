@@ -294,7 +294,9 @@ export default function ConfermaAbbonamento({
     <form onSubmit={conferma} className="mt-6" aria-label="Conferma l’abbonamento">
       <fieldset data-riquadro="mycity">
         <legend className="text-lg font-bold text-ink-900">Su MyCity</legend>
-        <p className="mt-1 text-sm text-ink-600">Su MyCity entri gratis. L’abbonamento ai servizi è a parte: puoi avere tutti e due.</p>
+        <p className="mt-1 text-sm text-ink-600">{puo.senzaAbbonamento
+          ? 'Su MyCity entri gratis, senza abbonamento: l’hai scelto col nostro venditore. Se un giorno vuoi i servizi, scegli un abbonamento dalla tua pagina.'
+          : 'Su MyCity entri gratis. L’abbonamento ai servizi è a parte: puoi avere tutti e due.'}</p>
         {puo.mycity ? (
           <label data-mycity="scegli" className="mt-3 block cursor-pointer">
             <input type="checkbox" name="mycity" checked={mycity} onChange={(e) => setMycity(e.target.checked)} className="peer sr-only" />

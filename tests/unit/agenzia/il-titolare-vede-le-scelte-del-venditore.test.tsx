@@ -21,7 +21,7 @@ import { createRoot, type Root } from 'react-dom/client';
 vi.mock('next/link', () => ({ default: ({ href, children, ...resto }: { href: string; children: React.ReactNode }) => <a href={href} {...resto}>{children}</a> }));
 
 import ConfermaAbbonamento, { SCELTO_COL_VENDITORE, type FasciaDaConfermare } from '@/app/preventivo/[codice]/ConfermaAbbonamento';
-import { SOLO_MYCITY_DEL_VENDITORE, cosaSceglieIlTitolare, sceltaDelTitolareRifiutata, type ScelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
+import { MYCITY_NON_LETTO, SOLO_MYCITY_DEL_VENDITORE, cosaSceglieIlTitolare, mycityNonAccettabile, sceltaDelTitolareRifiutata, type ScelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { introduzione } from '@/lib/agenzia/introduzione-del-link';
 
 const fasce: FasciaDaConfermare[] = (['base', 'business', 'premium'] as const).map((id) => ({ id, nome: id.charAt(0).toUpperCase() + id.slice(1), canone: '100,00 € al mese', primoMese: null, perChi: 'per chi', servizi: [] }));
@@ -111,6 +111,23 @@ describe('2/12: il titolare vede quello che ha segnato il venditore, e sceglie s
     expect(cosaSceglieIlTitolare(v)).toEqual({ mycity: false, fascia: false, servizi: false, senzaAbbonamento: true });
   });
 
+  it('«Solo MyCity» dal venditore: la frase in alto non promette più «tutti e due» né un abbonamento dal link', async () => {
+    const c = await monta({ mycity: true, fascia: null, servizi: null });
+    const testo = c.querySelector('[data-riquadro="mycity"]')?.textContent ?? '';
+    expect(testo).toContain('senza abbonamento: l’hai scelto col nostro venditore');
+    expect(testo).not.toContain('puoi avere tutti e due');
+  });
+
+  it('3/12 (collaudo): profilo non letto e nessun abbonamento del venditore → un abbonamento del titolare aspetta', () => {
+    const p = { mycityNonLetto: true, fasciaScelta: null };
+    expect(mycityNonAccettabile(p, undefined, 'business')).toBe(MYCITY_NON_LETTO);
+    expect(mycityNonAccettabile(p, undefined, null)).toBeNull();
+    expect(mycityNonAccettabile(p, undefined)).toBeNull();
+    // Con un abbonamento del venditore il controllo sulla fascia l'ha già fatto `sceltaDelTitolareRifiutata`.
+    expect(mycityNonAccettabile({ mycityNonLetto: true, fasciaScelta: 'base' }, undefined, 'base')).toBeNull();
+    expect(mycityNonAccettabile({ fasciaScelta: null }, undefined, 'business')).toBeNull();
+  });
+
   it('Base e solo i servizi dal venditore, servizi vuoti: MyCity «no» e Base fermi, i servizi li sceglie lui', async () => {
     const corpi: Record<string, unknown>[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_u: string, o: { body: string }) => { corpi.push(JSON.parse(o.body)); return new Response(JSON.stringify({ ok: true, data: { gettone: 'g'.repeat(20) } })); }));
@@ -138,7 +155,8 @@ describe('2/12: il titolare vede quello che ha segnato il venditore, e sceglie s
   });
 
   it('la frase sotto il titolo dice cosa è già scelto e cosa resta', () => {
-    expect(introduzione({ mycity: true, fascia: null, servizi: null })).toContain('entrare su MyCity gratis');
+    expect(introduzione({ mycity: true, fascia: null, servizi: null })).toContain('senza abbonamento: lo trovi già segnato, e non si cambia');
+    expect(introduzione({ mycity: true, fascia: null, servizi: null })).not.toContain('scegli un abbonamento');
     expect(introduzione({ mycity: true, fascia: 'business', servizi: ['sito_web'] })).toBe('Con il nostro venditore hai scelto il Business e di stare su MyCity: lo trovi già segnato, e non si cambia. Poi conferma.');
     expect(introduzione({ mycity: false, fascia: 'base', servizi: null })).toContain('Scegli i servizi di cui hai bisogno');
     expect(introduzione({ mycity: null, fascia: null, servizi: null })).toBe('Tocca l’abbonamento che preferisci e confermalo.');

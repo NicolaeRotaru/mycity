@@ -244,7 +244,8 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
       `${attivita.nome}: entra su MyCity gratis, senza servizi`,
       `L'agente ${email} ha premuto «Aggiungi attività» e ha scelto «Solo MyCity»: nessun abbonamento, nessun servizio. `
         + `Quando il titolare conferma dal link, il negozio arriva fra quelli da approvare; approvato, si vede sul marketplace anche senza abbonamento e vende col ${PERCENTO_SUL_VENDUTO}. `
-        + 'Dal link il titolare può aggiungere un abbonamento e i servizi.'
+        // 3/12/2026 — Nicola: «il cliente non può cambiare ciò che aveva selezionato il venditore» (lib/agenzia/scelte-del-venditore.ts).
+        + 'Dal link il titolare non può aggiungere un abbonamento: se poi lo vuole, lo sceglie dalla sua pagina.'
         + (ancoraInCorso ? ` ATTENZIONE: risulta ancora in corso il suo abbonamento ${FASCE[ancoraInCorso].nome}, sbloccato prima: da qui non si ferma. Se non lo vuole più, fermalo tu.` : '')
         + avvisoCambio
         + avvisoMyCity,
@@ -283,7 +284,11 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   // pagamento) una pagina che si sblocca adesso va detta a Nicola, sennò «se non paga, fermalo tu» si annulla.
   const sbloccataOra = sblocco.esito === 'sbloccata';
   // 2/12/2026 — Anche un segno su MyCity non scritto va detto a Nicola, sennò lo scopre solo dalla vetrina.
-  const avvisoDovuto = fatto.nuova || fasciaCambiata || sbloccataOra || !mycitySegnato || mycityCambiata;
+  // 3/12 (collaudo) — Un abbonamento non scritto sul preventivo, con MyCity sì, fa del link un «Solo MyCity» fermo.
+  const avvisoDovuto = fatto.nuova || fasciaCambiata || sbloccataOra || !mycitySegnato || mycityCambiata || !segnata;
+  const avvisoPreventivo = segnata
+    ? ''
+    : ` ATTENZIONE: il ${nomeFascia} non si è scritto sul link del titolare${mycity === true ? ': il link lo farebbe entrare su MyCity gratis, senza abbonamento' : ''}. Fai ripremere «Aggiungi attività» o sistemalo a mano.`;
   if (avvisoDovuto) {
     const pagina = sblocco.esito === 'gia-online'
       ? `Ha già un abbonamento ${FASCE[sblocco.fascia].nome} pagato online: quello resta.`
@@ -303,7 +308,7 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
       `L'agente ${email} ha premuto «Aggiungi attività» e ha scelto il ${nomeFascia}`
         + (mycity === true ? `, e il negozio su MyCity (approvato, vende col ${PERCENTO_SUL_VENDUTO})` : mycity === false ? ', solo i servizi: il negozio NON va sul marketplace' : '')
         + `. ${scelti.servizi.length ? `Servizi scelti: ${scelti.servizi.map((x) => ETICHETTE_SERVIZI[x]).join(', ')}` : 'Servizi: nessuno segnato, li sceglie il titolare dal link'}${scelti.nota ? ` (nota dell'agente: «${scelti.nota}»)` : ''}. ${pagina} `
-        + `Il negozio è iscritto, nascosto e senza accesso finché il titolare non accetta il preventivo; il link lo trovi in Admin → Preventivi col link.${avvisoCambio}${avvisoMyCity}`,
+        + `Il negozio è iscritto, nascosto e senza accesso finché il titolare non accetta il preventivo; il link lo trovi in Admin → Preventivi col link.${avvisoCambio}${avvisoMyCity}${avvisoPreventivo}`,
       '/admin/preventivi',
       // Una volta per attività alla nascita; ogni cambio di fascia e ogni nuovo sblocco ha il suo avviso.
       { unaVoltaPer: fatto.nuova ? `agente-aggiungi:${fatto.id}` : `agente-aggiungi:${fatto.id}:${sblocco.esito}:${fascia}:${String(mycity)}:${new Date().toISOString()}` },
