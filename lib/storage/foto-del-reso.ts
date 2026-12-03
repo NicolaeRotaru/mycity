@@ -13,10 +13,11 @@ import { SECCHIO_PUBBLICO } from './percorso-caricamento';
  *
  * Il passaggio non si fa al buio: la foto va in `returns` solo quando quel magazzino ha la
  * sua regola dichiarata in `lib/storage/regole-secchi.ts` (la porta dei caricamenti rifiuta
- * un magazzino senza regola). Chi aggiunge quella riga lo fa dopo aver applicato la 500.
- * Fino ad allora tutto resta com'era (`products`, cartella `returns/<ordine>`). E se la riga
- * c'è ma il magazzino nel deposito no, la pagina ripiega su `products` invece di lasciare il
- * cliente senza foto (`secchioMancante`).
+ * un magazzino senza regola). 3/12/2026: la 500 è applicata (letto in produzione alle 01:55) e
+ * la riga c'è, quindi le foto nuove vanno in `returns`. Senza la riga tutto torna com'era
+ * (`products`, cartella `returns/<ordine>`). E se la riga c'è ma il magazzino nel deposito no,
+ * la pagina ripiega su `products` invece di lasciare il cliente senza foto (`secchioMancante`).
+ * Le foto vecchie restano in `products` con il loro indirizzo pubblico, e si vedono come prima.
  *
  * In `returns.photo_urls` per una foto privata si salva l'indirizzo «authenticated» dello
  * storage: non si apre senza permesso, sta nell'archivio di casa (`fotoDiCasa` lo accetta) e

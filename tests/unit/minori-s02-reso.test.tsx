@@ -22,6 +22,13 @@ vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'o1' }), useRouter: 
 vi.mock('next-intl', () => ({ useTranslations: () => (k: string) => k }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/components/ConfirmDialog', () => ({ confirmDialog: vi.fn(async () => true) }));
+// Qui si prova lo stato del caricamento, non il magazzino: dal 3/12/2026 la foto del reso va nel
+// magazzino chiuso `returns` (provato in onda3-r04-002 e onda3-le-foto-dei-resi-nel-magazzino-chiuso-davvero),
+// e questo caricamento finto risponde con un indirizzo pubblico, come faceva `products`.
+vi.mock('@/lib/storage/foto-del-reso', async (orig) => ({
+  ...(await orig<typeof import('@/lib/storage/foto-del-reso')>()),
+  secchioDelleFotoDelReso: () => 'products',
+}));
 vi.mock('@/lib/storage/carica-immagine', () => ({
   caricaImmagine: () => new Promise((risolvi) => { stato.caricamento = { risolvi }; }),
 }));

@@ -11,7 +11,7 @@ import {
 } from '@/lib/storage/regole-secchi';
 
 /**
- * 8/9/2026 — QUATTRO MAGAZZINI, LA STESSA REGOLA RICOPIATA A MANO, E NESSUNO CHE LA POSSIEDE.
+ * 8/9/2026 — MAGAZZINI MAGAZZINI, LA STESSA REGOLA RICOPIATA A MANO, E NESSUNO CHE LA POSSIEDE.
  *
  * ── La malattia ──────────────────────────────────────────────────────────────────────────────
  * `products`, `reviews`, `stories` e `cod-proof` hanno tutti la stessa forma di regola scritta in
@@ -64,14 +64,15 @@ function fileDa(nome: string, tipo: string, byte?: number) {
   return f as never;
 }
 
-const QUATTRO = ['products', 'reviews', 'stories', 'cod-proof'];
+// 3/12/2026: `returns` (foto dei resi, migrations/500, applicata) ha la sua riga.
+const MAGAZZINI = ['products', 'reviews', 'stories', 'cod-proof', 'returns'];
 
 describe('la regola di ogni magazzino ha una casa sola, e la porta la legge da li', () => {
-  it('i quattro magazzini che il sito usa hanno tutti la loro regola dichiarata', () => {
-    for (const nome of QUATTRO) {
+  it('i magazzini che il sito usa hanno tutti la loro regola dichiarata', () => {
+    for (const nome of MAGAZZINI) {
       expect(secchioConosciuto(nome), `«${nome}» non ha una regola dichiarata`).toBe(true);
     }
-    expect(secchiConRegola().map((r) => r.nome).sort()).toEqual([...QUATTRO].sort());
+    expect(secchiConRegola().map((r) => r.nome).sort()).toEqual([...MAGAZZINI].sort());
   });
 
   it('un magazzino NON dichiarato non passa: la porta si rifiuta di indovinargli una regola', async () => {
@@ -86,7 +87,7 @@ describe('la regola di ogni magazzino ha una casa sola, e la porta la legge da l
     expect(d.chiamate, 'non deve nemmeno parlare col deposito').toHaveLength(0);
   });
 
-  it.each(QUATTRO)('su «%s» il file troppo pesante non parte, e la frase dice il tetto vero', async (secchio) => {
+  it.each(MAGAZZINI)('su «%s» il file troppo pesante non parte, e la frase dice il tetto vero', async (secchio) => {
     const regola = regolaDelSecchio(secchio);
     const d = depositoFinto();
     await expect(
@@ -100,7 +101,7 @@ describe('la regola di ogni magazzino ha una casa sola, e la porta la legge da l
     expect(d.chiamate, `su «${secchio}» il file grosso e' comunque partito`).toHaveLength(0);
   });
 
-  it.each(QUATTRO)('su «%s» un file fuori dalla lista dei tipi non parte', async (secchio) => {
+  it.each(MAGAZZINI)('su «%s» un file fuori dalla lista dei tipi non parte', async (secchio) => {
     const d = depositoFinto();
     await expect(
       caricaImmagine(d.client, {
@@ -113,7 +114,7 @@ describe('la regola di ogni magazzino ha una casa sola, e la porta la legge da l
     expect(d.chiamate).toHaveLength(0);
   });
 
-  it.each(QUATTRO)('su «%s» la foto di un iPhone (HEIC) passa: la lista non e piu una copia vecchia', async (secchio) => {
+  it.each(MAGAZZINI)('su «%s» la foto di un iPhone (HEIC) passa: la lista non e piu una copia vecchia', async (secchio) => {
     const d = depositoFinto();
     await caricaImmagine(d.client, {
       file: fileDa('IMG_0042.HEIC', 'image/heic'),
@@ -181,7 +182,7 @@ describe('la regola di ogni magazzino ha una casa sola, e la porta la legge da l
   it('quello che il campo «scegli un file» lascia scegliere e quello che la porta accetta', () => {
     // La divergenza vera trovata l'8/9: il campo delle recensioni diceva tre tipi, la porta ne
     // accetta sette. Chi scattava con un iPhone non riusciva nemmeno a selezionare la foto.
-    for (const secchio of QUATTRO) {
+    for (const secchio of MAGAZZINI) {
       expect(attributoAccept(secchio).split(',')).toEqual([...regolaDelSecchio(secchio).tipiAmmessi]);
     }
   });
@@ -212,7 +213,7 @@ describe('la regola nel codice dice la stessa cosa di quella nel database', () =
     }
   });
 
-  it('la prima cartella e chi carica, su tutti e quattro i magazzini', () => {
+  it('la prima cartella e chi carica, su tutti i magazzini', () => {
     // Ci si aggancia al NOME della policy di scrittura, non al nome del magazzino: ogni magazzino
     // compare in tre policy (lettura, scrittura, cancellazione) e la prima che si incontra e'
     // quella di lettura, che la cartella non la guarda.
@@ -221,6 +222,7 @@ describe('la regola nel codice dice la stessa cosa di quella nel database', () =
       ['reviews', '039_reviews_bucket.sql', 'reviews insert authenticated'],
       ['stories', '119_radiografia_18_agosto.sql', 'stories insert owner folder'],
       ['cod-proof', '114_hardening_radiografia.sql', 'cod-proof insert owner'],
+      ['returns', '500_le_foto_dei_resi_in_un_secchio_privato.sql', 'returns insert own order'],
     ];
     for (const [secchio, file, policy] of dove) {
       const t = sql(file);
@@ -321,7 +323,7 @@ describe('nessuno carica su questi magazzini fuori dalla porta', () => {
     expect(CHIAMATA_UPLOAD.test(senzaCommenti(soloCommento))).toBe(false);
   });
 
-  it.each(QUATTRO)('nessun file che nomina «%s» si costruisce il percorso a mano', (secchio) => {
+  it.each(MAGAZZINI)('nessun file che nomina «%s» si costruisce il percorso a mano', (secchio) => {
     const nomina = new RegExp(`['"\`]${secchio}['"\`]`);
     const colpevoli = file.filter((rel) => {
       const codice = senzaCommenti(readFileSync(join(RADICE, rel), 'utf8'));
