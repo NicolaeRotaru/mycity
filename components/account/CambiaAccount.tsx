@@ -35,7 +35,7 @@ import {
  * «Aggiungi un altro account» al suo posto (un doppio clic lo premeva). Aperta sopra, la riga resta ferma.
  * Nel codice la finestra viene sempre dopo la riga: col tasto Tab si entra nella lista appena aperta.
  * Collaudo del 30/11: sul telefono il foglio può essere già alto al massimo, e allora qualunque lato
- * sposta qualcosa sotto il dito. Per questo, appena aperta, la finestra ignora i clic per 377 ms
+ * sposta qualcosa sotto il dito. Per questo, appena aperta, la finestra ignora i clic di dito e mouse per 377 ms
  * (`ATTESA_DOPO_APERTURA_MS`): un doppio tocco sulla riga non preme l'account o «Aggiungi» arrivato lì.
  */
 
@@ -130,14 +130,17 @@ export default function CambiaAccount({
   useEffect(() => {
     if (nessunAltro) setFinestra(false);
   }, [nessunAltro]);
-  const appenaAperta = () => Date.now() - apertaIl.current < ATTESA_DOPO_APERTURA_MS;
+  // 4/12/2026 — L'attesa vale solo per i clic di dito e mouse (`detail` > 0). Un clic dato con la tastiera
+  // (Invio o Spazio, `detail` 0) non viene da un doppio tocco e non trova niente spostato sotto il dito:
+  // prima, Invio sulla riga e poi Tab e Invio su un account entro 377 ms non facevano niente, in silenzio.
+  const appenaAperta = (e: { detail: number }) => e.detail > 0 && Date.now() - apertaIl.current < ATTESA_DOPO_APERTURA_MS;
   function apriOChiudi() {
     if (!finestra) apertaIl.current = Date.now();
     setFinestra(!finestra);
   }
 
-  async function passa(a: AccountSalvato) {
-    if (appenaAperta()) return;
+  async function passa(a: AccountSalvato, e: { detail: number }) {
+    if (appenaAperta(e)) return;
     setAvviso(null);
     setInCorso(a.id);
     const esito = await cambiaAccount(a.id, mondo).catch(() => ({ ok: false as const, motivo: 'rete' as const, email: a.email }));
@@ -155,8 +158,8 @@ export default function CambiaAccount({
     );
   }
 
-  async function aggiungi() {
-    if (appenaAperta()) return;
+  async function aggiungi(e: { detail: number }) {
+    if (appenaAperta(e)) return;
     setInCorso('aggiungi');
     // Carrello e bozze di chi c'è si mettono da parte: il nuovo account parte pulito (collaudo del 25/11).
     const dove = await preparaAggiunta(mondo).catch(() => '/sign-in?aggiungi=1');
@@ -228,7 +231,7 @@ export default function CambiaAccount({
                 <button
                   key={a.id}
                   type="button"
-                  onClick={() => passa(a)}
+                  onClick={(e) => passa(a, e)}
                   disabled={inCorso !== null}
                   aria-label={`Passa all’account ${etichetta(a)}${a.email && a.nome ? ` (${a.email})` : ''}`}
                   className={voceInFinestra}
