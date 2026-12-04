@@ -15,6 +15,15 @@ import dynamic from 'next/dynamic';
 import type { MenuRole } from '@/lib/account-menu';
 import { useShoppingMode } from './hooks/useShoppingMode';
 import { schedeInFondo, serveIlPulsanteAccount, type Scheda } from '@/lib/ui/schede-in-fondo';
+import { fondoDiChiGalleggia, tutteLeCorsie } from '@/lib/ui/barra-in-fondo';
+
+/** Il respiro fra il pulsante tondo «Tu» e quello che gli sta sotto: lo stesso dell'assistenza. */
+const RESPIRO = '1.5rem';
+/**
+ * Il posto della cuffietta dell'assistenza (components/SupportChatButton.tsx: alta 3.5rem, più il
+ * suo respiro), sopra cui sta il «Tu» del venditore — che la vedeva, l'amministratore no.
+ */
+const POSTO_DELL_ASSISTENZA = ['3.5rem', RESPIRO];
 
 // S10 (5/11/2026) — Importata in modo statico, l'assistenza (con l'assistente
 // AI dentro) viaggiava nel pacchetto di OGNI pagina, anche se nessuna scheda la
@@ -221,9 +230,20 @@ export default function MobileTabBar() {
           aria-label={t('me')}
           aria-haspopup="dialog"
           aria-expanded={sheetOpen}
-          className={`md:hidden fixed right-4 z-40 w-14 h-14 rounded-full bg-white text-ink-700 shadow-warm-lg ring-1 ring-ink-100 flex items-center justify-center hover:bg-cream-50 transition-colors ${
-            isSeller ? 'bottom-44' : 'bottom-24'
-          }`}
+          // 4/12/2026 (R09-006) — IL «TU» DELL'AMMINISTRATORE COPRIVA «VAI ALLA CASSA».
+          // Stava a `bottom-24` (il venditore a `bottom-44`): numeri scritti a mano, fuori dal registro
+          // delle corsie. In /cart, a 412 pixel, copriva i 56 pixel di destra di «Vai alla cassa» — e
+          // allo stesso modo «Aggiungi al carrello» — e il tocco apriva il menu dell'account invece
+          // della cassa. Ora somma le corsie in fondo allo schermo (lib/ui/barra-in-fondo.ts) come gli
+          // altri che galleggiano; quello del venditore sta in più sopra il posto dell'assistenza, così
+          // su un telefono senza barre resta dov'era (176 pixel) e non si sovrappongono più.
+          style={{
+            bottom: fondoDiChiGalleggia(
+              isSeller ? [...tutteLeCorsie(), ...POSTO_DELL_ASSISTENZA] : tutteLeCorsie(),
+              RESPIRO,
+            ),
+          }}
+          className="md:hidden fixed right-4 z-40 w-14 h-14 rounded-full bg-white text-ink-700 shadow-warm-lg ring-1 ring-ink-100 flex items-center justify-center hover:bg-cream-50 transition-colors"
         >
           <User size={24} strokeWidth={2.2} />
         </button>
