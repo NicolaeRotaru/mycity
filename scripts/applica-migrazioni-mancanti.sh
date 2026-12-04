@@ -356,7 +356,16 @@ for f in ${DA_APPLICARE[@]+"${DA_APPLICARE[@]}"}; do
   # R02-004 — Applicazione e registrazione stanno in UN solo psql (una connessione, la stessa
   # transazione del file): se la registrazione cade, anche l'applicazione torna indietro, e al
   # rilascio dopo non si riapplica una migrazione gia' fatta ma mai registrata.
-  psql "$DB" -q -v ON_ERROR_STOP=1 --single-transaction -f "$f" \
+  #
+  # R05-002 (4/12/2026) — LA MIGRAZIONE PORTA LA CHIAVE DEL GUARDIANO DEI PROFILI.
+  # Il guardiano (enforce_profile_update_rules) si fida solo di staff, service_role e
+  # `mycity.allow_profile_write`, non di chi applica le migrazioni. Una migrazione che riempie
+  # una colonna riservata passava sulle tabelle vuote della CI e si fermava sulla prima riga
+  # vera: la 320 su un solo respinto (42501 «campo riservato non modificabile»), e con lei
+  # tutte quelle dopo. SET LOCAL vale solo dentro la transazione del file: finisce col suo
+  # COMMIT e non resta sulla connessione, nemmeno passando dal pooler.
+  psql "$DB" -q -v ON_ERROR_STOP=1 --single-transaction \
+    -c "SET LOCAL mycity.allow_profile_write = '1'" -f "$f" \
     -c "INSERT INTO supabase_migrations.schema_migrations (version, name, statements)
         VALUES ('$versione', '$descrizione', ARRAY['-- md5:$impronta'])
         ON CONFLICT (version) DO NOTHING"
