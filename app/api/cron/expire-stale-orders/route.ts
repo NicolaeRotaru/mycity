@@ -11,7 +11,7 @@ import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 import { ancoraNeiTempi } from '@/lib/ordini/scadenza-accettazione';
 import { restaDaRimborsareSullaCarta } from '@/lib/ordini/soldi-sulla-carta';
 import { ilCarrelloAspettaLaDivisione } from '@/lib/stripe/rimborsi-da-dividere';
-import { avvisaIlClienteDelRimborso, avvisaIlClienteDellAnnullo, avvisaIlNegozioDellAnnullo, avvisaLaCampanellaDelCarrello, ricalcolaLaConsegnaDelGiro, restituisciIlCodiceDellOrdine, restituisciIlCreditoDellOrdine } from '@/lib/ordini/annulla';
+import { avvisaIlClienteDelRimborso, avvisaIlClienteDellAnnullo, avvisaIlNegozioDellAnnullo, avvisaLaCampanellaDelCarrello, ricalcolaLaConsegnaDelGiro, restituisciIlCodiceDellOrdine, restituisciIlCreditoDellOrdine, rimettiLaMerceDellAnnullo } from '@/lib/ordini/annulla';
 import { ApiErrors } from '@/lib/api/responses';
 import { righePerChiChiudeAMano, type AvvisoDelCarrello, type ComeHaPagato } from '@/lib/email/annullo-nel-carrello';
 import { scriviCampanella } from '@/lib/ordini/campanella';
@@ -462,9 +462,11 @@ const postSenzaFila = withCronAuth(async (req): Promise<NextResponse> => {
         }
       } else {
         // COD o non pagato: niente da rimborsare, solo il ripristino della merce.
-        const { error: rErr } = await admin.rpc('restore_stock_for_order', { p_order_id: o.id });
-        if (rErr) {
-          logger.warn('[cron] expire-stale-orders: restore_stock fallito', { id: o.id, message: rErr.message });
+        // R04-012 — Lo stesso passo dell'annullo (lib/ordini/annulla.ts): non lancia, e una merce che non torna
+        // non salta più credito, codice sconto e avvisi (prima un errore lanciato finiva fra i «falliti»).
+        const merceNonTornata = await rimettiLaMerceDellAnnullo(admin, o.id);
+        if (merceNonTornata !== null) {
+          logger.warn('[cron] expire-stale-orders: restore_stock fallito', { id: o.id, message: merceNonTornata });
           nonTornato.push('la merce non è tornata a scaffale');
         }
       }
