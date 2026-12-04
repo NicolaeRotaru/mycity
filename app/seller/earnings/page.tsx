@@ -113,6 +113,19 @@ function quandoNelPeriodo(periodo: PeriodKey): string {
 /** R17-001 — Con la carta spenta tutto quello che aspetta è contanti: lo versiamo il lunedì. */
 const inAttesa = CARTA_ACCESA ? 'in attesa del bonifico' : 'in attesa del bonifico del lunedì';
 
+/**
+ * 4/12/2026 — UN GIORNO SOLO PER IL BONIFICO DEI CONTANTI.
+ *
+ * Il riquadro dei contanti diceva «non è a fine giornata, è quando la cassa torna e viene
+ * controllata» e, subito sotto, i Bonifici dicevano «ogni lunedì». Il codice fa il lunedì: il
+ * pannello Admin → Bonifici versa i contanti con la cassa del fattorino già controllata (rimessa
+ * confermata) e consegnati entro la domenica prima, arretrati compresi (`ordiniDaVersareLunedi` in
+ * lib/guadagni/negozio.ts). La cassa controllata è la condizione per entrare nel bonifico, non il giorno.
+ */
+const quandoArrivanoIContanti = CARTA_ACCESA
+  ? 'Gli ordini pagati alla consegna li incassa il fattorino: entrano nel bonifico solo dopo che la sua cassa è stata controllata.'
+  : 'Gli ordini pagati alla consegna li incassa il fattorino. Te li versiamo col bonifico del lunedì, per le consegne fino alla domenica prima, se la sua cassa è già stata controllata; se non lo è ancora, passano al lunedì dopo.';
+
 export default function SellerEarningsPage() {
   const [period, setPeriod] = useState<PeriodKey>('30d');
 
@@ -334,8 +347,7 @@ export default function SellerEarningsPage() {
             <Banknote size={19} className="text-olive-700" aria-hidden /> Contanti alla consegna
           </h2>
           <p className="mb-3 mt-1 text-[13px] leading-relaxed text-olive-800">
-            Gli ordini pagati alla consegna li incassa il fattorino. Il bonifico parte dopo la verifica
-            della sua cassa: non è a fine giornata, è quando la cassa torna e viene controllata.
+            {quandoArrivanoIContanti}
           </p>
           <p className="font-serif text-3xl font-extrabold text-olive-900">
             {formatPrice(contanti.nettoAlNegozioCents / 100)}
