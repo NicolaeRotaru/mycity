@@ -45,7 +45,12 @@ export type OrdinePerRiepilogo = {
   delivery_fee_cents?: number | null;
   discount_amount?: number | null;
   wallet_applied_cents?: number | null;
+  /** 4/12/2026 — Ritiro in negozio: la riga regalata non è una consegna. */
+  pickup_in_store?: boolean | null;
 };
+
+/** La riga regalata di un ritiro in negozio: nessuna consegna, il cliente passa dal banco. */
+const VOCE_RITIRO = 'Ritiro in negozio';
 
 /** Euro (con la virgola) → centesimi interi. `null` e valori non numerici valgono zero. */
 export const inCentesimi = (euro: number | null | undefined): number =>
@@ -93,8 +98,11 @@ export function riepilogoOrdine(ordine: OrdinePerRiepilogo, subtotaleCentesimi: 
   // 12/11/2026 (R09-023) — Con spedizione e consegna a zero la cassa scrive «Consegna MyCity · Gratis»,
   // e la pagina dell'ordine scriveva «Spedizione GRATUITA»: due nomi per la stessa riga. Adesso la riga
   // regalata si chiama come in cassa (VOCE_CONSEGNA) e dice «Gratis» come la cassa.
+  //
+  // 4/12/2026 — Sul ritiro in negozio la riga diceva «Consegna MyCity · Gratis» su un ordine che una
+  // consegna non ce l'ha: si chiama «Ritiro in negozio».
   if (spedizione === 0 && consegna === 0) {
-    voci.push({ etichetta: VOCE_CONSEGNA, centesimi: 0, segno: 'piu', gratis: true });
+    voci.push({ etichetta: ordine.pickup_in_store ? VOCE_RITIRO : VOCE_CONSEGNA, centesimi: 0, segno: 'piu', gratis: true });
   } else if (spedizione !== 0) {
     voci.push({ etichetta: 'Spedizione', centesimi: spedizione, segno: 'piu' });
   }
@@ -126,6 +134,8 @@ export function cifraDellaVoce(v: VoceRiepilogo, euro: (centesimi: number) => st
 
 export type StatoPagamento =
   | { tipo: 'contanti-da-pagare'; centesimi: number }
+  /** 4/12/2026 — Ritiro in negozio in contanti: si paga al banco, non al fattorino. */
+  | { tipo: 'contanti-al-banco'; centesimi: number }
   | { tipo: 'gia-pagato-con-carta'; centesimi: number; rimborsatoCentesimi?: number }
   | { tipo: 'rimborsato' }
   | { tipo: 'bonifico-a-mano'; centesimi: number }
@@ -140,6 +150,8 @@ export type OrdinePerIlPagamento = {
   stripe_refund_id?: string | null;
   /** 5/11/2026 — Quanto è già tornato al cliente (per esempio l'euro della veloce reso dal freno). */
   refunded_amount_cents?: number | null;
+  /** 4/12/2026 — Ritiro in negozio: i contanti si pagano al banco, il fattorino non c'è. */
+  pickup_in_store?: boolean | null;
 };
 
 /**
@@ -210,7 +222,9 @@ export function statoPagamento(ordine: OrdinePerIlPagamento, totaleCentesimi: nu
       return { tipo: 'bonifico-a-mano', centesimi: bonifici };
     }
     if ((stato === 'PENDING' || stato === '') && consegna !== 'DELIVERED' && consegna !== 'CANCELED') {
-      return { tipo: 'contanti-da-pagare', centesimi: totaleCentesimi };
+      // 4/12/2026 — Sul ritiro in negozio la pagina diceva «paghi al fattorino alla consegna», anche
+      // con l'ordine pronto al banco: chi ritira paga in negozio.
+      return { tipo: ordine.pickup_in_store ? 'contanti-al-banco' : 'contanti-da-pagare', centesimi: totaleCentesimi };
     }
     return { tipo: 'non-lo-so' };
   }

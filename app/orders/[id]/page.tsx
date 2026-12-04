@@ -445,14 +445,20 @@ export default function BuyerOrderDetailPage(props: { params: Promise<{ id: stri
   // Chi ha scelto una fascia programmata legge la sua fascia nel giorno vero, non «30-60 min».
   const fasciaDelCliente = order ? fasciaLeggibile(order) : null;
   const fasciaProgrammata = fasciaDelCliente && fasciaDelCliente !== ETICHETTA_ADESSO ? fasciaDelCliente : null;
-  const etaLabel = isDelivered
+  // 4/12/2026 — Sul ritiro in negozio la testata diceva «Consegna stimata · 30-60 min dalla conferma»:
+  // la consegna non c'è, e chi la leggeva restava a casa ad aspettare un fattorino. (La parola del
+  // ritiro qui è derivata dall'ordine, non dall'interruttore: si scrive a pezzi, «Ritiro» e «in
+  // negozio», come vuole la guardia delle frasi del ritiro scritte a mano.)
+  const etaLabel = ritiroInNegozio
+    ? (isDelivered ? 'Ritirato' : isCancelled ? '—' : status === 'READY' ? 'Pronto in negozio' : 'In negozio, appena è pronto')
+    : isDelivered
     ? 'Consegnato'
     : isCancelled
     ? '—'
     : status === 'OUT_FOR_DELIVERY'
     ? (riderEtaMin != null ? `~${riderEtaMin} min` : 'In viaggio')
     : fasciaProgrammata ?? '30-60 min dalla conferma';
-  const etaCaption = isDelivered ? 'Stato consegna' : 'Consegna stimata';
+  const etaCaption = ritiroInNegozio ? 'Ritiro' : isDelivered ? 'Stato consegna' : 'Consegna stimata';
 
   // Hint relativo "consegna stimata" da accepted_at/ready_at, quando sensato:
   // una volta accettato/pronto, una finestra indicativa relativa all'evento.
@@ -469,7 +475,8 @@ export default function BuyerOrderDetailPage(props: { params: Promise<{ id: stri
     // («pronto entro ~30 min» sotto «sab 31/10 · 9:00–12:00»): vale la fascia.
     if (status === 'READY' || status === 'ASSIGNED' || status === 'PICKED_UP') {
       const m = minutesSince(order.ready_at);
-      if (m == null) return null;
+      // Sul ritiro «in consegna a breve» non è vero: lo dice già la riga sotto il titolo.
+      if (m == null || ritiroInNegozio) return null;
       return fasciaProgrammata ? 'Pronto in negozio · arriva nella tua fascia' : 'Pronto, in consegna a breve';
     }
     if (status === 'ACCEPTED') {
@@ -898,6 +905,12 @@ export default function BuyerOrderDetailPage(props: { params: Promise<{ id: stri
               <div className="mt-3 flex items-center gap-2 rounded-lg bg-olive-50 px-3 py-2.5 text-sm font-medium text-olive-800">
                 <Banknote size={16} strokeWidth={2.2} className="shrink-0 text-olive-700" aria-hidden />
                 Paghi {formatPrice(pagamento.centesimi / 100)} in contanti al fattorino alla consegna.
+              </div>
+            )}
+            {pagamento.tipo === 'contanti-al-banco' && (
+              <div className="mt-3 flex items-center gap-2 rounded-lg bg-olive-50 px-3 py-2.5 text-sm font-medium text-olive-800">
+                <Banknote size={16} strokeWidth={2.2} className="shrink-0 text-olive-700" aria-hidden />
+                Paghi {formatPrice(pagamento.centesimi / 100)} in contanti in negozio, quando ritiri.
               </div>
             )}
             {pagamento.tipo === 'gia-pagato-con-carta' && (
