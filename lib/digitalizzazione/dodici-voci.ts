@@ -20,6 +20,21 @@
  *  · un abbonamento regalato non vale come servizio pagato (ma chi ce l'ha non viene invitato a
  *    sceglierne uno); uno in ritardo di pagamento sì, perché il servizio è suo e lo sta pagando;
  *  · gestione dei clienti e gestionale contano mezzo, e quindi zero.
+ *
+ * 4/12/2026, sera — LE FONDAMENTA (Nicola: «di tutte e undici… le fondamenta in verità»). Il conto
+ * legge anche quello che il negozio dichiara e quello che fa su MyCity (migrations/999zp, letto da
+ * lib/digitalizzazione/leggi-fondamenta.ts). Ogni dato che manca lascia la voce com'era: le fondamenta
+ * aggiungono punti solo quando c'è il dato che li prova.
+ *  · le vendite online, ai privati e in generale, contano quando quelle dell'ultimo anno su MyCity
+ *    superano l'1% dell'incasso che il negozio ha scritto. Le nostre sono le uniche che vediamo: il
+ *    conto è per difetto, mai per eccesso;
+ *  · la linea conta quando il negozio scrive che va ad almeno 30 megabit al secondo;
+ *  · «più di metà di chi lavora usa internet»: il titolare è nel pannello, più i collaboratori entrati;
+ *  · la gestione dei clienti conta quando ci sono clienti: la lista si raccoglie dagli ordini, si
+ *    scarica per Excel e ogni cliente può avere una nota;
+ *  · il gestionale conta quando la cassa telematica manda le vendite al banco (ancora mai: fase 2);
+ *  · la scheda dalla foto conta se il negozio l'ha usata nell'ultimo anno;
+ *  · il servizio pagato completo conta quando l'abbonamento pagato si somma a clienti e gestionale.
 
  * I nomi delle voci sono scritti per il negoziante (CONTESTO_BUSINESS.md §2.1: con lui non si parla
  * di «tecnologia» né di «intelligenza artificiale»): la voce europea sull'IA qui si chiama per
@@ -68,7 +83,39 @@ export type SegnaliNegozio = {
   haVenduto: boolean | null;
   /** Gli strumenti spenti al lancio (lib/funzioni-al-lancio.ts, AI_NEGOZI_ACCESA). */
   schedaDallaFotoAccesa: boolean;
+  /**
+   * L'indirizzo del sito fatto da noi, già online (lib/agenzia/lavoro-dell-ordine.ts, `sito.indirizzo`).
+   * Vale come sito anche se il titolare non l'ha scritto nei suoi canali.
+   */
+  sitoFattoDaNoi?: string | null;
+  /** Quello che il negozio dichiara e quello che fa su MyCity. `null` o assente: non lo sappiamo. */
+  fondamenta?: Fondamenta | null;
 };
+
+/** Ogni campo `null` vuol dire «non lo sappiamo»: la voce resta com'era senza. */
+export type Fondamenta = {
+  incassoAnnuoEuro: number | null;
+  lineaMbps: number | null;
+  personeCheLavorano: number | null;
+  /** Le vendite dell'ultimo anno su MyCity, in centesimi, contate per difetto. */
+  venditeOnlineAnnoCents: number | null;
+  /** Le persone entrate nel pannello oltre al titolare. */
+  collaboratoriAttivi: number | null;
+  /** La cassa telematica ha mandato le vendite al banco negli ultimi 30 giorni. */
+  gestionaleConCassa: boolean | null;
+  /** Il negozio ha usato la scheda dalla foto nell'ultimo anno. */
+  schedaDallaFotoUsata: boolean | null;
+};
+
+/** Da quanti megabit al secondo la linea conta per l'Unione europea. */
+export const SOGLIA_LINEA_MBPS = 30;
+
+/** Le vendite online contano quando SUPERANO l'1% dell'incasso dell'anno (la regola europea: «più dell'1%»). */
+export function superaLUnoPerCento(venditeCents: number, incassoAnnuoEuro: number): boolean {
+  return incassoAnnuoEuro > 0 && venditeCents > incassoAnnuoEuro; // l'1% di N euro sono N centesimi
+}
+
+const euro = (cents: number) => new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 }).format(Math.floor(cents / 100));
 
 export type RigaVoce = { voce: Voce; titolo: string; stato: StatoVoce; spiegazione: string };
 
@@ -126,16 +173,38 @@ export function haGiaVenduto(ordiniDiSempre: unknown, ordiniUltimi30: number): b
 }
 
 export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
+  const f = s.fondamenta ?? null;
   const sitoScritto = pieno(s.sitoWeb);
   const vetrina = sitoScritto && eLaVetrinaSuMyCity(s.sitoWeb as string);
-  const haSito = sitoScritto && !vetrina;
+  const sitoNostro = pieno(s.sitoFattoDaNoi) && !eLaVetrinaSuMyCity(s.sitoFattoDaNoi as string);
+  const haSito = (sitoScritto && !vetrina) || sitoNostro;
   const haSocial = s.social.some(pieno);
   const abbonato = s.abbonamento !== 'nessuno';
   const UN_PERCENTO = 'Per l’Unione europea conta quando in un anno le vendite online superano l’1% di quello che incassi: con 150.000 euro di incasso, 1.500 euro.';
 
+  // Le vendite online dell'anno contro l'incasso dichiarato: se ci sono tutti e due i numeri.
+  const incasso = f?.incassoAnnuoEuro ?? null;
+  const vendute = f?.venditeOnlineAnnoCents ?? null;
+  const conto = incasso !== null && incasso > 0 && vendute !== null ? { incasso, vendute, ok: superaLUnoPerCento(vendute, incasso) } : null;
+  const venditeOnline = (base: { stato: StatoVoce; spiegazione: string }): { stato: StatoVoce; spiegazione: string } =>
+    conto === null
+      ? base
+      : conto.ok
+        ? { stato: 'si', spiegazione: `Nell’ultimo anno hai venduto su MyCity ${euro(conto.vendute)} euro: più dell’1% dei ${euro(conto.incasso * 100)} euro che incassi.` }
+        : { stato: 'a_meta', spiegazione: `Nell’ultimo anno hai venduto su MyCity ${euro(conto.vendute)} euro. L’1% dei ${euro(conto.incasso * 100)} euro che incassi è ${euro(conto.incasso)} euro.` };
+  const dichiaraIncasso = ' Scrivi qui sotto quanto incassi in un anno e il conto lo faccio io.';
+
+  const clientiSi = s.haVenduto === true;
+  const gestionaleSi = f?.gestionaleConCassa === true;
+
+  const persone = f?.personeCheLavorano ?? null;
+  const nelPannello = 1 + Math.max(0, f?.collaboratoriAttivi ?? 0);
+
+  const linea = f?.lineaMbps ?? null;
+
   const stati: Record<Voce, { stato: StatoVoce; spiegazione: string }> = {
     sito: haSito
-      ? { stato: 'si', spiegazione: 'Hai scritto l’indirizzo del tuo sito in «I tuoi canali».' }
+      ? { stato: 'si', spiegazione: sitoNostro && !(sitoScritto && !vetrina) ? 'Il sito che abbiamo fatto per te è online.' : 'Hai scritto l’indirizzo del tuo sito in «I tuoi canali».' }
       : abbonato
         ? { stato: 'a_meta', spiegazione: vetrina
             ? 'L’indirizzo che hai scritto è la tua vetrina su MyCity, che non conta come sito. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.'
@@ -152,22 +221,42 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
         ? { stato: 'a_meta', spiegazione: 'Il tuo abbonamento è compreso senza canone, quindi non conta come servizio pagato.' }
         : { stato: 'con_abbonamento', spiegazione: 'Stare su MyCity è gratis, quindi non conta. Conta un abbonamento pagato, dal Base in su.' },
     vendite_privati: s.haVenduto === true
-      ? { stato: 'dipende_da_te', spiegazione: `Vendi già ai privati dal marketplace. ${UN_PERCENTO}` }
+      ? venditeOnline({ stato: 'dipende_da_te', spiegazione: `Vendi già ai privati dal marketplace. ${UN_PERCENTO}${f ? dichiaraIncasso : ''}` })
       : s.haVenduto === null
         ? { stato: 'a_meta', spiegazione: 'Negli ultimi 30 giorni non risultano vendite dal marketplace.' }
         : { stato: 'a_meta', spiegazione: 'Il marketplace vende ai cittadini: si comincia dal primo ordine.' },
     analisi: s.haVenduto === true
       ? { stato: 'si', spiegazione: 'La pagina «Andamento» legge le tue vendite: il netto della settimana, i prodotti più visti, le ore di punta.' }
       : { stato: 'a_meta', spiegazione: 'La pagina «Andamento» si riempie col tuo primo ordine.' },
-    vendite_un_percento: { stato: 'dipende_da_te', spiegazione: UN_PERCENTO },
-    clienti: { stato: 'a_meta', spiegazione: 'La pagina «Clienti» li raccoglie dagli ordini, ma per ora non si possono scaricare.' },
-    gestionale: { stato: 'a_meta', spiegazione: 'Le scorte dei prodotti le tieni qui. Manca il collegamento con la cassa.' },
-    scheda_dalla_foto: s.schedaDallaFotoAccesa
-      ? { stato: 'a_meta', spiegazione: 'È pronta nella pagina dei prodotti: conta quando la usi.' }
-      : { stato: 'non_ancora', spiegazione: 'Non è ancora attiva su MyCity.' },
-    servizio_pagato_avanzato: { stato: 'non_ancora', spiegazione: 'Conta quando il servizio pagato comprende anche la gestione dei clienti e il gestionale completi.' },
-    collaboratori: { stato: 'non_ancora', spiegazione: 'Oggi nel pannello entra solo il titolare.' },
-    linea: { stato: 'dipende_da_te', spiegazione: 'Dipende dalla linea del negozio. Puoi misurarla gratis sul sito misurainternet.it.' },
+    vendite_un_percento: venditeOnline({ stato: 'dipende_da_te', spiegazione: `${UN_PERCENTO}${f ? dichiaraIncasso : ''}` }),
+    clienti: clientiSi
+      ? { stato: 'si', spiegazione: 'La pagina «Clienti» li raccoglie dai tuoi ordini, e la lista si scarica per Excel.' }
+      : { stato: 'a_meta', spiegazione: 'La pagina «Clienti» li raccoglie dai tuoi ordini: si riempie col primo.' },
+    gestionale: gestionaleSi
+      ? { stato: 'si', spiegazione: 'Le vendite al banco arrivano dalla cassa e stanno accanto a quelle online e alle scorte.' }
+      : { stato: 'a_meta', spiegazione: 'Le scorte dei prodotti le tieni qui. Manca il collegamento con la cassa.' },
+    scheda_dalla_foto: f?.schedaDallaFotoUsata === true
+      ? { stato: 'si', spiegazione: 'Nell’ultimo anno hai scritto almeno una scheda prodotto partendo dalla foto.' }
+      : s.schedaDallaFotoAccesa
+        ? { stato: 'a_meta', spiegazione: 'È pronta nella pagina dei prodotti: conta quando la usi.' }
+        : { stato: 'non_ancora', spiegazione: 'Non è ancora attiva su MyCity.' },
+    servizio_pagato_avanzato: s.abbonamento === 'pagato' && clientiSi && gestionaleSi
+      ? { stato: 'si', spiegazione: 'Il tuo servizio pagato si somma alla gestione dei clienti e al gestionale collegato alla cassa.' }
+      : s.abbonamento === 'pagato'
+        ? { stato: 'a_meta', spiegazione: 'Hai il servizio pagato. Per contare come completo manca il gestionale collegato alla cassa.' }
+        : { stato: 'non_ancora', spiegazione: 'Conta quando il servizio pagato comprende anche la gestione dei clienti e il gestionale completi.' },
+    collaboratori: persone === null
+      ? f
+        ? { stato: 'dipende_da_te', spiegazione: 'Scrivi qui sotto quante persone lavorano nella tua attività, tu compreso: se sei solo tu, conta già.' }
+        : { stato: 'non_ancora', spiegazione: 'Oggi nel pannello entra solo il titolare.' }
+      : nelPannello * 2 > persone
+        ? { stato: 'si', spiegazione: persone === 1 ? 'Lavori da solo e usi internet per il lavoro: conta.' : `Nel pannello entrano ${nelPannello} persone su ${persone}: più di metà.` }
+        : { stato: 'non_ancora', spiegazione: `Lavorate in ${persone}: ne serve più di metà su internet per il lavoro. Oggi nel pannello entra solo il titolare.` },
+    linea: linea === null
+      ? { stato: 'dipende_da_te', spiegazione: `Dipende dalla linea del negozio. Puoi misurarla gratis sul sito misurainternet.it${f ? ' e scrivere qui sotto quanto va' : ''}.` }
+      : linea >= SOGLIA_LINEA_MBPS
+        ? { stato: 'si', spiegazione: `Hai scritto che la tua linea va a ${linea} megabit al secondo: ne bastano ${SOGLIA_LINEA_MBPS}.` }
+        : { stato: 'a_meta', spiegazione: `Hai scritto che la tua linea va a ${linea} megabit al secondo: ne servono almeno ${SOGLIA_LINEA_MBPS}.` },
   };
 
   const righe = VOCI.map((voce) => ({ voce, titolo: TITOLI[voce], ...stati[voce] }));

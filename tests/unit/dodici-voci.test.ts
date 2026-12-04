@@ -29,18 +29,19 @@ describe('le dodici voci europee', () => {
     expect(v.puntiConAbbonamento).toBe(3);
   });
 
-  it('il forno che ha venduto: 1 punto (i dati delle vendite); le vendite ai privati dipendono dall’1% dell’incasso', () => {
+  it('il forno che ha venduto: 2 punti (i dati delle vendite e i clienti); le vendite ai privati dipendono dall’1% dell’incasso', () => {
     const forno = { ...gratis, haVenduto: true };
-    expect(dodiciVoci(forno).punti).toBe(1);
+    expect(dodiciVoci(forno).punti).toBe(2);
+    expect(stato(forno, 'clienti')).toBe('si');
     expect(stato(forno, 'analisi')).toBe('si');
     expect(stato(forno, 'vendite_privati')).toBe('dipende_da_te');
     expect(stato(forno, 'vendite_un_percento')).toBe('dipende_da_te');
   });
 
-  it('col Base pagato e sito e Instagram scritti, il forno sale a 4: il livello base, e nessun invito a pagare', () => {
+  it('col Base pagato e sito e Instagram scritti, il forno sale a 5: oltre il livello base, e nessun invito a pagare', () => {
     const v = dodiciVoci({ ...gratis, haVenduto: true, abbonamento: 'pagato', sitoWeb: 'https://www.ilforno.it', social: ['ilforno', null] });
-    expect(v.punti).toBe(4);
-    expect(v.punti).toBe(SOGLIA_LIVELLO_BASE);
+    expect(v.punti).toBe(5);
+    expect(v.punti).toBeGreaterThanOrEqual(SOGLIA_LIVELLO_BASE);
     expect(v.livelloBase).toBe(true);
     expect(v.puntiConAbbonamento).toBe(0);
   });
@@ -50,7 +51,7 @@ describe('le dodici voci europee', () => {
     expect(stato(s, 'sito')).toBe('a_meta');
     expect(stato(s, 'social')).toBe('a_meta');
     expect(stato(s, 'servizio_pagato')).toBe('si');
-    expect(dodiciVoci(s).punti).toBe(2);
+    expect(dodiciVoci(s).punti).toBe(3);
   });
 
   it('un abbonamento regalato non vale come servizio pagato, ma chi ce l’ha non viene invitato a sceglierne uno', () => {
@@ -90,10 +91,11 @@ describe('le dodici voci europee', () => {
   it('le voci a metà, quelle che MyCity non ha ancora e quelle del negozio non contano mai, nemmeno nel negozio più completo', () => {
     const tutto: SegnaliNegozio = { sitoWeb: 'https://x.it', social: ['x'], abbonamento: 'pagato', haVenduto: true, schedaDallaFotoAccesa: true };
     const v = dodiciVoci(tutto);
-    for (const voce of ['vendite_privati', 'vendite_un_percento', 'clienti', 'gestionale', 'scheda_dalla_foto', 'servizio_pagato_avanzato', 'collaboratori', 'linea'] as const) {
+    // Senza fondamenta (i numeri del negozio e quello che fa su MyCity), queste non contano mai.
+    for (const voce of ['vendite_privati', 'vendite_un_percento', 'gestionale', 'scheda_dalla_foto', 'servizio_pagato_avanzato', 'collaboratori', 'linea'] as const) {
       expect(v.righe.find((r) => r.voce === voce)?.stato).not.toBe('si');
     }
-    expect(v.punti).toBe(4);
+    expect(v.punti).toBe(5);
   });
 
   it('accesa o spenta, la scheda dalla foto non dà il punto da sola: conta quando la si usa', () => {
@@ -109,6 +111,95 @@ describe('le dodici voci europee', () => {
       .join(' \n ');
     expect(testi).not.toMatch(/tecnologi|intelligenza artificiale/i);
     // Maiuscole e senza /i: «ai cittadini» e «hai» sono italiano, non la sigla.
+    expect(testi).not.toMatch(/\b(IA|AI)\b/);
+  });
+});
+
+/**
+ * 4/12/2026, sera — LE FONDAMENTA. Nicola: «di tutte e undici… le fondamenta in verità». Il conto
+ * legge anche i numeri che il negozio scrive e quello che fa su MyCity. Ogni prova qui dice due cose:
+ * col dato giusto la voce conta, e senza il dato (o col dato sotto soglia) resta com'era.
+ */
+const vuote = { incassoAnnuoEuro: null, lineaMbps: null, personeCheLavorano: null, venditeOnlineAnnoCents: null, collaboratoriAttivi: null, gestionaleConCassa: null, schedaDallaFotoUsata: null };
+const forno: SegnaliNegozio = { ...gratis, haVenduto: true };
+
+describe('le fondamenta delle undici voci', () => {
+  it('senza fondamenta il conto è quello di prima: il forno che ha venduto ha 2 punti (dati e clienti)', () => {
+    expect(dodiciVoci(forno).punti).toBe(2);
+    expect(stato(forno, 'clienti')).toBe('si');
+    expect(stato(forno, 'collaboratori')).toBe('non_ancora');
+  });
+
+  it('vendite online: contano quando SUPERANO l’1% dell’incasso scritto, e per tutte e due le voci', () => {
+    // 150.000 euro di incasso: l'1% è 1.500 euro = 150.000 centesimi.
+    const sopra = { ...forno, fondamenta: { ...vuote, incassoAnnuoEuro: 150_000, venditeOnlineAnnoCents: 150_001 } };
+    const pari = { ...forno, fondamenta: { ...vuote, incassoAnnuoEuro: 150_000, venditeOnlineAnnoCents: 150_000 } };
+    expect(stato(sopra, 'vendite_privati')).toBe('si');
+    expect(stato(sopra, 'vendite_un_percento')).toBe('si');
+    expect(stato(pari, 'vendite_privati')).toBe('a_meta');
+    expect(stato(pari, 'vendite_un_percento')).toBe('a_meta');
+    expect(dodiciVoci(pari).righe.find((r) => r.voce === 'vendite_un_percento')?.spiegazione).toMatch(/1\.?500 euro/);
+  });
+
+  it('senza l’incasso, o senza il conto delle vendite, le vendite online restano «dipende da te»', () => {
+    expect(stato({ ...forno, fondamenta: { ...vuote, venditeOnlineAnnoCents: 999_999 } }, 'vendite_un_percento')).toBe('dipende_da_te');
+    expect(stato({ ...forno, fondamenta: { ...vuote, incassoAnnuoEuro: 100 } }, 'vendite_un_percento')).toBe('dipende_da_te');
+  });
+
+  it('chi non ha venduto non prende le vendite ai privati, nemmeno con i numeri scritti', () => {
+    const s = { ...gratis, haVenduto: false, fondamenta: { ...vuote, incassoAnnuoEuro: 1, venditeOnlineAnnoCents: 1000 } };
+    expect(stato(s, 'vendite_privati')).toBe('a_meta');
+  });
+
+  it('la linea conta da 30 megabit; sotto resta a metà; non scritta dipende dal negozio', () => {
+    expect(stato({ ...forno, fondamenta: { ...vuote, lineaMbps: 30 } }, 'linea')).toBe('si');
+    expect(stato({ ...forno, fondamenta: { ...vuote, lineaMbps: 29 } }, 'linea')).toBe('a_meta');
+    expect(stato({ ...forno, fondamenta: vuote }, 'linea')).toBe('dipende_da_te');
+  });
+
+  it('più di metà di chi lavora: da solo conta; in due col solo titolare no (metà non è più di metà); in tre con un collaboratore sì', () => {
+    expect(stato({ ...forno, fondamenta: { ...vuote, personeCheLavorano: 1 } }, 'collaboratori')).toBe('si');
+    expect(stato({ ...forno, fondamenta: { ...vuote, personeCheLavorano: 2 } }, 'collaboratori')).toBe('non_ancora');
+    expect(stato({ ...forno, fondamenta: { ...vuote, personeCheLavorano: 3, collaboratoriAttivi: 1 } }, 'collaboratori')).toBe('si');
+    expect(stato({ ...forno, fondamenta: { ...vuote, personeCheLavorano: 3, collaboratoriAttivi: 0 } }, 'collaboratori')).toBe('non_ancora');
+    expect(stato({ ...forno, fondamenta: vuote }, 'collaboratori')).toBe('dipende_da_te');
+  });
+
+  it('la scheda dalla foto conta se usata nell’ultimo anno, anche a strumenti spenti oggi', () => {
+    expect(stato({ ...forno, fondamenta: { ...vuote, schedaDallaFotoUsata: true } }, 'scheda_dalla_foto')).toBe('si');
+    expect(stato({ ...forno, fondamenta: { ...vuote, schedaDallaFotoUsata: false } }, 'scheda_dalla_foto')).toBe('non_ancora');
+  });
+
+  it('il gestionale conta solo con la cassa collegata; il servizio completo vuole pagato, clienti e gestionale', () => {
+    const conCassa = { ...forno, abbonamento: 'pagato' as const, fondamenta: { ...vuote, gestionaleConCassa: true } };
+    expect(stato(conCassa, 'gestionale')).toBe('si');
+    expect(stato(conCassa, 'servizio_pagato_avanzato')).toBe('si');
+    expect(stato({ ...conCassa, fondamenta: vuote }, 'servizio_pagato_avanzato')).toBe('a_meta');
+    expect(stato({ ...conCassa, abbonamento: 'regalato' as const }, 'servizio_pagato_avanzato')).toBe('non_ancora');
+    expect(stato({ ...conCassa, haVenduto: false }, 'servizio_pagato_avanzato')).toBe('a_meta');
+  });
+
+  it('il sito fatto da noi, già online, vale come sito; la vetrina passata di lì no', () => {
+    expect(stato({ ...gratis, sitoFattoDaNoi: 'https://www.mycity-marketplace.com/sito/raquel-cafe-ffb27af9' }, 'sito')).toBe('si');
+    expect(stato({ ...gratis, sitoFattoDaNoi: 'https://www.mycity-marketplace.com/store/raquel' }, 'sito')).toBe('con_abbonamento');
+    expect(stato({ ...gratis, sitoFattoDaNoi: '  ' }, 'sito')).toBe('con_abbonamento');
+  });
+
+  it('il negozio completo arriva a 12 su 12 solo con ogni dato vero', () => {
+    const tutto: SegnaliNegozio = {
+      sitoWeb: 'https://x.it', social: ['x'], abbonamento: 'pagato', haVenduto: true, schedaDallaFotoAccesa: true,
+      fondamenta: { incassoAnnuoEuro: 100_000, venditeOnlineAnnoCents: 200_000, lineaMbps: 100, personeCheLavorano: 2, collaboratoriAttivi: 1, gestionaleConCassa: true, schedaDallaFotoUsata: true },
+    };
+    expect(dodiciVoci(tutto).punti).toBe(12);
+    expect(dodiciVoci({ ...tutto, fondamenta: { ...tutto.fondamenta!, lineaMbps: null } }).punti).toBe(11);
+  });
+
+  it('nemmeno i testi nuovi parlano di tecnologia o di intelligenza artificiale', () => {
+    const testi = [
+      { ...forno, fondamenta: vuote },
+      { ...forno, abbonamento: 'pagato' as const, fondamenta: { incassoAnnuoEuro: 10, venditeOnlineAnnoCents: 5, lineaMbps: 10, personeCheLavorano: 4, collaboratoriAttivi: 0, gestionaleConCassa: false, schedaDallaFotoUsata: false } },
+    ].flatMap((s) => dodiciVoci(s).righe).flatMap((r) => [r.titolo, r.spiegazione]).join(' \n ');
+    expect(testi).not.toMatch(/tecnologi|intelligenza artificiale/i);
     expect(testi).not.toMatch(/\b(IA|AI)\b/);
   });
 });
