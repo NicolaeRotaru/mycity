@@ -22,7 +22,7 @@
  *  · gestione dei clienti e gestionale contano mezzo, e quindi zero.
  *
  * 4/12/2026, sera — LE FONDAMENTA (Nicola: «di tutte e undici… le fondamenta in verità»). Il conto
- * legge anche quello che il negozio dichiara e quello che fa su MyCity (migrations/999zp, letto da
+ * legge anche quello che il negozio dichiara e quello che fa su MyCity (migrations/999zq, letto da
  * lib/digitalizzazione/leggi-fondamenta.ts). Ogni dato che manca lascia la voce com'era: le fondamenta
  * aggiungono punti solo quando c'è il dato che li prova.
  *  · le vendite online, ai privati e in generale, contano quando quelle dell'ultimo anno su MyCity

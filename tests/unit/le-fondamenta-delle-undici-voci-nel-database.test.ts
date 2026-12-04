@@ -6,7 +6,7 @@ import { BIN_POSTGRES, avviaPostgres, type Postgres } from './postgres-usa-e-get
 /**
  * 4/12/2026 — LE FONDAMENTA DELLE UNDICI VOCI, SU UN POSTGRES VERO.
  *
- * Nicola: «di tutte e undici (le basi)… le fondamenta in verità». La migrazione 999zp apre cinque
+ * Nicola: «di tutte e undici (le basi)… le fondamenta in verità». La migrazione 999zq apre cinque
  * posti dove scrivere: le note sui clienti, i numeri che il negozio dichiara, i collaboratori, le
  * vendite al banco, gli strumenti usati. Ognuno ha una regola su chi legge e chi scrive, e una regola
  * scritta in SQL si prova solo eseguendola: qui la migrazione gira davvero, due volte di fila, e poi
@@ -14,7 +14,7 @@ import { BIN_POSTGRES, avviaPostgres, type Postgres } from './postgres-usa-e-get
  * che non devono.
  */
 
-const MIGRAZIONE = readFileSync(join(process.cwd(), 'migrations', '999zp_le_fondamenta_delle_undici_voci.sql'), 'utf8');
+const MIGRAZIONE = readFileSync(join(process.cwd(), 'migrations', '999zq_le_fondamenta_delle_undici_voci.sql'), 'utf8');
 
 const NEGOZIO = '00000000-0000-0000-0000-0000000000a1';
 const ALTRO_NEGOZIO = '00000000-0000-0000-0000-0000000000a2';

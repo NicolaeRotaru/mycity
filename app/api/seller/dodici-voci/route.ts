@@ -15,7 +15,7 @@ export const runtime = 'nodejs';
  * Nicola: «di tutte e undici (le basi)… le fondamenta in verità». Il riquadro «La tua attività su 12
  * voci» chiede qui quello che il negozio ha scritto (incasso dell'anno, linea, persone) e quello che
  * ha fatto su MyCity (vendite dell'anno, scheda dalla foto usata, collaboratori entrati, cassa
- * collegata). Tutto col client della SESSIONE del negozio: le regole di accesso di migrations/999zp
+ * collegata). Tutto col client della SESSIONE del negozio: le regole di accesso di migrations/999zq
  * valgono anche qui, e l'id viene sempre dall'accesso, mai dalla richiesta.
  *
  * Prima della migrazione le tabelle non ci sono: GET risponde lo stesso (i dati che mancano sono

@@ -1,4 +1,4 @@
--- 999zp — Le fondamenta delle undici voci europee che MyCity può ospitare (04/12/2026).
+-- 999zq — Le fondamenta delle undici voci europee che MyCity può ospitare (04/12/2026).
 --
 -- Nicola, 04/12/2026: «Noi possiamo inserire dentro mycity tutte e 12» (le dodici voci con cui
 -- l'Unione europea misura quanto è digitale un'attività), poi «ok costruisci adesso le base… di
@@ -42,7 +42,7 @@
 -- CASCADE su auth.users), in tutte e cinque le tabelle. La nota su un cliente è nell'elenco unico di
 -- lib/account/cancellazione.ts (TABELLE_CON_DATI_PERSONALI), perché è testo libero su una persona.
 --
--- NUMERO. «999zp» viene dopo «999zo_» nell'ordine di byte (LC_ALL=C sort).
+-- NUMERO. «999zq» viene dopo «999zp_» nell'ordine di byte (LC_ALL=C sort): la 999zp è «chi ha mandato il negozio», già applicata.
 -- SI PUÒ RIESEGUIRE: IF NOT EXISTS su tabelle, colonne e indici; politiche e funzione si ricreano.
 -- NON si applica a mano: la applica Nicola dopo «ok migrazioni».
 -- COME SI TORNA INDIETRO (solo se le tabelle sono vuote; altrimenti si archiviano, non si cancellano):

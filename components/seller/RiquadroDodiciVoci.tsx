@@ -31,7 +31,7 @@ import { dodiciVoci, SOGLIA_LIVELLO_BASE, type StatoVoce } from '@/lib/digitaliz
  * scrive e quello che fa su MyCity: vendite dell'anno, scheda dalla foto usata, collaboratori, cassa) e
  * il lavoro consegnato (il sito fatto da noi, già online, vale come sito). Se una delle due non riesce,
  * le voci restano come senza: nessun punto in più per un dato che non c'è. Il modulo dei tre numeri
- * compare dentro «Vedi le 12 voci» solo quando la sua tabella c'è (migrations/999zp).
+ * compare dentro «Vedi le 12 voci» solo quando la sua tabella c'è (migrations/999zq).
  *
  * Armonia (skill `armonia`, il passo in avanti): spazi di Fibonacci (`p-f3`, `gap-f2`, `mt-f2`) e il
  * numero sulla scala aurea (`text-aurea-2`). Niente trama: è un riquadro di testo, e la trama non va

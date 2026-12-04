@@ -21,7 +21,7 @@ import NotaCliente from '@/components/seller/NotaCliente';
  * 4/12/2026 — Le dodici voci europee, «gestione dei clienti»: la lista si scarica per Excel
  * (./esporta-clienti.ts) e ogni cliente può avere una nota del negozio (./note-clienti.ts). Il file
  * prende la lista che si vede, coi filtri e la ricerca: quello che il negoziante guarda è quello che
- * si porta via. Le note compaiono solo quando la loro tabella c'è (migrations/999zp).
+ * si porta via. Le note compaiono solo quando la loro tabella c'è (migrations/999zq).
  */
 function scaricaFile(nome: string, contenuto: string) {
   const blob = new Blob([contenuto], { type: 'text/csv;charset=utf-8' });

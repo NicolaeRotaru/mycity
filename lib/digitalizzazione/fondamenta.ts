@@ -13,7 +13,7 @@ export type NumeriDichiarati = {
   personeCheLavorano: number | null;
 };
 
-/** Gli stessi limiti dei vincoli della tabella (migrations/999zp): quello che passa qui, entra là. */
+/** Gli stessi limiti dei vincoli della tabella (migrations/999zq): quello che passa qui, entra là. */
 export const LIMITI_NUMERI: Record<keyof NumeriDichiarati, { min: number; max: number; nome: string }> = {
   incassoAnnuoEuro: { min: 1, max: 100_000_000, nome: 'L’incasso dell’anno' },
   lineaMbps: { min: 1, max: 100_000, nome: 'La velocità della linea' },

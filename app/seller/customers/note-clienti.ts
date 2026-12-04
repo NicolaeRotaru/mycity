@@ -2,7 +2,7 @@ import { supabase } from '@/lib/supabase/client';
 import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
 
 /**
- * LE NOTE DEL NEGOZIO SUI SUOI CLIENTI — 4/12/2026 (migrations/999zp, `note_sui_clienti`).
+ * LE NOTE DEL NEGOZIO SUI SUOI CLIENTI — 4/12/2026 (migrations/999zq, `note_sui_clienti`).
  *
  * «Vuole il pane ben cotto», «paga sempre in contanti»: la voce europea «gestione dei clienti» è
  * questo, ricordarsi le persone. Il negozio legge e scrive solo le sue note, e solo su chi ha comprato

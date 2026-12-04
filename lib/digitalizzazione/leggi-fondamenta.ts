@@ -8,7 +8,7 @@ import { tabellaNonAncoraCreata } from './tabella-mancante';
  * LE FONDAMENTA DI UN NEGOZIO, LETTE DAL DATABASE — 4/12/2026.
  *
  * Cinque letture in parallelo, tutte col client della sessione del negozio (le regole di accesso di
- * migrations/999zp le fanno valere anche qui) e tutte filtrate sul negozio per nome: un collaboratore
+ * migrations/999zq le fanno valere anche qui) e tutte filtrate sul negozio per nome: un collaboratore
  * vede anche la riga dell'invito ricevuto da un altro negozio, e quella non è sua da contare.
  *
  * Ogni lettura risponde per sé: se una non riesce, o la sua tabella non c'è ancora, quel dato è

@@ -8,7 +8,7 @@ import { tabellaNonAncoraCreata } from './tabella-mancante';
  * La voce europea sugli strumenti che leggono le foto conta quando il negozio li USA, non quando ci
  * sono. Le due rotte che scrivono una scheda prodotto da una foto (app/api/vision/extract-product ed
  * extract-products) chiamano questa funzione dopo una lettura riuscita: un uso in più nella tabella
- * `strumenti_usati_dal_negozio` (migrations/999zp), con la funzione `segna_strumento_usato` che solo
+ * `strumenti_usati_dal_negozio` (migrations/999zq), con la funzione `segna_strumento_usato` che solo
  * la chiave di servizio può chiamare.
  *
  * Non ferma mai la risposta al negoziante: al massimo due secondi, e un errore si annota e basta.

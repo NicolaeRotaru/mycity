@@ -1,7 +1,7 @@
 /**
  * LA TABELLA NON C'È ANCORA — 4/12/2026.
  *
- * Le fondamenta delle undici voci (migrations/999zp) le applica Nicola dopo «ok migrazioni». Fino a
+ * Le fondamenta delle undici voci (migrations/999zq) le applica Nicola dopo «ok migrazioni». Fino a
  * quel momento il codice deve funzionare lo stesso: una tabella che manca non è un guasto da mostrare
  * al negoziante, è un pezzo che non si vede ancora. Questa funzione distingue «non c'è» da «non sono
  * riuscito a leggerla»: il secondo resta un errore.

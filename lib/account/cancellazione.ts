@@ -372,7 +372,7 @@ export const TABELLE_CON_DATI_PERSONALI: readonly TabellaConDatiPersonali[] = [
     perche: 'l\'email con cui la persona si è iscritta come agente',
   },
   {
-    // 4/12/2026 — Le note del negozio su un suo cliente (migrations/999zp, le dodici voci europee).
+    // 4/12/2026 — Le note del negozio su un suo cliente (migrations/999zq, le dodici voci europee).
     // note_sui_clienti.cliente_id -> auth.users ON DELETE CASCADE: la riga se ne va con la persona.
     // Si svuota lo stesso prima, come gli agenti: il testo su una persona non resta neanche un istante.
     // Finché la migrazione non è applicata la tabella non c'è: la pulizia non riesce, lo si annota, e
@@ -384,7 +384,7 @@ export const TABELLE_CON_DATI_PERSONALI: readonly TabellaConDatiPersonali[] = [
     perche: 'quello che un negozio ha scritto su questa persona come sua cliente',
   },
   {
-    // 4/12/2026 — Gli inviti nel pannello di un negozio (migrations/999zp). La chiave è
+    // 4/12/2026 — Gli inviti nel pannello di un negozio (migrations/999zq). La chiave è
     // collaboratori_del_negozio.collaboratore_id -> auth.users ON DELETE CASCADE. L'email ha un vincolo
     // di forma (minuscola, con la chiocciola): il segnaposto lo rispetta, se no la pulizia fallisce.
     tabella: 'collaboratori_del_negozio',
