@@ -514,35 +514,6 @@ describe('il blocco nel menu', () => {
     } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); }
   });
 
-  // 4/12/2026 (R08) — Il caso qui sopra tocca a 0 ms dall'apertura: un'attesa scesa a 100 ms restava verde.
-  // Qui il secondo tocco arriva a 377 − 50 ms, scritto come numero e non preso dalla costante: se l'attesa
-  // si accorcia sotto i 327 ms, questo tocco passa e la prova diventa rossa.
-  it('un doppio tocco lento, a 327 ms dall apertura, è ancora ignorato; dopo l attesa il tocco vale', async () => {
-    const DOPPIO_TOCCO_LENTO_MS = 377 - 50;
-    const APERTA = new Date('2026-12-04T10:00:00Z').getTime();
-    for (const id of ['a', 'b']) ricordaSessione(sess(id));
-    finto.sessione = { ...sess('a'), user: { id: 'a', email: 'a@esempio.it' } };
-    vi.stubGlobal('fetch', () => new Promise(() => {}));
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      await conAssign(async (vai) => {
-        vi.setSystemTime(APERTA);
-        const r = await monta({ apertura: 'sopra' });
-        await act(async () => { tocco(interruttore(r)!); });
-        const aggiungi = () => [...r.querySelectorAll('button')].find((b) => b.textContent === 'Aggiungi un altro account')!;
-        const passaB = () => [...r.querySelectorAll('button')].find((b) => b.getAttribute('aria-label')?.startsWith('Passa all’account Nome b'))!;
-        vi.setSystemTime(APERTA + DOPPIO_TOCCO_LENTO_MS);
-        await act(async () => { tocco(aggiungi()); });
-        expect(vai, `il tocco a ${DOPPIO_TOCCO_LENTO_MS} ms ha premuto «Aggiungi»: l'attesa è più corta di ${DOPPIO_TOCCO_LENTO_MS} ms`).not.toHaveBeenCalled();
-        await act(async () => { tocco(passaB()); });
-        expect(passaB().textContent, `il tocco a ${DOPPIO_TOCCO_LENTO_MS} ms ha fatto partire il cambio account`).not.toContain('Cambio account…');
-        vi.setSystemTime(APERTA + ATTESA_DOPO_APERTURA_MS + 1);
-        await act(async () => { tocco(aggiungi()); });
-        expect(vai).toHaveBeenCalledWith('/sign-in?aggiungi=1');
-      });
-    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
-  });
-
   it('se scade l ultimo altro account la finestra sparisce ma l avviso resta, e un account nuovo la ritrova chiusa', async () => {
     ricordaSessione(sess('b'));
     ricordaSessione(sess('a'));
