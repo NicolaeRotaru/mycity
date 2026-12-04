@@ -732,6 +732,9 @@ export default function SellerOrderDetailPage(props: { params: Promise<{ id: str
         <div className="divide-y divide-cream-100">
           {order.order_items.map((it) => {
             const img = fotoDellaRigaOrdine(it);
+            // 4/12/2026 — La variante scelta dal cliente («1 kg», «Taglia L»): senza, due taglie dello
+            // stesso capo erano due righe identiche e il negozio preparava quella sbagliata.
+            const variante = it.variant_label?.trim();
             return (
               <div key={it.id} className="px-6 py-3 flex items-center gap-4">
                 <div className="w-14 h-14 rounded bg-cream-100 overflow-hidden flex items-center justify-center shrink-0">
@@ -741,6 +744,7 @@ export default function SellerOrderDetailPage(props: { params: Promise<{ id: str
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-medium text-ink-900 line-clamp-2 break-words">{nomeDellaRigaOrdine(it)}</p>
+                  {variante && <p className="text-sm font-semibold text-ink-700 break-words">{variante}</p>}
                   <p className="text-xs text-ink-500">{formatPrice(Number(it.unit_price))} × {it.quantity}</p>
                 </div>
                 <div className="text-right shrink-0">
