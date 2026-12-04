@@ -23,20 +23,33 @@ import { formatPriceFromCents } from '@/lib/format';
 
 const ICONE: Record<ServizioAgenzia, LucideIcon> = { foto_video: Video, sito_web: Globe, social: Share2, analisi: TrendingUp };
 
+/**
+ * Il negozio si vede sul marketplace? Lo dice il database (`negozio_in_vetrina`), una volta sola per pagina: la leggono
+ * il riquadro, la pillola del cruscotto e la riga del Profilo (4/12/2026). `null` o `undefined` = non si sa.
+ */
+export function useNegozioInVetrina(id: string, approvato: boolean): boolean | null | undefined {
+  const { data } = useQuery({
+    queryKey: ['seller', 'in-vetrina', id],
+    enabled: approvato && !!id,
+    queryFn: async (): Promise<boolean | null> => {
+      try {
+        const { data, error } = await supabase.rpc('negozio_in_vetrina', { p_id: id });
+        if (error) return null;
+        return data === true;
+      } catch {
+        return null;
+      }
+    },
+  });
+  return data;
+}
+
 export default function RiquadroAbbonamento({ posizione }: { posizione: 'cima' | 'dopo-numeri' }) {
   const { profile } = useProfile();
   const id = profile?.id ?? '';
   const approvato = profile?.is_approved === true;
   const { data: p, isLoading } = useQuery({ queryKey: CHIAVE_PREVENTIVO, queryFn: leggiPreventivoAgenzia, retry: false });
-  const { data: inVetrina } = useQuery({
-    queryKey: ['seller', 'in-vetrina', id],
-    enabled: approvato && !!id,
-    queryFn: async (): Promise<boolean | null> => {
-      const { data, error } = await supabase.rpc('negozio_in_vetrina', { p_id: id });
-      if (error) return null;
-      return data === true;
-    },
-  });
+  const inVetrina = useNegozioInVetrina(id, approvato);
 
   if (isLoading) return null;
   // Senza i dati dei servizi resta almeno l'avviso della demo, se il database dice che lo è: meglio
@@ -47,6 +60,7 @@ export default function RiquadroAbbonamento({ posizione }: { posizione: 'cima' |
       <Cornice tono="giallo">
         <Titolo icona={EyeOff}>{TESTI_RIQUADRO.nascosta}</Titolo>
         <p className="mt-1 text-sm text-ink-700">{TESTI_RIQUADRO.nascostaSotto}</p>
+        <LinkAiuto />
         <div className="mt-4"><Button href={PERCORSO_ABBONAMENTO} iconRight={ArrowRight}>{TESTI_RIQUADRO.pulsante}</Button></div>
       </Cornice>
     );
@@ -97,6 +111,7 @@ function DaScegliere({ stato, p, servizi }: {
     <Cornice tono={nascosta ? 'giallo' : 'crema'}>
       <Titolo icona={nascosta ? EyeOff : Sparkles}>{nascosta ? TESTI_RIQUADRO.nascosta : TESTI_RIQUADRO.visibile}</Titolo>
       <p className="mt-1 text-sm text-ink-700">{nascosta ? TESTI_RIQUADRO.nascostaSotto : TESTI_RIQUADRO.visibileSotto}</p>
+      {nascosta && <LinkAiuto />}
       <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4" aria-label="Le tre fasce dell'abbonamento">
         {ABBONAMENTI.map((f) => {
           const primo = p.primoMeseScontato ? canonePrimoMese(p.prezzi[f]) : null;
@@ -126,6 +141,15 @@ function DaScegliere({ stato, p, servizi }: {
       <div className="mt-4"><Button href={PERCORSO_ABBONAMENTO} iconRight={ArrowRight}>{TESTI_RIQUADRO.pulsante}</Button></div>
       {servizi}
     </Cornice>
+  );
+}
+
+/** In demo la vetrina la mette online lo staff, gratis: il primo passo è scriverci, non pagare (4/12/2026). */
+function LinkAiuto() {
+  return (
+    <Link href="/seller/help" className="mt-2 inline-block text-sm font-semibold text-primary-700 underline underline-offset-2">
+      {TESTI_RIQUADRO.aiuto}
+    </Link>
   );
 }
 
