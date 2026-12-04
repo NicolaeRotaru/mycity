@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
 import { withAdminAuthRateLimit } from '@/lib/api/middleware';
-import { ApiErrors, apiError } from '@/lib/api/responses';
+import { ApiErrors } from '@/lib/api/responses';
 import { writeAudit } from '@/lib/audit';
 import { jsonRichiesta, CorpoTroppoGrande } from '@/lib/api/corpo';
 import { archiviaAttivita, eMotivoArchivio, NOTA_MASSIMA } from '@/lib/account/archiviazione';
@@ -71,10 +71,6 @@ async function handler(req: NextRequest, caller: { id: string }, targetId: strin
   });
   if (!esito.ok) {
     if ('motivo' in esito && esito.motivo === 'abbonamento_con_carta') return ApiErrors.conflict(esito.errore);
-    // R04-001 — Ordini pagati ancora aperti (o soldi del negozio da incassare): 409 col numero, niente archivio.
-    if ('motivo' in esito && esito.motivo === 'ordini_aperti') {
-      return apiError(409, esito.errore, 'CONFLICT', { ordiniAperti: esito.ordiniAperti });
-    }
     logger.error('admin archivia: non riuscita', { targetId, errore: esito.errore });
     return ApiErrors.internal(esito.errore);
   }

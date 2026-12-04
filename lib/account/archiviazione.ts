@@ -48,46 +48,7 @@ type ContantiFermati = Array<{ id: string; stato: string }>;
 export type EsitoArchiviazione =
   | { ok: true; giaArchiviata?: false; n8n: EsitoFlusso; contantiFermati: number }
   | { ok: true; giaArchiviata: true }
-  | { ok: false; errore: string; motivo?: 'abbonamento_con_carta' }
-  | { ok: false; errore: string; motivo: 'ordini_aperti'; ordiniAperti: number };
-
-/**
- * R04-001 — GLI ORDINI CHE FERMANO L'ARCHIVIAZIONE: la stessa regola della cancellazione
- * (`process_expired_deletions`, migrazione 572). Archiviare chiude l'accesso del titolare: con un ordine
- * pagato ancora aperto nessuno lo accetterebbe, lo preparerebbe o lo rifiuterebbe più.
- *  · un ordine aperto: non consegnato e non annullato (uno senza stato conta come nuovo), pagato con la
- *    carta (anche rimborsato in parte) o in contanti, che si pagano alla consegna;
- *  · soldi del negozio ancora da incassare su un ordine non annullato: bonifico trattenuto, in attesa del
- *    conto Stripe, in corso, fallito, o contanti non ancora versati dal fattorino.
- */
-const STATI_DELLA_CONSEGNA_APERTI = ['NEW', 'ACCEPTED', 'READY', 'ASSIGNED', 'PICKED_UP', 'OUT_FOR_DELIVERY'] as const;
-const BONIFICI_DA_INCASSARE = ['HELD', 'PENDING_SELLER_ONBOARDING', 'PROCESSING', 'FAILED', 'AWAITING_REMITTANCE'] as const;
-type OrdineDelNegozio = { id: string; delivery_status?: string | null; payment_method?: string | null; payment_status?: string | null; payout_status?: string | null };
-
-export function ordineFermaLArchivio(o: OrdineDelNegozio): boolean {
-  const consegna = o.delivery_status ?? 'NEW';
-  const aperto = consegna !== 'DELIVERED' && consegna !== 'CANCELED'
-    && (o.payment_method === 'cod' || o.payment_status === 'PAID' || o.payment_status === 'PARTIALLY_REFUNDED');
-  const soldiDaIncassare = consegna !== 'CANCELED' && (BONIFICI_DA_INCASSARE as readonly string[]).includes(String(o.payout_status));
-  return aperto || soldiDaIncassare;
-}
-
-/** Quanti ordini del negozio fermano l'archiviazione, o l'errore se non si riescono a leggere. */
-async function ordiniCheFermanoLArchivio(admin: Admin, idAttivita: string): Promise<{ quanti: number } | { errore: string }> {
-  const COLONNE = 'id, delivery_status, payment_method, payment_status, payout_status';
-  const letture = await Promise.all([
-    admin.from('orders').select(COLONNE).eq('seller_id', idAttivita).in('delivery_status', [...STATI_DELLA_CONSEGNA_APERTI]).limit(500),
-    admin.from('orders').select(COLONNE).eq('seller_id', idAttivita).is('delivery_status', null).limit(500),
-    admin.from('orders').select(COLONNE).eq('seller_id', idAttivita).in('payout_status', [...BONIFICI_DA_INCASSARE]).limit(500),
-  ]);
-  const caduta = letture.find((l) => l.error);
-  if (caduta?.error) return { errore: caduta.error.message };
-  const fermi = new Set<string>();
-  for (const l of letture) {
-    for (const o of (l.data ?? []) as OrdineDelNegozio[]) if (ordineFermaLArchivio(o)) fermi.add(o.id);
-  }
-  return { quanti: fermi.size };
-}
+  | { ok: false; errore: string; motivo?: 'abbonamento_con_carta' };
 
 /** L'accesso è chiuso adesso? (banned_until nel futuro) */
 function accessoChiuso(bannedUntil: string | null | undefined, ora = Date.now()): boolean {
@@ -134,19 +95,6 @@ export async function archiviaAttivita(
     .in('stato', ['active', 'past_due']);
   if (errContanti) return { ok: false, errore: `Non riesco a leggere l'abbonamento in contanti: ${errContanti.message}` };
   const contanti: ContantiFermati = ((inCorso ?? []) as ContantiFermati).map((r) => ({ id: r.id, stato: r.stato }));
-
-  // R04-001 — Prima della riga d'archivio, gli ordini: con un ordine pagato ancora aperto, o soldi del negozio
-  // ancora da incassare, non si archivia (la regola della cancellazione, migrazione 572). Si risponde quanti sono.
-  const ordini = await ordiniCheFermanoLArchivio(admin, p.idAttivita);
-  if ('errore' in ordini) return { ok: false, errore: `Non riesco a leggere gli ordini dell'attività: ${ordini.errore}` };
-  if (ordini.quanti > 0) {
-    return {
-      ok: false,
-      motivo: 'ordini_aperti',
-      ordiniAperti: ordini.quanti,
-      errore: `Questa attività ha ${ordini.quanti === 1 ? 'un ordine ancora aperto' : `${ordini.quanti} ordini ancora aperti`} (o soldi del negozio da incassare): chiudili o annullali, poi archivia.`,
-    };
-  }
 
   // ① La riga dell'archivio. Due clic insieme: la seconda trova l'indice unico e si ferma lì.
   const { data: riga, error: errRiga } = await admin
