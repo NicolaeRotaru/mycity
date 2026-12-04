@@ -1,0 +1,303 @@
+{
+  "sessione": "R01",
+  "aggiornato": "2026-12-04 22:29",
+  "finita": true,
+  "testa": "4386090bb97949af572a08ebd0bc9087c4e9eef1",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "4386090bb97949af572a08ebd0bc9087c4e9eef1",
+    "nota": "typecheck + lint + vitest su tutta la suite, aspettato nello stesso turno"
+  },
+  "voci": [
+    {
+      "id": "R01-001",
+      "chiave": "deploy-sre|il rilascio non applica le migrazioni: il codice nuovo arriva su un database vecchio",
+      "esito": "parziale",
+      "commit": "18fcf881ba040d2237bde056b2aaa0d67de0bcf9",
+      "file_toccati": [
+        ".github/workflows/ci.yml",
+        "tests/unit/riparazione-r01-migrazioni-nuove-sulla-richiesta.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-migrazioni-nuove-sulla-richiesta.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r01-migrazioni-nuove-sulla-richiesta.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 18fcf88^ --file .github/workflows/ci.yml --prove tests/unit/riparazione-r01-migrazioni-nuove-sulla-richiesta.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Nuovo lavoro della CI «Migrazioni nuove — chi le applica in produzione» (ci.yml, aspettato dal cancello «Main»): se l’unione porta migrazioni nuove scrive un avviso e un riepilogo con i file e il giro che si può eseguire davvero. Sulla richiesta: prima si unisce una richiesta con le sole migrazioni, poi le si applica da main con «Migrazioni a mano (produzione)» (caselle conferma = APPLICA, quante, ultima, con i valori se mancano solo quelle), poi si unisce il codice. Su main, dopo l’unione, non dice più «prima di unire»: dice che sono appena arrivate su main e vanno applicate ora con quel flusso. Con \"main\": false e RILASCIO_DOPO_CI=1 dice che le applica il rilascio dopo la CI. Conta come scripts/applica-migrazioni-mancanti.sh: git diff con --no-renames (una migrazione di main rinominata è nuova), solo i .sql direttamente in migrations/ (non le sottocartelle), nomi con spazi su una riga del riepilogo; se git non riesce a confrontare, un avviso e uscita 0. Senza segreti, senza permessi nuovi, senza espressioni di GitHub Actions dentro run:, non ferma niente. Giro di correzione dopo il collaudo del 4/12 (verdetto DUBBIO): la prova (10 casi) è verde, rossa sulla base aa6954b (10/10) e con il ci.yml del primo giro 42e8fa5 (6/10: rinomina, sottocartelle, spazi, testo su main e sulla richiesta); i 20 file di prova che leggono ci.yml restano verdi (201 prove).",
+      "cosa_resta": "Il rilascio vero (Vercel a ogni unione su main) continua a NON applicare le migrazioni: la CI ora lo dice e dice il giro a mano, ma non lo fa. La strada che le applica prima di pubblicare esiste già (deploy-dopo-ci.yml, passo «Applica le migrazioni al database, prima di pubblicare») ma è spenta: l’ultima corsa su main (4/12, run 47423762495) dice «Il rilascio dopo la CI è SPENTO (la variabile RILASCIO_DOPO_CI non vale 1)». Accenderla e spegnere Vercel è la scelta di Nicola della voce sulla produzione che aspetta la CI: segreti VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID, SUPABASE_DB_URL (Session pooler); riallineamento se mancano più di 20 migrazioni (docs/migrazioni-baseline-produzione.md); prova a mano (Run workflow su main); variabile RILASCIO_DOPO_CI=1; solo dopo in vercel.json \"main\": true → \"main\": false.",
+      "nota": "Il giro giusto per Nicola, finché Vercel pubblica da solo: 1) unisci prima una richiesta che porta SOLO le migrazioni (il codice che le usa sta in un’altra richiesta); 2) appena sono su main, Actions → «Migrazioni a mano (produzione)» → Run workflow dal ramo main, con conferma = APPLICA, quante = quante ne mancano in produzione e ultima = il numero dell’ultima (la CI li scrive se mancano solo quelle); se il conto non torna il primo lavoro scrive l’elenco vero e non tocca il database, e lo rilanci con i numeri giusti; 3) solo dopo unisci la richiesta con il codice. Applicarle «prima di unire» non si può: quel flusso gira solo da main e applica solo i file già su main. Se una migrazione arriva su main insieme al codice, la CI di main lo dice: applicale subito con lo stesso flusso. Non ho aggiunto uno script db:migrate in package.json: applicherebbe le migrazioni al database a cui punta SUPABASE_DB_URL da qualunque computer, e la strada controllata c’è già. render.yaml, citato dal registro, non esiste sulla base (il sito vive su Vercel). Il controllo non legge il database: lo dice per ogni migrazione nuova, anche se è già stata applicata. Il messaggio del commit è rimasto quello del primo giro (amend --no-edit): il corpo dice ancora «cosa fare prima di unire», il codice no. Nessuna migrazione nuova e nessun SQL servono per questa voce.",
+      "verificato_da": "revisore generico (R01-001 da solo): prova rossa con ci.yml della base e verde con la correzione; 14 casi in cloni poco profondi, il cancello «Main» non diventa mai rosso; nessun permesso o segreto nuovo, nessuna espressione dentro run:. Ha trovato il testo «cosa fare» non eseguibile, --diff-filter senza --no-renames, $NUOVE senza virgolette, sottocartelle contate: corretti nel giro di correzione (prova 10 casi, rimessa regge)"
+    },
+    {
+      "id": "R01-002",
+      "chiave": "deploy-sre|ogni unione su main pubblica in produzione senza aspettare la ci",
+      "esito": "scelta_di_nicola",
+      "commit": null,
+      "file_toccati": [],
+      "prova_file": [],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/onda3-r01-002-rilascio-dietro-interruttore.test.ts tests/unit/onda3-r01-001-il-rilascio-dice-chi-applica-le-migrazioni.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Controllato la condizione della regia: sulla base deploy-dopo-ci.yml è completo (migrazioni, pubblicazione, prova di fumo, ritorno indietro; i segreti sono referenziati) ma NON pubblica davvero: è dietro l’interruttore RILASCIO_DOPO_CI, spento. Ultima corsa su main (4/12, run 47423762495): «Il rilascio dopo la CI è SPENTO (la variabile RILASCIO_DOPO_CI non vale 1)», «Rilascia in produzione» saltato. Quindi vercel.json non l’ho toccato. Ho scritto e provato in locale (poi tolto, niente commit) la diff esatta per il giorno della scelta.",
+      "domanda": "Dopo i segreti (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID, SUPABASE_DB_URL Session pooler), il riallineamento se mancano più di 20 migrazioni, la prova a mano verde e RILASCIO_DOPO_CI=1, spengo il rilascio automatico di Vercel su main (\"main\": false in vercel.json)?",
+      "nota": "DETTO CHIARO: unendo questa voce la produzione va online solo dopo la CI verde, e non più a ogni unione. Oggi non si può: con \"main\": false e l’interruttore spento il sito non lo pubblicherebbe NESSUNO. Ordine (in cima a deploy-dopo-ci.yml, passi 1-5): segreti → database (docs/migrazioni-baseline-produzione.md se mancano più di 20 migrazioni) → Run workflow a mano su main, verde con «✅ Il sito risponde» → variabile RILASCIO_DOPO_CI=1 → solo dopo la diff qui sotto. Con la diff applicata in locale: onda3-r01-002 e onda3-r01-001 verdi (23/23); dei 24 file di prova che leggono vercel.json o deploy-dopo-ci uno diventa rosso e va cambiato insieme (non è mio, non lo legge per nome): tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts:79-88 pretende /da solo/ nel verdetto senza guardare vercel.json → renderla condizionata come la ④ di onda3-r01-002 (se vercel.json ha \"main\": false il verdetto NON deve dire «da solo», altrimenti sì). Alternativa da cruscotto, non codice: i Deployment Checks di Vercel (trattengono la produzione finché passano i controlli GitHub scelti, per esempio «Main»). DIFF ESATTA:\ndiff --git a/.github/workflows/deploy-dopo-ci.yml b/.github/workflows/deploy-dopo-ci.yml\nindex a150fcf..43a438c 100644\n--- a/.github/workflows/deploy-dopo-ci.yml\n+++ b/.github/workflows/deploy-dopo-ci.yml\n@@ -312,7 +312,7 @@ jobs:\n             # realta' Vercel sta pubblicando da solo a ogni unione, senza\n             # aspettare la CI. Adesso sta scritto in cima al riepilogo, che e'\n             # la prima cosa che si vede aprendo il lavoro.\n-            echo \"::warning::Il rilascio dopo la CI e' SPENTO (la variabile RILASCIO_DOPO_CI non vale 1): nessun rilascio da qui. Oggi Vercel pubblica da solo a ogni unione su main, SENZA aspettare la CI e SENZA applicare le migrazioni.\"\n+            echo \"::warning::Il rilascio dopo la CI e' SPENTO (la variabile RILASCIO_DOPO_CI non vale 1): nessun rilascio da qui. E vercel.json non fa piu' pubblicare Vercel da solo: in questo momento la produzione non la pubblica NESSUNO.\"\n             # 28/11/2026 (R01-001, onda 3) — IL CARTELLO TACEVA LE MIGRAZIONI. Diceva chi pubblica\n             # ma non che su quella strada nessuno tocca il database: Vercel fa solo `next build`.\n             # E nei passi per accenderlo mancavano la riga del database e il tetto delle 20\n@@ -326,8 +326,7 @@ jobs:\n                 echo \"La variabile del repository \\`RILASCIO_DOPO_CI\\` non vale \\`1\\`, e fra i segreti mancano anche \\`VERCEL_TOKEN\\`, \\`VERCEL_ORG_ID\\` o \\`VERCEL_PROJECT_ID\\`: da qui non si rilascia.\"\n               fi\n               echo \"\"\n-              echo \"**Cosa vuol dire adesso:** Vercel pubblica in produzione da solo a ogni unione su \\`main\\`, in parallelo ai controlli.\"\n-              echo \"Un difetto che la CI avrebbe intercettato arriva ai clienti prima del referto. Il verde qui sopra non dice che il rilascio e' controllato: dice che questo lavoro non ha fatto niente.\"\n+              echo \"**Cosa vuol dire adesso:** in vercel.json la voce deploymentEnabled per main e' false, quindi Vercel non pubblica piu' da solo: finche' \\`RILASCIO_DOPO_CI\\` non vale \\`1\\` la produzione non la pubblica NESSUNO. Accendi la variabile (passo 4 qui sotto) o rimetti true in vercel.json.\"\n               echo \"\"\n               echo \"**Le migrazioni, su quella strada, non le applica nessuno:** Vercel costruisce e pubblica il codice, il database resta com'e'. Se l'unione porta una migrazione, il codice nuovo arriva su un database vecchio finche' qualcuno non la applica a mano col lavoro «Migrazioni a mano (produzione)» — va fatto PRIMA di unire il codice che la usa. La sentinella notturna «Deriva migrazioni (produzione)» dice se ne manca qualcuna.\"\n               echo \"\"\ndiff --git a/vercel.json b/vercel.json\nindex 56af4d3..cdcc0dc 100644\n--- a/vercel.json\n+++ b/vercel.json\n@@ -5,7 +5,7 @@\n \n   \"git\": {\n     \"deploymentEnabled\": {\n-      \"main\": true\n+      \"main\": false\n     }\n   },\n \n Per tornare indietro si annulla tutta questa diff (vercel.json più le due righe del cartello in deploy-dopo-ci.yml:315 e :329), non solo vercel.json: altrimenti il cartello dice che Vercel non pubblica più da solo mentre pubblica, e la ④ di onda3-r01-002 diventa rossa. Con la diff la prova comune tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts:87 diventa rossa (sulla base 342/342 verdi, con la diff 341/342): va unita insieme a questa modifica della prova, provata dal revisore (23 file su 23 verdi con \"main\": false, e verde anche con \"main\": true):\ndiff --git a/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts b/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts\nindex a08601e..b650252 100644\n--- a/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts\n+++ b/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts\n@@ -1,3 +1,4 @@\n+import { readFileSync } from 'node:fs';\n import { describe, it, expect } from 'vitest';\n import { passiDelLavoro, passo, esegui } from '@/tests/unit/_lavoro-di-rilascio';\n \n@@ -81,9 +82,17 @@ describe('un rilascio che non ha provato niente non puo finire verde', () => {\n       env: { PRONTO: 'true', INDIRIZZO: 'https://mycity-abc.vercel.app', CODICE_FUMO: '0', TORNATO: '' },\n     });\n \n-    // vercel.json tiene ancora acceso il rilascio automatico su main: finche' e'\n-    // cosi', questo lavoro non e' l'unica porta verso la produzione, e dirlo e'\n-    // l'unico modo perche' il verde non venga letto per piu' di quello che vale.\n-    expect(esito.riepilogo, 'Se Vercel pubblica ancora da solo a ogni unione, un verde qui non copre la strada da cui la produzione esce davvero').toMatch(/da solo/i);\n+    // Finche' vercel.json tiene acceso il rilascio automatico su main, questo\n+    // lavoro non e' l'unica porta verso la produzione, e dirlo e' l'unico modo\n+    // perche' il verde non venga letto per piu' di quello che vale. Il giorno del\n+    // \"main\": false e' l'unica porta, e dire «da solo» sarebbe falso (come la ④\n+    // di onda3-r01-002).\n+    const automatico = (JSON.parse(readFileSync('vercel.json', 'utf8')) as { git?: { deploymentEnabled?: { main?: unknown } } }).git?.deploymentEnabled?.main;\n+    if (automatico === false) {\n+      expect(esito.riepilogo, 'vercel.json ha \"main\": false: il verde non puo piu dire che Vercel pubblica da solo').not.toMatch(/da solo/i);\n+    } else {\n+      expect(automatico).toBe(true);\n+      expect(esito.riepilogo, 'Se Vercel pubblica ancora da solo a ogni unione, un verde qui non copre la strada da cui la produzione esce davvero').toMatch(/da solo/i);\n+    }\n   });\n });\n\nResta da aggiornare (solo commenti) deploy-dopo-ci.yml:34-38, :276 e :312, che dicono «Oggi Vercel pubblica da solo».",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts",
+          "modifica": "Solo se Nicola sceglie di spegnere il rilascio automatico: applicare la patch della nota (import readFileSync; la riga 87 legge vercel.json: con git.deploymentEnabled.main === false il riepilogo non contiene /da solo/i, altrimenti main vale true e il riepilogo contiene /da solo/)."
+        }
+      ],
+      "verificato_da": "revisore generico (R01-002 e R01-010): deploy-dopo-ci.yml completo, con tutti i segreti già citati, ma spento (RILASCIO_DOPO_CI non vale 1, riga 306; «Rilascia in produzione» con if pronto=='true', riga 691), confermato con GET sulle corse 47423762495 e 47431595733 (skipped); quindi la condizione della regia non c'è. La diff della nota si applica pulita, JSON e YAML validi; 23 file di prova: base 342/342, con la diff 341/342 (la prova comune è nella nota, con la sua patch); la frase obbligatoria c'è parola per parola"
+    },
+    {
+      "id": "R01-003",
+      "chiave": "deploy-sre|la regola che dovrebbe fermare il codice rosso esiste su github ma è spenta, non guarda nessun ramo e aspetta un controllo che non esiste",
+      "esito": "non_codice",
+      "commit": null,
+      "file_toccati": [],
+      "prova_file": [
+        "tests/unit/la-regola-main-aspetta-un-controllo-che-esiste.test.ts"
+      ],
+      "prova_comando": "gh api repos/NicolaeRotaru/mycity/rulesets/16879481 | node scripts/controlla-regola-main.mjs",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "La parte di codice c’era già sulla base: il controllo che la regola pretende, «Main», è il lavoro cancello-main di ci.yml (ci.yml:1105-1106 sulla base, name: Main, needs di tutti gli altri, if: always()), il nome sta in un posto solo (scripts/controlla-regola-main.mjs:79 CONTROLLO_RICHIESTO = \"Main\") e tests/unit/la-regola-main-aspetta-un-controllo-che-esiste.test.ts è verde (anche col lavoro nuovo di R01-001 aggiunto ai needs). deploy-dopo-ci.yml aspetta il flusso «CI», che è il nome di ci.yml. Letta la regola vera in sola lettura (gh api, 4/12): enforcement «disabled», conditions.ref_name.include [] , required_status_checks [\"Main\"]; lo script del deposito dice ❌ con 2 cose da sistemare (uscita 1).",
+      "nota": "Cosa fa Nicola su GitHub (niente segreti): Settings → Rules → Rulesets → «Main» (id 16879481): 1) Target branches → Add target → «Include default branch» (cioè main; NON «Include all branches»); 2) lascia «Require status checks to pass» con il controllo di nome esatto «Main» (è il lavoro finale della CI, origine GitHub Actions); 3) Enforcement status → «Active», Save; 4) controlla: gh api repos/NicolaeRotaru/mycity/rulesets/16879481 | node scripts/controlla-regola-main.mjs → deve dire ✅ e uscire 0; 5) prova: una richiesta con una prova rossa deve avere il pulsante di unione bloccato. Le richieste aperte prima vanno aggiornate con main («Update branch»). Facoltativa: «Require branches to be up to date before merging». La regola ferma le RICHIESTE rosse, non un rosso che compare su main dopo l’unione: quello lo ferma solo la scelta sulla produzione che aspetta la CI (\"main\": false in vercel.json, voce a parte). Precisazioni del revisore: il pulsante si chiama «Save changes»; nella riga del controllo «Main» conviene scegliere come fonte «GitHub Actions» invece di «Any source» (così nessun'altra app con lo stesso nome fa passare la regola); la «Bypass list» resta vuota, o Nicola ci si aggiunge sapendo che così può unire anche col rosso. Attenzione: oggi su aa6954b il controllo «Main» è rosso perché «Unit tests» ha superato il limite di 15 minuti; con la regola accesa e nessuno nella Bypass list, un timeout così blocca l'unione finché la CI non si rilancia.",
+      "verificato_da": "revisore generico (R01-003 da solo): gh api GET della regola 16879481 (disabled, ref_name include [] ed exclude [], un solo controllo «Main» senza integration_id); il job cancello-main ha name «Main» nel flusso «CI» sulla base e su 42e8fa5; check-run «Main» presente su aa6954b e sulle richieste #413-#420; lo script del deposito sulla regola dopo i passi della nota dà ✅; nessun pezzo di codice lasciato indietro"
+    },
+    {
+      "id": "R01-004",
+      "chiave": "architettura|zod, resend, @sentry/nextjs, minimatch e glob, librerie che vanno nel sito, hanno 10 avvisi pubblici di npm audit (zod alto) che si chiudono solo con aggiornamenti che rompono",
+      "esito": "scelta_di_nicola",
+      "commit": null,
+      "file_toccati": [],
+      "prova_file": [],
+      "prova_comando": "npm audit --omit=dev --json > /tmp/r01-audit.json",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Sulla base gli avvisi ci sono ancora: npm audit --omit=dev dà 13 avvisi (9 moderati, 3 alti, 1 critico). Simulato npm audit fix senza --force su una copia del lock (fuori dall’albero): restano esattamente i 10 della voce (zod alto, <4.6.6, GHSA-mrhx-c7xc-m3w5, correzione solo con zod 4.6.7 = maggiore; resend 3.5.0 → la catena @react-email/render, js-beautify, editorconfig, minimatch, glob si chiude solo con resend 6.42.0 = maggiore; @sentry/nextjs 10.78.0 è nella fascia 10.76.2–11.10.0, con @sentry/webpack-plugin e @sentry/bundler-plugins). package.json non l’ho toccato: ogni aggiornamento che chiude questi avvisi cambia versione maggiore e riscrive package-lock.json, che non è mio.",
+      "domanda": "Apro un lavoro a parte per aggiornare zod 3→4 (con @hookform/resolvers 3→5; zod si usa in 78 file di app/lib/components), resend 3→6 e @sentry/nextjs fuori dalla fascia 10.76.2–11.10.0, con tutte le prove, oppure per ora si tengono i 10 avvisi?",
+      "nota": "Il lock non è mio: qualunque strada passa da package-lock.json (serve_file_altrui per chi lo possiede: rigenerarlo con npm install dopo aver cambiato in package.json \"zod\": \"^4.6.7\", \"@hookform/resolvers\": \"^5\", \"resend\": \"^6.42.0\" e la versione di @sentry/nextjs scelta). A parte, fuori da questa voce: npm audit fix SENZA --force, che cambia solo package-lock.json e nessuna versione maggiore, chiude altri 3 avvisi comparsi dopo il registro (cross-spawn 7.0.6→7.1.2 critico, dompurify 3.4.17→3.5.1 alto, ws alto): da fare per chi possiede il lock, con le prove. Correzione del revisore: per @sentry/nextjs una strada non-major forse c'è. La 10.76.1, dentro la ^10.53.1 e sotto la fascia 10.76.2-11.10.0, più un override di @sentry/webpack-plugin alla 5.3.0 (la 5.4.x è nella fascia); da provare, se chiude anche glob (bundler-plugin-core con glob ^13.0.6). Anche questa passa dal lock (package-lock.json, non mio). zod (<4.6.6, quindi tutta la 3.x) e resend (fino a 4.1.2, dalla ^3.0.0) restano chiudibili solo con un aggiornamento major.",
+      "verificato_da": "revisore generico (R01-004 e R01-011): rifatto npm audit --omit=dev (13 avvisi, come il referto); fasce di zod e resend confermate solo major; trovata la possibile strada non-major per @sentry/nextjs (10.76.1 + override), scritta nella nota"
+    },
+    {
+      "id": "R01-005",
+      "chiave": "deploy-sre|la notifica sul telefono per un nuovo ordine arriva fino a 5 minuti dopo, non in pochi secondi",
+      "esito": "serve_file_altrui",
+      "commit": null,
+      "file_toccati": [],
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Niente nel mio file: app/api/cron/send-push/route.ts è già corretto e documentato (rete di sicurezza ogni 5 minuti, la presa atomica evita il doppio invio con l'invio subito). Il ritardo nasce perché nessuna rotta chiama mandaSubitoLaPushDelNuovoOrdine (lib/push/subito.ts:116); la cadenza del cron sta in vercel.json:26 ('*/5 * * * *'). Niente da riparare da soli nel mio file.",
+      "cosa_resta": "Chiamare l'invio subito alla creazione dell'ordine (cura vera); in alternativa/in più accorciare la cadenza del cron.",
+      "serve_file_altrui": [
+        {
+          "file": "app/api/orders/cod/route.ts",
+          "modifica": "Dentro il blocco `dopoLaRisposta` già presente (da riga ~2106, non accanto all'insert delle campanelle di riga ~2055) chiamare `await mandaSubitoLaPushDelNuovoOrdine(admin, comunicazioni.map((c) => c.orderId))` con `import { mandaSubitoLaPushDelNuovoOrdine } from '@/lib/push/subito'`; la funzione non lancia mai."
+        },
+        {
+          "file": "lib/stripe/webhook/ordini.ts",
+          "modifica": "Dopo `suonaLaCampanellaAiNegozi` (riga ~378) chiamare `mandaSubitoLaPushDelNuovoOrdine(supa, <gli id dei soli ordini `nuovi`>)` dentro `after()` (next/server), senza await sul percorso della risposta a Stripe."
+        },
+        {
+          "file": "vercel.json",
+          "modifica": "Solo se non si fa l'invio subito: portare la cadenza di /api/cron/send-push (vercel.json:26) a ogni minuto (\"* * * * *\"). Con l'invio subito il cron di 5 minuti resta come rete di sicurezza."
+        }
+      ],
+      "verificato_da": "revisore generico (lotto B): grep su app e lib: nessuna rotta chiama mandaSubitoLaPushDelNuovoOrdine (solo lib/push/subito.ts:116); link /seller/orders/<id> uguale alle campanelle; corretti i punti esatti delle due chiamate"
+    },
+    {
+      "id": "R01-006",
+      "chiave": "deploy-sre|il negozio di prova è ancora pubblico: su google, nella mappa del sito e nel conteggio dei negozi",
+      "esito": "parziale",
+      "commit": "e3e6f15a117a068a076dd4e22fba1747ab620742",
+      "file_toccati": [
+        "app/sitemap.ts",
+        "app/about/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-negozio-di-prova.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r01-negozio-di-prova.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e3e6f15^ --file app/sitemap.ts,app/about/page.tsx --prove tests/unit/riparazione-r01-negozio-di-prova.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "La mappa del sito toglie dall'elenco il negozio di prova 44444444-4444-4444-4444-aaaaaaaa0001 (e con lui i suoi prodotti, letti per negozio); «Chi siamo» lo toglie dal conteggio dei negozi attivi.",
+      "cosa_resta": "Il dato in produzione: il profilo di prova resta approvato e visibile in /stores, /store/<id> e nella vista pubblica, quindi su Google se raggiunto da altri link. Nota per Nicola (non_codice): archiviare o nascondere quel profilo in produzione (is_approved=false o store_name nullo, o cancellarlo); fatto questo la costante in sitemap.ts e about/page.tsx si può togliere.",
+      "verificato_da": "revisore generico (lotto B): rilanciata la prova + 8 prove esistenti su sitemap/about (9 file, 41 test verdi); mutazione: togliendo il filtro di app/sitemap.ts:99 o il «- dellaProva» di app/about/page.tsx:70 la prova cade; residuo /stores e /store/<id> confermato"
+    },
+    {
+      "id": "R01-007",
+      "chiave": "deploy-sre|nessuna pagina admin mostra la configurazione mancante (chiave di servizio, dati del titolare)",
+      "esito": "gia_riparato_prima",
+      "prova": "Sulla base aa6954b: app/api/admin/configurazione/route.ts:18-24 (GET admin: chiaveDiServizio, titolareCompleto, titolareMancanti, solo presente/mancante) letta da app/admin/page.tsx e mostrata nel riquadro «Configurazione da completare» (app/admin/page.tsx:247-251); lib/health/checks.ts:227 e :272 contano già 'titolare' fra i servizi indispensabili",
+      "commit": null,
+      "file_toccati": [],
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Niente: sulla base la Panoramica admin mostra già chiave di servizio e dati del titolare mancanti (senza valori).",
+      "verificato_da": "revisore generico (lotto B): git show aa6954b dei due file: rotta e riquadro esistono già sulla base; nulla manca in lib/health/checks.ts per quello che la voce chiede"
+    },
+    {
+      "id": "R01-008",
+      "chiave": "deploy-sre|il pulsante delle migrazioni si ferma a metà se nel database c'è anche un solo ordine chiuso con la posizione del fattorino rimasta e senza fattorino",
+      "esito": "parziale",
+      "commit": null,
+      "file_toccati": [],
+      "prova_file": [],
+      "prova_comando": "",
+      "prova_tipo": "leggera",
+      "prova_eseguita": false,
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Letti i file, nessuna modifica: il difetto c'è ancora sulla base. migrations/191…sql:45-48 fa UPDATE su orders (rider_lat/lng/position_updated_at = NULL dove DELIVERED/CANCELED) senza set_config; il guardiano enforce_order_update_rules (127:353-359, 179:91-97, ricreato uguale in 999u:127-131) non lascia passare chi non è admin/service_role/mycity.allow_order_write e, con rider_id NULL, alza «la posizione la scrive solo il fattorino assegnato» (42501): l'esecutore delle migrazioni (ruolo postgres) è fermato. L'harness (migrazione-su-database-pieno.sh) ferma il database PRIMA dell'ultima migrazione e semina l'ordine dopo la 191, quindi non la esercita mai.",
+      "cosa_resta": "Una migrazione nuova (999zq o senza nome) NON può curarlo: la 191 gira prima e si ferma prima. La cura sta dentro la 191 (file esistente, che qui non si modifica) oppure in un guardiano che lasci passare i ruoli di servizio. SQL esatto da mettere nella 191 al posto dell'UPDATE finale (righe 45-48): SELECT set_config('mycity.allow_order_write','1',false); UPDATE public.orders SET rider_lat = NULL, rider_lng = NULL, rider_position_updated_at = NULL WHERE delivery_status IN ('DELIVERED','CANCELED') AND (rider_lat IS NOT NULL OR rider_lng IS NOT NULL OR rider_position_updated_at IS NOT NULL); SELECT set_config('mycity.allow_order_write','',false); (is_local=false perché fuori da una transazione 'true' vale una sola istruzione). Per i database dove la 191 è già passata non serve niente.",
+      "serve_file_altrui": [
+        {
+          "file": "migrations/191_la_posizione_non_si_scrive_su_un_ordine_chiuso.sql",
+          "modifica": "Sostituire l'UPDATE alle righe 45-48 con le tre istruzioni dell'SQL qui sopra (set_config a '1', UPDATE invariato, set_config a '')."
+        },
+        {
+          "file": "tests/sql/harness/migrazione-su-database-pieno.sh",
+          "modifica": "Far esercitare la 191: applicare le migrazioni fino alla 190 (stop prima di 191_*), eseguire seed-ordine-vero.sql, poi con SET mycity.allow_order_write='1'; UPDATE public.orders SET delivery_status='DELIVERED', rider_id=NULL, rider_lat=45.05, rider_lng=9.69, rider_position_updated_at=now() WHERE id=(SELECT id FROM public.orders LIMIT 1); poi applicare tutte le restanti migrazioni (191 compresa) con ON_ERROR_STOP=1. Oggi si ferma prima dell'ultima e semina dopo la 191."
+        }
+      ],
+      "nota": "Nessun commit per questa voce. Da decidere nell'onda delle migrazioni: modificare la 191 tocca una migrazione già applicata (controllare se check-migration-drift.mjs confronta i checksum).",
+      "verificato_da": "revisore generico (lotto B): difetto confermato (191:45-48 senza set_config; guardiano 179:91-97 e 999u:127-131); SQL della nota corretto; una migrazione 999zq non cura perché il runner (LC_ALL=C sort, ON_ERROR_STOP) si ferma sulla 191 prima"
+    },
+    {
+      "id": "R01-009",
+      "chiave": "deploy-sre|le foto nuove dei resi escono dalla copia delle foto che gira sempre",
+      "esito": "parziale",
+      "commit": "4386090bb97949af572a08ebd0bc9087c4e9eef1",
+      "file_toccati": [
+        "scripts/copia-foto.mjs",
+        "docs/backup-restore.md",
+        "tests/unit/le-foto-sono-nella-copia-di-sicurezza.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-foto-dei-resi-nella-copia.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r01-foto-dei-resi-nella-copia.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 4386090^ --file scripts/copia-foto.mjs --prove tests/unit/riparazione-r01-foto-dei-resi-nella-copia.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Il secchio dei resi si chiama 'returns' (migrations/500, chiuso). Messo fra i secchi di default di copia-foto.mjs e ammesso per nome nonostante non sia pubblico (solo con la chiave di servizio; senza, avviso e saltato); cod-proof, invoices, kyc-docs restano fuori. Aggiornato l'elenco in docs/backup-restore.md. Prova esistente le-foto-sono-nella-copia-di-sicurezza.test.ts: aggiunto al finto storage un secchio 'returns' vuoto (la copia vera lo chiede), dichiarato, senza indebolirla. Aggiornata anche l'intestazione dello script (FOTO_SECCHI di default con returns). Le foto dei resi stanno in un secchio chiuso: entrano nella copia cifrata (.tar.gpg) per nome, unico secchio chiuso ammesso; cod-proof, invoices e kyc-docs restano fuori.",
+      "cosa_resta": "Il codice ora mette `returns` nella copia, ma solo con la chiave di servizio: nella copia che gira sempre (.github/workflows/backup-db.yml:333 passa già FOTO_CHIAVE_SERVIZIO da secrets.SUPABASE_SERVICE_ROLE_KEY) il segreto oggi manca (commento in backup-db.yml:310), quindi finché Nicola non mette il segreto SUPABASE_SERVICE_ROLE_KEY nei segreti di GitHub le foto dei resi restano fuori, con un avviso su stderr. Non è codice: lo fa Nicola.",
+      "verificato_da": "revisore generico (lotto B): nome `returns` confermato (migrations/500:46, lib/storage/regole-secchi.ts:148, lib/storage/foto-del-reso.ts:31); 17+32 test verdi; senza chiave avviso e niente crash; altri secchi chiusi fuori; la modifica a le-foto-sono-nella-copia-di-sicurezza.test.ts aggiunge solo `returns: {}` al finto storage"
+    },
+    {
+      "id": "R01-010",
+      "chiave": "deploy-sre|con il rilascio automatico acceso il ritorno indietro automatico non scatta quasi mai",
+      "esito": "scelta_di_nicola",
+      "commit": null,
+      "file_toccati": [],
+      "prova_file": [],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/onda3-r01-002-rilascio-dietro-interruttore.test.ts tests/unit/onda3-r01-001-il-rilascio-dice-chi-applica-le-migrazioni.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "copre_tutta_la_voce": false,
+      "insieme_a": [
+        "R01-002"
+      ],
+      "cosa_ho_fatto": "Il difetto c’è sulla base: la strada che pubblica oggi (Vercel, \"main\": true) non ha nessun ritorno indietro; il ritorno automatico vive solo in deploy-dopo-ci.yml (passo «Torna indietro», :830), che oggi non pubblica (interruttore RILASCIO_DOPO_CI spento, run 47423762495 del 4/12) e, anche acceso, trova il dominio già servito dal commit che esce perché Vercel l’ha pubblicato prima: allora non sa a quale rilascio tornare (deploy-dopo-ci.yml:744-749, «il ritorno va fatto a mano»). La cura è la stessa riga della voce sulla produzione che aspetta la CI (\"main\": false in vercel.json), quindi vale la stessa correzione della regia: non l’ho toccata.",
+      "domanda": "Insieme alla scelta di spegnere il rilascio automatico di Vercel su main (\"main\": false, dopo segreti, prova a mano e RILASCIO_DOPO_CI=1), vuoi che il ritorno indietro lo faccia da solo il rilascio dopo la CI quando il sito appena pubblicato non risponde?",
+      "nota": "DETTO CHIARO, cosa cambia per la produzione unendo questa voce (la stessa diff della voce sulla produzione che aspetta la CI: vercel.json \"main\": true → false, più le due righe del cartello in deploy-dopo-ci.yml:315 e :329-330 e la prova altrui il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts:79-88): Vercel non pubblica più da solo; la produzione va online solo dopo la CI verde, dal lavoro «Rilascio dopo CI verde», che prima di pubblicare legge dal dominio quale rilascio serve i clienti, poi pubblica, bussa al sito e, se non risponde, torna DA SOLO a quel rilascio di prima. Il ritorno riporta il codice, non il database: le migrazioni applicate restano (il riepilogo le elenca). Oggi invece, con \"main\": true, un sito rotto resta online finché qualcuno non torna indietro a mano dal cruscotto di Vercel.",
+      "verificato_da": "revisore generico (R01-002 e R01-010): il ritorno indietro automatico sta solo in deploy-dopo-ci.yml:830 e alle righe 744-749 dice «il ritorno va fatto a mano»; stessa riga di vercel.json:6-10; la nota dice a parole cosa cambia (codice indietro da solo, database no)"
+    },
+    {
+      "id": "R01-011",
+      "chiave": "qa-flussi|le prove unitarie montano i componenti con react 18.3.1, ma il sito gira con il react 19.2 di next",
+      "esito": "serve_file_altrui",
+      "commit": "3a2b4ee",
+      "ramo_di_riserva": "r01-riserva-R01-011",
+      "file_toccati": [
+        "vitest.config.ts",
+        "tests/unit/riparazione-r01-react-di-next.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-react-di-next.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r01-react-di-next.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3a2b4ee^ --file vitest.config.ts --prove tests/unit/riparazione-r01-react-di-next.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Senza toccare package.json né il lock: vitest.config.ts manda react e react-dom sul React di Next (next/dist/compiled, 19.2.0-canary-0bdb9206-20250818, react-dom coerente) per le due strade: alias di vite per il codice del sito e delle prove, gancio di Node (module.registerHooks via execArgv --import) per le librerie caricate da Node (lucide-react, next/link, sonner…); col solo alias 13 casi su 5 file cadevano («A React Element from an older version of React», hook su React null). Prova nuova: React.version e ReactDOM.version = quella di Next, anche via require, e un’icona di lucide-react dentro un elemento si disegna con un React solo; sulla base 2 casi rossi «expected 18.3.1 to be 19.2.0-canary…». Suite intera sulla copia della base 2799/2799 file verdi; con la correzione 2800 verdi e 1 rosso, sempre lo stesso: tests/unit/riparazione-r01-notifiche-segna-tutte.test.tsx caso C. Per la regola nuova della regia il commit sta sul ramo locale di riserva r01-riserva-R01-011 (non spinto), m01 non l’ha.",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/riparazione-r01-notifiche-segna-tutte.test.tsx",
+          "modifica": "Nel caso «C · tutti gli elenchi e i conti di u1 risultano letti…» (riga 282-283 sulla base), fra `await avviso('INITIAL_SESSION', 'u1');` e `expect(numeroSulChip(s.radice), 'controprova: u1 ha 60 non lette sul chip').toBe('60');` aggiungere la riga `    await passa(1);`. Provato: con React 19 il file passa 4/4 (con passa(0) resta rosso, con passa(1)/299/300/1000 verde), e passa 4/4 anche col React 18 della base."
+        }
+      ],
+      "nota": "Perché la prova comune cade: è tarata sui tempi del React 18 con l’orologio finto; col React 19 del sito il numero «60 da leggere» nel menu account arriva dopo un timer di 1 ms dell’orologio finto, che passa() (25 giri a 0 ms) non fa scorrere. Nel browser vero quel millisecondo passa da solo: non è un difetto del sito, è la prova che fissa il React 18. Da unire insieme: il commit 3a2b4ee del ramo r01-riserva-R01-011 e la riga della prova qui sopra. Prova rimessa sul ramo di riserva: regge, uscita 0 (② vitest.config.ts alla base: rossa sul comportamento). Resta fuori dalla voce: @types/react e @types/react-dom in package.json sono ancora 18 (i tipi, non le prove). DIFF COMPLETA DI vitest.config.ts:\ndiff --git a/vitest.config.ts b/vitest.config.ts\nindex 118a0ef..a04f98d 100644\n--- a/vitest.config.ts\n+++ b/vitest.config.ts\n@@ -9,6 +9,31 @@ import path from 'node:path';\n  *   Per testare API/integrazione usa Playwright (vedi tests/e2e/).\"\n  */\n \n+// 4/12/2026 (R01-011) — LE PROVE MONTANO I COMPONENTI COL REACT DEL SITO.\n+// Il sito (App Router di Next 15) gira col React che Next porta dentro di se'\n+// (next/dist/compiled/react, 19.2), non con quello di package.json (18.3.1): le prove\n+// usavano il secondo, quindi un componente poteva passare qui e rompersi online.\n+// I moduli arrivano da due strade, e servono tutte e due:\n+//  - il codice del sito e delle prove lo legge vite: lo sposta l'alias in fondo;\n+//  - le librerie (lucide-react, next/link, sonner...) le carica Node da solo: le sposta\n+//    il gancio qui sotto, dato a ogni processo delle prove con execArgv.\n+// Con una strada sola le icone nascono col React 18 dentro un albero del React 19 e la\n+// prova cade («A React Element from an older version of React was rendered»).\n+const REACT_DI_NEXT = path.resolve(__dirname, 'node_modules/next/dist/compiled');\n+const GANCIO_REACT_DI_NEXT = `\n+import { registerHooks, createRequire } from 'node:module';\n+import { pathToFileURL } from 'node:url';\n+const daNext = createRequire(${JSON.stringify(`${REACT_DI_NEXT}/`)});\n+registerHooks({\n+  resolve(specifier, context, nextResolve) {\n+    if (/^react(-dom)?(\\\\/|$)/.test(specifier)) {\n+      return { url: pathToFileURL(daNext.resolve('./' + specifier)).href, shortCircuit: true };\n+    }\n+    return nextResolve(specifier, context);\n+  },\n+});\n+`;\n+\n export default defineConfig({\n   // Le prove devono saper leggere il JSX dei componenti. tsconfig.json tiene\n   // \"jsx\": \"preserve\" perché serve a Next.js, e vite lo erediterebbe: allora\n@@ -28,10 +53,13 @@ export default defineConfig({\n     // Vale per OGNI prova unitaria: niente rete, e le variabili d'ambiente tornano\n     // come le ha trovate. Il perché sta in testa al file.\n     setupFiles: ['tests/unit/_setup.ts'],\n+    execArgv: [`--import=data:text/javascript,${encodeURIComponent(GANCIO_REACT_DI_NEXT)}`],\n   },\n   resolve: {\n     alias: {\n       '@': path.resolve(__dirname),\n+      react: path.join(REACT_DI_NEXT, 'react'),\n+      'react-dom': path.join(REACT_DI_NEXT, 'react-dom'),\n     },\n   },\n });\n\nPROVA NUOVA tests/unit/riparazione-r01-react-di-next.test.ts:\n/**\n * R01-011 — «Le prove unitarie montano i componenti con React 18.3.1, ma il sito gira con il React 19.2\n * di Next».\n *\n * Il sito (App Router di Next 15) usa il React che Next porta con se' (next/dist/compiled/react). Le prove\n * prendevano quello di package.json, 18.3.1. Adesso vitest.config.ts manda le prove sul React di Next per\n * le due strade da cui arriva: il codice che legge vite (alias) e le librerie che carica Node (gancio).\n * Queste prove guardano tutte e due le strade, e che una libreria vera (le icone) e un componente\n * montato insieme usino lo stesso React.\n */\nimport { describe, it, expect } from 'vitest';\nimport { createElement, version as versioneReact } from 'react';\nimport { version as versioneReactDom } from 'react-dom';\nimport { renderToStaticMarkup } from 'react-dom/server';\nimport { createRequire } from 'node:module';\nimport { Check } from 'lucide-react';\n\nconst richiedi = createRequire(import.meta.url);\nconst VERSIONE_DEL_SITO = (richiedi('next/dist/compiled/react') as { version: string }).version;\n\ndescribe('R01-011 · le prove usano il React con cui gira il sito', () => {\n  it('il React di Next e’ un 19', () => {\n    expect(VERSIONE_DEL_SITO).toMatch(/^19\\./);\n  });\n\n  it('react e react-dom importati dalle prove sono quelli di Next', () => {\n    expect(versioneReact).toBe(VERSIONE_DEL_SITO);\n    expect(versioneReactDom).toBe(VERSIONE_DEL_SITO);\n  });\n\n  it('anche le librerie caricate da Node trovano il React di Next', () => {\n    expect((richiedi('react') as { version: string }).version).toBe(VERSIONE_DEL_SITO);\n    expect((richiedi('react-dom') as { version: string }).version).toBe(VERSIONE_DEL_SITO);\n  });\n\n  it('un’icona di lucide-react dentro un componente si disegna con un React solo', () => {\n    const html = renderToStaticMarkup(createElement('p', null, 'ok ', createElement(Check, { 'aria-hidden': true })));\n    expect(html).toContain('<svg');\n    expect(html).toContain('ok');\n  });\n});\n Dal revisore: react, react-dom, react-dom/client, react/jsx-runtime, react/jsx-dev-runtime e react-dom/server prendono tutti il React di Next, senza un doppio React. react-dom/test-utils non esiste nel React compilato di Next: oggi nessun file lo importa, ma una prova futura che lo importasse cadrebbe. Il gancio usa module.registerHooks (provato su Node 22.23.5).",
+      "verificato_da": "revisore generico (R01-004 e R01-011): la prova nuova è rossa con vitest.config.ts della base (18.3.1) e verde con la correzione (4/4); campione di 30 file .test.tsx più la prova comune: 142/142 verdi sulla base; con la correzione 1 rosso (caso C di riparazione-r01-notifiche-segna-tutte), con la riga proposta 142/142 per 3 giri; la prova che cade è comune e la riga non la indebolisce"
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "npm audit trova tre avvisi nuovi nelle librerie del sito (cross-spawn critico, dompurify alto, ws alto) che si chiudono senza aggiornamenti che rompono",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "package-lock.json",
+      "descrizione": "npm audit --omit=dev sulla base aa6954b: 13 avvisi, di cui 3 fuori dalla voce delle librerie (cross-spawn critico, dompurify alto, ws alto). Si chiudono con npm audit fix senza --force, che cambia solo package-lock.json."
+    },
+    {
+      "titolo": "la prova del rilascio che non ha provato niente pretende «da solo» senza guardare vercel.json, e diventa rossa il giorno che si spegne il rilascio automatico",
+      "dimensione": "qa-flussi",
+      "severita": "minore",
+      "file": "tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts:87",
+      "descrizione": "Va resa condizionata su git.deploymentEnabled.main di vercel.json: la patch provata sta nella nota della voce sul rilascio senza CI."
+    },
+    {
+      "titolo": "i tipi di React nelle prove sono ancora alla 18 mentre il sito gira col 19",
+      "dimensione": "qa-flussi",
+      "severita": "minore",
+      "file": "package.json (@types/react)",
+      "descrizione": "@types/react resta alla 18 anche con l'alias delle prove verso il React di Next 19.2; va allineato insieme al lock."
+    },
+    {
+      "titolo": "le prove unitarie della CI superano il limite di 15 minuti e rendono rosso il controllo «Main» su main",
+      "dimensione": "deploy-sre",
+      "severita": "minore",
+      "file": ".github/workflows/ci.yml (lavoro «Unit tests»)",
+      "descrizione": "Sulla corsa di aa6954b «Unit tests» è stato annullato dopo 15 minuti (21:22:37→21:37:53) e «Main» è rosso. Con la regola di GitHub accesa e nessuno nella Bypass list, un timeout così blocca l'unione finché la CI non si rilancia."
+    }
+  ],
+  "domande_per_nicola": [
+    "Rilascio: spegniamo il rilascio automatico di Vercel su main (vercel.json \"main\": false) e accendiamo RILASCIO_DOPO_CI=1, così la produzione va online solo dopo la CI verde e torna indietro da sola se il controllo dopo il rilascio fallisce? (diff, prova da cambiare e ritorno indietro nelle note delle voci sul rilascio)",
+    "Migrazioni: le applichiamo a mano da main con «Migrazioni a mano (produzione)» prima di unire il codice (il giro che ora la CI scrive sulla richiesta), o volete un passo automatico nel rilascio, che scrive sul database vero?",
+    "Librerie: aggiorniamo zod alla 4 e resend alla 6 (major, rompono) e proviamo @sentry/nextjs 10.76.1 con l'override del webpack-plugin? Tutto passa da package-lock.json.",
+    "Copia delle foto: le foto dei resi (secchio chiuso returns) entrano nella copia cifrata solo con il segreto SUPABASE_SERVICE_ROLE_KEY nei segreti di GitHub, che oggi manca: lo mettete?",
+    "Regola di GitHub «Main» (16879481): la accendete (Active, ramo di default, controllo «Main» da GitHub Actions) sapendo che oggi «Unit tests» a volte supera i 15 minuti?",
+    "Negozio di prova 44444444-4444-4444-4444-aaaaaaaa0001: lo archiviate o nascondete in produzione? Oggi resta visibile in /stores e /store/<id>."
+  ],
+  "conto": {
+    "agenti": 8,
+    "nota": "2 lotti che riparano (in parallelo, su due copie), 5 revisori, 1 giro di correzione su R01-001. I commit del lotto B portati con cherry-pick e rimesse rifatte sugli SHA nuovi. R01-011 su ramo locale di riserva r01-riserva-R01-011 (3a2b4ee), non spinto. Spesa: 20,85 $ letti con get_session prima della consegna (oltre il 70% del limite di 25 $: nessun lotto nuovo dopo la lettura).",
+    "subagenti": 8
+  },
+  "costo_usd": 20.85
+}
