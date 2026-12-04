@@ -69,8 +69,13 @@ export function usataNellUltimoAnno(ultimoUso: string | null | undefined, adesso
   return Number.isFinite(t) && adesso.getTime() - t <= UN_ANNO_MS;
 }
 
-/** Il giorno di Piacenza di N giorni fa, «aaaa-mm-gg». */
+/**
+ * Il giorno di Piacenza di N giorni fa, «aaaa-mm-gg». Si parte dal giorno di oggi a Piacenza e si
+ * contano giorni di calendario: secondo collaudo, 4/12 notte — prima si toglievano N×24 ore, e con
+ * l'ora legale, alle 00:30 del 30/3, «ieri» risultava il 28/3.
+ */
 export function giornoDiPiacenza(giorniFa: number, adesso: Date = new Date()): string {
-  const d = new Date(adesso.getTime() - giorniFa * 24 * 60 * 60 * 1000);
-  return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Rome' }).format(d);
+  const oggi = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Rome' }).format(adesso);
+  const [a, m, g] = oggi.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, g - giorniFa)).toISOString().slice(0, 10);
 }

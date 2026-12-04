@@ -212,6 +212,40 @@ describe('le fondamenta delle undici voci', () => {
     }
   });
 
+  // Secondo collaudo, 4/12 notte: i link che si copiano dal telefono passavano ancora come «sito tuo».
+  it('i link di mappe (Google e Apple) e i link corti di Amazon, WhatsApp e simili non valgono il sito', () => {
+    for (const indirizzo of [
+      'https://share.google/AbCdEf123', 'https://maps.apple/p/AbCdEf', 'https://maps.apple.com/place?q=Forno',
+      'https://amzn.eu/d/abc123', 'https://amzn.to/3xYz', 'https://a.co/d/abc123', 'https://wa.link/abc', 'https://m.me/pane',
+      'https://forno-rossi.business.site', 'http://maps.google.it/?cid=123', 'https://g.co/kgs/AbC',
+    ]) {
+      expect(nonEUnSitoSuo(indirizzo), indirizzo).toBe(true);
+      expect(stato({ ...gratis, abbonamento: 'pagato', sitoWeb: indirizzo }, 'sito'), indirizzo).toBe('a_meta');
+    }
+  });
+
+  it('un testo che non è un indirizzo non vale il sito, e la spiegazione lo dice', () => {
+    for (const scritto of ['Non ho un sito', 'nessuno', '-', 'www', 'forno..it', '-forno.it']) {
+      expect(nonEUnSitoSuo(scritto), scritto).toBe(true);
+      const riga = dodiciVoci({ ...gratis, abbonamento: 'pagato', sitoWeb: scritto }).righe.find((r) => r.voce === 'sito')!;
+      expect(riga.stato, scritto).toBe('a_meta');
+      expect(riga.spiegazione, scritto).toMatch(/non è un indirizzo web/);
+    }
+    // I siti veri restano siti, anche coi trattini, coi sottodomini e con le lettere accentate.
+    for (const indirizzo of ['forno-rossi.it', 'https://shop.forno-rossi.it/pane', 'https://caffè.it', 'www.a1.it']) {
+      expect(nonEUnSitoSuo(indirizzo), indirizzo).toBe(false);
+      expect(stato({ ...gratis, sitoWeb: indirizzo }, 'sito'), indirizzo).toBe('si');
+    }
+  });
+
+  it('vendite pagate nell’anno valgono «ha venduto», anche se il conto degli ordini non è arrivato', () => {
+    const conVendite = dodiciVoci({ ...gratis, haVenduto: null, fondamenta: { venditeOnlineAnnoCents: 30_000 } as never });
+    const riga = conVendite.righe.find((r) => r.voce === 'vendite_privati')!;
+    expect(riga.spiegazione).not.toMatch(/non risultano vendite/);
+    expect(stato({ ...gratis, haVenduto: null, fondamenta: { venditeOnlineAnnoCents: 30_000 } as never }, 'clienti')).toBe('si');
+    expect(stato({ ...gratis, haVenduto: null, fondamenta: { venditeOnlineAnnoCents: 0 } as never }, 'clienti')).toBe('a_meta');
+  });
+
   it('un profilo social scritto al posto del sito vale comunque come social', () => {
     expect(stato({ ...gratis, sitoWeb: 'https://www.facebook.com/panequotidianopc' }, 'social')).toBe('si');
     expect(stato({ ...gratis, sitoWeb: 'https://www.amazon.it/s?me=A1' }, 'social')).toBe('con_abbonamento');

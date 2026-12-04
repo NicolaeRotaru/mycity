@@ -62,6 +62,14 @@ describe('le vendite dell’anno su MyCity', () => {
     expect(giornoDiPiacenza(0, new Date('2026-12-03T23:30:00Z'))).toBe('2026-12-04');
     expect(giornoDiPiacenza(30, new Date('2026-12-04T12:00:00Z'))).toBe('2026-11-04');
   });
+
+  it('si contano giorni di calendario, anche nella notte dell’ora legale (secondo collaudo, 4/12 notte)', () => {
+    // 2026-03-29T22:30Z sono le 00:30 del 30/3 a Piacenza: ieri è il 29, non il 28.
+    expect(giornoDiPiacenza(1, new Date('2026-03-29T22:30:00Z'))).toBe('2026-03-29');
+    expect(giornoDiPiacenza(0, new Date('2026-03-29T22:30:00Z'))).toBe('2026-03-30');
+    // 2026-10-25T22:30Z sono le 23:30 del 25/10 (ora solare dalle 3 di notte): ieri è il 24.
+    expect(giornoDiPiacenza(1, new Date('2026-10-25T22:30:00Z'))).toBe('2026-10-24');
+  });
 });
 
 /** Un client finto che risponde per tabella; ricorda i filtri chiesti. */
@@ -141,19 +149,25 @@ describe('la lettura delle fondamenta', () => {
     expect(l.fondamenta.gestionaleConCassa).toBeNull();
     expect(l.fondamenta.schedaDallaFotoUsata).toBeNull();
     expect(l.fondamenta.venditeOnlineAnnoCents).toBe(5_000);
+    expect(l.numeriNonLetti, 'la tabella che manca non è una lettura caduta').toBe(false);
+    expect(l.nonLette).toBe(false);
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('una lettura rotta (non una tabella mancante) si annota e lascia «non lo so», non zero', async () => {
     const ROTTA = { data: null, count: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
     const { client } = clientFinto({
-      numeri_del_negozio_dichiarati: ROTTA, strumenti_usati_dal_negozio: ROTTA, collaboratori_del_negozio: ROTTA, vendite_al_banco: ROTTA, rpc: ROTTA, ordini: ROTTA,
+      numeri_del_negozio_dichiarati: ROTTA, strumenti_usati_dal_negozio: ROTTA, collaboratori_del_negozio: ROTTA, vendite_al_banco: ROTTA, rpc: ROTTA, ordini: ROTTA, orders: ROTTA,
     });
     const l = await leggiFondamenta(client, 'n1');
     expect(l.fondamenta).toEqual({ incassoAnnuoEuro: null, lineaMbps: null, personeCheLavorano: null, venditeOnlineAnnoCents: null, collaboratoriAttivi: null, gestionaleConCassa: null, schedaDallaFotoUsata: null });
     expect(l.numeriDisponibili).toBe(false);
+    // Secondo collaudo, 4/12 notte: caduta non vuol dire «non ancora attiva», e la pagina lo deve sapere.
+    expect(l.numeriNonLetti).toBe(true);
+    expect(l.nonLette).toBe(true);
     expect(l.haVenduto).toBeNull();
-    expect(vi.mocked(logger.warn).mock.calls.length).toBe(6);
+    // Sei letture più gli ordini dei trenta giorni, letti quando la funzione non risponde.
+    expect(vi.mocked(logger.warn).mock.calls.length).toBe(7);
   });
 
   it('se il negozio ha già venduto lo dice con la regola della dashboard: di sempre, o negli ultimi 30 giorni', async () => {
@@ -162,6 +176,32 @@ describe('la lettura delle fondamenta', () => {
     expect(await leggi({ data: { ordini_contati: 0, ordini_nel_periodo: 0 }, error: null })).toBe(false);
     expect(await leggi({ data: { ordini_nel_periodo: 2 }, error: null })).toBe(true);
     expect(await leggi({ data: {}, error: null }), 'senza il conteggio di sempre, uno zero non vuol dire «mai»').toBeNull();
+  });
+
+  // Secondo collaudo, 4/12 notte: con la funzione in errore la dashboard contava 3 ordini e la pagina nessuno.
+  it('se la funzione degli ordini non risponde, conta gli ordini dei trenta giorni come la dashboard', async () => {
+    const ROTTA = { data: null, error: { code: '57014', message: 'timeout' } };
+    const ordine = (payment_status: string, delivery_status: string) => ({
+      total_price: 20, payment_status, delivery_status, payment_method: 'card', application_fee_cents: 0, shipping_cost: 0,
+      delivery_fee_cents: 0, refunded_amount_cents: 0, wallet_applied_cents: 0, seller_payout_cents: null, seller_payout_reversed_cents: null,
+      created_at: '2026-12-01T10:00:00Z',
+    });
+    const conTre = clientFinto({ ordini: ROTTA, orders: { data: [ordine('PAID', 'DELIVERED'), ordine('PAID', 'DELIVERED'), ordine('PAID', 'PENDING')], error: null } });
+    const l = await leggiFondamenta(conTre.client, 'n1', new Date('2026-12-04T12:00:00Z'));
+    expect(l.haVenduto).toBe(true);
+    expect(l.nonLette).toBe(false);
+    expect(conTre.filtri).toContainEqual(['orders', 'seller_id', 'n1']);
+    const soloAnnullati = clientFinto({ ordini: ROTTA, orders: { data: [ordine('PAID', 'CANCELED')], error: null } });
+    expect((await leggiFondamenta(soloAnnullati.client, 'n1')).haVenduto, 'un ordine annullato non è una vendita').toBeNull();
+    const nienteDiNiente = clientFinto({ ordini: ROTTA, orders: ROTTA });
+    const n = await leggiFondamenta(nienteDiNiente.client, 'n1');
+    expect(n.haVenduto).toBeNull();
+    expect(n.nonLette, 'cadute tutte e due le letture: la pagina avvisa').toBe(true);
+  });
+
+  it('vendite pagate nell’anno vogliono dire «ha venduto», anche se il conto degli ordini dice zero', async () => {
+    const l = await leggiFondamenta(clientFinto({ rpc: { data: 30_000, error: null }, ordini: { data: {}, error: null } }).client, 'n1');
+    expect(l.haVenduto).toBe(true);
   });
 });
 

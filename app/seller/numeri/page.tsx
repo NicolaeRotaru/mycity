@@ -37,8 +37,9 @@ export default function PaginaNumeri() {
 
       {lettura.isLoading ? (
         <p className="mt-f3 text-sm text-ink-600" role="status">Leggo i tuoi numeri…</p>
-      ) : lettura.isError ? (
-        <p className="mt-f3 text-sm text-red-700" role="alert">Non sono riuscito a leggere i tuoi numeri. Riprova fra poco.</p>
+      ) : lettura.isError || lettura.data?.numeriNonLetti === true ? (
+        // Una lettura caduta non è «non ancora attiva» (secondo collaudo, 4/12 notte).
+        <p className="mt-f3 text-sm text-red-700" role="alert" data-testid="numeri-non-letti">Non sono riuscito a leggere i tuoi numeri. Riprova fra poco.</p>
       ) : lettura.data?.numeriDisponibili !== true ? (
         <p className="mt-f3 text-sm text-ink-600" data-testid="numeri-non-attivi">Questa parte non è ancora attiva: la accendiamo noi, e qui comparirà il modulo.</p>
       ) : (

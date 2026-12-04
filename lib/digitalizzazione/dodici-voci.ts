@@ -46,6 +46,8 @@
  * quello che fa, «la scheda del prodotto scritta dalla foto».
  */
 
+import { linkGoogleMaps } from '@/lib/indirizzi-pubblici';
+
 export const VOCI = [
   'sito',
   'social',
@@ -181,8 +183,11 @@ const DOMINI_SOCIAL = [
 /** Pagine dentro un servizio di altri: elenchi di link, mappe, chat, marketplace, consegne, prenotazioni. */
 const DOMINI_NON_SITO = [
   'linktr.ee', 'linkin.bio', 'lnk.bio', 'bio.link', 'beacons.ai', 'wa.me', 'whatsapp.com', 't.me', 'telegram.me',
-  'maps.app.goo.gl', 'g.page', 'g.co', 'goo.gl', 'glovoapp.com', 'justeat.it', 'ubereats.com', 'thefork.it',
-  'booking.com', 'etsy.com', 'subito.it', 'paginegialle.it',
+  'maps.app.goo.gl', 'g.page', 'g.co', 'goo.gl', 'share.google', 'maps.apple', 'maps.apple.com',
+  'glovoapp.com', 'justeat.it', 'ubereats.com', 'thefork.it', 'booking.com', 'etsy.com', 'subito.it', 'paginegialle.it',
+  // 4/12/2026, notte (collaudo) — I link corti che si copiano dal telefono: Amazon, WhatsApp, Messenger,
+  // Instagram, LinkedIn, Pinterest, X. E i «siti» gratuiti dentro il profilo Google dell'attività.
+  'amzn.to', 'amzn.eu', 'a.co', 'wa.link', 'm.me', 'ig.me', 'lnkd.in', 'pin.it', 't.co', 'business.site',
 ];
 /** Le stesse famiglie con tanti domini nazionali (amazon.it, amazon.de, ebay.co.uk…). */
 const FAMIGLIE_NON_SITO = /(^|\.)(amazon|ebay|tripadvisor|deliveroo|yelp)\.[a-z.]+$/;
@@ -198,13 +203,30 @@ export function eUnProfiloSocial(indirizzo: string): boolean {
  * social, Amazon o eBay, un Linktree, Google Maps, WhatsApp, un'app di consegne o di prenotazioni.
  */
 export function nonEUnSitoSuo(indirizzo: string): boolean {
-  const url = leggiIndirizzo(indirizzo);
-  if (!url) return false;
+  // 4/12/2026, notte (collaudo) — Un testo che non è un indirizzo («Non ho un sito», «nessuno», «-»)
+  // non è un sito: prima valeva «Ce l'hai», perché qui si rispondeva «non so» con false.
+  if (!eUnIndirizzoWeb(indirizzo)) return true;
+  const url = leggiIndirizzo(indirizzo) as URL;
   const h = host(url);
   if (eLaVetrinaSuMyCity(indirizzo) || eUnProfiloSocial(indirizzo)) return true;
   if (DOMINI_NON_SITO.some((d) => sulDominio(h, d)) || FAMIGLIE_NON_SITO.test(h)) return true;
-  // Google: le mappe e i profili dell'attività stanno sotto google.<paese>/maps.
+  // Le mappe di Google: la stessa regola della scheda Google del negozio (lib/indirizzi-pubblici.ts),
+  // che conosce già tutti i modi di copiarla. Lì vale solo https: qui conta il posto, non il protocollo.
+  const sicuro = new URL(url.toString());
+  sicuro.protocol = 'https:';
+  if (linkGoogleMaps(sicuro.toString())) return true;
   return /(^|\.)google\.[a-z.]+$/.test(h) && (h.startsWith('maps.') || url.pathname.startsWith('/maps'));
+}
+
+/**
+ * È un indirizzo web? Un nome con almeno un punto e solo lettere, cifre, trattini e punti. Il browser
+ * scrive i nomi con le lettere accentate in forma xn--, che qui passa.
+ */
+export function eUnIndirizzoWeb(indirizzo: string): boolean {
+  const url = leggiIndirizzo(indirizzo);
+  if (!url) return false;
+  const h = host(url);
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) && !/(^|\.)-|-(\.|$)/.test(h);
 }
 
 /**
@@ -221,9 +243,10 @@ export function haGiaVenduto(ordiniDiSempre: unknown, ordiniUltimi30: number): b
 export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
   const f = s.fondamenta ?? null;
   const sitoScritto = pieno(s.sitoWeb);
-  const vetrina = sitoScritto && eLaVetrinaSuMyCity(s.sitoWeb as string);
-  const altroServizio = sitoScritto && !vetrina && nonEUnSitoSuo(s.sitoWeb as string);
-  const sitoSuoScritto = sitoScritto && !vetrina && !altroServizio;
+  const illeggibile = sitoScritto && !eUnIndirizzoWeb(s.sitoWeb as string);
+  const vetrina = sitoScritto && !illeggibile && eLaVetrinaSuMyCity(s.sitoWeb as string);
+  const altroServizio = sitoScritto && !illeggibile && !vetrina && nonEUnSitoSuo(s.sitoWeb as string);
+  const sitoSuoScritto = sitoScritto && !illeggibile && !vetrina && !altroServizio;
   const sitoNostro = pieno(s.sitoFattoDaNoi) && !nonEUnSitoSuo(s.sitoFattoDaNoi as string);
   const haSito = sitoSuoScritto || sitoNostro;
   // Un profilo social scritto al posto del sito è comunque un profilo social.
@@ -250,7 +273,10 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
         ? ' Le tue vendite dell’ultimo anno su MyCity non sono riuscito a leggerle: il conto lo rifaccio appena ci riesco.'
         : '';
 
-  const clientiSi = s.haVenduto === true;
+  // Se il conto degli ordini non è arrivato («non so»), vendite pagate nell'anno vogliono dire «ha venduto»
+  // (secondo collaudo, 4/12 notte: la pagina scriveva «non risultano vendite» accanto a 300 € venduti).
+  const haVenduto = s.haVenduto === null && (f?.venditeOnlineAnnoCents ?? 0) > 0 ? true : s.haVenduto;
+  const clientiSi = haVenduto === true;
   const gestionaleSi = f?.gestionaleConCassa === true;
 
   const persone = f?.personeCheLavorano ?? null;
@@ -266,7 +292,9 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
         : abbonato
           ? { stato: 'a_meta', spiegazione: vetrina
               ? 'L’indirizzo che hai scritto è la tua vetrina su MyCity, che non conta come sito. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.'
-              : 'Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi: così conta.' }
+              : illeggibile
+                ? 'Quello che hai scritto come sito non è un indirizzo web, come www.ilmionegozio.it. Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi.'
+                : 'Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi: così conta.' }
           : { stato: 'con_abbonamento', spiegazione: 'La vetrina su MyCity non conta come sito: è una pagina dentro il marketplace. Il sito arriva con l’abbonamento Base.' },
     social: haSocial
       ? { stato: 'si', spiegazione: 'Hai almeno un profilo social in «I tuoi canali».' }
@@ -278,12 +306,12 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
       : s.abbonamento === 'regalato'
         ? { stato: 'a_meta', spiegazione: 'Il tuo abbonamento è compreso senza canone, quindi non conta come servizio pagato.' }
         : { stato: 'con_abbonamento', spiegazione: 'Stare su MyCity è gratis, quindi non conta. Conta un abbonamento pagato, dal Base in su.' },
-    vendite_privati: s.haVenduto === true
+    vendite_privati: haVenduto === true
       ? venditeOnline({ stato: 'dipende_da_te', spiegazione: `Vendi già ai privati dal marketplace. ${UN_PERCENTO}${cosaManca}` })
-      : s.haVenduto === null
+      : haVenduto === null
         ? { stato: 'a_meta', spiegazione: 'Negli ultimi 30 giorni non risultano vendite dal marketplace.' }
         : { stato: 'a_meta', spiegazione: 'Il marketplace vende ai cittadini: si comincia dal primo ordine.' },
-    analisi: s.haVenduto === true
+    analisi: haVenduto === true
       ? { stato: 'si', spiegazione: 'La pagina «Andamento» legge le tue vendite: il netto della settimana, i prodotti più visti, le ore di punta.' }
       : { stato: 'a_meta', spiegazione: 'La pagina «Andamento» si riempie col tuo primo ordine.' },
     vendite_un_percento: venditeOnline({ stato: 'dipende_da_te', spiegazione: `${UN_PERCENTO}${cosaManca}` }),

@@ -59,16 +59,18 @@ describe('gli inviti mai accettati, quando la persona chiede di essere cancellat
     expect(diario.map((d) => d.tabella)).toEqual(['collaboratori_del_negozio', 'newsletter_subscribers']);
   });
 
-  it('se gli inviti non si tolgono, o la tabella non c’è ancora, la cancellazione va avanti lo stesso', async () => {
-    for (const opzioni of [
-      { erroreInviti: { code: 'PGRST205', message: 'Could not find the table' } },
-      { erroreInviti: { code: '57014', message: 'timeout' } },
-      { lancia: true },
-    ]) {
-      const { admin, diario } = adminFinto(opzioni);
-      expect(await togliDallaNewsletter(admin, 'u1'), JSON.stringify(opzioni)).toBeNull();
-      expect(diario.some((d) => d.tabella === 'newsletter_subscribers'), 'la newsletter si ripulisce comunque').toBe(true);
-    }
+  it('se la tabella non c’è ancora la cancellazione va avanti; se la pulizia cade, lo si dice a chi chiama', async () => {
+    const manca = adminFinto({ erroreInviti: { code: 'PGRST205', message: 'Could not find the table' } });
+    expect(await togliDallaNewsletter(manca.admin, 'u1'), 'tabella mancante').toBeNull();
+    expect(manca.diario.some((d) => d.tabella === 'newsletter_subscribers'), 'la newsletter si ripulisce comunque').toBe(true);
+    // Secondo collaudo, 4/12 notte: una pulizia caduta tornava solo nel registro, e con l'account già
+    // chiuso l'email non si ritrovava più. Adesso ferma la cancellazione al ②bis, come la newsletter.
+    const caduta = adminFinto({ erroreInviti: { code: '57014', message: 'timeout' } });
+    expect(await togliDallaNewsletter(caduta.admin, 'u1')).toMatchObject({ tabella: 'collaboratori_del_negozio', colonna: 'email', sopravvive: true });
+    expect(caduta.diario.some((d) => d.tabella === 'newsletter_subscribers'), 'la newsletter si ripulisce comunque').toBe(true);
+    // Il client vero non lancia sugli errori di rete (li restituisce): un lancio è un client ridotto, e non ferma niente.
+    const lancia = adminFinto({ lancia: true });
+    expect(await togliDallaNewsletter(lancia.admin, 'u1')).toBeNull();
   });
 
   it('senza email non si tocca niente', async () => {

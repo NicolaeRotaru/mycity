@@ -24,12 +24,15 @@ export function centesimiDalCampo(testo: string): number | null | undefined {
   return Number.isSafeInteger(cents) && cents <= TETTO_INCASSO_CENTS ? cents : undefined;
 }
 
-/** Gli scontrini: intero da 0 a 100.000. Vuoto → null; altrimenti undefined. */
+/**
+ * Gli scontrini: intero da 0 a 100.000. Vuoto → null; altrimenti undefined. Il punto vale solo come
+ * separatore delle migliaia (seguito da tre cifre): «7.5» non diventa più 75 (secondo collaudo, 4/12).
+ */
 export function scontriniDalCampo(testo: string): number | null | undefined {
-  const t = testo.replace(/[\s .]/g, '');
+  const t = testo.replace(/[\s\u00a0]/g, '');
   if (t === '') return null;
-  if (!/^\d+$/.test(t)) return undefined;
-  const n = Number(t);
+  if (!/^(\d{1,3}(?:\.\d{3})+|\d+)$/.test(t)) return undefined;
+  const n = Number(t.replace(/\./g, ''));
   return n <= TETTO_SCONTRINI ? n : undefined;
 }
 

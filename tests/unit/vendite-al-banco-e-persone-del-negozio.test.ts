@@ -34,6 +34,8 @@ describe('l’incasso al banco scritto nel campo', () => {
     expect(scontriniDalCampo('')).toBeNull();
     expect(scontriniDalCampo('3,5')).toBeUndefined();
     expect(scontriniDalCampo('100001')).toBeUndefined();
+    expect(scontriniDalCampo('7.5'), 'non 75').toBeUndefined();
+    expect(scontriniDalCampo('1.200')).toBe(1200);
   });
   it('il giorno va dal 2020 a oggi, e dev’essere un giorno vero', () => {
     expect(giornoScrivibile('2026-12-04', '2026-12-04')).toBe(true);
@@ -73,5 +75,10 @@ describe('dove si lavora ogni voce', () => {
   it('una voce con l’abbonamento porta agli abbonamenti; la scheda dalla foto spenta da nessuna parte', () => {
     expect(doveSiLavora('sito', 'con_abbonamento')?.href).toBe('/seller/abbonamento');
     expect(doveSiLavora('scheda_dalla_foto', 'non_ancora')).toBeNull();
+  });
+  it('chi non ha ancora venduto va ai prodotti, non a scrivere l’incasso; l’abbonamento non è «il tuo» per chi non ce l’ha', () => {
+    expect(doveSiLavora('vendite_privati', 'a_meta')?.href).toBe('/seller/products');
+    expect(doveSiLavora('vendite_privati', 'dipende_da_te')?.href).toBe('/seller/numeri');
+    expect(doveSiLavora('servizio_pagato', 'a_meta')?.testo).not.toMatch(/il tuo abbonamento/);
   });
 });

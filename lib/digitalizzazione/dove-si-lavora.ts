@@ -24,14 +24,14 @@ export type DoveSiLavora = { href: string; testo: string };
 const DOVE: Record<Voce, DoveSiLavora | null> = {
   sito: { href: CANALI, testo: 'Scrivi l’indirizzo del tuo sito' },
   social: { href: CANALI, testo: 'Scrivi i tuoi profili social' },
-  servizio_pagato: { href: PERCORSO_ABBONAMENTO, testo: 'Guarda il tuo abbonamento' },
+  servizio_pagato: { href: PERCORSO_ABBONAMENTO, testo: 'Apri la pagina dell’abbonamento' },
   vendite_privati: { href: PERCORSO_NUMERI, testo: 'Scrivi quanto incassi in un anno' },
   analisi: { href: '/seller/analytics', testo: 'Apri l’Andamento' },
   vendite_un_percento: { href: PERCORSO_NUMERI, testo: 'Scrivi quanto incassi in un anno' },
   clienti: { href: '/seller/customers', testo: 'Apri i tuoi clienti' },
   gestionale: { href: PERCORSO_VENDITE_AL_BANCO, testo: 'Apri le vendite al banco' },
   scheda_dalla_foto: { href: '/seller/products', testo: 'Apri i tuoi prodotti' },
-  servizio_pagato_avanzato: { href: PERCORSO_ABBONAMENTO, testo: 'Guarda il tuo abbonamento' },
+  servizio_pagato_avanzato: { href: PERCORSO_ABBONAMENTO, testo: 'Apri la pagina dell’abbonamento' },
   collaboratori: { href: PERCORSO_PERSONE, testo: 'Apri le persone del negozio' },
   linea: { href: PERCORSO_NUMERI, testo: 'Scrivi quanto va la tua linea' },
 };
@@ -41,5 +41,8 @@ export function doveSiLavora(voce: Voce, stato: StatoVoce): DoveSiLavora | null 
   if (stato === 'con_abbonamento') return { href: PERCORSO_ABBONAMENTO, testo: 'Guarda gli abbonamenti' };
   // La scheda dalla foto spenta al lancio non ha una pagina dove usarla.
   if (voce === 'scheda_dalla_foto' && stato === 'non_ancora') return null;
+  // Chi non ha ancora venduto non muove la voce scrivendo l'incasso: la muove il primo ordine
+  // (secondo collaudo, 4/12 notte). «Guarda il tuo abbonamento» lo leggeva anche chi non ne ha uno.
+  if (voce === 'vendite_privati' && stato === 'a_meta') return { href: '/seller/products', testo: 'Metti in vendita i tuoi prodotti' };
   return DOVE[voce];
 }

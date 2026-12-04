@@ -22,13 +22,13 @@ const CAMPI: Array<{ chiave: keyof NumeriDichiarati; tipo: TipoCampo; etichetta:
     chiave: 'incassoAnnuoEuro', tipo: 'euro',
     etichetta: 'Quanto incassi in un anno, in euro, IVA compresa',
     aiuto: 'Anche a occhio, come il totale degli scontrini: serve solo per il conto dell’1%.',
-    sbagliato: 'Scrivi un numero in euro, per esempio 150.000.',
+    sbagliato: 'Scrivi un numero in euro, con il punto per le migliaia: per esempio 150.000.',
   },
   {
     chiave: 'lineaMbps', tipo: 'velocita',
     etichetta: 'Quanto va la tua linea, in megabit al secondo',
     aiuto: 'La misuri gratis su misurainternet.it. Con la virgola va bene: 7,5 conta come 7.',
-    sbagliato: 'Scrivi un numero, per esempio 30 oppure 7,5.',
+    sbagliato: 'Scrivi un numero senza punti delle migliaia, per esempio 30, 7,5 oppure 1000.',
   },
   {
     chiave: 'personeCheLavorano', tipo: 'persone',
@@ -41,26 +41,39 @@ const CAMPI: Array<{ chiave: keyof NumeriDichiarati; tipo: TipoCampo; etichetta:
 const comeTesto = (v: number | null) => (v === null ? '' : String(v));
 
 /**
- * Il numero scritto nel campo. Vuoto → null («non lo dico»); qualunque cosa illeggibile → `undefined`,
- * che il modulo ferma prima di spedire (NaN in JSON diventerebbe null, e cancellerebbe il numero di
- * prima in silenzio).
+ * Il numero scritto nel campo. Vuoto → null («non lo dico»); qualunque cosa illeggibile o ambigua →
+ * `undefined`, che il modulo ferma prima di spedire (NaN in JSON diventerebbe null, e cancellerebbe il
+ * numero di prima in silenzio).
  *
- * Il punto seguito da tre cifre è il separatore delle migliaia: «150.000» e «1.000» sono 150000 e
- * 1000. Una virgola, o un punto seguito da un numero di cifre diverso da tre, apre i decimali, che si
- * tolgono (il conto va per difetto): «7,5» e «7.5» megabit sono 7, «150.000,50» euro sono 150000.
- * Le persone sono intere: «2,5» non si accetta.
+ * Gli euro: il punto seguito da tre cifre separa le migliaia («150.000» è 150000); dopo la virgola, o
+ * dopo un punto con una o due cifre, ci sono i centesimi, che si tolgono (il conto va per difetto).
+ * Le persone: come gli euro, ma intere. La linea: niente migliaia, e i decimali si tolgono.
  *
- * 4/12/2026, sera (collaudo) — Prima il punto si toglieva sempre: «7.5» diventava 75 megabit e dava il
- * punto della linea a un'ADSL. E l'errore sulla virgola diceva «senza virgole», spingendo proprio a
- * riscriverlo col punto.
+ * 4/12/2026, notte (secondo collaudo) — Tre cifre dopo la virgola non sono centesimi: «150,000» è la
+ * virgola delle migliaia all'inglese, o quella della tastiera del telefono, e voleva dire 150.000.
+ * Prima si leggeva 150 euro, e un incasso più basso del vero regalava due punti (le vendite online
+ * superavano l'1%). E sulla linea un punto con tre cifre è ambiguo: «7.523» può essere 7,5 o 7523, e
+ * «2.500» un'offerta da 2,5 giga. Non si indovina: si chiede di scriverlo senza ambiguità.
  */
 export function numeroDalCampo(testo: string, tipo: TipoCampo = 'euro'): number | null | undefined {
   const t = testo.replace(/[\s\u00a0']/g, '');
   if (t === '') return null;
+  if (tipo === 'velocita') {
+    const v = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(t);
+    return v ? Number(v[1]) : undefined;
+  }
   const m = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:[.,](\d+))?$/.exec(t);
   if (!m) return undefined;
-  if (m[2] !== undefined && tipo === 'persone') return undefined;
+  if (m[2] !== undefined && (tipo === 'persone' || m[2].length > 2)) return undefined;
   return Number(m[1].replace(/\./g, ''));
+}
+
+/** Come la pagina ha capito il numero: si legge sotto il campo mentre si scrive. */
+export function numeroCapito(n: number, tipo: TipoCampo): string {
+  const cifra = n.toLocaleString('it-IT');
+  if (tipo === 'euro') return `Leggo: ${cifra} euro in un anno.${n < 1000 ? ' È giusto? Le migliaia si scrivono col punto: 150.000.' : ''}`;
+  if (tipo === 'velocita') return `Leggo: ${cifra} megabit al secondo.`;
+  return `Leggo: ${cifra} ${n === 1 ? 'persona' : 'persone'}.`;
 }
 
 export default function NumeriDelNegozio({ dichiarati }: { dichiarati: NumeriDichiarati | null }) {
@@ -110,10 +123,16 @@ export default function NumeriDelNegozio({ dichiarati }: { dichiarati: NumeriDic
             value={valori[chiave]}
             onChange={(e) => setValori((v) => ({ ...v, [chiave]: e.target.value }))}
             aria-invalid={errori[chiave] ? true : undefined}
-            aria-describedby={`numeri-${chiave}-aiuto`}
+            aria-describedby={`numeri-${chiave}-aiuto numeri-${chiave}-capito`}
             className="mt-1 w-full max-w-60 rounded-lg border border-cream-300 px-2 py-1 text-sm min-h-11 md:min-h-0"
           />
           <p id={`numeri-${chiave}-aiuto`} className="text-xs text-ink-500">{errori[chiave] ?? aiuto}</p>
+          {(() => {
+            const capito = numeroDalCampo(valori[chiave], tipo);
+            return typeof capito === 'number' && !errori[chiave] ? (
+              <p id={`numeri-${chiave}-capito`} data-testid={`numeri-${chiave}-capito`} className="text-xs font-semibold text-ink-700">{numeroCapito(capito, tipo)}</p>
+            ) : null;
+          })()}
         </div>
       ))}
       <div>

@@ -36,10 +36,14 @@ function senzaFormula(testo: string): string {
   return COMINCIA_COME_FORMULA.test(testo) ? `'${testo}` : testo;
 }
 
-/** Tra virgolette se serve (separatore, virgolette, a capo); le virgolette dentro si raddoppiano. */
+/**
+ * Tra virgolette se serve (separatore, virgolette, a capo); le virgolette dentro si raddoppiano. Anche
+ * con una virgola: un programma che separa con la virgola (Excel in inglese, Numbers) apriva una cella
+ * nuova a metà nome, e «Mario,=HYPERLINK(…)» diventava una formula (secondo collaudo, 4/12 notte).
+ */
 function campo(valore: string): string {
   const v = senzaFormula(valore);
-  return /[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  return /[;,"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
 /** 12,5 → «12,50»: la virgola dei decimali, senza separatore delle migliaia (Excel lo legge come numero). */

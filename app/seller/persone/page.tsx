@@ -28,6 +28,7 @@ export default function PaginaPersone() {
   const [email, setEmail] = useState('');
   const [erroreCampo, setErroreCampo] = useState<string | null>(null);
 
+  const [annuncio, setAnnuncio] = useState('');
   const aggiungi = useMutation({
     mutationFn: async () => {
       const pulita = emailPulita(email);
@@ -38,7 +39,9 @@ export default function PaginaPersone() {
       setErroreCampo(null);
       await aggiungiPersona(pulita);
     },
+    onMutate: () => setAnnuncio(''),
     onSuccess: () => {
+      setAnnuncio(`Aggiunta all’elenco: ${emailPulita(email)}.`);
       setEmail('');
       void qc.invalidateQueries({ queryKey: CHIAVE_PERSONE });
     },
@@ -51,25 +54,30 @@ export default function PaginaPersone() {
   const persone = lettura.data?.persone ?? [];
   const pieno = persone.length >= TETTO_INVITI;
   const dichiarate = fondamenta.data?.dichiarati?.personeCheLavorano ?? null;
+  // «Non ci hai ancora detto…» solo quando i numeri si sono letti davvero (secondo collaudo, 4/12 notte).
+  const numeriLetti = fondamenta.isSuccess && fondamenta.data?.numeriDisponibili === true;
   const erroreAggiungi = aggiungi.isError && !erroreCampo ? messaggioErroreInvito(aggiungi.error as { code?: string; message?: string }) : null;
 
   return (
     <div className="container mx-auto max-w-2xl px-4 py-f3">
       <h1 className="font-serif text-2xl font-bold text-ink-900">Persone del negozio</h1>
       <p className="mt-f1 text-sm text-ink-600">
-        Scrivi qui chi lavora con te. Serve alla voce «più di metà di chi lavora usa internet per il lavoro», una delle{' '}
+        Scrivi qui chi lavora con te. Servirà alla voce «più di metà di chi lavora usa internet per il lavoro», una delle{' '}
         <Link href={PERCORSO_DODICI_VOCI + '#collaboratori'} className="font-semibold underline underline-offset-2">12 voci</Link>.
+        Oggi l’elenco non cambia ancora il conto: conteranno le persone che entrano nel pannello, quando sarà possibile.
       </p>
       <p className="mt-f2 rounded-xl border border-amber-200 bg-amber-50 p-f2 text-sm text-ink-800" data-testid="persone-avviso">
         Per ora è solo un elenco: <strong>nessuno riceve un’email</strong> e nessuno entra ancora nel tuo pannello. Quando sarà possibile farli entrare, te lo diremo noi.
       </p>
-      <p className="mt-f2 text-sm text-ink-700">
-        {dichiarate === null ? (
-          <>Non ci hai ancora detto quante persone lavorano nella tua attività: <Link href={PERCORSO_NUMERI} className="font-semibold underline underline-offset-2">scrivilo nei tuoi numeri</Link>.</>
-        ) : (
-          <>Nei tuoi numeri hai scritto che lavorate in {dichiarate}. <Link href={PERCORSO_NUMERI} className="font-semibold underline underline-offset-2">Cambialo</Link>.</>
-        )}
-      </p>
+      {numeriLetti && (
+        <p className="mt-f2 text-sm text-ink-700" data-testid="persone-dichiarate">
+          {dichiarate === null ? (
+            <>Non ci hai ancora detto quante persone lavorano nella tua attività: <Link href={PERCORSO_NUMERI} className="font-semibold underline underline-offset-2">scrivilo nei tuoi numeri</Link>.</>
+          ) : (
+            <>Nei tuoi numeri hai scritto che lavorate in {dichiarate}. <Link href={PERCORSO_NUMERI} className="font-semibold underline underline-offset-2">Cambialo</Link>.</>
+          )}
+        </p>
+      )}
 
       {lettura.isLoading ? (
         <p className="mt-f3 text-sm text-ink-600" role="status">Leggo l’elenco…</p>
@@ -117,6 +125,8 @@ export default function PaginaPersone() {
             </div>
           </form>
 
+          {/* Sempre a pagina, anche vuoto: un lettore di schermo annuncia quello che ci cambia dentro. */}
+          <p role="status" className="mt-f1 text-xs font-semibold text-olive-700" data-testid="persone-annuncio">{annuncio}</p>
           <h2 className="mt-f3 text-base font-bold text-ink-900">L’elenco ({persone.length} su {TETTO_INVITI})</h2>
           {persone.length === 0 ? (
             <p className="mt-f1 text-sm text-ink-600" data-testid="persone-vuoto">Nessuno, per ora. Se lavori da solo, non serve scrivere niente: basta il tuo numero nei tuoi numeri.</p>
@@ -127,7 +137,10 @@ export default function PaginaPersone() {
                   <span className="min-w-0 break-all text-sm text-ink-900">
                     {p.email} <span className="text-xs font-semibold text-ink-500">· {ETICHETTA_STATO[p.stato]}</span>
                   </span>
-                  {p.stato !== 'archiviato' ? (
+                  {p.stato === 'archiviato' && p.collaboratore_id ? (
+                    // Era entrata nel pannello: il database non la rimette fra gli inviti (secondo collaudo, 4/12 notte).
+                    <span className="text-xs text-ink-500">Archiviata</span>
+                  ) : p.stato !== 'archiviato' ? (
                     <button
                       type="button"
                       disabled={cambia.isPending}

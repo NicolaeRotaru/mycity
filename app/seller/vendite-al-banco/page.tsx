@@ -12,7 +12,8 @@ import { centesimiDalCampo, euroDaCentesimi, giornoLeggibile, giornoScrivibile, 
  * LA PAGINA «VENDITE AL BANCO» — 4/12/2026, notte.
  *
  * Nicola: «crea anche tutte le pagine dentro la pagina del venditore». La voce europea del gestionale
- * vuole le vendite del negozio in un posto solo, banco e online insieme. La tabella c'è dalla
+ * vuole le vendite del negozio in un posto solo, banco e online insieme: questa pagina oggi mostra
+ * solo il banco, e non promette altro (secondo collaudo, 4/12 notte). La tabella c'è dalla
  * migrazione 999zq; questa è la sua pagina. Oggi il negozio scrive a mano l'incasso del giorno, se
  * vuole: è facoltativo, e lo dice. La voce conta solo quando le vendite arrivano dalla cassa
  * telematica (origine «cassa», scritta dal server): scritte a mano non bastano, perché le scrive il
@@ -30,6 +31,9 @@ export default function PaginaVenditeAlBanco() {
   const [incasso, setIncasso] = useState('');
   const [scontrini, setScontrini] = useState('');
   const [errori, setErrori] = useState<{ giorno?: string; incasso?: string; scontrini?: string }>({});
+  // «Salvato.» vive in una zona sempre a pagina (un lettore di schermo la annuncia) e sparisce appena si
+  // riscrive un campo: prima restava a video anche dopo (secondo collaudo, 4/12 notte).
+  const [salvato, setSalvato] = useState(false);
 
   const salva = useMutation({
     mutationFn: async () => {
@@ -40,10 +44,17 @@ export default function PaginaVenditeAlBanco() {
       if (totaleCents === null || totaleCents === undefined) nuovi.incasso = 'Scrivi quanto hai incassato, per esempio 450 oppure 450,50.';
       if (quanti === undefined) nuovi.scontrini = 'Scrivi un numero intero, oppure lascialo vuoto.';
       setErrori(nuovi);
-      if (Object.keys(nuovi).length > 0) throw new Error('Controlla i campi segnati.');
+      const primo = (['giorno', 'incasso', 'scontrini'] as const).find((k) => nuovi[k]);
+      if (primo) {
+        // Il cursore va sul primo campo sbagliato, dove c'è la frase che spiega.
+        document.getElementById(`banco-${primo}`)?.focus();
+        throw new Error('Controlla i campi segnati.');
+      }
       await salvaVenditaAlBanco({ giorno, totaleCents: totaleCents as number, scontrini: quanti ?? null });
     },
+    onMutate: () => setSalvato(false),
     onSuccess: () => {
+      setSalvato(true);
       setIncasso('');
       setScontrini('');
       void qc.invalidateQueries({ queryKey: CHIAVE_VENDITE_AL_BANCO });
@@ -52,13 +63,23 @@ export default function PaginaVenditeAlBanco() {
 
   const righe = lettura.data?.righe ?? [];
   const giaScritto = righe.some((r) => r.giorno === giorno && r.origine === 'a_mano');
-  const ultimi30 = righe.filter((r) => r.giorno >= giornoDiPiacenza(30)).reduce((t, r) => t + r.totale_cents, 0);
+  // Un giorno solo una volta: se c'è la riga della cassa vince lei, e quella scritta a mano non si somma
+  // (secondo collaudo, 4/12 notte: 500 € a mano più gli stessi 500 € dalla cassa facevano 1.000 €).
+  // Oggi più i 29 giorni prima: trenta giorni, non trentuno.
+  const da30 = giornoDiPiacenza(29);
+  const perGiorno = new Map<string, { cents: number; cassa: boolean }>();
+  for (const r of righe) {
+    if (r.giorno < da30) continue;
+    const prima = perGiorno.get(r.giorno);
+    if (!prima || (r.origine === 'cassa' && !prima.cassa)) perGiorno.set(r.giorno, { cents: r.totale_cents, cassa: r.origine === 'cassa' });
+  }
+  const ultimi30 = [...perGiorno.values()].reduce((t, g) => t + g.cents, 0);
 
   return (
     <div className="container mx-auto max-w-2xl px-4 py-f3">
       <h1 className="font-serif text-2xl font-bold text-ink-900">Vendite al banco</h1>
       <p className="mt-f1 text-sm text-ink-600">
-        Se vuoi, scrivi qui quanto incassi al banco giorno per giorno: così vedi in un posto solo il negozio e le vendite online. È facoltativo.
+        Se vuoi, scrivi qui quanto incassi al banco giorno per giorno, e qui sotto ritrovi il conto degli ultimi giorni. È facoltativo.
       </p>
       <p className="mt-f1 text-sm text-ink-600">
         Per la voce europea del gestionale (una delle{' '}
@@ -92,7 +113,7 @@ export default function PaginaVenditeAlBanco() {
                 min="2020-01-01"
                 max={oggi}
                 value={giorno}
-                onChange={(e) => setGiorno(e.target.value)}
+                onChange={(e) => { setGiorno(e.target.value); setSalvato(false); }}
                 aria-invalid={errori.giorno ? true : undefined}
                 aria-describedby="banco-giorno-aiuto"
                 className="mt-1 rounded-lg border border-cream-300 px-2 py-1 text-sm min-h-11 md:min-h-0"
@@ -108,7 +129,7 @@ export default function PaginaVenditeAlBanco() {
                 inputMode="decimal"
                 autoComplete="off"
                 value={incasso}
-                onChange={(e) => setIncasso(e.target.value)}
+                onChange={(e) => { setIncasso(e.target.value); setSalvato(false); }}
                 aria-invalid={errori.incasso ? true : undefined}
                 aria-describedby="banco-incasso-aiuto"
                 className="mt-1 w-full max-w-60 rounded-lg border border-cream-300 px-2 py-1 text-sm min-h-11 md:min-h-0"
@@ -122,7 +143,7 @@ export default function PaginaVenditeAlBanco() {
                 inputMode="numeric"
                 autoComplete="off"
                 value={scontrini}
-                onChange={(e) => setScontrini(e.target.value)}
+                onChange={(e) => { setScontrini(e.target.value); setSalvato(false); }}
                 aria-invalid={errori.scontrini ? true : undefined}
                 aria-describedby="banco-scontrini-aiuto"
                 className="mt-1 w-full max-w-40 rounded-lg border border-cream-300 px-2 py-1 text-sm min-h-11 md:min-h-0"
@@ -133,7 +154,7 @@ export default function PaginaVenditeAlBanco() {
               <button type="submit" disabled={salva.isPending} className="rounded-lg bg-primary-700 px-4 py-1.5 text-sm font-bold text-white min-h-11 md:min-h-0 disabled:opacity-60">
                 {salva.isPending ? 'Salvo…' : 'Salva il giorno'}
               </button>
-              {salva.isSuccess && <span role="status" className="ml-f1 text-xs font-semibold text-olive-700">Salvato.</span>}
+              <span role="status" className="ml-f1 text-xs font-semibold text-olive-700">{salvato ? 'Salvato.' : ''}</span>
               {salva.isError && (
                 <p role="alert" className="mt-f1 text-xs text-red-700">
                   {Object.keys(errori).length > 0 ? 'Controlla i campi segnati.' : 'Non sono riuscito a salvare. Riprova fra poco.'}

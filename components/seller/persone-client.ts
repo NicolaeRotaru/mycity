@@ -14,7 +14,7 @@ import { emailPulita, type StatoPersona } from '@/lib/digitalizzazione/persone-d
 
 export const CHIAVE_PERSONE = ['seller', 'persone-del-negozio'] as const;
 
-export type Persona = { id: string; email: string; stato: StatoPersona; invitato_il: string };
+export type Persona = { id: string; email: string; stato: StatoPersona; invitato_il: string; collaboratore_id: string | null };
 export type PersoneDelNegozio = { disponibili: boolean; persone: Persona[] };
 
 async function chiSono(): Promise<string> {
@@ -27,7 +27,7 @@ export async function leggiPersone(): Promise<PersoneDelNegozio> {
   const sellerId = await chiSono();
   const { data, error } = await supabase
     .from('collaboratori_del_negozio')
-    .select('id, email, stato, invitato_il')
+    .select('id, email, stato, invitato_il, collaboratore_id')
     .eq('seller_id', sellerId)
     .order('invitato_il', { ascending: true });
   if (error) {

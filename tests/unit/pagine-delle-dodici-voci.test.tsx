@@ -107,6 +107,47 @@ describe('la pagina «I tuoi numeri»', () => {
   }, 120000);
 });
 
+describe('i numeri, dopo il secondo collaudo (4/12 notte)', () => {
+  it('una lettura caduta non si presenta come «non ancora attiva»', async () => {
+    const P = (await monta('app/seller/numeri/page.tsx')).default as Pagina;
+    g.__DATI_QUERY__ = { numeriDisponibili: false, numeriNonLetti: true, nonLette: true, haVenduto: null, dichiarati: null, fondamenta: vuote };
+    const s = accendi(P);
+    await aspetta(() => /I tuoi numeri/.test(testoVisibile(s.radice)));
+    const nonLetti = s.radice.querySelector('[data-testid="numeri-non-letti"]');
+    const nonAttiva = s.radice.querySelector('[data-testid="numeri-non-attivi"]');
+    s.smonta();
+    expect(nonLetti).not.toBeNull();
+    expect(nonAttiva).toBeNull();
+  }, 120000);
+
+  it('sotto il campo si legge il numero capito; «150,000» euro si ferma, non diventa 150', async () => {
+    const P = (await monta('app/seller/numeri/page.tsx')).default as Pagina;
+    g.__DATI_QUERY__ = { numeriDisponibili: true, numeriNonLetti: false, nonLette: false, haVenduto: true, dichiarati: { incassoAnnuoEuro: null, lineaMbps: null, personeCheLavorano: null }, fondamenta: vuote };
+    g.__MUTAZIONI_VERE__ = true;
+    g.__MUTAZIONI_IN_VOLO__ = [];
+    const s = accendi(P);
+    await aspetta(() => !!s.radice.querySelector('[data-testid="numeri-del-negozio"]'));
+    await act(async () => { scrivi(s.radice.querySelector('#numeri-incassoAnnuoEuro') as HTMLInputElement, '150.000'); });
+    const capito = s.radice.querySelector('[data-testid="numeri-incassoAnnuoEuro-capito"]')?.textContent ?? '';
+    await act(async () => { scrivi(s.radice.querySelector('#numeri-incassoAnnuoEuro') as HTMLInputElement, '150'); });
+    const basso = s.radice.querySelector('[data-testid="numeri-incassoAnnuoEuro-capito"]')?.textContent ?? '';
+    await act(async () => { scrivi(s.radice.querySelector('#numeri-incassoAnnuoEuro') as HTMLInputElement, '150,000'); });
+    const ambiguo = s.radice.querySelector('[data-testid="numeri-incassoAnnuoEuro-capito"]');
+    // Il finto di react-query non tiene l'errore della scrittura: si guarda che non parta niente verso il server.
+    const spedite: unknown[] = [];
+    const fetchVero = globalThis.fetch;
+    globalThis.fetch = (async (...a: unknown[]) => { spedite.push(a); return new Response('{}'); }) as typeof fetch;
+    await act(async () => { (s.radice.querySelector('[data-testid="numeri-del-negozio"]') as HTMLFormElement).requestSubmit(); });
+    await act(async () => { await Promise.allSettled(g.__MUTAZIONI_IN_VOLO__ as Promise<unknown>[]); });
+    globalThis.fetch = fetchVero;
+    s.smonta();
+    expect(capito).toMatch(/Leggo: 150\.000 euro/);
+    expect(basso, 'sotto i mille euro chiede se è giusto').toMatch(/È giusto\?/);
+    expect(ambiguo, '«150,000» non si legge come un numero').toBeNull();
+    expect(spedite, '«150,000» non arriva al server').toEqual([]);
+  }, 120000);
+});
+
 describe('la pagina «Vendite al banco»', () => {
   it('dice chiaro che a mano non vale per il gestionale, mostra i giorni e il totale dei 30 giorni', async () => {
     const P = (await monta('app/seller/vendite-al-banco/page.tsx')).default as Pagina;
@@ -126,7 +167,9 @@ describe('la pagina «Vendite al banco»', () => {
     s.smonta();
     expect(t).toMatch(/quelle scritte a mano no/);
     expect(righe).toBe(2);
-    expect(t).toMatch(/550,50/);
+    // Lo stesso giorno a mano e dalla cassa: vince la cassa, non si sommano (secondo collaudo, 4/12 notte).
+    expect(t).toMatch(/100,00/);
+    expect(t).not.toMatch(/550,50/);
     expect(t).toMatch(/Scritto da te/);
     expect(t).toMatch(/Dalla cassa/);
     expect(aiuto, 'oggi è già scritto: salvando si aggiorna').toMatch(/già scritto/);
@@ -186,6 +229,30 @@ describe('la pagina «Persone del negozio»', () => {
     expect(t).toMatch(/2 su 20/);
     expect(bottoni.join(' ')).not.toMatch(/Elimina|Cancella/);
     expect(scritto).toEqual([{ id: 'p1', stato: 'archiviato' }]);
+  }, 120000);
+
+  it('se i numeri non si leggono non dice «non ci hai ancora detto»; una persona entrata non torna fra gli inviti', async () => {
+    const P = (await monta('app/seller/persone/page.tsx')).default as Pagina;
+    g.__DATI_QUERY__ = (o: { queryKey?: unknown[] }) =>
+      chiave(o).includes('persone')
+        ? { disponibili: true, persone: [
+            { id: 'p1', email: 'marta@forno.it', stato: 'archiviato', invitato_il: '2026-12-04T20:00:00Z', collaboratore_id: 'u-marta' },
+            { id: 'p2', email: 'luca@forno.it', stato: 'archiviato', invitato_il: '2026-12-04T20:01:00Z', collaboratore_id: null },
+          ] }
+        : undefined;
+    g.__ESITO_QUERY__ = (o: { queryKey?: unknown[] }) => (chiave(o).includes('dodici-voci') ? { isError: true, isSuccess: false } : undefined);
+    const s = accendi(P);
+    await aspetta(() => !!s.radice.querySelector('[data-testid="persone-elenco"]'));
+    const t = testoVisibile(s.radice);
+    const marta = s.radice.querySelector('[data-testid="persone-elenco"] li:nth-child(1) button');
+    const luca = s.radice.querySelector('[data-testid="persone-elenco"] li:nth-child(2) button')?.textContent ?? '';
+    const annuncio = s.radice.querySelector('[data-testid="persone-annuncio"]');
+    s.smonta();
+    expect(t).not.toMatch(/Non ci hai ancora detto/);
+    expect(t).toMatch(/non cambia ancora il conto/);
+    expect(marta, 'era entrata nel pannello: niente «Rimetti»').toBeNull();
+    expect(luca).toMatch(/Rimetti/);
+    expect(annuncio?.getAttribute('role')).toBe('status');
   }, 120000);
 
   it('un’email scritta male si ferma sul campo; a venti persone il campo si chiude', async () => {

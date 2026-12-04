@@ -61,6 +61,9 @@ describe('la lista dei clienti per Excel', () => {
     const righe = csv.slice(1).split('\r\n');
     for (const r of righe.slice(1, 6)) expect(r.startsWith(`'`), JSON.stringify(r)).toBe(true);
     expect(righe[6].startsWith('Mario = Rossi;'), 'un uguale in mezzo al nome non è una formula').toBe(true);
+    // Una virgola nel nome: tra virgolette, così anche un programma che separa con la virgola tiene una cella sola.
+    const conVirgola = csvDeiClienti([riga({ fullName: 'Mario,=HYPERLINK(1)' })]).split('\r\n')[1];
+    expect(conVirgola.startsWith('"Mario,=HYPERLINK(1)";')).toBe(true);
   });
 
   it('punto e virgola, virgolette e a capo dentro una nota restano nella sua cella', () => {
@@ -115,6 +118,10 @@ describe('i numeri scritti nel modulo', () => {
   it('i centesimi dell’incasso si tolgono: il conto va per difetto', () => {
     expect(numeroDalCampo('150.000,50', 'euro')).toBe(150000);
     expect(numeroDalCampo('150000,50', 'euro')).toBe(150000);
+    // Tre cifre dopo la virgola non sono centesimi: «150,000» voleva dire 150.000 (secondo collaudo).
+    expect(numeroDalCampo('150,000', 'euro')).toBeUndefined();
+    expect(numeroDalCampo('150.000,500', 'euro')).toBeUndefined();
+    expect(numeroDalCampo('150,5', 'euro')).toBe(150);
   });
   // Collaudo del 4/12, sera: «7.5» diventava 75 megabit e dava il punto della linea a un'ADSL.
   it('la velocità con la virgola o col punto è un decimale, e si arrotonda per difetto', () => {
@@ -122,7 +129,11 @@ describe('i numeri scritti nel modulo', () => {
     expect(numeroDalCampo('7.5', 'velocita')).toBe(7);
     expect(numeroDalCampo('29.5', 'velocita')).toBe(29);
     expect(numeroDalCampo('12.34', 'velocita')).toBe(12);
-    expect(numeroDalCampo('1.000', 'velocita'), 'un giga scritto coi punti delle migliaia').toBe(1000);
+    // Secondo collaudo, 4/12 notte: sulla linea un punto con tre cifre è ambiguo («7.523»: 7,5 o 7523?).
+    expect(numeroDalCampo('1.000', 'velocita'), 'ambiguo: si chiede di scriverlo senza punto').toBeUndefined();
+    expect(numeroDalCampo('7.523', 'velocita')).toBeUndefined();
+    expect(numeroDalCampo('7,523', 'velocita')).toBeUndefined();
+    expect(numeroDalCampo('1000', 'velocita')).toBe(1000);
     expect(numeroDalCampo('100', 'velocita')).toBe(100);
   });
   it('le persone sono intere', () => {

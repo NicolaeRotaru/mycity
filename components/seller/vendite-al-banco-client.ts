@@ -22,7 +22,7 @@ export async function leggiVenditeAlBanco(): Promise<VenditeAlBanco> {
   const { data, error } = await supabase
     .from('vendite_al_banco')
     .select('giorno, origine, totale_cents, scontrini')
-    .gte('giorno', giornoDiPiacenza(GIORNI_MOSTRATI))
+    .gte('giorno', giornoDiPiacenza(GIORNI_MOSTRATI - 1))
     .order('giorno', { ascending: false })
     .limit(GIORNI_MOSTRATI * 2);
   if (error) {

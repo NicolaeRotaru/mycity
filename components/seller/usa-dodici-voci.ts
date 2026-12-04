@@ -59,5 +59,5 @@ export function useDodiciVoci(opzioni: { haVenduto?: boolean | null; moduloSotto
     // «Scrivi qui sotto» solo se qui sotto il modulo c'è davvero.
     moduloNumeri: opzioni.moduloSotto && lettura?.numeriDisponibili === true,
   });
-  return { pronto: true, voci, lettura, canaliNonLetti: canali.isError, datiNonLetti: fondamenta.isError || lavoro.isError };
+  return { pronto: true, voci, lettura, canaliNonLetti: canali.isError, datiNonLetti: fondamenta.isError || lavoro.isError || lettura?.nonLette === true };
 }
