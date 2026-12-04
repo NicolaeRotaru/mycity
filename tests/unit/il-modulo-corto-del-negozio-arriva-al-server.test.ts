@@ -133,7 +133,8 @@ describe('il modulo corto arriva al server', () => {
   it('la richiesta con i soli dati per riconoscere l attività entra', async () => {
     const r = await chiama(POST, corto);
     expect(r.status).toBe(200);
-    expect(stato.scritture).toHaveLength(1);
+    // 4/12/2026 — Dopo la richiesta si scrive anche il «sì su MyCity» (tests/unit/chi-si-iscrive-da-sell-si-vede-in-vetrina.test.ts): qui si contano le richieste.
+    expect(stato.scritture.filter((s) => 'role' in s)).toHaveLength(1);
     expect(stato.scritture[0]).toMatchObject({
       store_name: 'Bar Roma',
       business_vat_number: '01234567897',

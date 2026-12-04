@@ -16,6 +16,7 @@ import { cittaDallIndirizzo, indiziDelTitolare, inviaNuovaAttivitaAlFlusso } fro
 import { dentroLAreaServita, FRASE_NEGOZIO_FUORI_AREA } from '@/lib/ordini/zona-di-consegna';
 import { RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO } from '@/lib/admin/regole-approvazione';
 import { portatoreValido } from '@/lib/portatori';
+import { leggiSceltaMyCity, segnaSuMyCity } from '@/lib/agenzia/solo-mycity';
 
 export const runtime = 'nodejs';
 
@@ -205,6 +206,61 @@ async function salvaIlPortatore(
   }
 }
 
+/**
+ * Ha un abbonamento ai servizi in corso? Stessa domanda di `negozio_in_vetrina` (999zm) e di `abbonamentoInCorso` in
+ * app/api/agente/aggiungi: una riga di `abbonamenti_servizi` in 'active' o 'past_due'.
+ * Se la lettura cade vale «sì»: così si scrive solo `su_mycity`, che basta alla vetrina, e non si aprono scheda e
+ * pagella (che sono a pagamento) a chi forse un abbonamento ce l'ha già.
+ */
+async function abbonamentoInCorso(admin: ReturnType<typeof getAdminSupabase>, userId: string): Promise<boolean> {
+  try {
+    const { data, error } = await admin
+      .from('abbonamenti_servizi')
+      .select('id')
+      .eq('seller_id', userId)
+      .in('stato', ['active', 'past_due'])
+      .limit(1);
+    if (error) {
+      logger.warn('[seller-apply] abbonamento non letto: segno su MyCity senza aprire scheda e pagella', { userId, message: error.message });
+      return true;
+    }
+    return (data ?? []).length > 0;
+  } catch (errore) {
+    logger.warn('[seller-apply] abbonamento non letto: segno su MyCity senza aprire scheda e pagella', { userId, errore });
+    return true;
+  }
+}
+
+/**
+ * 4/12/2026 — CHI CHIEDE DI VENDERE DA /sell HA SCELTO MYCITY.
+ *
+ * La vetrina (`negozio_in_vetrina`, migrazione 999zm) mostra un negozio approvato solo se ha `su_mycity` vero,
+ * `visibile_senza_abbonamento` vero o un abbonamento in corso. Questa rotta non scriveva nessuno dei tre, e nemmeno
+ * l'approvazione dello staff: un negozio iscritto da qui e approvato restava nascosto, e in cruscotto leggeva «La tua
+ * vetrina non è ancora visibile… Scegli un abbonamento». Ma MyCity è gratis (Nicola, 1/12, lib/agenzia/solo-mycity.ts).
+ *
+ * Si scrive il «sì» come lo scrive l'agente: senza abbonamento è «Solo MyCity», con un abbonamento solo `su_mycity`.
+ * Solo se nessuno l'ha ancora detto: un sì o un no già scritti (dall'agente, o dal titolare sul link) non si toccano,
+ * e nemmeno quando la lettura cade, perché allora non si sa. Senza la colonna della 999zm ci pensa `segnaSuMyCity`.
+ * Come il portatore: la richiesta è già salvata, quindi niente qui la fa fallire; un errore va nel log.
+ */
+async function segnaCheHaSceltoMyCity(admin: ReturnType<typeof getAdminSupabase>, userId: string): Promise<void> {
+  try {
+    const prima = await leggiSceltaMyCity(admin, userId);
+    if (!prima.letta) {
+      logger.warn('[seller-apply] scelta su MyCity non letta: non la scrivo, per non coprirne una già fatta', { userId });
+      return;
+    }
+    if (prima.suMyCity !== null) return;
+    const scritto = await segnaSuMyCity(admin, userId, true, { conAbbonamento: await abbonamentoInCorso(admin, userId) });
+    if (!scritto) {
+      logger.warn('[seller-apply] «sì su MyCity» non scritto: approvato, il negozio resterebbe nascosto senza abbonamento', { userId });
+    }
+  } catch (errore) {
+    logger.warn('[seller-apply] «sì su MyCity» non scritto', { userId, errore });
+  }
+}
+
 export const POST = withAuthRateLimit(
   { name: 'seller-apply', max: 10, windowMs: 60_000 },
   async ({ user, req }) => {
@@ -356,6 +412,8 @@ export const POST = withAuthRateLimit(
 
     // La richiesta è dentro: ora, e solo ora, si prova a segnare chi ha mandato il negozio.
     await salvaIlPortatore(admin, user.id, f.portatore);
+    // E chi chiede di vendere ha scelto MyCity: approvato, si vede anche senza abbonamento.
+    await segnaCheHaSceltoMyCity(admin, user.id);
 
     // L'accettazione dei Termini va a verbale con la versione del testo, come
     // alla registrazione: senza la riga, appena approvato il negozio si vedeva

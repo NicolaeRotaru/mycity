@@ -87,7 +87,8 @@ describe('POST /api/seller/apply', () => {
   it('un cliente diventa negozio in attesa, con la partita IVA salvata', async () => {
     const r = await invia(modulo);
     expect(r.status).toBe(200);
-    expect(stato.scritture).toHaveLength(1);
+    // 4/12/2026 — Dopo la richiesta si scrive anche il «sì su MyCity» (tests/unit/chi-si-iscrive-da-sell-si-vede-in-vetrina.test.ts): qui si contano le richieste.
+    expect(stato.scritture.filter((s) => 'role' in s)).toHaveLength(1);
     const v = stato.scritture[0];
     expect(v.role).toBe('seller');
     expect(v.approval_status).toBe('pending');

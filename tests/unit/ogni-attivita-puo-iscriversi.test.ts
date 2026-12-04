@@ -94,7 +94,8 @@ describe('ogni attività può iscriversi', () => {
   it('un bar si iscrive e resta un bar', async () => {
     const r = await invia(modulo);
     expect(r.status).toBe(200);
-    expect(stato.scritture).toHaveLength(1);
+    // 4/12/2026 — Dopo la richiesta si scrive anche il «sì su MyCity» (tests/unit/chi-si-iscrive-da-sell-si-vede-in-vetrina.test.ts): qui si contano le richieste.
+    expect(stato.scritture.filter((s) => 'role' in s)).toHaveLength(1);
     expect(stato.scritture[0].business_type).toBe('bar');
     expect(stato.scritture[0].business_type_detail).toBeNull();
     expect(stato.scritture[0].role).toBe('seller');
@@ -129,7 +130,8 @@ describe('ogni attività può iscriversi', () => {
     stato.colonnaMancante = true;
     const r = await invia(modulo);
     expect(r.status).toBe(200);
-    expect(stato.scritture).toHaveLength(2);
+    // 4/12/2026 — Dopo la richiesta si scrive anche il «sì su MyCity» (tests/unit/chi-si-iscrive-da-sell-si-vede-in-vetrina.test.ts): qui si contano le richieste.
+    expect(stato.scritture.filter((s) => 'role' in s)).toHaveLength(2);
     expect('business_type' in stato.scritture[1]).toBe(false);
     expect(stato.scritture[1].role).toBe('seller');
   });
