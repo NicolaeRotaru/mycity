@@ -9,6 +9,7 @@ describe('59 — la frase del canone quando l abbonamento si accende', () => {
     expect(f).toMatch(/primo incasso/);
   });
   it('spento resta come oggi', () => {
-    expect(frasePrezzoNegozi(false)).toContain('Nessun canone finché non incassi con MyCity.');
+    // 4/12/2026 — Dal 2/12 stare su MyCity è gratis: nessun canone che arrivi dopo il primo incasso.
+    expect(frasePrezzoNegozi(false)).toContain('Stare su MyCity è gratis, senza canone.');
   });
 });
