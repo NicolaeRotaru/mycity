@@ -19,9 +19,11 @@ import { dodiciVoci, SOGLIA_LIVELLO_BASE, type StatoVoce } from '@/lib/digitaliz
  * sola. Se il negozio ha già venduto lo dice la dashboard (`haVenduto`), che ha appena contato gli
  * ordini con la definizione unica del fatturato.
  *
- * Se una lettura non riesce, il riquadro non inventa: senza l'abbonamento non disegna niente (un
- * punto in meno detto per sbaglio è un invito a pagare un servizio che il negozio ha già); senza i
- * canali conta come se non li avesse scritti, e lo dice in fondo.
+ * Se una lettura non riesce, il riquadro non inventa: se la lettura dell'abbonamento fallisce non
+ * disegna niente (un punto in meno detto per sbaglio è un invito a pagare un servizio che il negozio
+ * ha già); senza i canali conta come se non li avesse scritti, e lo dice in fondo. Limite noto: se è
+ * il server a non riuscire a leggere la tabella degli abbonamenti, risponde «nessun abbonamento»
+ * senza errore (lib/agenzia/leggi-preventivo.ts), e qui non si può distinguere.
  *
  * Armonia (skill `armonia`, il passo in avanti): spazi di Fibonacci (`p-f3`, `gap-f2`, `mt-f2`) e il
  * numero sulla scala aurea (`text-aurea-2`). Niente trama: è un riquadro di testo, e la trama non va
@@ -32,8 +34,8 @@ const SEGNO: Record<StatoVoce, { icona: typeof Check; colore: string; etichetta:
   si: { icona: Check, colore: 'text-olive-700', etichetta: 'Ce l’hai' },
   con_abbonamento: { icona: ArrowRight, colore: 'text-primary-700', etichetta: 'Con un abbonamento' },
   a_meta: { icona: CircleDashed, colore: 'text-amber-700', etichetta: 'A metà' },
-  non_ancora: { icona: Minus, colore: 'text-ink-400', etichetta: 'Non ancora su MyCity' },
-  dipende_da_te: { icona: Ruler, colore: 'text-ink-500', etichetta: 'Dipende da te' },
+  non_ancora: { icona: Minus, colore: 'text-ink-600', etichetta: 'Non ancora su MyCity' },
+  dipende_da_te: { icona: Ruler, colore: 'text-ink-600', etichetta: 'Dipende da te' },
 };
 
 export default function RiquadroDodiciVoci({ haVenduto }: { haVenduto: boolean | null }) {
@@ -47,7 +49,9 @@ export default function RiquadroDodiciVoci({ haVenduto }: { haVenduto: boolean |
   const voci = dodiciVoci({
     sitoWeb: c.website,
     social: [c.instagram, c.facebook, c.tiktok],
-    abbonamentoPagato: attivo !== null && attivo.stato === 'active' && attivo.incluso !== true,
+    // In ritardo di pagamento è ancora suo, e lo sta pagando; regalato non conta come pagato, ma non
+    // si invita a sceglierne uno chi ce l'ha già.
+    abbonamento: attivo === null ? 'nessuno' : attivo.incluso === true ? 'regalato' : 'pagato',
     haVenduto,
     schedaDallaFotoAccesa: AI_NEGOZI_ACCESA,
   });
@@ -59,7 +63,7 @@ export default function RiquadroDodiciVoci({ haVenduto }: { haVenduto: boolean |
         È la misura dell’Unione europea per dire quanto è digitale un’attività: ogni voce vale un punto, e da {SOGLIA_LIVELLO_BASE} punti si è al livello base.
       </p>
 
-      <p className="mt-f2 flex items-baseline gap-f1">
+      <p className="mt-f2 flex flex-wrap items-baseline gap-f1">
         <span className="font-serif text-aurea-2 font-bold leading-none text-ink-900" data-testid="dodici-voci-punti">{voci.punti}</span>
         <span className="text-base font-semibold text-ink-700">su 12</span>
         <span className={`ml-f1 rounded-full px-2 py-0.5 text-xs font-bold ${voci.livelloBase ? 'bg-olive-700 text-white' : 'bg-secondary-100 text-ink-700'}`}>
@@ -69,7 +73,7 @@ export default function RiquadroDodiciVoci({ haVenduto }: { haVenduto: boolean |
 
       {voci.puntiConAbbonamento > 0 && (
         <p className="mt-f2 text-sm text-ink-700">
-          Con un abbonamento ne guadagni {voci.puntiConAbbonamento}: arrivi a {voci.punti + voci.puntiConAbbonamento} su 12.{' '}
+          Con un abbonamento puoi guadagnarne {voci.puntiConAbbonamento} e arrivare a {voci.punti + voci.puntiConAbbonamento} su 12.{' '}
           <Link href={PERCORSO_ABBONAMENTO} className="font-bold text-primary-700 underline underline-offset-2 hover:text-primary-800">Guarda gli abbonamenti</Link>
         </p>
       )}
@@ -95,7 +99,8 @@ export default function RiquadroDodiciVoci({ haVenduto }: { haVenduto: boolean |
       </details>
 
       <p className="mt-f2 text-xs text-ink-500">
-        È una stima fatta coi dati che hai su MyCity, non un certificato.
+        È una stima fatta coi dati che hai su MyCity, non un certificato. Sito e social li leggo da{' '}
+        <Link href="/seller/profile#i-tuoi-canali" className="font-semibold underline underline-offset-2">I tuoi canali</Link>.
         {canali.isError && ' Non sono riuscito a leggere i tuoi canali: sito e social potrebbero mancare per questo.'}
       </p>
     </section>

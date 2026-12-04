@@ -9,13 +9,18 @@
  *
  * La regola che tiene tutto: una voce conta SOLO se è vera nei dati del negozio. Il numero lo
  * leggerà un negoziante che magari lo allega a una domanda di contributo: un punto regalato è una
- * bugia scritta da noi. Per questo la vetrina su MyCity non vale come «sito» (è una pagina dentro
- * il marketplace, non il sito dell'attività); sito e social contano solo se il titolare li ha
- * scritti in «I tuoi canali», anche con un abbonamento (non ogni abbonamento comprende il sito, e
- * qui non sappiamo quali servizi ha scelto); la gestione dei clienti e il gestionale contano mezzo
- * e quindi zero; e le due voci che dipendono dal negozio (la linea e l'1% delle vendite) non
- * contano finché non le misura lui.
- *
+ * bugia scritta da noi. Quindi:
+ *  · la vetrina su MyCity non vale come «sito»: è una pagina dentro il marketplace. Vale il sito
+ *    dell'attività, anche quello fatto da noi su /sito/…, quando il titolare ne scrive l'indirizzo
+ *    in «I tuoi canali» (con un abbonamento il sito fatto da noi c'è, ma qui non ne leggiamo
+ *    l'indirizzo: lo chiediamo a lui invece di darlo per scritto);
+ *  · «leggere i dati delle vendite» conta quando ci sono vendite da leggere;
+ *  · le vendite online, ai privati e in generale, contano per l'Unione europea solo sopra l'1%
+ *    dell'incasso dell'anno, che noi non conosciamo: le misura il negozio;
+ *  · un abbonamento regalato non vale come servizio pagato (ma chi ce l'ha non viene invitato a
+ *    sceglierne uno); uno in ritardo di pagamento sì, perché il servizio è suo e lo sta pagando;
+ *  · gestione dei clienti e gestionale contano mezzo, e quindi zero.
+
  * I nomi delle voci sono scritti per il negoziante (CONTESTO_BUSINESS.md §2.1: con lui non si parla
  * di «tecnologia» né di «intelligenza artificiale»): la voce europea sull'IA qui si chiama per
  * quello che fa, «la scheda del prodotto scritta dalla foto».
@@ -54,8 +59,11 @@ export type SegnaliNegozio = {
   sitoWeb: string | null | undefined;
   /** Instagram, Facebook, TikTok scritti in «I tuoi canali». */
   social: Array<string | null | undefined>;
-  /** Un abbonamento dei servizi pagato e in regola: attivo e non regalato. */
-  abbonamentoPagato: boolean;
+  /**
+   * L'abbonamento dei servizi: `pagato` (attivo o in ritardo di pagamento), `regalato` (compreso
+   * senza canone), `nessuno`.
+   */
+  abbonamento: 'nessuno' | 'pagato' | 'regalato';
   /** Ha già venduto dal marketplace (ordini pagati e non annullati)? `null` = non si sa. */
   haVenduto: boolean | null;
   /** Gli strumenti spenti al lancio (lib/funzioni-al-lancio.ts, AI_NEGOZI_ACCESA). */
@@ -90,31 +98,68 @@ const TITOLI: Record<Voce, string> = {
 
 const pieno = (v: string | null | undefined) => typeof v === 'string' && v.trim() !== '';
 
+/** I domini di MyCity: un indirizzo lì è la vetrina, salvo i siti fatti da noi sotto /sito/. */
+const DOMINI_MYCITY = ['mycity-marketplace.com', 'mycity.it'];
+
+/** È la vetrina del negozio su MyCity, e non un sito suo? */
+export function eLaVetrinaSuMyCity(indirizzo: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(indirizzo.trim()) ? indirizzo.trim() : `https://${indirizzo.trim()}`);
+  } catch {
+    return false;
+  }
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  const diMyCity = DOMINI_MYCITY.some((d) => host === d || host.endsWith(`.${d}`));
+  return diMyCity && !url.pathname.startsWith('/sito/');
+}
+
+/**
+ * Il negozio ha già venduto dal marketplace? Dal conteggio di sempre della funzione del database
+ * `numeri_del_negozio` (migrazione 126: `ordini_contati`, pagati e non annullati). Se quel numero
+ * non arriva, restano gli ordini degli ultimi trenta giorni: uno zero lì non vuol dire «mai», e
+ * allora la risposta è `null`, «non so».
+ */
+export function haGiaVenduto(ordiniDiSempre: unknown, ordiniUltimi30: number): boolean | null {
+  if (typeof ordiniDiSempre === 'number' && Number.isFinite(ordiniDiSempre)) return ordiniDiSempre > 0 || ordiniUltimi30 > 0;
+  return ordiniUltimi30 > 0 ? true : null;
+}
+
 export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
-  const haSito = pieno(s.sitoWeb);
+  const sitoScritto = pieno(s.sitoWeb);
+  const vetrina = sitoScritto && eLaVetrinaSuMyCity(s.sitoWeb as string);
+  const haSito = sitoScritto && !vetrina;
   const haSocial = s.social.some(pieno);
+  const abbonato = s.abbonamento !== 'nessuno';
+  const UN_PERCENTO = 'Per l’Unione europea conta quando in un anno le vendite online superano l’1% di quello che incassi: con 150.000 euro di incasso, 1.500 euro.';
 
   const stati: Record<Voce, { stato: StatoVoce; spiegazione: string }> = {
     sito: haSito
       ? { stato: 'si', spiegazione: 'Hai scritto l’indirizzo del tuo sito in «I tuoi canali».' }
-      : s.abbonamentoPagato
-        ? { stato: 'a_meta', spiegazione: 'Se il tuo abbonamento comprende il sito, scrivi il suo indirizzo in «I tuoi canali»: così conta.' }
-        : { stato: 'con_abbonamento', spiegazione: 'La vetrina su MyCity non conta come sito: è una pagina dentro il marketplace. Un sito tuo arriva con l’abbonamento Base.' },
+      : abbonato
+        ? { stato: 'a_meta', spiegazione: vetrina
+            ? 'L’indirizzo che hai scritto è la tua vetrina su MyCity, che non conta come sito. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.'
+            : 'Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi: così conta.' }
+        : { stato: 'con_abbonamento', spiegazione: 'La vetrina su MyCity non conta come sito: è una pagina dentro il marketplace. Il sito arriva con l’abbonamento Base.' },
     social: haSocial
       ? { stato: 'si', spiegazione: 'Hai almeno un profilo social in «I tuoi canali».' }
-      : s.abbonamentoPagato
+      : abbonato
         ? { stato: 'a_meta', spiegazione: 'Scrivi i tuoi profili social in «I tuoi canali»: così conta.' }
         : { stato: 'con_abbonamento', spiegazione: 'I post sui social, fatti da noi ogni mese, arrivano con l’abbonamento Base.' },
-    servizio_pagato: s.abbonamentoPagato
+    servizio_pagato: s.abbonamento === 'pagato'
       ? { stato: 'si', spiegazione: 'Il tuo abbonamento è un servizio online pagato ogni mese.' }
-      : { stato: 'con_abbonamento', spiegazione: 'Stare su MyCity è gratis, quindi non conta. Conta un abbonamento pagato, dal Base in su.' },
+      : s.abbonamento === 'regalato'
+        ? { stato: 'a_meta', spiegazione: 'Il tuo abbonamento è compreso senza canone, quindi non conta come servizio pagato.' }
+        : { stato: 'con_abbonamento', spiegazione: 'Stare su MyCity è gratis, quindi non conta. Conta un abbonamento pagato, dal Base in su.' },
     vendite_privati: s.haVenduto === true
-      ? { stato: 'si', spiegazione: 'Hai già venduto ai cittadini dal marketplace.' }
+      ? { stato: 'dipende_da_te', spiegazione: `Vendi già ai privati dal marketplace. ${UN_PERCENTO}` }
       : s.haVenduto === null
-        ? { stato: 'a_meta', spiegazione: 'Negli ultimi 30 giorni non risultano vendite: conta se hai venduto dal marketplace almeno una volta.' }
-        : { stato: 'a_meta', spiegazione: 'Il marketplace vende ai cittadini: conta dal tuo primo ordine.' },
-    analisi: { stato: 'si', spiegazione: 'La pagina «Andamento» ti mostra il netto della settimana, i prodotti più visti e le ore di punta.' },
-    vendite_un_percento: { stato: 'dipende_da_te', spiegazione: 'Conta se in un anno vendi online almeno l’1% di quello che incassi. Con 150.000 euro di incasso servono 1.500 euro di vendite online.' },
+        ? { stato: 'a_meta', spiegazione: 'Negli ultimi 30 giorni non risultano vendite dal marketplace.' }
+        : { stato: 'a_meta', spiegazione: 'Il marketplace vende ai cittadini: si comincia dal primo ordine.' },
+    analisi: s.haVenduto === true
+      ? { stato: 'si', spiegazione: 'La pagina «Andamento» legge le tue vendite: il netto della settimana, i prodotti più visti, le ore di punta.' }
+      : { stato: 'a_meta', spiegazione: 'La pagina «Andamento» si riempie col tuo primo ordine.' },
+    vendite_un_percento: { stato: 'dipende_da_te', spiegazione: UN_PERCENTO },
     clienti: { stato: 'a_meta', spiegazione: 'La pagina «Clienti» li raccoglie dagli ordini, ma per ora non si possono scaricare.' },
     gestionale: { stato: 'a_meta', spiegazione: 'Le scorte dei prodotti le tieni qui. Manca il collegamento con la cassa.' },
     scheda_dalla_foto: s.schedaDallaFotoAccesa
