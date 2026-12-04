@@ -35,6 +35,15 @@ import {
 
 export { promemoriaOTotale };
 
+/** R11-001 — Il lordo che la banca può ancora contestare: meno credito MyCity e rimborsi, come `contestazioneDiUnaParte`. */
+type RigaLorda = { gross_total_cents?: number | null; total_price?: number | string | null; refunded_amount_cents?: number | null; wallet_applied_cents?: number | null };
+const lordoDi = (o: object) => (o as RigaLorda).gross_total_cents ?? Math.round(Number((o as RigaLorda).total_price ?? 0) * 100);
+const contestabileDi = (o: object) => Math.max(0, lordoDi(o) - ((o as RigaLorda).wallet_applied_cents ?? 0) - ((o as RigaLorda).refunded_amount_cents ?? 0));
+/** Quanto di `base` (netto del negozio o compenso del fattorino) la contestazione INTERA riprende: il residuo, tolta la
+ *  parte pagata col credito MyCity, che la banca non contesta. Lo stesso conto all'apertura e nell'avviso di chiusura. */
+const creditoDi = (o: object, base: number) => (lordoDi(o) > 0 ? Math.round((base * ((o as RigaLorda).wallet_applied_cents ?? 0)) / lordoDi(o)) : 0);
+const restoDi = (o: object, base: number, giaStornato: number) => Math.max(0, base - giaStornato - creditoDi(o, base));
+
 /**
  * 15/10/2026 (collaudo, giro 2) — IL RIPIEGO NON SCATTAVA SULLE SCRITTURE.
  *
@@ -85,8 +94,8 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
     // R052 — serve anche il lordo dell'ordine: la quota da riprendere al
     // negozio si calcola in proporzione a quanto la banca ha contestato.
     // R81 — serve `dispute_status`: 'OPEN' dice che questo avviso PUÒ essere
-    // già passato di qui (sotto, perché solo «può»).
-    'id, dispute_status, payout_status, stripe_transfer_id, seller_payout_cents, seller_payout_reversed_cents, stripe_reversal_id, gross_total_cents, total_price, rider_id, rider_transfer_id, rider_payout_status, rider_payout_reversed_cents, rider_fee_cents, shipping_cost',
+    // già passato di qui (sotto, perché solo «può»). R11-001 — e rimborsi e credito, come la chiusura.
+    'id, dispute_status, payout_status, stripe_transfer_id, seller_payout_cents, seller_payout_reversed_cents, dispute_seller_reversed_cents, stripe_reversal_id, gross_total_cents, total_price, refunded_amount_cents, wallet_applied_cents, rider_id, rider_transfer_id, rider_payout_status, rider_payout_reversed_cents, dispute_rider_reversed_cents, rider_fee_cents, shipping_cost',
   );
   if (orders.length === 0) {
     // R05-010 / R05-011 — Prima dei buoni: il pagamento può essere di un carrello il cui ordine non è ancora
@@ -160,14 +169,16 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
    * ciascun negozio. Se il lordo non si sa — ordini nati prima della migrazione
    * 124 — non si indovina: si ricade sul comportamento di prima.
    */
+  // R11-001 — Sul lordo che RESTA a ogni ordine, come la chiusura: col lordo pieno, in un carrello con un ordine già
+  // rimborsato, all'altro negozio si riprendeva una frazione. Intera per la chiusura = tutto il residuo (undefined) tolto
+  // il credito (`restoDi`: niente salto di 9 € a un centesimo dall'intera); il rimborsato, niente.
   const contestatoCents = dispute.amount ?? 0;
-  const lordoTotale = orders.reduce((somma, o) => {
-    const riga = o as { gross_total_cents?: number | null; total_price?: number | string | null };
-    return somma + (riga.gross_total_cents ?? Math.round(Number(riga.total_price ?? 0) * 100));
-  }, 0);
-  const fettaContestata = lordoTotale > 0 && contestatoCents > 0 ? contestatoCents / lordoTotale : 1;
-  const quotaDaRiprendere = (o: { seller_payout_cents: number | null }): number | undefined =>
-    fettaContestata >= 1 ? undefined : Math.round(fettaContestata * (o.seller_payout_cents ?? 0));
+  const lordoNoto = contestatoCents > 0 && orders.reduce((somma, o) => somma + lordoDi(o), 0) > 0;
+  const restaTotale = orders.reduce((somma, o) => somma + contestabileDi(o), 0);
+  const diUnaParte = contestazioneDiUnaParte(dispute, orders);
+  const quotaDi = (o: object, base: number, giaStornato: number): number | undefined => (!lordoNoto ? undefined
+    : contestabileDi(o) <= 0 ? 0 : diUnaParte ? Math.round((contestatoCents / restaTotale) * (contestabileDi(o) / lordoDi(o)) * base)
+    : creditoDi(o, base) > 0 ? restoDi(o, base, giaStornato) : undefined);
 
   /**
    * 15/10/2026 (R81) — PRIMA SI FERMA IL GIRO DEI BONIFICI, POI SI STORNA.
@@ -208,10 +219,11 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
     // prima: il negozio si faceva ripagare una cosa che aveva gia' reso. Con
     // questo numero da parte, alla chiusura si sottrae invece di azzerare.
     let stornatoVenditore = 0;
-    const quota = quotaDaRiprendere(o);
+    const quota = quotaDi(o, o.seller_payout_cents ?? 0, o.seller_payout_reversed_cents ?? 0);
+    // R11-001 — Il promemoria dice che lo storno c'è già, anche se fatto col conto di prima (importo diverso dalla quota).
     if (
-      o.payout_status === 'TRANSFERRED' && quota !== undefined && giaPassati.has(o.id) &&
-      (await stornoGiaFattoPerLaContestazione(o, dispute, quota, daControllare))
+      o.payout_status === 'TRANSFERRED' && giaPassati.has(o.id) && ((o.dispute_seller_reversed_cents ?? 0) > 0 ||
+      (quota !== undefined && (await stornoGiaFattoPerLaContestazione(o, dispute, quota, daControllare))))
     ) {
       // R81 — Lo stesso avviso consegnato di nuovo, e su Stripe lo storno per
       // questa contestazione c'è già. Uno storno PARZIALE non si rifà: dopo il
@@ -242,8 +254,9 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
     // piattaforma restituisce l'incasso al cliente e paga la consegna da se'.
     let stornatoFattorino = 0; // 5/11/2026 — Contestazione di una parte: al fattorino la stessa fetta, non tutto (mai rifatta se ripetuta).
     const r = o as { rider_fee_cents?: number | null; shipping_cost?: number | string | null; rider_payout_reversed_cents?: number | null };
-    const quotaFattorino = fettaContestata >= 1 ? undefined : Math.round(fettaContestata * (r.rider_fee_cents ?? Math.round(Number(r.shipping_cost ?? 0) * 100)));
-    const fattorinoGiaStornato = quotaFattorino !== undefined && giaPassati.has(o.id) && Number(r.rider_payout_reversed_cents ?? 0) > 0;
+    const quotaFattorino = quotaDi(o, r.rider_fee_cents ?? Math.round(Number(r.shipping_cost ?? 0) * 100), r.rider_payout_reversed_cents ?? 0);
+    const fattorinoGiaStornato = giaPassati.has(o.id) && ((o.dispute_rider_reversed_cents ?? 0) > 0 ||
+      (quotaFattorino !== undefined && Number(r.rider_payout_reversed_cents ?? 0) > 0));
     try {
       const esito = fattorinoGiaStornato ? { reversedCents: 0 } : await reverseRiderTransfer(o, quotaFattorino);
       stornatoFattorino = esito.reversedCents;
@@ -515,9 +528,16 @@ export async function handleDisputeClosed(dispute: Stripe.Dispute) {
     // handleDisputeCreated solo con charge.dispute.funds_withdrawn (R23-012): se
     // quell'avviso non è acceso sull'endpoint, o lo storno non è riuscito, il bonifico
     // al negozio non e' stato stornato. Persa la contestazione, va ripreso a mano.
-    const nonStornati = orders.filter(
-      (o) => o.payout_status === 'TRANSFERRED' && !giaChiusiPersi.has(o.id) && (o.dispute_seller_reversed_cents ?? 0) <= 0,
-    );
+    // R11-001 — Non l'ordine che la banca non poteva contestare (rimborsato o pagato col credito): non ha tolto niente.
+    const nonStornati = orders.filter((o) => o.payout_status === 'TRANSFERRED' && !giaChiusiPersi.has(o.id)
+      && (o.dispute_seller_reversed_cents ?? 0) <= 0 && (lordoDi(o) <= 0 || contestabileDi(o) > 0));
+    // R11-001 — Non basta «un promemoria c'è»: persa per intero, a negozio e fattorino non resta niente. Lo storno solo in
+    // parte (aperta col conto sul lordo pieno) lasciava il resto, e l'ordine mancava nell'avviso. Il già rimborsato no.
+    const restano = orders.filter((o) => !giaChiusiPersi.has(o.id) && contestabileDi(o) > 0).map((o) => ({
+      o,
+      negozio: o.payout_status === 'TRANSFERRED' && !nonStornati.includes(o) ? restoDi(o, o.seller_payout_cents ?? 0, o.seller_payout_reversed_cents ?? 0) : 0,
+      fattorino: o.rider_payout_status === 'TRANSFERRED' ? restoDi(o, o.rider_fee_cents ?? Math.round(Number(o.shipping_cost ?? 0) * 100), o.rider_payout_reversed_cents ?? 0) : 0,
+    })).filter((r) => r.negozio + r.fattorino > 0);
     if (nonConsegnati.length > 0) {
       scritturaObbligatoria(
         await admin
@@ -552,6 +572,9 @@ export async function handleDisputeClosed(dispute: Stripe.Dispute) {
           : '') +
         (nonStornati.length > 0
           ? ` Nessuno storno al negozio registrato per questa contestazione su ${nonStornati.map((o) => `${o.id.slice(0, 8)} (${o.stripe_transfer_id ?? 'senza bonifico'})`).join(', ')}: la quota va ripresa a mano (Stripe → Connect → Trasferimenti → Storna).`
+          : '') +
+        (restano.length > 0
+          ? ` Ancora da riprendere per questa contestazione: ${restano.map((r) => `${r.o.id.slice(0, 8)} (al negozio ${formatPriceFromCents(r.negozio)}, al fattorino ${formatPriceFromCents(r.fattorino)})`).join(', ')} (Stripe → Connect → Trasferimenti → Storna).`
           : ''),
       '/admin/disputes',
     );
