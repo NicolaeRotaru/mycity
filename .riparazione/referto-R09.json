@@ -1,20 +1,20 @@
 {
   "sessione": "R09",
-  "aggiornato": "2026-12-04 23:05",
+  "aggiornato": "2026-12-04 23:50",
   "finita": true,
-  "testa": "0e81bc4455736b110d64e7e0f10a67777b3633c8",
+  "testa": "3b3e712f722140978dde21a1875aab7f1c318c46",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "0e81bc4455736b110d64e7e0f10a67777b3633c8",
-    "nota": "tsc 0 errori; eslint 0 errori, 57 avvisi; vitest 2802 file passati e 1 saltato (17182 casi passati, 2 saltati, nessuno di R09: la prova di R09-001 passa 12 casi su 12, compresi i 4 in Chromium)."
+    "testa": "3b3e712f722140978dde21a1875aab7f1c318c46",
+    "nota": "tsc 0 errori; eslint 0 errori, 57 avvisi; vitest 2802 file passati e 1 saltato (17179 casi passati, 2 saltati, nessuno di R09). guardia-ramo verde sulla stessa testa."
   },
   "voci": [
     {
       "id": "R09-001",
       "chiave": "layout-responsive|sul telefono, quando apri la chat con un negozio, il campo per scrivere e il tasto invia restano sotto il bordo dello schermo",
       "esito": "riparato",
-      "commit": "0e81bc4455736b110d64e7e0f10a67777b3633c8",
+      "commit": "3b3e712f722140978dde21a1875aab7f1c318c46",
       "file_toccati": [
         "app/messages/[id]/page.tsx",
         "tests/unit/riparazione-r09-chat-campo-dentro-lo-schermo.test.ts"
@@ -29,14 +29,15 @@
         "esito": "regge",
         "uscita": 0,
         "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 75d6a1b788702cd781a468e2d9b8ce4763f668d8 --file app/messages/[id]/page.tsx --prove tests/unit/riparazione-r09-chat-campo-dentro-lo-schermo.test.ts --json",
-        "nota": "base = padre del primo commit della voce, quindi toglie tutte e due le correzioni: 8 casi rossi su 12. Anche con --base 0e81bc4^ (solo la correzione dell altezza) esce 0, con 5 casi rossi su 12."
+        "nota": "base = padre del primo commit della voce, quindi toglie tutte le correzioni. Anche con --base 0e81bc4^ (solo la correzione dell altezza) esce 0. Rilanciate tutte e due sul commit 3b3e712."
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Due commit. Nel primo il modulo in fondo alla chat diventa sticky bottom-0 z-10, con padding per la safe-area. Nel secondo, dopo il collaudo, il riquadro a page.tsx:385 toglie dallo schermo quello che gli sta davvero sopra: max-lg:min-h-64 h-[calc(100dvh-306px)] sm:h-[calc(100dvh-318px)] md:h-[calc(100dvh-280px)] lg:h-[calc(100dvh-200px)], al posto di h-[calc(100dvh-160px)] sm:h-[calc(100dvh-200px)]. In Chromium a 390×844 il modulo passa da 923-990 (fuori schermo) a 777-844 e l ultimo messaggio si vede per 80 px su 80 (25 sulla base); a 375×667 da 746-813 a 600-667; il computer (1366×768) resta uguale. La prova misura le posizioni in Chromium senza rete (Playwright, oppure Chrome di sistema), con i pezzi veri a 390×844, 375×667, 1366×768 e 844×390, e controlla l altezza nel foglio compilato. Se nessun browser c è, salta solo i 4 casi Chromium e lo dice. app/messages/layout.tsx e MobileTabBar non servivano: su /messages/[id] la barra non si disegna (MobileTabBar.tsx:82).",
+      "cosa_ho_fatto": "Tre commit. Nel primo il modulo in fondo alla chat diventa sticky bottom-0 z-10, con padding per la safe-area. Nel secondo, dopo il collaudo, il riquadro a page.tsx:385 toglie dallo schermo quello che gli sta davvero sopra: max-lg:min-h-64 h-[calc(100dvh-306px)] sm:h-[calc(100dvh-318px)] md:h-[calc(100dvh-280px)] lg:h-[calc(100dvh-200px)], al posto di h-[calc(100dvh-160px)] sm:h-[calc(100dvh-200px)]. In Chromium a 390×844 il modulo passa da 923-990 (fuori schermo) a 777-844 e l ultimo messaggio si vede per 80 px su 80 (25 sulla base); a 375×667 da 746-813 a 600-667; il computer (1366×768) resta uguale. app/messages/layout.tsx e MobileTabBar non servivano: su /messages/[id] la barra non si disegna (MobileTabBar.tsx:82). Terzo commit, chiesto dalla regia per guardia-ramo: dalla prova sono tolti i tre casi in Chromium, che si saltavano da soli senza browser (ctx.skip). Resta la guardia sul foglio compilato: altezza a 390, 375 e 1366 px, minimo di 16rem a 844 px. Le posizioni vere sono misurate a mano in Chromium e scritte in testa alla prova.",
       "verificato_da": "qa (collaudatore generico, modello grande) sul primo commit: prova rilanciata (rossa sulla base, verde sul commit); HTML vero di Navbar, AccountShell e pagina chat (0, 12 e 40 messaggi), Footer, MobileTabBar e CookieBanner impaginato in Chromium con il Tailwind del progetto, 9 dimensioni di schermo, elementFromPoint su campo e Invia. Verdetto parziale: l altezza a :377 presumeva 160 px sopra invece di 306 e l ultimo messaggio restava nascosto. Il secondo commit risponde a quel rapporto, con le misure ripetute dal giro di correzione; non è stato ricollaudato da un terzo subagente.",
       "commit_della_voce": [
         "b30834f547146fb447ddf0380142ed40aefa5f7b",
-        "0e81bc4455736b110d64e7e0f10a67777b3633c8"
+        "0e81bc4455736b110d64e7e0f10a67777b3633c8",
+        "3b3e712f722140978dde21a1875aab7f1c318c46"
       ]
     },
     {
@@ -505,8 +506,8 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "3 lotti in parallelo in worktree (A e B modello grande, C sonnet, più un giro di correzione dello stesso lotto C via messaggio), 2 collaudatori, 1 giro di correzione su R09-001. Costo letto da get_session a fine lavoro: 23,29 $ su 25 $ (il campo usage.cost_usd non c era a inizio turno).",
+    "nota": "3 lotti in parallelo in worktree (A e B modello grande, C sonnet, più un giro di correzione dello stesso lotto C via messaggio), 2 collaudatori, 1 giro di correzione su R09-001. Costo letto da get_session alla consegna: 26,08 $ su un limite di 25 $ (usage.cost_usd non c era a inizio lavoro; letto per la prima volta a 23,29 $). Il giro finale chiesto dalla regia seconda (togliere i ctx.skip) l ho fatto io, senza subagenti.",
     "subagenti": 6
   },
-  "costo_usd": 24.16
+  "costo_usd": 26.08
 }
