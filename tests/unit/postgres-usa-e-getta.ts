@@ -40,6 +40,9 @@ export type Postgres = {
   /** Esegue lo SQL e restituisce quello che stampa (righe senza intestazioni). */
   psql(sql: string): string;
   ferma(): void;
+  /** La cartella del socket (`-h`) e quella dei programmi: per aprire più sessioni insieme. */
+  cartella: string;
+  bin: string;
 };
 
 function esegui(programma: string, argomenti: string[], input?: string): string {
@@ -66,6 +69,8 @@ export function avviaPostgres(): Postgres {
   server('initdb', ['-D', dati, '-U', 'postgres', '--auth=trust', '-E', 'UTF8', '--no-locale', '--no-sync']);
   server('pg_ctl', ['-D', dati, '-l', join(cartella, 'registro.log'), '-w', '-o', `-k ${cartella} -c listen_addresses='' -F`, 'start']);
   return {
+    cartella,
+    bin,
     psql: (sql) =>
       esegui(join(bin, 'psql'), ['-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', cartella, '-U', 'postgres', '-d', 'postgres'], sql).trim(),
     ferma: () => {

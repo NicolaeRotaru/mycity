@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Check, CircleDashed, Minus, Ruler } from 'lucide-react';
-import { CHIAVE_CANALI, CHIAVE_PREVENTIVO, leggiCanali, leggiPreventivoAgenzia } from '@/components/seller/preventivo-agenzia';
+import NumeriDelNegozio from '@/components/seller/NumeriDelNegozio';
+import { SEGNO_DELLA_VOCE } from '@/components/seller/segno-della-voce';
+import { useDodiciVoci } from '@/components/seller/usa-dodici-voci';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
-import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
-import { dodiciVoci, SOGLIA_LIVELLO_BASE, type StatoVoce } from '@/lib/digitalizzazione/dodici-voci';
+import { SOGLIA_LIVELLO_BASE } from '@/lib/digitalizzazione/dodici-voci';
+import { PERCORSO_DODICI_VOCI } from '@/lib/digitalizzazione/dove-si-lavora';
 
 /**
  * IL RIQUADRO «LA TUA ATTIVITÀ SU 12 VOCI» IN DASHBOARD — 4/12/2026.
@@ -25,36 +25,25 @@ import { dodiciVoci, SOGLIA_LIVELLO_BASE, type StatoVoce } from '@/lib/digitaliz
  * il server a non riuscire a leggere la tabella degli abbonamenti, risponde «nessun abbonamento»
  * senza errore (lib/agenzia/leggi-preventivo.ts), e qui non si può distinguere.
  *
+ * 4/12/2026, sera — LE FONDAMENTA. Due letture in più: /api/seller/dodici-voci (i numeri che il negozio
+ * scrive e quello che fa su MyCity: vendite dell'anno, scheda dalla foto usata, collaboratori, cassa) e
+ * il lavoro consegnato (il sito fatto da noi, già online, vale come sito). Se una delle due non riesce,
+ * le voci restano come senza: nessun punto in più per un dato che non c'è. Il modulo dei tre numeri
+ * compare dentro «Vedi le 12 voci» solo quando la sua tabella c'è (migrations/999zq).
+ *
+ * 4/12/2026, notte — Nicola: «crea anche tutte le pagine dentro la pagina del venditore». Le letture
+ * sono passate in components/seller/usa-dodici-voci.ts, condivise con la pagina «Le 12 voci»
+ * (app/seller/dodici-voci), e il riquadro porta lì con un link.
+ *
  * Armonia (skill `armonia`, il passo in avanti): spazi di Fibonacci (`p-f3`, `gap-f2`, `mt-f2`) e il
  * numero sulla scala aurea (`text-aurea-2`). Niente trama: è un riquadro di testo, e la trama non va
  * mai dietro al testo.
  */
 
-const SEGNO: Record<StatoVoce, { icona: typeof Check; colore: string; etichetta: string }> = {
-  si: { icona: Check, colore: 'text-olive-700', etichetta: 'Ce l’hai' },
-  con_abbonamento: { icona: ArrowRight, colore: 'text-primary-700', etichetta: 'Con un abbonamento' },
-  a_meta: { icona: CircleDashed, colore: 'text-amber-700', etichetta: 'A metà' },
-  non_ancora: { icona: Minus, colore: 'text-ink-600', etichetta: 'Non ancora su MyCity' },
-  dipende_da_te: { icona: Ruler, colore: 'text-ink-600', etichetta: 'Dipende da te' },
-};
-
 export default function RiquadroDodiciVoci({ haVenduto }: { haVenduto: boolean | null }) {
-  const preventivo = useQuery({ queryKey: CHIAVE_PREVENTIVO, queryFn: leggiPreventivoAgenzia, retry: false });
-  const canali = useQuery({ queryKey: CHIAVE_CANALI, queryFn: leggiCanali, retry: false });
-
-  if (preventivo.isLoading || canali.isLoading || preventivo.isError) return null;
-
-  const attivo = preventivo.data?.attivo ?? null;
-  const c = canali.data ?? {};
-  const voci = dodiciVoci({
-    sitoWeb: c.website,
-    social: [c.instagram, c.facebook, c.tiktok],
-    // In ritardo di pagamento è ancora suo, e lo sta pagando; regalato non conta come pagato, ma non
-    // si invita a sceglierne uno chi ce l'ha già.
-    abbonamento: attivo === null ? 'nessuno' : attivo.incluso === true ? 'regalato' : 'pagato',
-    haVenduto,
-    schedaDallaFotoAccesa: AI_NEGOZI_ACCESA,
-  });
+  const stato = useDodiciVoci({ haVenduto, moduloSotto: true });
+  if (!stato.pronto) return null;
+  const { voci, lettura } = stato;
 
   return (
     <section aria-labelledby="dodici-voci-titolo" data-testid="riquadro-dodici-voci" className="rounded-2xl border-2 border-secondary-200 bg-cream-50 p-f3">
@@ -79,10 +68,11 @@ export default function RiquadroDodiciVoci({ haVenduto }: { haVenduto: boolean |
       )}
 
       <details className="mt-f2 group">
-        <summary className="cursor-pointer text-sm font-bold text-primary-700 hover:text-primary-800">Vedi le 12 voci</summary>
+        {/* min-h-11: sul telefono il dito deve prenderlo (44 pixel), senza cambiare il triangolino. */}
+        <summary className="cursor-pointer min-h-11 py-3 md:min-h-0 md:py-0 text-sm font-bold text-primary-700 hover:text-primary-800">Vedi le 12 voci</summary>
         <ul className="mt-f2 grid gap-f2">
           {voci.righe.map((r) => {
-            const { icona: Icona, colore, etichetta } = SEGNO[r.stato];
+            const { icona: Icona, colore, etichetta } = SEGNO_DELLA_VOCE[r.stato];
             return (
               <li key={r.voce} className="flex items-start gap-f1" data-stato={r.stato}>
                 <Icona aria-hidden className={`mt-0.5 h-4 w-4 shrink-0 ${colore}`} />
@@ -96,12 +86,22 @@ export default function RiquadroDodiciVoci({ haVenduto }: { haVenduto: boolean |
             );
           })}
         </ul>
+        {lettura?.numeriDisponibili === true && <NumeriDelNegozio dichiarati={lettura.dichiarati} />}
       </details>
+
+      <p className="mt-f2 text-sm">
+        <Link href={PERCORSO_DODICI_VOCI} className="font-bold text-primary-700 underline underline-offset-2 hover:text-primary-800">
+          Apri la pagina delle 12 voci
+        </Link>
+        <span className="text-ink-600">: per ogni voce, dove si lavora nel pannello.</span>
+      </p>
 
       <p className="mt-f2 text-xs text-ink-500">
         È una stima fatta coi dati che hai su MyCity, non un certificato. Sito e social li leggo da{' '}
         <Link href="/seller/profile#i-tuoi-canali" className="font-semibold underline underline-offset-2">I tuoi canali</Link>.
-        {canali.isError && ' Non sono riuscito a leggere i tuoi canali: sito e social potrebbero mancare per questo.'}
+        {stato.canaliNonLetti && ' Non sono riuscito a leggere i tuoi canali: sito e social potrebbero mancare per questo.'}
+        {/* Se una lettura cade il numero scende: lo si dice, invece di farlo cambiare da un giorno all'altro senza una parola. */}
+        {stato.datiNonLetti && ' Non sono riuscito a leggere tutti i tuoi dati: il conto può essere più basso del vero, riprova più tardi.'}
       </p>
     </section>
   );
