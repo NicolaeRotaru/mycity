@@ -269,6 +269,18 @@ describe('le fondamenta delle undici voci', () => {
     expect(stato({ ...s, fondamenta: { ...vuote, incassoAnnuoEuro: 150_000, venditeOnlineAnnoCents: 200_000 } }, 'vendite_un_percento')).toBe('si');
   });
 
+  // Quarto collaudo, 4/12 notte: lo stesso errore con poche vendite online, il caso dei negozi appena partiti.
+  it('«150» scritto per 150 mila con 100 euro venduti: nessun punto; chi vende solo online sì, anche coi centesimi', () => {
+    const nuovo = { ...gratis, haVenduto: true, fondamenta: { ...vuote, incassoAnnuoEuro: 150, venditeOnlineAnnoCents: 10_000 } };
+    expect(stato(nuovo, 'vendite_un_percento')).toBe('a_meta');
+    expect(stato(nuovo, 'vendite_privati')).toBe('a_meta');
+    expect(dodiciVoci(nuovo).righe.find((r) => r.voce === 'vendite_un_percento')!.spiegazione).toMatch(/le migliaia si scrivono col punto/);
+    // Vende solo online: 15.000,50 euro venduti, «15.000» scritto (il modulo toglie i centesimi).
+    expect(stato({ ...nuovo, fondamenta: { ...vuote, incassoAnnuoEuro: 15_000, venditeOnlineAnnoCents: 1_500_050 } }, 'vendite_un_percento')).toBe('si');
+    // Sotto i mille euro, ma tutto venduto online: vale.
+    expect(stato({ ...nuovo, fondamenta: { ...vuote, incassoAnnuoEuro: 800, venditeOnlineAnnoCents: 79_500 } }, 'vendite_un_percento')).toBe('si');
+  });
+
   it('vendite pagate nell’anno valgono «ha venduto», anche se il conto degli ordini non è arrivato', () => {
     const conVendite = dodiciVoci({ ...gratis, haVenduto: null, fondamenta: { venditeOnlineAnnoCents: 30_000 } as never });
     const riga = conVendite.righe.find((r) => r.voce === 'vendite_privati')!;

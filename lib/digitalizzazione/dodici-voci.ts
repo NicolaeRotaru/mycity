@@ -120,6 +120,9 @@ export type Fondamenta = {
 export const SOGLIA_LINEA_MBPS = 30;
 
 /** Le vendite online contano quando SUPERANO l'1% dell'incasso dell'anno (la regola europea: «più dell'1%»). */
+/** Sotto questo incasso in un anno il numero scritto si fa controllare: di solito mancano le migliaia. */
+export const INCASSO_MINIMO_CREDIBILE = 1000;
+
 export function superaLUnoPerCento(venditeCents: number, incassoAnnuoEuro: number): boolean {
   return incassoAnnuoEuro > 0 && venditeCents > incassoAnnuoEuro; // l'1% di N euro sono N centesimi
 }
@@ -267,15 +270,22 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
   const incasso = f?.incassoAnnuoEuro ?? null;
   const vendute = f?.venditeOnlineAnnoCents ?? null;
   // Terzo collaudo, 4/12 notte — L'incasso dell'anno comprende anche le vendite online: se le vendite già
-  // misurate lo superano, il numero scritto è sbagliato (spesso «150» per 150 mila), e regalava due punti.
+  // misurate lo superano (con un euro di tolleranza per i centesimi che il modulo toglie), il numero scritto
+  // è sbagliato, spesso «150» per 150 mila, e regalava due punti.
+  // Quarto collaudo — Lo stesso errore con poche vendite online (100 € venduti, «150» scritto) passava: sotto
+  // i mille euro in un anno l'incasso va controllato, tranne per chi vende solo online (vendite ≈ incasso).
+  const piuDellIncasso = incasso !== null && vendute !== null && vendute > (incasso + 1) * 100;
+  const incassoTroppoBasso = incasso !== null && vendute !== null && incasso < INCASSO_MINIMO_CREDIBILE && vendute < incasso * 99;
   const conto = incasso !== null && incasso > 0 && vendute !== null
-    ? { incasso, vendute, impossibile: vendute > incasso * 100, ok: vendute <= incasso * 100 && superaLUnoPerCento(vendute, incasso) }
+    ? { incasso, vendute, piuDellIncasso, incassoTroppoBasso, ok: !piuDellIncasso && !incassoTroppoBasso && superaLUnoPerCento(vendute, incasso) }
     : null;
   const venditeOnline = (base: { stato: StatoVoce; spiegazione: string }): { stato: StatoVoce; spiegazione: string } =>
     conto === null
       ? base
-      : conto.impossibile
+      : conto.piuDellIncasso
         ? { stato: 'a_meta', spiegazione: `Nell’ultimo anno hai venduto su MyCity ${euro(conto.vendute)} euro, più dei ${euro(conto.incasso * 100)} euro che hai scritto come incasso dell’anno. L’incasso comprende anche le vendite online: controlla il numero nei tuoi numeri (150.000, non 150).` }
+      : conto.incassoTroppoBasso
+        ? { stato: 'a_meta', spiegazione: `Hai scritto ${euro(conto.incasso * 100)} euro come incasso di un anno intero: per un’attività è poco. Controlla il numero nei tuoi numeri: le migliaia si scrivono col punto, 150.000.` }
       : conto.ok
         ? { stato: 'si', spiegazione: `Nell’ultimo anno hai venduto su MyCity ${euro(conto.vendute)} euro: più dell’1% dei ${euro(conto.incasso * 100)} euro che incassi.` }
         : { stato: 'a_meta', spiegazione: `Nell’ultimo anno hai venduto su MyCity ${euro(conto.vendute)} euro. L’1% dei ${euro(conto.incasso * 100)} euro che incassi è ${euro(conto.incasso)} euro.` };
