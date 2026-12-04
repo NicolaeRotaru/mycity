@@ -67,6 +67,7 @@ export default function BannerFields({ section, onChange }: { section: BannerSec
       <div>
         <label className="block text-sm font-medium text-ink-700 mb-1">Immagine</label>
         <SingleImageUpload value={c.imageUrl} onChange={(url) => set({ imageUrl: url })} />
+        <p className="mt-1 text-xs text-ink-500">Facoltativa: senza foto il banner esce su fondo pieno, col colore del negozio.</p>
       </div>
       <Input
         label="Titolo"
