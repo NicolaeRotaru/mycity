@@ -7,7 +7,7 @@ import { Search, Store as IconaNegozio } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import StorePreviewCard, { type ProductPreview, type StoreCardData } from '@/components/StorePreviewCard';
 import CollectionHeader from '@/components/CollectionHeader';
-import { chiaveDiOggi, isOpenNow, romeNow, type StoreHours } from '@/lib/store-hours';
+import { apertoAdesso, romeNow } from '@/lib/store-hours';
 import { useOraDiPiacenza } from '@/components/ui/DeliveryCutoff';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -265,11 +265,10 @@ export default function StoresPage() {
   // La stessa risposta va anche alla scheda (`apertoOra`): la scheda ha un battito suo, sfasato da quello
   // della pagina, e da sola poteva scrivere «Chiuso ora» per un negozio che il filtro teneva ancora in lista.
   // Un'ora sola per la resa: filtro e scheda leggono lo stesso istante, anche se il minuto scatta in mezzo.
+  // R08-002 — Anche i giorni che il negozio ha scritto «chiuso» (`apertoAdesso`): l'8/12 il forno chiuso
+  // per la festa non resta fra gli «Aperti ora».
   const oraDellaResa = romeNow();
-  const todayKey = chiaveDiOggi(oraDellaResa);
-  const apertiAdesso = new Set(
-    ordinati.filter((s) => isOpenNow(((s.store_hours ?? {}) as StoreHours)[todayKey], oraDellaResa)).map((s) => s.id),
-  );
+  const apertiAdesso = new Set(ordinati.filter((s) => apertoAdesso(s.store_hours, oraDellaResa)).map((s) => s.id));
   const filtered = onlyOpen ? ordinati.filter((s) => apertiAdesso.has(s.id)) : ordinati;
 
   // C'E' UN FILTRO ACCESO? La riga di conteggio dice due cose diverse nei due casi.
