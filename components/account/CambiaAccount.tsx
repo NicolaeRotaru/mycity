@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, ChevronDown, UserPlus } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { fondiCarrelli, getCart, type CartItem } from '@/lib/cart';
@@ -77,6 +77,15 @@ const mondo: MondoDelCambio = {
 
 const etichetta = (a: AccountSalvato) => a.nome ?? a.email ?? 'Account senza nome';
 
+/** Il primo contenitore sopra la riga che scorre davvero (il menu del negozio o dell'admin, il foglio del telefono). */
+function contenitoreCheScorre(da: HTMLElement): HTMLElement | null {
+  for (let el = da.parentElement; el && el !== document.body; el = el.parentElement) {
+    const { overflowY } = window.getComputedStyle(el);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight) return el;
+  }
+  return null;
+}
+
 /** Le iniziali nel tondo della finestra: le prime lettere delle prime due parole («PROVA - Raquel» → PR). */
 const iniziali = (a: AccountSalvato) =>
   etichetta(a)
@@ -104,6 +113,9 @@ export default function CambiaAccount({
   const [finestra, setFinestra] = useState(false);
   const idFinestra = useId();
   const apertaIl = useRef(0);
+  const rigaRef = useRef<HTMLButtonElement>(null);
+  /** Dove stava la riga sullo schermo un attimo prima di aprire la finestra. */
+  const rigaPrimaDellApertura = useRef<number | null>(null);
 
   useEffect(() => {
     const aggiorna = () => setLista(leggiAccount());
@@ -135,9 +147,26 @@ export default function CambiaAccount({
   // prima, Invio sulla riga e poi Tab e Invio su un account entro 377 ms non facevano niente, in silenzio.
   const appenaAperta = (e: { detail: number }) => e.detail > 0 && Date.now() - apertaIl.current < ATTESA_DOPO_APERTURA_MS;
   function apriOChiudi() {
-    if (!finestra) apertaIl.current = Date.now();
+    if (!finestra) {
+      apertaIl.current = Date.now();
+      rigaPrimaDellApertura.current = rigaRef.current?.getBoundingClientRect().top ?? null;
+    }
     setFinestra(!finestra);
   }
+  // 4/12/2026 — Nei menu che devono scorrere (negozio e admin su uno schermo basso, il foglio del telefono già alto
+  // al massimo) la finestra allunga il contenuto e il contenitore scorre dall'alto: la riga scendeva di 63-115 px,
+  // e un doppio clic lento premeva l'account arrivato sotto il mouse. Prima che si disegni, lo scorrimento del
+  // contenitore si sposta della stessa differenza, così la riga resta dov'era.
+  useLayoutEffect(() => {
+    const prima = rigaPrimaDellApertura.current;
+    rigaPrimaDellApertura.current = null;
+    const riga = rigaRef.current;
+    if (!finestra || prima === null || !riga) return;
+    const scarto = riga.getBoundingClientRect().top - prima;
+    if (scarto === 0) return;
+    const contenitore = contenitoreCheScorre(riga);
+    if (contenitore) contenitore.scrollTop += scarto;
+  }, [finestra]);
 
   async function passa(a: AccountSalvato, e: { detail: number }) {
     if (appenaAperta(e)) return;
@@ -196,6 +225,7 @@ export default function CambiaAccount({
       ) : (
         <div className="flex flex-col">
           <button
+            ref={rigaRef}
             type="button"
             onClick={apriOChiudi}
             disabled={inCorso !== null}
