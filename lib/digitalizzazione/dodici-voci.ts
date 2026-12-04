@@ -46,7 +46,7 @@
  * quello che fa, «la scheda del prodotto scritta dalla foto».
  */
 
-import { linkGoogleMaps } from '@/lib/indirizzi-pubblici';
+import { indirizzoWebPubblico, linkGoogleMaps } from '@/lib/indirizzi-pubblici';
 
 export const VOCI = [
   'sito',
@@ -215,18 +215,22 @@ export function nonEUnSitoSuo(indirizzo: string): boolean {
   const sicuro = new URL(url.toString());
   sicuro.protocol = 'https:';
   if (linkGoogleMaps(sicuro.toString())) return true;
-  return /(^|\.)google\.[a-z.]+$/.test(h) && (h.startsWith('maps.') || url.pathname.startsWith('/maps'));
+  // Tutto quello che sta sotto google.<paese> è una pagina di Google (la scheda dell'attività, il link per
+  // le recensioni, il pannello del profilo), tranne i siti fatti con Google Sites (terzo collaudo, 4/12 notte).
+  return /(^|\.)google\.[a-z.]+$/.test(h) && !h.startsWith('sites.google.');
 }
 
 /**
- * È un indirizzo web? Un nome con almeno un punto e solo lettere, cifre, trattini e punti. Il browser
- * scrive i nomi con le lettere accentate in forma xn--, che qui passa.
+ * È un indirizzo web? La stessa regola del modulo «I tuoi canali» (lib/indirizzi-pubblici.ts): un nome
+ * di dominio vero, niente numeri IP, niente nome e password dentro, niente porte. Qui conta il posto, non
+ * il protocollo: un «http://» vecchio si legge come «https://».
+ *
+ * Terzo collaudo, 4/12 notte — prima la regola era più larga di quella del modulo, e i valori salvati
+ * prima delle regole di oggi passavano: «fornomario@gmail.com» (letto come utente@gmail.com) e un numero
+ * di telefono (letto come un numero IP) valevano come sito.
  */
 export function eUnIndirizzoWeb(indirizzo: string): boolean {
-  const url = leggiIndirizzo(indirizzo);
-  if (!url) return false;
-  const h = host(url);
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) && !/(^|\.)-|-(\.|$)/.test(h);
+  return indirizzoWebPubblico(indirizzo.trim().replace(/^http:\/\//i, 'https://')) !== null;
 }
 
 /**
@@ -258,10 +262,16 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
   // Le vendite online dell'anno contro l'incasso dichiarato: se ci sono tutti e due i numeri.
   const incasso = f?.incassoAnnuoEuro ?? null;
   const vendute = f?.venditeOnlineAnnoCents ?? null;
-  const conto = incasso !== null && incasso > 0 && vendute !== null ? { incasso, vendute, ok: superaLUnoPerCento(vendute, incasso) } : null;
+  // Terzo collaudo, 4/12 notte — L'incasso dell'anno comprende anche le vendite online: se le vendite già
+  // misurate lo superano, il numero scritto è sbagliato (spesso «150» per 150 mila), e regalava due punti.
+  const conto = incasso !== null && incasso > 0 && vendute !== null
+    ? { incasso, vendute, impossibile: vendute > incasso * 100, ok: vendute <= incasso * 100 && superaLUnoPerCento(vendute, incasso) }
+    : null;
   const venditeOnline = (base: { stato: StatoVoce; spiegazione: string }): { stato: StatoVoce; spiegazione: string } =>
     conto === null
       ? base
+      : conto.impossibile
+        ? { stato: 'a_meta', spiegazione: `Nell’ultimo anno hai venduto su MyCity ${euro(conto.vendute)} euro, più dei ${euro(conto.incasso * 100)} euro che hai scritto come incasso dell’anno. L’incasso comprende anche le vendite online: controlla il numero nei tuoi numeri (150.000, non 150).` }
       : conto.ok
         ? { stato: 'si', spiegazione: `Nell’ultimo anno hai venduto su MyCity ${euro(conto.vendute)} euro: più dell’1% dei ${euro(conto.incasso * 100)} euro che incassi.` }
         : { stato: 'a_meta', spiegazione: `Nell’ultimo anno hai venduto su MyCity ${euro(conto.vendute)} euro. L’1% dei ${euro(conto.incasso * 100)} euro che incassi è ${euro(conto.incasso)} euro.` };

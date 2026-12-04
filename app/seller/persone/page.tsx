@@ -139,7 +139,7 @@ export default function PaginaPersone() {
                   </span>
                   {p.stato === 'archiviato' && p.collaboratore_id ? (
                     // Era entrata nel pannello: il database non la rimette fra gli inviti (secondo collaudo, 4/12 notte).
-                    <span className="text-xs text-ink-500">Archiviata</span>
+                    <span className="text-xs text-ink-500">Era entrata nel pannello: non torna fra gli inviti</span>
                   ) : p.stato !== 'archiviato' ? (
                     <button
                       type="button"

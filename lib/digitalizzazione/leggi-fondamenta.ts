@@ -52,7 +52,7 @@ export async function leggiFondamenta(supa: SupabaseClient, sellerId: string, ad
     supa.rpc('vendite_online_dell_anno'),
     supa.from('strumenti_usati_dal_negozio').select('ultimo_uso').eq('seller_id', sellerId).eq('strumento', 'scheda_dalla_foto').maybeSingle(),
     supa.from('collaboratori_del_negozio').select('id', { count: 'exact', head: true }).eq('seller_id', sellerId).eq('stato', 'attivo'),
-    supa.from('vendite_al_banco').select('giorno').eq('seller_id', sellerId).eq('origine', 'cassa').gte('giorno', giornoDiPiacenza(30, adesso)).limit(1),
+    supa.from('vendite_al_banco').select('giorno').eq('seller_id', sellerId).eq('origine', 'cassa').gte('giorno', giornoDiPiacenza(29, adesso)).limit(1), // oggi e i 29 giorni prima: trenta, come la pagina del banco
     supa.rpc('numeri_del_negozio', { p_seller: sellerId, p_giorni: 30 }),
   ]);
 

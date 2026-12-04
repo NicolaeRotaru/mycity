@@ -251,6 +251,8 @@ describe('la pagina «Persone del negozio»', () => {
     expect(t).not.toMatch(/Non ci hai ancora detto/);
     expect(t).toMatch(/non cambia ancora il conto/);
     expect(marta, 'era entrata nel pannello: niente «Rimetti»').toBeNull();
+    expect((t.match(/Archiviat/g) ?? []).length, '«Archiviata» una volta per riga, non due').toBeLessThanOrEqual(2);
+    expect(t).toMatch(/non torna fra gli inviti/);
     expect(luca).toMatch(/Rimetti/);
     expect(annuncio?.getAttribute('role')).toBe('status');
   }, 120000);

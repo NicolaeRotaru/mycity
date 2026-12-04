@@ -80,5 +80,7 @@ describe('dove si lavora ogni voce', () => {
     expect(doveSiLavora('vendite_privati', 'a_meta')?.href).toBe('/seller/products');
     expect(doveSiLavora('vendite_privati', 'dipende_da_te')?.href).toBe('/seller/numeri');
     expect(doveSiLavora('servizio_pagato', 'a_meta')?.testo).not.toMatch(/il tuo abbonamento/);
+    // Chi l'incasso l'ha già scritto non riceve l'invito a scriverlo (terzo collaudo, 4/12 notte).
+    expect(doveSiLavora('vendite_un_percento', 'a_meta')?.testo).not.toMatch(/Scrivi/);
   });
 });

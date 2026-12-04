@@ -238,6 +238,33 @@ describe('le fondamenta delle undici voci', () => {
     }
   });
 
+  // Terzo collaudo, 4/12 notte: le pagine di Google e i valori vecchi salvati prima delle regole di oggi.
+  it('le pagine di Google, un’email e un numero di telefono non valgono il sito; Google Sites sì', () => {
+    for (const scritto of [
+      'https://www.google.com/search?q=forno+mario+piacenza', 'https://search.google.com/local/writereview?placeid=AbC',
+      'https://business.google.com/n/123/profile', 'https://www.google.it/', 'fornomario@gmail.com', '3331234567', '0523123456',
+      'https://utente:segreto@forno.it',
+    ]) {
+      expect(nonEUnSitoSuo(scritto), scritto).toBe(true);
+      expect(stato({ ...gratis, abbonamento: 'pagato', sitoWeb: scritto }, 'sito'), scritto).toBe('a_meta');
+    }
+    for (const indirizzo of ['https://sites.google.com/view/fornomario', 'FORNO-ROSSI.IT', 'forno.it.', 'http://www.forno-rossi.it', 'https://forno.co.uk']) {
+      expect(nonEUnSitoSuo(indirizzo), indirizzo).toBe(false);
+      expect(stato({ ...gratis, sitoWeb: indirizzo }, 'sito'), indirizzo).toBe('si');
+    }
+  });
+
+  it('un incasso più basso delle vendite online già misurate è sbagliato: nessun punto, e la spiegazione lo dice', () => {
+    // «150» scritto per 150 mila, con 200 euro venduti su MyCity: prima facevano «sì» tutte e due le voci.
+    const s = { ...gratis, haVenduto: true, fondamenta: { ...vuote, incassoAnnuoEuro: 150, venditeOnlineAnnoCents: 20_000 } };
+    expect(stato(s, 'vendite_un_percento')).toBe('a_meta');
+    expect(stato(s, 'vendite_privati')).toBe('a_meta');
+    expect(dodiciVoci(s).righe.find((r) => r.voce === 'vendite_un_percento')!.spiegazione).toMatch(/controlla il numero/);
+    // Uguale all'incasso si può (ha venduto solo online); sopra l'1% e sotto l'incasso vale.
+    expect(stato({ ...s, fondamenta: { ...vuote, incassoAnnuoEuro: 200, venditeOnlineAnnoCents: 20_000 } }, 'vendite_un_percento')).toBe('si');
+    expect(stato({ ...s, fondamenta: { ...vuote, incassoAnnuoEuro: 150_000, venditeOnlineAnnoCents: 200_000 } }, 'vendite_un_percento')).toBe('si');
+  });
+
   it('vendite pagate nell’anno valgono «ha venduto», anche se il conto degli ordini non è arrivato', () => {
     const conVendite = dodiciVoci({ ...gratis, haVenduto: null, fondamenta: { venditeOnlineAnnoCents: 30_000 } as never });
     const riga = conVendite.righe.find((r) => r.voce === 'vendite_privati')!;

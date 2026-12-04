@@ -69,8 +69,10 @@ export function numeroDalCampo(testo: string, tipo: TipoCampo = 'euro'): number 
 }
 
 /** Come la pagina ha capito il numero: si legge sotto il campo mentre si scrive. */
-export function numeroCapito(n: number, tipo: TipoCampo): string {
+export function numeroCapito(n: number, tipo: TipoCampo, limiti?: { min: number; max: number }): string {
   const cifra = n.toLocaleString('it-IT');
+  // Fuori dai limiti lo si dice subito, non solo al salvataggio (terzo collaudo, 4/12 notte).
+  if (limiti && (n < limiti.min || n > limiti.max)) return `Leggo: ${cifra}. Va da ${limiti.min.toLocaleString('it-IT')} a ${limiti.max.toLocaleString('it-IT')}.`;
   if (tipo === 'euro') return `Leggo: ${cifra} euro in un anno.${n < 1000 ? ' È giusto? Le migliaia si scrivono col punto: 150.000.' : ''}`;
   if (tipo === 'velocita') return `Leggo: ${cifra} megabit al secondo.`;
   return `Leggo: ${cifra} ${n === 1 ? 'persona' : 'persone'}.`;
@@ -130,7 +132,7 @@ export default function NumeriDelNegozio({ dichiarati }: { dichiarati: NumeriDic
           {(() => {
             const capito = numeroDalCampo(valori[chiave], tipo);
             return typeof capito === 'number' && !errori[chiave] ? (
-              <p id={`numeri-${chiave}-capito`} data-testid={`numeri-${chiave}-capito`} className="text-xs font-semibold text-ink-700">{numeroCapito(capito, tipo)}</p>
+              <p id={`numeri-${chiave}-capito`} data-testid={`numeri-${chiave}-capito`} className="text-xs font-semibold text-ink-700">{numeroCapito(capito, tipo, LIMITI_NUMERI[chiave])}</p>
             ) : null;
           })()}
         </div>

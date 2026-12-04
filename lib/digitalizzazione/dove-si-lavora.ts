@@ -25,9 +25,10 @@ const DOVE: Record<Voce, DoveSiLavora | null> = {
   sito: { href: CANALI, testo: 'Scrivi l’indirizzo del tuo sito' },
   social: { href: CANALI, testo: 'Scrivi i tuoi profili social' },
   servizio_pagato: { href: PERCORSO_ABBONAMENTO, testo: 'Apri la pagina dell’abbonamento' },
-  vendite_privati: { href: PERCORSO_NUMERI, testo: 'Scrivi quanto incassi in un anno' },
+  vendite_privati: { href: PERCORSO_NUMERI, testo: 'Apri i tuoi numeri' },
   analisi: { href: '/seller/analytics', testo: 'Apri l’Andamento' },
-  vendite_un_percento: { href: PERCORSO_NUMERI, testo: 'Scrivi quanto incassi in un anno' },
+  // «Apri», non «Scrivi»: chi l'incasso l'ha già scritto non deve riscriverlo (terzo collaudo, 4/12 notte).
+  vendite_un_percento: { href: PERCORSO_NUMERI, testo: 'Apri i tuoi numeri' },
   clienti: { href: '/seller/customers', testo: 'Apri i tuoi clienti' },
   gestionale: { href: PERCORSO_VENDITE_AL_BANCO, testo: 'Apri le vendite al banco' },
   scheda_dalla_foto: { href: '/seller/products', testo: 'Apri i tuoi prodotti' },
@@ -43,6 +44,6 @@ export function doveSiLavora(voce: Voce, stato: StatoVoce): DoveSiLavora | null 
   if (voce === 'scheda_dalla_foto' && stato === 'non_ancora') return null;
   // Chi non ha ancora venduto non muove la voce scrivendo l'incasso: la muove il primo ordine
   // (secondo collaudo, 4/12 notte). «Guarda il tuo abbonamento» lo leggeva anche chi non ne ha uno.
-  if (voce === 'vendite_privati' && stato === 'a_meta') return { href: '/seller/products', testo: 'Metti in vendita i tuoi prodotti' };
+  if (voce === 'vendite_privati' && stato === 'a_meta') return { href: '/seller/products', testo: 'Apri i tuoi prodotti' };
   return DOVE[voce];
 }
