@@ -1,13 +1,13 @@
 {
   "sessione": "R10",
-  "aggiornato": "2026-12-04 22:45",
+  "aggiornato": "2026-12-04 22:55",
   "finita": true,
-  "testa": "aa6954b43ffa1b7f02044f0c3b88fd163b3a1398",
+  "testa": "64fbcfce72ddf208a8a61dcdcb68739c5ae9996a",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "aa6954b43ffa1b7f02044f0c3b88fd163b3a1398",
-    "nota": "2799 file di prove verdi (1 saltato), 17158 casi verdi, uscita 0, girato su un worktree pulito alla stessa testa. Nel ramo non c'è nessun commit di codice: R10-001 e R10-002 escono dall'onda su decisione della regia, perché ognuna farebbe cadere una prova comune; le loro diff sono nelle note. Le altre tre voci non chiedono codice nei miei file."
+    "testa": "64fbcfce72ddf208a8a61dcdcb68739c5ae9996a",
+    "nota": "npm run verify uscita 0 su 64fbcfc: 2799 file di prove verdi (1 saltato), 17158 casi verdi. Girato su un worktree pulito alla stessa testa. 64fbcfc è il primo commit del referto, sopra la base aa6954b: anche sulla base il verify era verde (2799 file, 17158 casi). Nel ramo non c'è nessun commit di codice: R10-001 e R10-002 escono dall'onda su decisione della regia, perché ognuna farebbe cadere una prova comune; le loro diff sono nelle note. Le altre tre voci non chiedono codice nei miei file."
   },
   "voci": [
     {
