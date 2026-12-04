@@ -293,7 +293,14 @@ export function segnalaDatiMancanti(t: Titolare = titolare()): string[] {
  * accetta non e' un segnaposto da riempire dopo: e' gia' pubblicata.
  *
  * Nicola, 20/8/2026: «non c'e' ancora una partita IVA attiva, la attivo quando
- * raggiungeremo i 5000€». Finche' non c'e', qui non si stampa niente.
+ * raggiungeremo i 5000€». Quella soglia riguarda SOLO la partita IVA.
+ *
+ * 4/12/2026 — NESSUNA SOGLIA PER DIRE CHI C'E' DIETRO. La frase qui sopra diceva
+ * «finche' non c'e', qui non si stampa niente», come se tutta l'identita'
+ * aspettasse i 5000€. Non e' cosi', e non deve esserlo: sede e PEC sono dovute
+ * gia' oggi (art. 7 d.lgs. 70/2003, art. 49 Codice del Consumo). Ogni dato si
+ * stampa appena la sua variabile NEXT_PUBLIC_TITOLARE_* c'e' ed e' vero, ognuno
+ * per conto suo: la sede e la PEC non aspettano la partita IVA.
  *
  * 31/10/2026 (ondata 6) — Niente sede ne' P.IVA, ma la persona si': i Termini
  * dicevano «gestita da MyCity» e il piede «© MyCity», un marchio e basta.
@@ -521,7 +528,7 @@ export function recapitoDallaRisposta(corpo: unknown): { href: string; testo: st
 
 /**
  * La frase di identificazione del titolare, costruita coi soli dati veri.
- * Esempio senza P.IVA: «Il titolare del trattamento è MyCity.»
+ * Esempio senza variabili: «Nicolae Rotaru (MyCity).» — la persona, mai il solo marchio.
  */
 export function frameTitolare(t: Titolare = titolare()): string {
   const pezzi: string[] = [];
