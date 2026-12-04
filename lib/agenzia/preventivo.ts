@@ -15,8 +15,10 @@
  *
  * Dal 24/11/2026 non si vendono più uno per uno: Nicola, «l'abbonamento comprende tutti i
  * servizi ma in modi diversi» — tre fasce, oggi Base 100 €, Business 200 €, Premium 300 € al mese,
- * solo canone e niente percentuale sul venduto. Ogni fascia comprende tutti e tre i
- * servizi più la vetrina; cambia quanto (`FASCE`).
+ * Ogni fascia comprende tutti e tre i servizi più la vetrina; cambia quanto (`FASCE`).
+ * Il 24/11 la regola era «solo canone, niente percentuale sul venduto»; dal 26/11 non vale più:
+ * sui prodotti venduti tramite MyCity resta la commissione anche per chi è abbonato, e le
+ * condizioni lo dicono (`FRASE_VENDUTO_ABBONATI`, `condizioniAbbonamento()`).
  *
  * Tutto quello che si decide sta qui, in funzioni senza rete:
  *  · `cosaManca()` guarda i dati dell'attività e dice quali servizi servono e
@@ -32,6 +34,7 @@
 
 import type { TipoAttivita } from './tipi-attivita';
 import { formatPriceFromCents } from '@/lib/format';
+import { COMMISSIONE_DEL_PERCENTO } from '@/app/seller/earnings/commissione';
 import type { OffertaSuMisura } from './offerta-su-misura';
 
 /**
@@ -483,6 +486,30 @@ export function canonePrimoMese(centesimi: number | null): number | null {
 
 export const FRASE_CONDIZIONI =
   `Nessun vincolo di durata: disdici quando vuoi, con ${CONDIZIONI.preavvisoGiorni} giorni di preavviso. Il primo mese costa la metà.`;
+
+/**
+ * LA COMMISSIONE SUL VENDUTO RESTA ANCHE CON L'ABBONAMENTO — 4/12/2026.
+ *
+ * Le condizioni qui sopra sono nate il 24/11, con la regola «solo canone, niente percentuale». Dal 26/11 sui
+ * prodotti venduti tramite MyCity resta la commissione anche per chi è abbonato, ma nessun testo del preventivo
+ * lo diceva: lo diceva solo «Solo MyCity». Accostati, i due testi facevano capire che l'abbonato non la paga.
+ * La percentuale viene dalla costante che fa i conti veri (app/seller/earnings/commissione.ts), mai a mano.
+ *
+ * È una frase a parte, non dentro `FRASE_CONDIZIONI`: quella la ripete la descrizione dei tre prodotti di SDG
+ * (lib/agenzia/prodotti-sdg.ts), che le migrazioni tengono uguale nel database.
+ */
+export const FRASE_VENDUTO_ABBONATI = `Oltre al canone, sui prodotti che vendi tramite MyCity resta la commissione ${COMMISSIONE_DEL_PERCENTO}.`;
+
+/**
+ * Le condizioni da leggere prima del sì: come si disdice (col primo mese a metà solo se vale) e la commissione
+ * che resta sul venduto.
+ */
+export function condizioniAbbonamento(primoMeseScontato: boolean): [string, string] {
+  return [
+    primoMeseScontato ? FRASE_CONDIZIONI : FRASE_CONDIZIONI.replace(' Il primo mese costa la metà.', ''),
+    FRASE_VENDUTO_ABBONATI,
+  ];
+}
 
 /**
  * IL PAREGGIO IN SCONTRINI — 24/11/2026. Un titolare non ragiona in canoni ma in scontrini:
