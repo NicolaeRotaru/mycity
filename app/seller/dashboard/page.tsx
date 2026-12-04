@@ -23,6 +23,8 @@ import StoreAvatar from '@/components/StoreAvatar';
 import SellerHealthScore from '@/components/seller/SellerHealthScore';
 import SellerOnboardingChecklist from '@/components/seller/SellerOnboardingChecklist';
 import RiquadroAbbonamento from '@/components/seller/RiquadroAbbonamento';
+import RiquadroDodiciVoci from '@/components/seller/RiquadroDodiciVoci';
+import { haGiaVenduto } from '@/lib/digitalizzazione/dodici-voci';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { vistaDaQuery } from '@/lib/vista-query';
@@ -229,6 +231,9 @@ export default function SellerDashboard() {
         // l'ho letto»: chi lo usa deve guardarlo, e non puo' scambiarlo per zero.
         availableCount: disponibili,
         reviewCount: letturaRiuscita(recensioniRes) ? reviewCount : null,
+        // 4/12/2026 — Le dodici voci europee: «ha già venduto?». Dal conteggio di sempre del
+        // database; senza, dai trenta giorni, dove uno zero vuol dire «non so» (lib/digitalizzazione).
+        haVenduto: haGiaVenduto((numeri as { ordini_contati?: unknown } | null | undefined)?.ordini_contati, trenta.ordini),
         // Le targhette in cima, gia' scritte.
         netto: targhettaNetto({
           netto: formatPrice(totali.tuoNettoCents / 100),
@@ -403,6 +408,9 @@ export default function SellerDashboard() {
 
       {/* ===== Abbonamento attivo: più piccolo, dopo i numeri del giorno (24/11/2026) ===== */}
       <RiquadroAbbonamento posizione="dopo-numeri" />
+
+      {/* ===== Le dodici voci europee: quante ne ha il negozio, e cosa gli porta un abbonamento (4/12/2026) ===== */}
+      <RiquadroDodiciVoci haVenduto={stats.haVenduto} />
 
       {/* ===== Rientro da Stripe: quello che Stripe ha risposto davvero =====
           Il messaggio a comparsa sparisce dopo qualche secondo. Se i pagamenti

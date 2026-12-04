@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 import { getKycProvider } from '@/lib/kyc/providers';
 import { fermaInContanti } from '@/lib/agenzia/abbonamento-contanti';
 import { AZIONE_CONTO_STRIPE_DA_CHIUDERE } from '@/lib/privacy/potature-ritenzione';
+import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
 
 type Admin = ReturnType<typeof getAdminSupabase>;
 
@@ -371,6 +372,24 @@ export const TABELLE_CON_DATI_PERSONALI: readonly TabellaConDatiPersonali[] = [
     sopravvive: false,
     perche: 'l\'email con cui la persona si è iscritta come agente',
   },
+  {
+    // 4/12/2026 — Le note del negozio su un suo cliente (migrations/999zq, le dodici voci europee).
+    // note_sui_clienti.cliente_id -> auth.users ON DELETE CASCADE: la riga se ne va con la persona.
+    // Si svuota lo stesso prima, come gli agenti: il testo su una persona non resta neanche un istante.
+    // Finché la migrazione non è applicata la tabella non c'è: la pulizia non riesce, lo si annota, e
+    // non ferma niente (sopravvive: false).
+    tabella: 'note_sui_clienti',
+    colonna: 'cliente_id',
+    azzera: { nota: '' },
+    sopravvive: false,
+    perche: 'quello che un negozio ha scritto su questa persona come sua cliente',
+  },
+  // 4/12/2026 — Gli inviti nel pannello di un negozio (migrations/999zq, collaboratori_del_negozio) NON
+  // stanno in questo elenco. Quelli accettati hanno la persona collegata (collaboratore_id -> auth.users
+  // ON DELETE CASCADE) e se ne vanno con lei. Quelli mai accettati hanno solo l'email, e la cascata non li
+  // trova: li toglie `togliGliInvitiNonAccettati`, cercandoli per email. Un segnaposto qui al posto
+  // dell'email non andava: la tabella vuole un'email sola per negozio, e due righe dello stesso negozio
+  // col segnaposto si scontrano.
 ];
 
 /**
@@ -752,22 +771,62 @@ export async function togliDallaNewsletter(admin: Admin, userId: string): Promis
     }
     const emailUtente = utenteAuth?.user?.email ?? null;
     if (!emailUtente) return null;
+    // L'email si legge qui una volta sola: serve anche per gli inviti mai accettati (vedi sotto).
+    const inviti = await togliGliInvitiNonAccettati(admin, emailUtente, userId);
     // 27/11/2026 (R08-003) — L'INDIRIZZO È UN INDIRIZZO, NON UN MODELLO. `ilike` legge `_` e `%` come
     // jolly (e PostgREST legge `*` come `%`): chi cancellava mario_rossi@x.it disiscriveva anche
     // mario.rossi@x.it. Si confronta senza maiuscole ma lettera per lettera: `\`, `%` e `_` si
     // neutralizzano. Un indirizzo con `*` o `\` nella lista non può esserci (newsletter_subscribers_email_format,
     // migrations/109), e `*` non si può neutralizzare: lì non c'è niente da togliere.
-    if (/[*\\]/.test(emailUtente)) return null;
+    if (/[*\\]/.test(emailUtente)) return inviti;
     const soloQuesta = emailUtente.replace(/[%_]/g, (jolly) => `\\${jolly}`);
     const { error } = await admin.from('newsletter_subscribers').delete().ilike('email', soloQuesta);
     if (error) {
       logger.warn('[cancellazione] newsletter non ripulita', { userId, err: error.message });
       return nonRiuscita(error.message);
     }
-    return null;
+    return inviti;
   } catch (e) {
     logger.warn('[cancellazione] lettura email per la newsletter fallita', { userId, e });
     return nonRiuscita(`email non letta (${e instanceof Error ? e.message : 'errore'})`);
+  }
+}
+
+/**
+ * 4/12/2026 — GLI INVITI MAI ACCETTATI (migrations/999zq, collaboratori_del_negozio).
+ *
+ * Un negozio invita una persona nel suo pannello scrivendo la sua email. Finché la persona non accetta,
+ * la riga ha solo l'email e nessun legame col suo account: quando la persona chiede di essere cancellata,
+ * la cascata del database non la trova e l'email resterebbe nel pannello del negozio per sempre. Qui la
+ * si cerca per email (la tabella le tiene minuscole e senza spazi) e la si toglie.
+ *
+ * Finché la migrazione non è applicata la tabella non c'è: niente da togliere. Una pulizia non riuscita
+ * torna a chi chiama, come quella della newsletter: dopo, con l'account già chiuso, l'email non si
+ * ritroverebbe più. Secondo collaudo, 4/12 notte: prima si scriveva nel registro e basta, e il commento
+ * diceva «nessuna schermata crea inviti», che non è più vero (app/seller/persone).
+ */
+export async function togliGliInvitiNonAccettati(admin: Admin, email: string, userId: string): Promise<PuliziaNonRiuscita | null> {
+  const indirizzo = email.trim().toLowerCase();
+  if (!indirizzo) return null;
+  const nonRiuscita = (errore: string): PuliziaNonRiuscita => ({
+    tabella: 'collaboratori_del_negozio', colonna: 'email', sopravvive: true, errore,
+  });
+  try {
+    const { error } = await admin
+      .from('collaboratori_del_negozio')
+      .delete()
+      .eq('email', indirizzo)
+      .is('collaboratore_id', null);
+    if (error && !tabellaNonAncoraCreata(error)) {
+      logger.warn('[cancellazione] inviti non accettati non tolti', { userId, err: error.message });
+      return nonRiuscita(error.message);
+    }
+    return null;
+  } catch (e) {
+    // Il client di Supabase non lancia sugli errori di rete: li restituisce in `error`, qui sopra. Un
+    // lancio è un client ridotto o finto, senza la tabella: si annota e si va avanti, come prima.
+    logger.warn('[cancellazione] inviti non accettati non tolti', { userId, e });
+    return null;
   }
 }
 

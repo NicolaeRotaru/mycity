@@ -17,6 +17,7 @@ import { X, Hourglass, Home, Mail, Pencil } from 'lucide-react';
 import { tipoDelProfilo } from '@/lib/agenzia/tipi-attivita';
 import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase, puoChiedereUnNegozio } from '@/lib/admin/regole-approvazione';
 import { esciEVaiAllAccesso } from '@/lib/auth/uscita';
+import { indirizzoAccessoPerVendere, portatoreDallIndirizzo } from '@/lib/portatori';
 
 /**
  * QUANTO CI METTIAMO A RISPONDERE A CHI CHIEDE DI VENDERE — scritto una volta sola.
@@ -48,6 +49,11 @@ const fetchProfile = async () => {
 
 export default function SellPage() {
   const router = useRouter();
+  // 4/12/2026 — Chi ha mandato il negozio (`/sell?da=…`, lib/portatori.ts). Si legge dall'indirizzo dopo
+  // l'apertura della pagina: così non serve un Suspense e il primo disegno resta uguale a quello del server.
+  // Manca o non ha il formato giusto = `null`, e non si manda niente. Mai cookie né localStorage.
+  const [portatore, setPortatore] = useState<string | null>(null);
+  useEffect(() => { setPortatore(portatoreDallIndirizzo(window.location.search)); }, []);
   const qc = useQueryClient();
   const { isAuthenticated, isLoading: profileLoading, isSeller } = useProfile();
 
@@ -88,7 +94,8 @@ export default function SellPage() {
       const risposta = await fetch('/api/seller/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        // Il portatore viaggia col modulo; il server lo rivaluta e lo salva a parte, solo la prima volta.
+        body: JSON.stringify(portatore ? { ...form, portatore } : form),
       });
       if (!risposta.ok) {
         const corpo = (await risposta.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -112,7 +119,7 @@ export default function SellPage() {
       <div className="container mx-auto p-8 max-w-md text-center bg-white rounded-2xl mt-8">
         <h1 className="text-2xl font-bold mb-2">Diventa venditore</h1>
         <p className="text-ink-600 mb-6">Serve un account per inviare la richiesta.</p>
-        <Button href="/sign-in?returnTo=/sell" size="lg">Accedi o registrati</Button>
+        <Button href={indirizzoAccessoPerVendere(portatore)} size="lg">Accedi o registrati</Button>
       </div>
     );
   }
@@ -123,7 +130,7 @@ export default function SellPage() {
   if (profile && !puoChiedereUnNegozio(profile.role)) {
     return (
       <div className="container mx-auto p-6 max-w-2xl">
-        <AltroRuoloNotice email={profile.email ?? null} ruolo={profile.role ?? null} />
+        <AltroRuoloNotice email={profile.email ?? null} ruolo={profile.role ?? null} portatore={portatore} />
       </div>
     );
   }
@@ -211,7 +218,7 @@ export default function SellPage() {
 
 const NOMI_DEI_RUOLI: Record<string, string> = { admin: 'da amministratore', rider: 'da fattorino' };
 
-function AltroRuoloNotice({ email, ruolo }: { email: string | null; ruolo: string | null }) {
+function AltroRuoloNotice({ email, ruolo, portatore }: { email: string | null; ruolo: string | null; portatore: string | null }) {
   const router = useRouter();
   const [uscendo, setUscendo] = useState(false);
   const nome = (ruolo && NOMI_DEI_RUOLI[ruolo]) ?? 'con un altro ruolo';
@@ -230,7 +237,7 @@ function AltroRuoloNotice({ email, ruolo }: { email: string | null; ruolo: strin
         onClick={async () => {
           setUscendo(true);
           try {
-            await esciEVaiAllAccesso(router, { verso: '/sign-up?role=seller&returnTo=/sell' });
+            await esciEVaiAllAccesso(router, { verso: indirizzoAccessoPerVendere(portatore, 'sign-up') });
           } catch {
             setUscendo(false);
             toast.error('Uscita non riuscita. Riprova.');

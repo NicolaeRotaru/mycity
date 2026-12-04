@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Star, Moon } from 'lucide-react';
+import { Star, Moon, Download } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { formatPrice, formatDate, giorniFa, pluralize } from '@/lib/format';
 import { LoadingState } from '@/components/ui/LoadingState';
@@ -13,6 +13,27 @@ import SellerPageTitle from '@/components/seller/SellerPageTitle';
 import { TETTO_ORDINI_LETTI, avvisoDelTettoOrdini } from '@/lib/guadagni/tetto-ordini';
 import { queryKeys } from '@/lib/queries/keys';
 import { clientiDagliOrdini, ordineMedio, type OrdineDelCliente } from './clienti';
+import { csvDeiClienti, nomeDelFile } from './esporta-clienti';
+import { CHIAVE_NOTE_CLIENTI, leggiNoteClienti } from './note-clienti';
+import NotaCliente from '@/components/seller/NotaCliente';
+
+/**
+ * 4/12/2026 — Le dodici voci europee, «gestione dei clienti»: la lista si scarica per Excel
+ * (./esporta-clienti.ts) e ogni cliente può avere una nota del negozio (./note-clienti.ts). Il file
+ * prende la lista che si vede, coi filtri e la ricerca: quello che il negoziante guarda è quello che
+ * si porta via. Le note compaiono solo quando la loro tabella c'è (migrations/999zq).
+ */
+function scaricaFile(nome: string, contenuto: string) {
+  const blob = new Blob([contenuto], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 
 const filters = [
@@ -61,6 +82,10 @@ export default function SellerCustomersPage() {
       };
     },
   });
+  // Le note non fermano la pagina: se non si leggono, la lista resta e le note non compaiono.
+  const queryNote = useQuery({ queryKey: CHIAVE_NOTE_CLIENTI, queryFn: leggiNoteClienti, retry: false });
+  const noteDisponibili = queryNote.data?.disponibili === true;
+  const note = queryNote.data?.note ?? {};
   const customers = queryCustomers.data?.clienti ?? [];
   const avvisoTetto = avvisoDelTettoOrdini(queryCustomers.data?.ordiniLetti ?? 0);
 
@@ -132,6 +157,15 @@ export default function SellerCustomersPage() {
             {f.label}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => scaricaFile(nomeDelFile(), csvDeiClienti(filtered, note))}
+          disabled={filtered.length === 0}
+          data-testid="scarica-clienti"
+          className="inline-flex items-center gap-1 px-3 py-1.5 min-h-11 md:min-h-0 rounded-full font-semibold bg-white border border-cream-300 text-ink-700 hover:bg-cream-100 disabled:opacity-50"
+        >
+          <Download size={14} aria-hidden /> Scarica per Excel ({filtered.length})
+        </button>
         <input
           type="search"
           placeholder="Cerca nome…"
@@ -166,6 +200,7 @@ export default function SellerCustomersPage() {
                   <span className="font-semibold text-olive-700">{formatPrice(c.totalSpent)}</span>
                 </p>
                 <p className="text-xs text-ink-500">Ultimo ordine: {formatDate(c.lastOrderAt)} ({giorniFa(daysAgo)})</p>
+                {noteDisponibili && <NotaCliente clienteId={c.userId} nota={note[c.userId] ?? ''} nome={c.fullName ?? 'Cliente'} />}
               </li>
             );
           })
@@ -181,11 +216,12 @@ export default function SellerCustomersPage() {
               <th className="p-3 text-right">Totale speso</th>
               <th className="p-3 text-left">Ultimo ordine</th>
               <th className="p-3 text-left">Tag</th>
+              {noteDisponibili && <th className="p-3 text-left">Nota</th>}
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
-              <tr><td colSpan={5} className="p-8 text-center text-ink-400">Nessun cliente</td></tr>
+              <tr><td colSpan={noteDisponibili ? 6 : 5} className="p-8 text-center text-ink-400">Nessun cliente</td></tr>
             ) : (
               filtered.map((c) => {
                 const daysAgo = Math.floor((Date.now() - new Date(c.lastOrderAt).getTime()) / 86400000);
@@ -209,6 +245,11 @@ export default function SellerCustomersPage() {
                         {!isInactive && !isVip && <span className="bg-olive-100 text-olive-700 text-xs font-semibold px-2 py-0.5 rounded-full">Attivo</span>}
                       </div>
                     </td>
+                    {noteDisponibili && (
+                      <td className="p-3 align-top max-w-64">
+                        <NotaCliente clienteId={c.userId} nota={note[c.userId] ?? ''} nome={c.fullName ?? 'Cliente'} />
+                      </td>
+                    )}
                   </tr>
                 );
               })
@@ -227,7 +268,7 @@ export default function SellerCustomersPage() {
       <p className="text-xs text-ink-500">
         Questi nomi ti arrivano per gestire gli ordini: puoi usarli per preparare,
         consegnare e assistere chi ha comprato da te. Per mandare pubblicità serve il
-        consenso di quella persona, raccolto da te.{' '}
+        consenso di quella persona, raccolto da te. Vale anche per la lista che scarichi.{' '}
         <Link href="/terms#venditori" className="underline inline-flex items-center min-h-11 md:min-h-0">Punto 9 delle condizioni</Link>.
       </p>
     </div>
