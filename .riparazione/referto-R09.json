@@ -1,0 +1,473 @@
+{
+  "sessione": "R09",
+  "aggiornato": "2026-12-04 22:20",
+  "finita": false,
+  "testa": "",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "",
+    "testa": "",
+    "nota": ""
+  },
+  "voci": [
+    {
+      "id": "R09-001",
+      "chiave": "layout-responsive|sul telefono, quando apri la chat con un negozio, il campo per scrivere e il tasto invia restano sotto il bordo dello schermo",
+      "esito": "riparato",
+      "commit": "b30834f547146fb447ddf0380142ed40aefa5f7b",
+      "file_toccati": [
+        "app/messages/[id]/page.tsx",
+        "tests/unit/riparazione-r09-chat-campo-dentro-lo-schermo.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r09-chat-campo-dentro-lo-schermo.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r09-chat-campo-dentro-lo-schermo.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base b30834f547146fb447ddf0380142ed40aefa5f7b^ --file app/messages/[id]/page.tsx --prove tests/unit/riparazione-r09-chat-campo-dentro-lo-schermo.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il modulo in fondo alla chat è sticky bottom-0 z-10, con pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]: resta dentro lo schermo qualunque cosa ci sia sopra la chat. La prova monta la pagina vera, compila le sue classi con il Tailwind del progetto e controlla lo stile calcolato: sticky, bottom 0, z-index sopra il filo, nessun contenitore con overflow che lo blocchi, margine per la barra gestuale. In Chromium, a 390×844 il campo passa da 933-975 px a 790-832 px. app/messages/layout.tsx e MobileTabBar non servivano.",
+      "verificato_da": ""
+    },
+    {
+      "id": "R09-002",
+      "chiave": "api-backend|sotto una radice con l'obbligo diversa da alimentari il modulo non vede l'obbligo: niente allergeni/ingredienti, la 363 rifiuta",
+      "esito": "riparato",
+      "commit": "75d6a1b788702cd781a468e2d9b8ce4763f668d8",
+      "file_toccati": [
+        "app/seller/products/new/page.tsx",
+        "app/seller/products/[id]/edit/page.tsx",
+        "lib/products/salvataggio-tracciato.ts",
+        "tests/unit/riparazione-r09-obbligo-alimentare-dalla-radice.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r09-obbligo-alimentare-dalla-radice.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r09-obbligo-alimentare-dalla-radice.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 75d6a1b788702cd781a468e2d9b8ce4763f668d8^ --file app/seller/products/new/page.tsx,app/seller/products/[id]/edit/page.tsx,lib/products/salvataggio-tracciato.ts --prove tests/unit/riparazione-r09-obbligo-alimentare-dalla-radice.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Le due pagine del venditore (nuovo e modifica) e salvataggio-tracciato.ts:418 leggono le categorie con select(\"*\"): arriva richiede_dichiarazioni_alimentari (363), che getAttributesForCategory e daCompletareDopoLaModifica sapevano già usare. Sotto una radice con l obbligo diversa da Alimentari compaiono Allergeni e Ingredienti e la porta ferma la pubblicazione prima del database; senza la colonna vale lo slug come prima.",
+      "verificato_da": ""
+    },
+    {
+      "id": "R09-003",
+      "chiave": "coerenza-brand|la scala tipografica è aggirata 330 volte con misure a mano",
+      "esito": "serve_file_altrui",
+      "prova": "Sulla base aa6954b, grep -nE \"text-\\[[0-9.]+px\\]\" su components/seller/SellerShell.tsx, app/rider/earnings/page.tsx, app/search/page.tsx, components/admin/AdminSidebar.tsx dà 0 righe: nei file di R09 non c è niente da cambiare.",
+      "nota": "Le occorrenze sono scese da 330 a 201 (grep -rEo \"text-\\[[0-9.]+px\\]\" app components | wc -l), tutte in 81 file che non sono di R09. Le più frequenti: 11px (81), 13px (70), 15px (12), 17px (8).",
+      "serve_file_altrui": [
+        {
+          "file": "app/rider/page.tsx",
+          "modifica": "sostituire le 19 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/rider/profile/page.tsx",
+          "modifica": "sostituire le 11 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/seller/analytics/page.tsx",
+          "modifica": "sostituire le 10 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/rider/availability/page.tsx",
+          "modifica": "sostituire le 9 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/seller/earnings/page.tsx",
+          "modifica": "sostituire le 8 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/rider/reviews/page.tsx",
+          "modifica": "sostituire le 8 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/rider/history/page.tsx",
+          "modifica": "sostituire le 6 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/ui/AuthShell.tsx",
+          "modifica": "sostituire le 5 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/AnalisiDelBusiness.tsx",
+          "modifica": "sostituire le 5 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/admin/page.tsx",
+          "modifica": "sostituire le 5 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/ui/MenuSezioni.tsx",
+          "modifica": "sostituire le 4 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/AnteprimaServizio.tsx",
+          "modifica": "sostituire le 4 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/products/AllergensAccordion.tsx",
+          "modifica": "sostituire le 4 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/seller/products/ai-batch/page.tsx",
+          "modifica": "sostituire le 4 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/notifications/page.tsx",
+          "modifica": "sostituire le 4 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/AnalisiAziendale.tsx",
+          "modifica": "sostituire le 3 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/home/HeroStoreCard.tsx",
+          "modifica": "sostituire le 3 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/account/AccountSidebar.tsx",
+          "modifica": "sostituire le 3 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/rider/help/page.tsx",
+          "modifica": "sostituire le 3 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/preventivo/[codice]/ConfermaAbbonamento.tsx",
+          "modifica": "sostituire le 3 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/store-sections/HeroSection.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/site/SitePreview.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/lavoro-consegnato/PianoEditorialeConsegnato.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/lavoro-consegnato/AnalisiConsegnata.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/OffertaSuMisura.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/products/VendutoDa.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/products/SellerCard.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/home-sections/ReorderRail.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/SearchBar.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/MobileTabBar.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/sign-in/page.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/seller/orders/page.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/regali/RegaliClient.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/promozioni/page.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/messages/page.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/admin/today/page.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/admin/delivery/page.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/admin/bozze-sito/page.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/accetta-condizioni/page.tsx",
+          "modifica": "sostituire le 2 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/ui/QualityMarks.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/ui/LegalLayout.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/ui/Badge.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/store-sections/ReviewsSection.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/site/PageSectionsEditor.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/lavoro-consegnato/comuni.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/lavoro-consegnato/SitoConsegnato.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/lavoro-consegnato/LavoroDellOrdine.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/RiquadroAbbonamento.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/seller/CanaliAnalizzati.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/preventivo/DemoShell.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/orders/ContactSheet.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/home/TrendingNow.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/admin/ExternalDataPanel.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/admin/AdminUI.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/account/CambiaAccount.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/account/AccountShell.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/Segnala.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/ProductCard.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/OrderTimeline.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/LocationPill.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "components/DeliveryMap.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/seller/servizi/[servizio]/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/seller/products/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/seller/abbonamento/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/rider/orders/[id]/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/rider/onboarding/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/returns/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/profile/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/profile/addresses/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/preventivo/[codice]/(demo)/servizi/[servizio]/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/orders/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/orders/[id]/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/lavora-con-noi/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/globals.css",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/favorites/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/admin/users/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/admin/payouts/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/admin/funnel/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/admin/cod-remittance/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/admin/audit/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        },
+        {
+          "file": "app/admin/activity/page.tsx",
+          "modifica": "sostituire le 1 classi text-[Npx] con i passi della scala tipografica (scala Tailwind più fontSize di tailwind.config.ts: 10px text-2xs, 12px text-xs, 14px text-sm, 16px text-base, 18px text-lg, 26px text-aurea-1…); per le misure senza passo uguale (11, 13, 15, 17px) il passo più vicino"
+        }
+      ],
+      "copre_tutta_la_voce": false
+    },
+    {
+      "id": "R09-004",
+      "chiave": "performance|ogni pagina scarica due caratteri in corsivo che quasi nessuna pagina usa",
+      "esito": "scelta_di_nicola",
+      "domanda": "Inter: corsivo vero precaricato su ogni pagina (oggi, ~52 KiB in più), corsivo vero senza precarico (come Fraunces dal 25/11) o corsivo finto? Le due strade che tolgono il peso rompono una delle due regole scritte in tests/unit/il-corsivo-del-sito-e-un-corsivo-vero.test.ts (ogni carattere dichiara il corsivo; Inter resta precaricato).",
+      "nota": "Sulla base Fraunces è già preload:false (25/11), quindi il suo corsivo si scarica solo dove serve: metà della voce è già chiusa. Resta Inter, precaricato con i due file. Provati: togliere italic da Inter (rompe la regola del 3/9 sul corsivo vero) e preload:false su Inter (rompe il caso «il dritto resta precaricato» della stessa prova). Nessuna modifica nel ramo.",
+      "copre_tutta_la_voce": false
+    },
+    {
+      "id": "R09-005",
+      "chiave": "qa-flussi|il precarico proposto nel layout pesa su ogni pagina (costo dichiarato, da far decidere a chi lo applica)",
+      "esito": "scelta_di_nicola",
+      "domanda": "Il layout aspetta su ogni pagina le due letture delle categorie di precaricaSito (albero intero e categorie piene, cache di 60 secondi) prima di consegnare l HTML: le teniamo così (menu e piede arrivano già pieni), allunghiamo la cache, o le togliamo dal layout e le lasciamo chiedere al browser?",
+      "nota": "app/layout.tsx:39-43, :241, :301-319 (entrato con #368). Quei dati servono a menu, piede e vetrina di ogni pagina, quindi non c è una cura piccola senza scelte nel layout; la durata della cache sta in lib/queries/cache-pubblica.ts (non di R09). Nessuna modifica nel ramo.",
+      "copre_tutta_la_voce": false
+    },
+    {
+      "id": "R09-006",
+      "chiave": "qa-flussi|il pulsante tondo «tu» dell'amministratore copre la parte destra di «vai alla cassa» e «aggiungi al carrello»",
+      "esito": "riparato",
+      "commit": "954643ffb9ec5152131ee1836645e4ebc0812b6b",
+      "file_toccati": [
+        "components/MobileTabBar.tsx",
+        "tests/unit/riparazione-r09-pulsante-tu-sopra-la-cassa.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r09-pulsante-tu-sopra-la-cassa.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r09-pulsante-tu-sopra-la-cassa.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 954643ffb9ec5152131ee1836645e4ebc0812b6b^ --file components/MobileTabBar.tsx --prove tests/unit/riparazione-r09-pulsante-tu-sopra-la-cassa.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il cerchio «Tu» non usa più bottom-24/bottom-44 fissi: il suo bottom si calcola con fondoDiChiGalleggia(tutteLeCorsie(), 1.5rem), quindi sale sopra la barra d acquisto, la barra gestuale e il banner dei cookie. Per il venditore si aggiunge il posto della cuffietta dell assistenza. Senza barre i due cerchi restano dov erano (96 e 176 px). La prova monta la barra vera da amministratore e da venditore su /cart e rifà il conto in pixel su 24 combinazioni.",
+      "verificato_da": ""
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "Le pagine admin del prodotto non vedono l obbligo alimentare della radice",
+      "dimensione": "api-backend",
+      "severita": "minore",
+      "file": "app/admin/products/new/page.tsx:47",
+      "descrizione": "Anche app/admin/products/[id]/edit/page.tsx:80: stessa select(id, name, slug, parent_id) passata a ProductForm, quindi sotto una radice con l obbligo diversa da Alimentari l admin non vede Allergeni e Ingredienti; in più riempiono la stessa chiave di cache queryKeys.categories.form delle pagine del venditore. Cura: select(\"*\") come nelle pagine del venditore."
+    },
+    {
+      "titolo": "Le rotte dell assistente controllano le schede senza l obbligo della radice",
+      "dimensione": "api-backend",
+      "severita": "minore",
+      "file": "app/api/ai/catalog-apply/route.ts:69",
+      "descrizione": "Anche app/api/ai/catalog-chat/route.ts:339, catalog-apply-bulk/route.ts:141, catalog-batch/apply/route.ts:143: leggono le categorie con select(id, name, slug, parent_id) e le passano a cosaMancaDopoLaModifica/getAttributesForCategory; una proposta sotto una radice con l obbligo non alimentari sembra completa e poi la rifiuta il database (363). Cura: select(\"*\")."
+    },
+    {
+      "titolo": "Preconnect a Stripe su ogni pagina verso un indirizzo che il sito non carica mai",
+      "dimensione": "performance",
+      "severita": "minore",
+      "file": "app/layout.tsx:258",
+      "descrizione": "Nel head di ogni pagina ci sono preconnect a js.stripe.com e dns-prefetch a api.stripe.com e challenges.cloudflare.com, ma nel codice nessuno carica js.stripe.com (niente @stripe/stripe-js): una connessione aperta per niente a ogni visita. Fuori dalle voci di R09 anche se il file è di R09: va deciso con R09-005."
+    },
+    {
+      "titolo": "Quando arriva o parte un messaggio la pagina della chat salta giù e la chat sparisce sopra il bordo",
+      "dimensione": "layout-responsive",
+      "severita": "grave",
+      "file": "app/messages/[id]/page.tsx:232",
+      "descrizione": "L auto-scorrimento scrollEndRef.current.scrollIntoView({ behavior: smooth }) usa block start (il predefinito) e fa scorrere anche la finestra: misurato in Chromium a 390×844 scrollY va a 867, l ultimo messaggio finisce a -51..29 px; a 1366×768 finisce sotto la testata fissa. Succede a ogni messaggio, con o senza la cura del campo. Fuori dalla voce, quindi non riparato. Cura probabile: block nearest più uno scroll-margin-bottom pari al modulo appiccicato, da provare in un browser."
+    }
+  ],
+  "domande_per_nicola": [],
+  "conto": {
+    "agenti": 3,
+    "nota": "3 lotti in parallelo in worktree separati (A modello grande, B modello grande, C sonnet)"
+  }
+}
