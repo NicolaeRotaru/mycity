@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
-import type { Abbonamento } from '@/lib/agenzia/preventivo';
+import { condizioniAbbonamento, type Abbonamento } from '@/lib/agenzia/preventivo';
 import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, SOLO_MYCITY } from '@/lib/agenzia/solo-mycity';
 import { cosaSceglieIlTitolare, type ScelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { ETICHETTE_SERVIZI, SERVIZI_AGENZIA, SPIEGAZIONE_AL_TITOLARE, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
@@ -484,10 +484,22 @@ export default function ConfermaAbbonamento({
             autoComplete="new-password"
           />
         </div>
+        {/* 4/12/2026 — Prima del sì il titolare legge come si disdice e che sul venduto resta la commissione: la spunta
+            porta a /terms, che degli abbonamenti non parla, e questo è l'unico punto prima della conferma. */}
+        {!gratis && (
+          <div data-condizioni="abbonamento" className="mt-4 rounded-xl border border-cream-200 p-4">
+            <p className="text-sm font-bold text-ink-900">Le condizioni del {scelta.nome}</p>
+            <ul className="mt-2 space-y-1 text-sm text-ink-700">
+              {condizioniAbbonamento(scelta.primoMese !== null).map((frase) => (
+                <li key={frase} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-olive-700" aria-hidden /> {frase}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <label className="mt-4 flex items-start gap-2 text-sm text-ink-700">
           <input type="checkbox" checked={condizioni} onChange={(e) => setCondizioni(e.target.checked)} className="mt-1" />
           <span>
-            Accetto le <Link href="/terms" className="underline" target="_blank">condizioni</Link> e ho letto l’<Link href="/privacy" className="underline" target="_blank">informativa privacy</Link>.
+            Accetto {gratis ? 'le ' : `le condizioni del ${scelta.nome} qui sopra, le `}<Link href="/terms" className="underline" target="_blank">{gratis ? 'condizioni' : 'condizioni del sito'}</Link> e ho letto l’<Link href="/privacy" className="underline" target="_blank">informativa privacy</Link>.
           </span>
         </label>
         <div className="mt-4 rounded-xl bg-cream-50 p-4">
