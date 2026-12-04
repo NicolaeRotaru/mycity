@@ -121,6 +121,17 @@ const chiama = (gestore: unknown, corpo: unknown, metodo = 'POST') =>
 /** Un anno di nascita che oggi dà 15 anni, così la prova non scade col calendario. */
 const nascitaDaMinorenne = () => `${new Date().getFullYear() - 15}-01-01`;
 
+/**
+ * 4/12/2026 — Dopo la richiesta si scrivono a parte, e solo così, il «sì su MyCity» e il portatore: ognuno è
+ * esattamente `{ su_mycity }` o `{ portatore }` (tests/unit/chi-si-iscrive-da-sell-si-vede-in-vetrina.test.ts).
+ * Ogni altra scrittura sul profilo conta: un'auto-approvazione aggiunta dopo la richiesta deve far diventare rossa la prova.
+ */
+const aParte = (s: Record<string, unknown>) => {
+  const chiavi = Object.keys(s);
+  return chiavi.length === 1 && (chiavi[0] === 'su_mycity' || chiavi[0] === 'portatore');
+};
+const scrittureDelProfilo = () => stato.scritture.filter((s) => !aParte(s));
+
 beforeEach(() => {
   stato.profilo = { role: 'buyer', approval_status: 'pending', approval_requested_at: null };
   stato.scritture = [];
@@ -133,7 +144,7 @@ describe('il modulo corto arriva al server', () => {
   it('la richiesta con i soli dati per riconoscere l attività entra', async () => {
     const r = await chiama(POST, corto);
     expect(r.status).toBe(200);
-    expect(stato.scritture).toHaveLength(1);
+    expect(scrittureDelProfilo()).toHaveLength(1);
     expect(stato.scritture[0]).toMatchObject({
       store_name: 'Bar Roma',
       business_vat_number: '01234567897',
