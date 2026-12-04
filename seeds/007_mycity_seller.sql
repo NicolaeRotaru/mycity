@@ -19,13 +19,18 @@ BEGIN
   -- allo staff, e qui chi scrive è la semina, non un utente. Vale per questa transazione.
   PERFORM set_config('mycity.allow_profile_write', '1', true);
   ----------------------------------------------------------------
-  -- 1) Cleanup di eventuali tentativi precedenti rotti
+  -- 1) Niente cancellazioni: si crea solo quello che manca.
+  --    4/12/2026 (R06) — Prima qui si cancellava l'utente per ricrearlo, e la cancellazione
+  --    si portava via il profilo, staccava dal negozio MyCity i suoi prodotti e i suoi ordini
+  --    (seller_id SET NULL). La mail di sistema in mano a un altro utente si guarda a mano.
   ----------------------------------------------------------------
-  DELETE FROM auth.users
-  WHERE id = mycity_uuid OR email = mycity_email;
+  IF EXISTS (SELECT 1 FROM auth.users WHERE email = mycity_email AND id <> mycity_uuid) THEN
+    RAISE EXCEPTION 'Semina 007: % e'' di un altro utente, non di %: controlla a mano (la semina non cancella)',
+      mycity_email, mycity_uuid;
+  END IF;
 
   ----------------------------------------------------------------
-  -- 2) Utente auth fittizio con tutti i campi richiesti
+  -- 2) Utente auth fittizio con tutti i campi richiesti (se manca)
   ----------------------------------------------------------------
   INSERT INTO auth.users (
     instance_id, id, aud, role, email, encrypted_password,
@@ -65,20 +70,21 @@ BEGIN
     NULL,
     '', NULL,
     false
-  );
+  )
+  ON CONFLICT (id) DO NOTHING;
 
-  -- Identita' auth (richiesta dalle versioni recenti di GoTrue)
+  -- Identita' auth (richiesta dalle versioni recenti di GoTrue), se manca
   INSERT INTO auth.identities (
     id, provider_id, user_id, identity_data, provider,
     last_sign_in_at, created_at, updated_at
-  ) VALUES (
+  ) SELECT
     gen_random_uuid(),
     mycity_uuid::text,
     mycity_uuid,
     jsonb_build_object('sub', mycity_uuid::text, 'email', mycity_email, 'email_verified', true, 'phone_verified', false),
     'email',
     now(), now(), now()
-  )
+  WHERE NOT EXISTS (SELECT 1 FROM auth.identities WHERE user_id = mycity_uuid AND provider = 'email')
   ON CONFLICT DO NOTHING;
 
   ----------------------------------------------------------------
