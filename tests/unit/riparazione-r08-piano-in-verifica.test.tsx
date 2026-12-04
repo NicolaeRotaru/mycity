@@ -24,12 +24,13 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
 }));
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: stato.preventivo, isLoading: false, isError: false }),
+  // Il profilo il riquadro lo prende dalla copia della pagina (['seller', 'profile']); l'altra lettura è il preventivo.
+  useQuery: ({ queryKey }: { queryKey: readonly unknown[] }) =>
+    queryKey.join('/') === 'seller/profile'
+      ? { data: { id: 's-1', role: 'seller', is_approved: stato.approvato }, isLoading: false, isError: false }
+      : { data: stato.preventivo, isLoading: false, isError: false },
 }));
 vi.mock('@/lib/supabase/client', () => ({ supabase: { auth: { signOut: async () => ({}) }, from: () => ({}) } }));
-vi.mock('@/components/hooks/useProfile', () => ({
-  useProfile: () => ({ profile: { id: 's-1', role: 'seller', is_approved: stato.approvato, store_name: 'Forno', email: null } }),
-}));
 
 import PianoNelProfilo from '@/components/seller/PianoNelProfilo';
 import { decidiAccessoArea } from '@/lib/auth/decisione-portiere';

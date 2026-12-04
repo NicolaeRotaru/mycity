@@ -6,7 +6,8 @@ import { Card } from '@/components/ui/Card';
 import { formatDate } from '@/lib/format';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
 import { usePianoDelNegozio } from '@/components/seller/MenuAccount';
-import { useProfile } from '@/components/hooks/useProfile';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '@/lib/queries/keys';
 import { decidiAccessoArea } from '@/lib/auth/decisione-portiere';
 
 /** L'Aiuto del pannello del negozio: il portiere lo apre solo al negozio approvato (e all'admin). */
@@ -27,7 +28,12 @@ export default function PianoNelProfilo() {
   const Icona = daSistemare ? AlertTriangle : BadgeCheck;
   // 4/12/2026 — Dal 2/12 il riquadro si vede anche al negozio in verifica («Dati del negozio»), ma il portiere
   // gli chiude l'Aiuto del pannello e lo rimanda alla pagina d'attesa: per lui il link porta ai contatti.
-  const { profile } = useProfile();
+  // Il profilo lo legge già la pagina «Dati del negozio» (queryKeys.seller.profile, con ruolo e approvazione):
+  // qui si guarda la sua copia, senza una lettura in più e senza l'ascolto della sessione di useProfile.
+  const { data: profile } = useQuery<{ role?: string | null; is_approved?: boolean | null } | null>({
+    queryKey: queryKeys.seller.profile,
+    enabled: false,
+  });
   const aiutoAperto =
     decidiAccessoArea({
       role: profile?.role === 'seller' || profile?.role === 'admin' ? profile.role : undefined,
