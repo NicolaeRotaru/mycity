@@ -418,11 +418,12 @@ export const PATCH = withAdminAuth(async ({ req }) => {
     }
     return ApiErrors.internal('Segnalazione non letta: riprova');
   }
-  const { segnalanteEmail, segnalanteNotifica, venditore } = r;
-  const fallito = [segnalanteEmail, segnalanteNotifica, venditore].includes('fallita');
-  if (fallito) logger.error('Esito della segnalazione non comunicato a tutti', { id: corpo.id, segnalanteEmail, segnalanteNotifica, venditore });
+  // `autore`: chi ha scritto la domanda o la recensione tolta (vedi `esito/comunica.ts`).
+  const { segnalanteEmail, segnalanteNotifica, venditore, autore } = r;
+  const fallito = [segnalanteEmail, segnalanteNotifica, venditore, autore].includes('fallita');
+  if (fallito) logger.error('Esito della segnalazione non comunicato a tutti', { id: corpo.id, segnalanteEmail, segnalanteNotifica, venditore, autore });
   return NextResponse.json(
-    { ok: !fallito, segnalanteEmail, segnalanteNotifica, venditore },
+    { ok: !fallito, segnalanteEmail, segnalanteNotifica, venditore, autore },
     { status: fallito ? 502 : 200 },
   );
 });
