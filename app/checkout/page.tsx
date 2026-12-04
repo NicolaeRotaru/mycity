@@ -549,9 +549,6 @@ export default function CheckoutPage() {
 
       const metodo = metodoDaRimettere(bozza.metodoPagamento, stripeAvailable);
       if (metodo) setPaymentMethod(metodo);
-      // 04/12/2026 (R07-006) — Il ritiro in negozio scelto prima dell'accesso torna scelto. Senza, la
-      // cassa ripartiva con la consegna a casa e 3 € in più, col modulo già pieno e il pulsante pronto.
-      if (RITIRO_IN_NEGOZIO_ATTIVO && bozza.ritiroInNegozio) setPickupInStore(true);
       // 28/11/2026 (onda 3, R18-007) — Giorno e fasce aspettano gli orari dei negozi (effetto qui sotto).
       fasceDellaBozza.current = bozza;
     } catch { /* noop */ }
@@ -1014,8 +1011,6 @@ export default function CheckoutPage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         // Niente errore: redirezione al sign-in mantenendo il checkout come destinazione
-        // R07-006 — Sessione scaduta: anche qui la bozza (ritiro compreso) si mette da parte, nella scheda.
-        salvaLaBozzaPerAccesso('scheda');
         router.push('/sign-in?returnTo=/checkout');
         throw new Error('REDIRECT_TO_SIGNIN');
       }
@@ -1170,8 +1165,6 @@ export default function CheckoutPage() {
     mutationFn: async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
-        // R07-006 — Sessione scaduta: la bozza (ritiro compreso) si mette da parte, nella scheda.
-        salvaLaBozzaPerAccesso('scheda');
         router.push('/sign-in?returnTo=/checkout');
         throw new Error('REDIRECT_TO_SIGNIN');
       }
@@ -1372,7 +1365,6 @@ export default function CheckoutPage() {
         form,
         couponCode: appliedCoupon?.coupon.code ?? couponCode,
         metodoPagamento: paymentMethod,
-        ritiroInNegozio: pickupInStore,
         giorno: slotDay,
         fasciaOggi: slotTodayTime,
         fasciaDomani: slotTomorrowTime,

@@ -54,11 +54,6 @@ export type Bozza = {
   /** Il CODICE dello sconto, mai lo sconto: al ritorno si rifà la verifica. */
   couponCode?: string;
   metodoPagamento?: 'cod' | 'card';
-  /**
-   * 04/12/2026 (R07-006) — Il ritiro in negozio scelto prima dell'accesso. Restava fuori: si tornava
-   * con la consegna a casa al posto del ritiro, e coi suoi 3 € in più. C'è solo quando è scelto.
-   */
-  ritiroInNegozio?: boolean;
   giorno?: Giorno;
   fasciaOggi?: string;
   fasciaDomani?: string;
@@ -74,8 +69,6 @@ export function bozzaDaSalvare(s: {
   form: CampiIndirizzo;
   couponCode?: string | null;
   metodoPagamento: 'cod' | 'card';
-  /** R07-006 — «Ritira tu in negozio» spuntato. */
-  ritiroInNegozio?: boolean;
   giorno: Giorno;
   fasciaOggi: string;
   fasciaDomani: string;
@@ -92,7 +85,6 @@ export function bozzaDaSalvare(s: {
   };
   const codice = (s.couponCode ?? '').trim();
   if (codice) bozza.couponCode = codice;
-  if (s.ritiroInNegozio === true) bozza.ritiroInNegozio = true;
   return bozza;
 }
 
@@ -110,7 +102,6 @@ export function bozzaLetta(grezza: unknown, adesso?: Date): Bozza | null {
   const bozza: Bozza = { form: soloCampiSemplici(form) };
   if (typeof g.couponCode === 'string' && g.couponCode.trim()) bozza.couponCode = g.couponCode.trim();
   if (g.metodoPagamento === 'cod' || g.metodoPagamento === 'card') bozza.metodoPagamento = g.metodoPagamento;
-  if (g.ritiroInNegozio === true) bozza.ritiroInNegozio = true;
   if (g.giorno === 'now' || g.giorno === 'today' || g.giorno === 'tomorrow') bozza.giorno = g.giorno;
   if (typeof g.fasciaOggi === 'string') bozza.fasciaOggi = g.fasciaOggi;
   if (typeof g.fasciaDomani === 'string') bozza.fasciaDomani = g.fasciaDomani;
@@ -153,7 +144,7 @@ export function bozzaRiportataAOggi(bozza: Bozza, adesso: Date): Bozza {
 function soloCampiSemplici(form: CampiIndirizzo): CampiIndirizzo {
   const fuori: CampiIndirizzo = {};
   for (const [k, v] of Object.entries(form ?? {})) {
-    if (k === 'form' || k === 'couponCode' || k === 'metodoPagamento' || k === 'ritiroInNegozio') continue;
+    if (k === 'form' || k === 'couponCode' || k === 'metodoPagamento') continue;
     if (k === 'giorno' || k === 'fasciaOggi' || k === 'fasciaDomani' || k === 'sceltaIl') continue;
     if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') fuori[k] = v;
   }
