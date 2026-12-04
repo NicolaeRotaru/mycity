@@ -1,13 +1,13 @@
 {
   "sessione": "R11",
-  "aggiornato": "2026-12-04 23:10",
-  "finita": false,
-  "testa": "",
+  "aggiornato": "2026-12-04 23:25",
+  "finita": true,
+  "testa": "c25872917a45d18db3180ff2a07165556436e1b4",
   "verifica": {
     "comando": "npm run verify",
-    "esito": "",
-    "testa": "",
-    "nota": ""
+    "esito": "verde",
+    "testa": "c25872917a45d18db3180ff2a07165556436e1b4",
+    "nota": "typecheck, lint e 2801 file di prova passati (1 saltato già prima), 17173 casi; SHA preso con git rev-parse HEAD nello stesso comando"
   },
   "voci": [
     {
@@ -182,6 +182,8 @@
   ],
   "conto": {
     "agenti": 5,
-    "nota": "2 riparatori (lotti in parallelo in due worktree), 1 giro di correzione di R11-001, 2 collaudatori (quello di R11-001 ripreso per il ricollaudo). Spesa letta con get_session: 24,86 $ sul limite di 25 $; per questo R11-004 non ha avuto il giro di correzione."
-  }
+    "nota": "5 subagenti aperti: 2 riparatori (lotti in parallelo in due worktree), 1 giro di correzione di R11-001, 2 collaudatori (quello di R11-001 ripreso per il ricollaudo, non riaperto). costo_usd letto con get_session senza id alle 23:25: 25,57 $ sul limite di 25 $; il limite è stato superato chiudendo il lavoro già aperto, e per questo R11-004 non ha avuto il giro di correzione.",
+    "subagenti": 5
+  },
+  "costo_usd": 25.57
 }
