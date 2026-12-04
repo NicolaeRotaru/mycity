@@ -480,9 +480,6 @@ describe('il blocco nel menu', () => {
     vi.spyOn(Date, 'now').mockReturnValue(ora + ATTESA_DOPO_APERTURA_MS + 1);
   };
   const freccia = (r: HTMLElement) => interruttore(r)!.querySelector('svg:last-of-type')!.getAttribute('class') ?? '';
-  // Un tocco del dito o un clic del mouse: `detail` 1. Il `click()` di jsdom è come un clic dato con la tastiera
-  // (`detail` 0), a cui l'attesa dopo l'apertura non si applica.
-  const tocco = (b: HTMLElement) => b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
   const conAssign = async (prova: (vai: ReturnType<typeof vi.fn>) => Promise<void>) => {
     const vai = vi.fn();
     const originale = window.location;
@@ -501,14 +498,14 @@ describe('il blocco nel menu', () => {
         await act(async () => { interruttore(r)!.click(); });
         const aggiungi = () => [...r.querySelectorAll('button')].find((b) => b.textContent === 'Aggiungi un altro account')!;
         const passaB = () => [...r.querySelectorAll('button')].find((b) => b.getAttribute('aria-label')?.startsWith('Passa all’account Nome b'))!;
-        await act(async () => { tocco(aggiungi()); });
+        await act(async () => { aggiungi().click(); });
         expect(vai, 'il secondo tocco ha premuto «Aggiungi» appena aperta la finestra').not.toHaveBeenCalled();
-        await act(async () => { tocco(passaB()); });
+        await act(async () => { passaB().click(); });
         expect(passaB().textContent, 'il secondo tocco ha fatto partire il cambio account').not.toContain('Cambio account…');
         expect(interruttore(r)!.disabled).toBe(false);
         expect(leggiAccount().map((x) => x.id).sort()).toEqual(['a', 'b']);
         dopoLAttesa();
-        await act(async () => { tocco(aggiungi()); });
+        await act(async () => { aggiungi().click(); });
         expect(vai).toHaveBeenCalledWith('/sign-in?aggiungi=1');
       });
     } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); }
