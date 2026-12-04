@@ -76,6 +76,17 @@ const invia = (corpo: unknown) =>
     new Request('http://localhost/api/seller/apply', { method: 'POST', body: JSON.stringify(corpo) }),
   );
 
+/**
+ * 4/12/2026 — Dopo la richiesta si scrivono a parte, e solo così, il «sì su MyCity» e il portatore: ognuno è
+ * esattamente `{ su_mycity }` o `{ portatore }` (tests/unit/chi-si-iscrive-da-sell-si-vede-in-vetrina.test.ts).
+ * Ogni altra scrittura sul profilo conta: un'auto-approvazione aggiunta dopo la richiesta deve far diventare rossa la prova.
+ */
+const aParte = (s: Record<string, unknown>) => {
+  const chiavi = Object.keys(s);
+  return chiavi.length === 1 && (chiavi[0] === 'su_mycity' || chiavi[0] === 'portatore');
+};
+const scrittureDelProfilo = () => stato.scritture.filter((s) => !aParte(s));
+
 beforeEach(() => {
   stato.profilo = { role: 'buyer', approval_status: 'pending' };
   stato.scritture = [];
@@ -87,8 +98,7 @@ describe('POST /api/seller/apply', () => {
   it('un cliente diventa negozio in attesa, con la partita IVA salvata', async () => {
     const r = await invia(modulo);
     expect(r.status).toBe(200);
-    // 4/12/2026 — Dopo la richiesta si scrive anche il «sì su MyCity» (tests/unit/chi-si-iscrive-da-sell-si-vede-in-vetrina.test.ts): qui si contano le richieste.
-    expect(stato.scritture.filter((s) => 'role' in s)).toHaveLength(1);
+    expect(scrittureDelProfilo()).toHaveLength(1);
     const v = stato.scritture[0];
     expect(v.role).toBe('seller');
     expect(v.approval_status).toBe('pending');

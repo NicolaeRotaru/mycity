@@ -9,10 +9,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * MyCity è gratis (lib/agenzia/solo-mycity.ts): chi chiede di vendere da /sell ha scelto MyCity.
  *
  * Qui si prova che:
- *  · con `su_mycity` vuoto si scrive il sì: «Solo MyCity» senza abbonamento, solo `su_mycity` con un abbonamento in corso;
+ *  · con `su_mycity` vuoto si scrive SOLO `{ su_mycity: true }`, con o senza abbonamento: basta alla vetrina;
+ *  · mai `visibile_senza_abbonamento`, che aprirebbe scheda, rapporto e pagella a pagamento già in attesa
+ *    (collaudo del 4/12), e niente lettura degli abbonamenti, che non serve più;
  *  · un sì o un no già scritti non si toccano mai, e nemmeno quando la scelta non si riesce a leggere;
  *  · niente di tutto questo fa fallire l'iscrizione, e non si scrive niente se la richiesta non è entrata;
- *  · senza la colonna della 999zm il sì senza abbonamento si scrive come l'1/12.
+ *  · senza la colonna della 999zm non si scrive niente, e il log lo dice.
  */
 
 type Filtro = [string, unknown[]];
@@ -22,11 +24,12 @@ const stato = vi.hoisted(() => ({
   abbonamenti: [] as Array<Record<string, unknown>>,
   /** Ogni UPDATE, con la tabella, i valori e i filtri. */
   scritture: [] as Array<{ tabella: string; valori: Record<string, unknown>; filtri: Filtro[] }>,
+  /** Le tabelle toccate, in ordine. */
+  tabelle: [] as string[],
   /** 'assente' = la migrazione 999zm non è applicata: chi nomina `su_mycity` riceve «colonna sconosciuta». */
   colonna: 'presente' as 'presente' | 'assente',
   /** La lettura della scelta su MyCity cade per un motivo che non è la colonna (es. timeout). */
   letturaScelta: 'ok' as 'ok' | 'cade',
-  letturaAbbonamenti: 'ok' as 'ok' | 'errore' | 'lancia',
   scritturaScelta: 'ok' as 'ok' | 'errore' | 'lancia',
   richiesta: 'ok' as 'ok' | 'errore',
   /** `segnaSuMyCity` oggi non lancia mai: qui si finge che un domani lo faccia, per provare la rete della rotta. */
@@ -66,6 +69,7 @@ const passa = (riga: Record<string, unknown>, filtri: Filtro[]) =>
 vi.mock('@/lib/supabase/server', () => ({
   getAdminSupabase: () => ({
     from: (tabella: string) => {
+      stato.tabelle.push(tabella);
       let valori: Record<string, unknown> | null = null;
       let colonne = '';
       const filtri: Filtro[] = [];
@@ -90,8 +94,6 @@ vi.mock('@/lib/supabase/server', () => ({
       (c as { then: unknown }).then = (ok: (v: unknown) => void, no: (e: unknown) => void) => {
         if (!valori) {
           if (tabella !== 'abbonamenti_servizi') return ok({ data: null, error: null });
-          if (stato.letturaAbbonamenti === 'lancia') return no(new Error('rete caduta'));
-          if (stato.letturaAbbonamenti === 'errore') return ok({ data: null, error: { code: '57014', message: 'timeout' } });
           return ok({ data: stato.abbonamenti.filter((r) => passa(r, filtri)), error: null });
         }
         if ('su_mycity' in valori || 'visibile_senza_abbonamento' in valori) {
@@ -137,6 +139,14 @@ const invia = () =>
 const scrittureDellaScelta = () =>
   stato.scritture.filter((s) => s.tabella === 'profiles' && ('su_mycity' in s.valori || 'visibile_senza_abbonamento' in s.valori));
 
+/** Nessuna scrittura, in nessun caso, nomina `visibile_senza_abbonamento`: aprirebbe scheda, rapporto e pagella. */
+const nessunaSchedaAperta = () => {
+  expect(stato.scritture.filter((s) => 'visibile_senza_abbonamento' in s.valori)).toEqual([]);
+  expect(stato.profilo.visibile_senza_abbonamento).toBe(false);
+};
+
+const avvisoSuMyCity = () => log.warn.mock.calls.some(([m]) => String(m).includes('su MyCity'));
+
 const abbonamento = (statoAbbonamento: string) => ({ id: 'abb-1', seller_id: 'utente-1', stato: statoAbbonamento });
 
 beforeEach(() => {
@@ -146,9 +156,9 @@ beforeEach(() => {
   };
   stato.abbonamenti = [];
   stato.scritture = [];
+  stato.tabelle = [];
   stato.colonna = 'presente';
   stato.letturaScelta = 'ok';
-  stato.letturaAbbonamenti = 'ok';
   stato.scritturaScelta = 'ok';
   stato.richiesta = 'ok';
   stato.aiutanteLancia = false;
@@ -157,11 +167,12 @@ beforeEach(() => {
 });
 
 describe('/api/seller/apply: chi chiede di vendere ha scelto MyCity', () => {
-  it('su_mycity vuoto e nessun abbonamento: si scrive «Solo MyCity» (su_mycity e visibile_senza_abbonamento veri)', async () => {
+  it('su_mycity vuoto e nessun abbonamento: si scrive solo { su_mycity: true }, dopo la richiesta', async () => {
     const r = await invia();
     expect(r.status).toBe(200);
     expect(stato.profilo.su_mycity).toBe(true);
-    expect(stato.profilo.visibile_senza_abbonamento).toBe(true);
+    expect(scrittureDellaScelta().map((s) => s.valori)).toEqual([{ su_mycity: true }]);
+    nessunaSchedaAperta();
     // Dopo la richiesta, non dentro: se la colonna manca, la richiesta non deve cadere con lei.
     const richiesta = stato.scritture.findIndex((s) => s.valori.role === 'seller');
     const scelta = stato.scritture.findIndex((s) => 'su_mycity' in s.valori);
@@ -170,43 +181,16 @@ describe('/api/seller/apply: chi chiede di vendere ha scelto MyCity', () => {
     expect('su_mycity' in stato.scritture[richiesta].valori).toBe(false);
   });
 
-  it('su_mycity vuoto con un abbonamento in corso: solo su_mycity, scheda e pagella restano al pagamento', async () => {
-    stato.abbonamenti = [abbonamento('active')];
+  it.each(['active', 'past_due', 'canceled'])('con un abbonamento %s è lo stesso: solo { su_mycity: true }', async (s) => {
+    stato.abbonamenti = [abbonamento(s)];
     expect((await invia()).status).toBe(200);
-    expect(stato.profilo.su_mycity).toBe(true);
-    expect(stato.profilo.visibile_senza_abbonamento).toBe(false);
-    expect(scrittureDellaScelta().every((s) => !('visibile_senza_abbonamento' in s.valori))).toBe(true);
+    expect(scrittureDellaScelta().map((x) => x.valori)).toEqual([{ su_mycity: true }]);
+    nessunaSchedaAperta();
   });
 
-  it('anche un abbonamento in ritardo (past_due) conta come in corso', async () => {
-    stato.abbonamenti = [abbonamento('past_due')];
+  it('non legge gli abbonamenti: per la vetrina non servono', async () => {
     expect((await invia()).status).toBe(200);
-    expect(stato.profilo.su_mycity).toBe(true);
-    expect(stato.profilo.visibile_senza_abbonamento).toBe(false);
-  });
-
-  it('un abbonamento disdetto non conta: è «Solo MyCity»', async () => {
-    stato.abbonamenti = [abbonamento('canceled')];
-    expect((await invia()).status).toBe(200);
-    expect(stato.profilo.su_mycity).toBe(true);
-    expect(stato.profilo.visibile_senza_abbonamento).toBe(true);
-  });
-
-  it('un abbonamento di un altro negozio non conta', async () => {
-    stato.abbonamenti = [{ ...abbonamento('active'), seller_id: 'altro-negozio' }];
-    expect((await invia()).status).toBe(200);
-    expect(stato.profilo.visibile_senza_abbonamento).toBe(true);
-  });
-
-  it('se gli abbonamenti non si leggono si scrive solo su_mycity: basta alla vetrina e non apre niente a pagamento', async () => {
-    for (const modo of ['errore', 'lancia'] as const) {
-      stato.profilo.su_mycity = null;
-      stato.profilo.visibile_senza_abbonamento = false;
-      stato.letturaAbbonamenti = modo;
-      expect((await invia()).status, modo).toBe(200);
-      expect(stato.profilo.su_mycity, modo).toBe(true);
-      expect(stato.profilo.visibile_senza_abbonamento, modo).toBe(false);
-    }
+    expect(stato.tabelle).not.toContain('abbonamenti_servizi');
   });
 });
 
@@ -215,16 +199,16 @@ describe('una scelta già fatta non si sovrascrive', () => {
     stato.profilo.su_mycity = false;
     expect((await invia()).status).toBe(200);
     expect(stato.profilo.su_mycity).toBe(false);
-    expect(stato.profilo.visibile_senza_abbonamento).toBe(false);
     expect(scrittureDellaScelta()).toHaveLength(0);
+    nessunaSchedaAperta();
   });
 
-  it('un «sì con abbonamento» già scritto non diventa «Solo MyCity» (scheda e pagella restano chiuse)', async () => {
+  it('un sì già scritto non si riscrive', async () => {
     stato.profilo.su_mycity = true;
     expect((await invia()).status).toBe(200);
     expect(stato.profilo.su_mycity).toBe(true);
-    expect(stato.profilo.visibile_senza_abbonamento).toBe(false);
     expect(scrittureDellaScelta()).toHaveLength(0);
+    nessunaSchedaAperta();
   });
 
   it('se la scelta non si riesce a leggere non si scrive niente: potrebbe esserci un no', async () => {
@@ -237,12 +221,11 @@ describe('una scelta già fatta non si sovrascrive', () => {
 
   it('due invii di fila: il secondo trova il sì e non riscrive', async () => {
     expect((await invia()).status).toBe(200);
-    const dopoIlPrimo = scrittureDellaScelta().length;
-    expect(dopoIlPrimo).toBeGreaterThan(0);
+    expect(scrittureDellaScelta()).toHaveLength(1);
     stato.profilo.role = 'seller';
     stato.profilo.approval_requested_at = '2026-12-04T10:00:00.000Z';
     expect((await invia()).status).toBe(200);
-    expect(scrittureDellaScelta()).toHaveLength(dopoIlPrimo);
+    expect(scrittureDellaScelta()).toHaveLength(1);
   });
 });
 
@@ -253,7 +236,7 @@ describe('niente di questo fa fallire l\'iscrizione', () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ ok: true });
     expect(stato.scritture.some((s) => s.valori.role === 'seller' && s.valori.approval_status === 'pending')).toBe(true);
-    expect(log.warn.mock.calls.some(([m]) => String(m).includes('su MyCity'))).toBe(true);
+    expect(avvisoSuMyCity()).toBe(true);
   });
 
   it('anche se un domani segnaSuMyCity lanciasse, la rotta risponde come prima', async () => {
@@ -261,7 +244,7 @@ describe('niente di questo fa fallire l\'iscrizione', () => {
     const r = await invia();
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ ok: true });
-    expect(log.warn.mock.calls.some(([m]) => String(m).includes('su MyCity'))).toBe(true);
+    expect(avvisoSuMyCity()).toBe(true);
   });
 
   it('se la richiesta non si salva, MyCity non si segna', async () => {
@@ -273,18 +256,14 @@ describe('niente di questo fa fallire l\'iscrizione', () => {
 });
 
 describe('senza la colonna della 999zm', () => {
-  it('nessun abbonamento: si scrive visibile_senza_abbonamento, come l\'1/12, e ci si iscrive', async () => {
+  it.each([[[]], [[abbonamento('active')]]])('non si scrive niente (abbonamenti: %j), ci si iscrive, e il log nomina la 999zm', async (righe) => {
     stato.colonna = 'assente';
+    stato.abbonamenti = righe;
     const r = await invia();
     expect(r.status).toBe(200);
-    expect(stato.profilo.visibile_senza_abbonamento).toBe(true);
-  });
-
-  it('con un abbonamento in corso non si apre niente: si vede già per l\'abbonamento', async () => {
-    stato.colonna = 'assente';
-    stato.abbonamenti = [abbonamento('active')];
-    const r = await invia();
-    expect(r.status).toBe(200);
-    expect(stato.profilo.visibile_senza_abbonamento).toBe(false);
+    expect(await r.json()).toEqual({ ok: true });
+    expect(scrittureDellaScelta()).toHaveLength(0);
+    nessunaSchedaAperta();
+    expect(log.warn.mock.calls.some(([m]) => /999zm/.test(String(m)))).toBe(true);
   });
 });
