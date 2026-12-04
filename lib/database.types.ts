@@ -1603,19 +1603,19 @@ export interface Database {
           seller_id: string;
           cliente_id: string;
           nota: string;
-          aggiornata_il: string;
+          aggiornato_il: string;
         };
         Insert: {
           seller_id: string;
           cliente_id: string;
           nota?: string;
-          aggiornata_il?: string;
+          aggiornato_il?: string;
         };
         Update: {
           seller_id?: string;
           cliente_id?: string;
           nota?: string;
-          aggiornata_il?: string;
+          aggiornato_il?: string;
         };
         Relationships: [];
       };

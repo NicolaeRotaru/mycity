@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dodiciVoci, eLaVetrinaSuMyCity, haGiaVenduto, VOCI, SOGLIA_LIVELLO_BASE, type SegnaliNegozio } from '@/lib/digitalizzazione/dodici-voci';
+import { dodiciVoci, eLaVetrinaSuMyCity, haGiaVenduto, nonEUnSitoSuo, VOCI, SOGLIA_LIVELLO_BASE, type SegnaliNegozio } from '@/lib/digitalizzazione/dodici-voci';
 
 /**
  * 4/12/2026 — LE DODICI VOCI EUROPEE NEL PANNELLO DEL NEGOZIO.
@@ -194,9 +194,68 @@ describe('le fondamenta delle undici voci', () => {
     expect(dodiciVoci({ ...tutto, fondamenta: { ...tutto.fondamenta!, lineaMbps: null } }).punti).toBe(11);
   });
 
+  // Collaudo del 4/12, sera — tre punti regalati e un invito a un modulo che non c'era.
+  it('un profilo social, Amazon, eBay, un Linktree, le mappe o WhatsApp scritti come sito non valgono il sito', () => {
+    for (const indirizzo of [
+      'https://www.facebook.com/panequotidianopc', 'instagram.com/panequotidiano', 'https://www.amazon.it/s?me=A1B2C3',
+      'https://www.ebay.it/str/pane', 'https://linktr.ee/panequotidiano', 'https://maps.app.goo.gl/abc',
+      'https://www.google.com/maps/place/Pane', 'https://wa.me/39333', 'https://glovoapp.com/it/it/piacenza/pane',
+    ]) {
+      expect(nonEUnSitoSuo(indirizzo), indirizzo).toBe(true);
+      expect(stato({ ...gratis, sitoWeb: indirizzo }, 'sito'), indirizzo).toBe('con_abbonamento');
+      expect(stato({ ...gratis, abbonamento: 'pagato', sitoWeb: indirizzo }, 'sito'), indirizzo).toBe('a_meta');
+    }
+    // Un sito vero, anche fatto con un costruttore di siti o su un dominio che somiglia, vale.
+    for (const indirizzo of ['https://www.panequotidiano.it', 'panequotidiano.wixsite.com/pane', 'https://www.amazonia-fiori.it', 'https://facebookmania.it']) {
+      expect(nonEUnSitoSuo(indirizzo), indirizzo).toBe(false);
+      expect(stato({ ...gratis, sitoWeb: indirizzo }, 'sito'), indirizzo).toBe('si');
+    }
+  });
+
+  it('un profilo social scritto al posto del sito vale comunque come social', () => {
+    expect(stato({ ...gratis, sitoWeb: 'https://www.facebook.com/panequotidianopc' }, 'social')).toBe('si');
+    expect(stato({ ...gratis, sitoWeb: 'https://www.amazon.it/s?me=A1' }, 'social')).toBe('con_abbonamento');
+  });
+
+  it('«scrivi qui sotto» solo quando il modulo qui sotto c’è', () => {
+    const testi = (s: SegnaliNegozio) => dodiciVoci(s).righe.map((r) => r.spiegazione).join(' \n ');
+    expect(testi({ ...forno, fondamenta: vuote })).not.toMatch(/qui sotto/);
+    expect(testi({ ...forno, fondamenta: vuote, moduloNumeri: true })).toMatch(/qui sotto/);
+    // Senza modulo le voci restano le stesse: cambia solo la frase.
+    expect(stato({ ...forno, fondamenta: vuote }, 'collaboratori')).toBe('dipende_da_te');
+    expect(stato({ ...forno, fondamenta: vuote }, 'linea')).toBe('dipende_da_te');
+  });
+
+  it('con l’incasso scritto ma le vendite non lette, non chiede di riscrivere l’incasso', () => {
+    const s = { ...forno, moduloNumeri: true, fondamenta: { ...vuote, incassoAnnuoEuro: 150_000 } };
+    const spiegazione = dodiciVoci(s).righe.find((r) => r.voce === 'vendite_un_percento')!.spiegazione;
+    expect(spiegazione).not.toMatch(/quanto incassi/);
+    expect(spiegazione).toMatch(/non sono riuscito a leggerle/);
+  });
+
+  it('il servizio completo dice cosa manca davvero', () => {
+    const spiega = (s: SegnaliNegozio) => dodiciVoci(s).righe.find((r) => r.voce === 'servizio_pagato_avanzato')!.spiegazione;
+    const pagato = { ...forno, abbonamento: 'pagato' as const };
+    expect(spiega({ ...pagato, haVenduto: false, fondamenta: { ...vuote, gestionaleConCassa: true } })).toMatch(/manca la gestione dei clienti\./);
+    expect(spiega({ ...pagato, fondamenta: vuote })).toMatch(/manca il gestionale collegato alla cassa\./);
+    expect(spiega({ ...pagato, haVenduto: false, fondamenta: vuote })).toMatch(/manca la gestione dei clienti e il gestionale/);
+  });
+
+  it('«non so» se ha venduto non vale come clienti né come servizio completo', () => {
+    const nonSo = { ...forno, haVenduto: null, abbonamento: 'pagato' as const, fondamenta: { ...vuote, gestionaleConCassa: true } };
+    expect(stato(nonSo, 'clienti')).toBe('a_meta');
+    expect(stato(nonSo, 'servizio_pagato_avanzato')).toBe('a_meta');
+  });
+
+  it('con due collaboratori entrati su sei persone non dice «entra solo il titolare»', () => {
+    const s = { ...forno, fondamenta: { ...vuote, personeCheLavorano: 6, collaboratoriAttivi: 2 } };
+    expect(dodiciVoci(s).righe.find((r) => r.voce === 'collaboratori')!.spiegazione).toMatch(/entrate in 3/);
+  });
+
   it('nemmeno i testi nuovi parlano di tecnologia o di intelligenza artificiale', () => {
     const testi = [
       { ...forno, fondamenta: vuote },
+      { ...forno, fondamenta: vuote, moduloNumeri: true, sitoWeb: 'https://www.facebook.com/x' },
       { ...forno, abbonamento: 'pagato' as const, fondamenta: { incassoAnnuoEuro: 10, venditeOnlineAnnoCents: 5, lineaMbps: 10, personeCheLavorano: 4, collaboratoriAttivi: 0, gestionaleConCassa: false, schedaDallaFotoUsata: false } },
     ].flatMap((s) => dodiciVoci(s).righe).flatMap((r) => [r.titolo, r.spiegazione]).join(' \n ');
     expect(testi).not.toMatch(/tecnologi|intelligenza artificiale/i);

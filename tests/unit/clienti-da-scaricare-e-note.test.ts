@@ -47,6 +47,22 @@ describe('la lista dei clienti per Excel', () => {
     expect(righe[4].startsWith(`'-1;`)).toBe(true);
   });
 
+  // Collaudo del 4/12, sera: togliendo la tabulazione dalla regola le prove restavano verdi, e la
+  // protezione dagli spazi davanti stava solo in chi chiama.
+  it('anche con tabulazione, spazi davanti o uguali «larghi» il campo prende l’apostrofo', () => {
+    const csv = csvDeiClienti([
+      riga({ fullName: '\t=1+1' }),
+      riga({ userId: 'u2', fullName: ' =1+1' }),
+      riga({ userId: 'u3', fullName: '\u00a0=1+1' }),
+      riga({ userId: 'u4', fullName: '\u200b=1+1' }),
+      riga({ userId: 'u5', fullName: '＝1+1' }),
+      riga({ userId: 'u6', fullName: 'Mario = Rossi' }),
+    ]);
+    const righe = csv.slice(1).split('\r\n');
+    for (const r of righe.slice(1, 6)) expect(r.startsWith(`'`), JSON.stringify(r)).toBe(true);
+    expect(righe[6].startsWith('Mario = Rossi;'), 'un uguale in mezzo al nome non è una formula').toBe(true);
+  });
+
   it('punto e virgola, virgolette e a capo dentro una nota restano nella sua cella', () => {
     const csv = csvDeiClienti([riga({})], { u1: 'pane; ben "cotto"\ne senza sale' });
     expect(csv).toContain(';"pane; ben ""cotto""\ne senza sale"\r\n');
@@ -72,6 +88,10 @@ describe('le note e la tabella che non c’è ancora', () => {
   it('la nota si salva senza spazi ai lati e non oltre i 500 caratteri del database', () => {
     expect(notaPulita('  pane ben cotto  ')).toBe('pane ben cotto');
     expect(notaPulita('a'.repeat(600))).toHaveLength(LUNGHEZZA_MASSIMA_NOTA);
+    // Un'emoji è un carattere solo: non si taglia a metà.
+    const conEmoji = notaPulita('🥖'.repeat(600));
+    expect(Array.from(conEmoji)).toHaveLength(LUNGHEZZA_MASSIMA_NOTA);
+    expect(conEmoji.endsWith('🥖')).toBe(true);
     expect(LUNGHEZZA_MASSIMA_NOTA).toBe(500);
   });
 
@@ -89,11 +109,31 @@ describe('i numeri scritti nel modulo', () => {
   it('«150.000» e «150000» sono lo stesso numero; vuoto è «non lo dico»', () => {
     expect(numeroDalCampo('150.000')).toBe(150000);
     expect(numeroDalCampo(' 150000 ')).toBe(150000);
+    expect(numeroDalCampo('1.250.000')).toBe(1250000);
     expect(numeroDalCampo('')).toBeNull();
   });
-  it('virgole e lettere non diventano un «vuoto» che cancella il numero di prima', () => {
-    expect(numeroDalCampo('150000,50')).toBeUndefined();
+  it('i centesimi dell’incasso si tolgono: il conto va per difetto', () => {
+    expect(numeroDalCampo('150.000,50', 'euro')).toBe(150000);
+    expect(numeroDalCampo('150000,50', 'euro')).toBe(150000);
+  });
+  // Collaudo del 4/12, sera: «7.5» diventava 75 megabit e dava il punto della linea a un'ADSL.
+  it('la velocità con la virgola o col punto è un decimale, e si arrotonda per difetto', () => {
+    expect(numeroDalCampo('7,5', 'velocita')).toBe(7);
+    expect(numeroDalCampo('7.5', 'velocita')).toBe(7);
+    expect(numeroDalCampo('29.5', 'velocita')).toBe(29);
+    expect(numeroDalCampo('12.34', 'velocita')).toBe(12);
+    expect(numeroDalCampo('1.000', 'velocita'), 'un giga scritto coi punti delle migliaia').toBe(1000);
+    expect(numeroDalCampo('100', 'velocita')).toBe(100);
+  });
+  it('le persone sono intere', () => {
+    expect(numeroDalCampo('3', 'persone')).toBe(3);
+    expect(numeroDalCampo('2,5', 'persone')).toBeUndefined();
+    expect(numeroDalCampo('2.5', 'persone')).toBeUndefined();
+  });
+  it('lettere e segni non diventano un «vuoto» che cancella il numero di prima', () => {
     expect(numeroDalCampo('cento')).toBeUndefined();
     expect(numeroDalCampo('-3')).toBeUndefined();
+    expect(numeroDalCampo('30 mega', 'velocita')).toBeUndefined();
+    expect(numeroDalCampo('1,2,3', 'velocita')).toBeUndefined();
   });
 });

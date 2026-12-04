@@ -1,7 +1,6 @@
 import { withSellerAnchePendingRateLimit } from '@/lib/api/middleware';
 import { ApiErrors, apiSuccess } from '@/lib/api/responses';
 import { CorpoTroppoGrande, jsonRichiesta } from '@/lib/api/corpo';
-import { getServerSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
 import { leggiFondamenta } from '@/lib/digitalizzazione/leggi-fondamenta';
 import { controllaNumeriDichiarati } from '@/lib/digitalizzazione/fondamenta';
@@ -15,8 +14,10 @@ export const runtime = 'nodejs';
  * Nicola: «di tutte e undici (le basi)… le fondamenta in verità». Il riquadro «La tua attività su 12
  * voci» chiede qui quello che il negozio ha scritto (incasso dell'anno, linea, persone) e quello che
  * ha fatto su MyCity (vendite dell'anno, scheda dalla foto usata, collaboratori entrati, cassa
- * collegata). Tutto col client della SESSIONE del negozio: le regole di accesso di migrations/999zq
- * valgono anche qui, e l'id viene sempre dall'accesso, mai dalla richiesta.
+ * collegata). Tutto col client di CHI CHIAMA (`supaUtente`, dall'involucro): le regole di accesso di
+ * migrations/999zq valgono anche qui, sia per chi entra col cookie sia per chi entra col gettone
+ * (vedi lib/api/middleware.ts, 22/8). L'id viene sempre dall'accesso, mai dalla richiesta. La data di
+ * aggiornamento la mette il database.
  *
  * Prima della migrazione le tabelle non ci sono: GET risponde lo stesso (i dati che mancano sono
  * «non lo so»), PUT risponde 503 e il modulo non compare nemmeno.
@@ -24,10 +25,9 @@ export const runtime = 'nodejs';
 
 const TETTO = 2 * 1024;
 
-export const GET = withSellerAnchePendingRateLimit({ name: 'seller-dodici-voci-leggi', max: 60, windowMs: 60_000 }, async ({ user }) => {
+export const GET = withSellerAnchePendingRateLimit({ name: 'seller-dodici-voci-leggi', max: 60, windowMs: 60_000 }, async ({ user, supaUtente }) => {
   try {
-    const supa = await getServerSupabase();
-    const lettura = await leggiFondamenta(supa, user.id);
+    const lettura = await leggiFondamenta(supaUtente, user.id);
     return apiSuccess(lettura, { headers: { 'Cache-Control': 'no-store' } });
   } catch (errore) {
     logger.error('[dodici-voci] non lette', { userId: user.id, errore: String(errore) });
@@ -35,7 +35,7 @@ export const GET = withSellerAnchePendingRateLimit({ name: 'seller-dodici-voci-l
   }
 });
 
-export const PUT = withSellerAnchePendingRateLimit({ name: 'seller-dodici-voci-salva', max: 10, windowMs: 60_000 }, async ({ user, req }) => {
+export const PUT = withSellerAnchePendingRateLimit({ name: 'seller-dodici-voci-salva', max: 10, windowMs: 60_000 }, async ({ user, req, supaUtente }) => {
   let corpo: unknown;
   try {
     corpo = await jsonRichiesta(req, TETTO);
@@ -47,14 +47,12 @@ export const PUT = withSellerAnchePendingRateLimit({ name: 'seller-dodici-voci-s
   if (!esito.ok) return ApiErrors.invalidRequest('Controlla i numeri segnati', { errori: esito.errori });
 
   try {
-    const supa = await getServerSupabase();
-    const { error } = await supa.from('numeri_del_negozio_dichiarati').upsert(
+    const { error } = await supaUtente.from('numeri_del_negozio_dichiarati').upsert(
       {
         seller_id: user.id,
         incasso_annuo_euro: esito.numeri.incassoAnnuoEuro,
         linea_mbps: esito.numeri.lineaMbps,
         persone_che_lavorano: esito.numeri.personeCheLavorano,
-        aggiornato_il: new Date().toISOString(),
       },
       { onConflict: 'seller_id' },
     );

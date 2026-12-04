@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { NumeriDichiarati } from '@/lib/digitalizzazione/fondamenta';
+import { LIMITI_NUMERI, type NumeriDichiarati } from '@/lib/digitalizzazione/fondamenta';
 import { CHIAVE_DODICI_VOCI, ErroreNumeri, salvaNumeriDichiarati } from '@/components/seller/dodici-voci-client';
 
 /**
@@ -15,22 +15,52 @@ import { CHIAVE_DODICI_VOCI, ErroreNumeri, salvaNumeriDichiarati } from '@/compo
  * Armonia (skill `armonia`): spazi di Fibonacci (`mt-f2`, `gap-f2`, `p-f2`). Niente trama dietro al testo.
  */
 
-const CAMPI: Array<{ chiave: keyof NumeriDichiarati; etichetta: string; aiuto: string }> = [
-  { chiave: 'incassoAnnuoEuro', etichetta: 'Quanto incassi in un anno, in euro', aiuto: 'Anche a occhio: serve solo per il conto dell’1%.' },
-  { chiave: 'lineaMbps', etichetta: 'Quanto va la tua linea, in megabit al secondo', aiuto: 'La misuri gratis su misurainternet.it.' },
-  { chiave: 'personeCheLavorano', etichetta: 'Quante persone lavorano nella tua attività, tu compreso', aiuto: 'Se sei solo tu, scrivi 1.' },
+export type TipoCampo = 'euro' | 'velocita' | 'persone';
+
+const CAMPI: Array<{ chiave: keyof NumeriDichiarati; tipo: TipoCampo; etichetta: string; aiuto: string; sbagliato: string }> = [
+  {
+    chiave: 'incassoAnnuoEuro', tipo: 'euro',
+    etichetta: 'Quanto incassi in un anno, in euro, IVA compresa',
+    aiuto: 'Anche a occhio, come il totale degli scontrini: serve solo per il conto dell’1%.',
+    sbagliato: 'Scrivi un numero in euro, per esempio 150.000.',
+  },
+  {
+    chiave: 'lineaMbps', tipo: 'velocita',
+    etichetta: 'Quanto va la tua linea, in megabit al secondo',
+    aiuto: 'La misuri gratis su misurainternet.it. Con la virgola va bene: 7,5 conta come 7.',
+    sbagliato: 'Scrivi un numero, per esempio 30 oppure 7,5.',
+  },
+  {
+    chiave: 'personeCheLavorano', tipo: 'persone',
+    etichetta: 'Quante persone lavorano nella tua attività, tu compreso',
+    aiuto: 'Se sei solo tu, scrivi 1.',
+    sbagliato: 'Scrivi un numero intero, per esempio 3.',
+  },
 ];
 
 const comeTesto = (v: number | null) => (v === null ? '' : String(v));
 
 /**
- * «150.000» o «150000» → 150000; vuoto → null; qualunque altra cosa → `undefined`, che il modulo ferma
- * prima di spedire (NaN in JSON diventerebbe null, e cancellerebbe il numero di prima in silenzio).
+ * Il numero scritto nel campo. Vuoto → null («non lo dico»); qualunque cosa illeggibile → `undefined`,
+ * che il modulo ferma prima di spedire (NaN in JSON diventerebbe null, e cancellerebbe il numero di
+ * prima in silenzio).
+ *
+ * Il punto seguito da tre cifre è il separatore delle migliaia: «150.000» e «1.000» sono 150000 e
+ * 1000. Una virgola, o un punto seguito da un numero di cifre diverso da tre, apre i decimali, che si
+ * tolgono (il conto va per difetto): «7,5» e «7.5» megabit sono 7, «150.000,50» euro sono 150000.
+ * Le persone sono intere: «2,5» non si accetta.
+ *
+ * 4/12/2026, sera (collaudo) — Prima il punto si toglieva sempre: «7.5» diventava 75 megabit e dava il
+ * punto della linea a un'ADSL. E l'errore sulla virgola diceva «senza virgole», spingendo proprio a
+ * riscriverlo col punto.
  */
-export function numeroDalCampo(testo: string): number | null | undefined {
-  const pulito = testo.replace(/[.\s]/g, '').trim();
-  if (pulito === '') return null;
-  return /^\d+$/.test(pulito) ? Number(pulito) : undefined;
+export function numeroDalCampo(testo: string, tipo: TipoCampo = 'euro'): number | null | undefined {
+  const t = testo.replace(/[\s\u00a0']/g, '');
+  if (t === '') return null;
+  const m = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:[.,](\d+))?$/.exec(t);
+  if (!m) return undefined;
+  if (m[2] !== undefined && tipo === 'persone') return undefined;
+  return Number(m[1].replace(/\./g, ''));
 }
 
 export default function NumeriDelNegozio({ dichiarati }: { dichiarati: NumeriDichiarati | null }) {
@@ -44,9 +74,11 @@ export default function NumeriDelNegozio({ dichiarati }: { dichiarati: NumeriDic
     mutationFn: async () => {
       const numeri = {} as NumeriDichiarati;
       const errati: Partial<Record<keyof NumeriDichiarati, string>> = {};
-      for (const { chiave } of CAMPI) {
-        const n = numeroDalCampo(valori[chiave]);
-        if (n === undefined) errati[chiave] = 'Scrivi solo cifre, senza virgole né lettere.';
+      for (const { chiave, tipo, sbagliato } of CAMPI) {
+        const n = numeroDalCampo(valori[chiave], tipo);
+        const { min, max, nome } = LIMITI_NUMERI[chiave];
+        if (n === undefined) errati[chiave] = sbagliato;
+        else if (n !== null && (n < min || n > max)) errati[chiave] = `${nome} va da ${min} a ${max.toLocaleString('it-IT')}.`;
         else numeri[chiave] = n;
       }
       if (Object.keys(errati).length > 0) throw new ErroreNumeri('Controlla i numeri segnati.', errati);
@@ -59,20 +91,21 @@ export default function NumeriDelNegozio({ dichiarati }: { dichiarati: NumeriDic
   return (
     <form
       data-testid="numeri-del-negozio"
+      aria-labelledby="numeri-del-negozio-titolo"
       className="mt-f2 grid gap-f2 rounded-xl border border-secondary-200 bg-white p-f2"
       onSubmit={(e) => {
         e.preventDefault();
         salva.mutate();
       }}
     >
-      <p className="text-sm font-bold text-ink-900">I tuoi numeri</p>
+      <p id="numeri-del-negozio-titolo" className="text-sm font-bold text-ink-900">I tuoi numeri</p>
       <p className="text-xs text-ink-600">Facoltativi. Li vedi solo tu, e servono a contare tre voci.</p>
-      {CAMPI.map(({ chiave, etichetta, aiuto }) => (
+      {CAMPI.map(({ chiave, tipo, etichetta, aiuto }) => (
         <div key={chiave}>
           <label htmlFor={`numeri-${chiave}`} className="block text-sm font-semibold text-ink-800">{etichetta}</label>
           <input
             id={`numeri-${chiave}`}
-            inputMode="numeric"
+            inputMode={tipo === 'velocita' ? 'decimal' : 'numeric'}
             autoComplete="off"
             value={valori[chiave]}
             onChange={(e) => setValori((v) => ({ ...v, [chiave]: e.target.value }))}
@@ -87,7 +120,8 @@ export default function NumeriDelNegozio({ dichiarati }: { dichiarati: NumeriDic
         <button type="submit" disabled={salva.isPending} className="rounded-lg bg-primary-700 px-4 py-1.5 text-sm font-bold text-white min-h-11 md:min-h-0 disabled:opacity-60">
           {salva.isPending ? 'Salvo…' : 'Salva i numeri'}
         </button>
-        {salva.isSuccess && <span role="status" className="ml-f1 text-xs font-semibold text-olive-700">Salvati: il conto qui sopra è aggiornato.</span>}
+        {/* Solo «Salvati»: il conto qui sopra si rilegge da solo, e se la rilettura non riesce lo dice il riquadro. */}
+        {salva.isSuccess && <span role="status" className="ml-f1 text-xs font-semibold text-olive-700">Salvati.</span>}
         {salva.isError && <p role="alert" className="mt-f1 text-xs text-red-700">{salva.error instanceof Error ? salva.error.message : 'Non sono riuscito a salvare.'}</p>}
       </div>
     </form>

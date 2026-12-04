@@ -28,9 +28,13 @@ export async function leggiNoteClienti(): Promise<NoteClienti> {
   return { disponibili: true, note };
 }
 
-/** Il testo che si salva: senza spazi ai lati, al massimo 500 caratteri. Vuoto vuol dire «nessuna nota». */
+/**
+ * Il testo che si salva: senza spazi ai lati, al massimo 500 caratteri. Vuoto vuol dire «nessuna nota».
+ * Si taglia per caratteri veri e non per unità di JavaScript: un'emoji conta 2 unità ma 1 carattere,
+ * e tagliarla a metà lascerebbe un pezzo che il database rifiuta o salva storto.
+ */
 export function notaPulita(testo: string): string {
-  return testo.trim().slice(0, LUNGHEZZA_MASSIMA_NOTA);
+  return Array.from(testo.trim()).slice(0, LUNGHEZZA_MASSIMA_NOTA).join('');
 }
 
 export async function salvaNotaCliente(clienteId: string, testo: string): Promise<void> {
@@ -39,7 +43,8 @@ export async function salvaNotaCliente(clienteId: string, testo: string): Promis
   const { error } = await supabase
     .from('note_sui_clienti')
     .upsert(
-      { seller_id: user.id, cliente_id: clienteId, nota: notaPulita(testo), aggiornata_il: new Date().toISOString() },
+      // La data di aggiornamento la mette il database (grilletto nella migrazione 999zq).
+      { seller_id: user.id, cliente_id: clienteId, nota: notaPulita(testo) },
       { onConflict: 'seller_id,cliente_id' },
     );
   if (error) throw error;

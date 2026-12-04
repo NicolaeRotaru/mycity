@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 import { getKycProvider } from '@/lib/kyc/providers';
 import { fermaInContanti } from '@/lib/agenzia/abbonamento-contanti';
 import { AZIONE_CONTO_STRIPE_DA_CHIUDERE } from '@/lib/privacy/potature-ritenzione';
+import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
 
 type Admin = ReturnType<typeof getAdminSupabase>;
 
@@ -383,16 +384,12 @@ export const TABELLE_CON_DATI_PERSONALI: readonly TabellaConDatiPersonali[] = [
     sopravvive: false,
     perche: 'quello che un negozio ha scritto su questa persona come sua cliente',
   },
-  {
-    // 4/12/2026 — Gli inviti nel pannello di un negozio (migrations/999zq). La chiave è
-    // collaboratori_del_negozio.collaboratore_id -> auth.users ON DELETE CASCADE. L'email ha un vincolo
-    // di forma (minuscola, con la chiocciola): il segnaposto lo rispetta, se no la pulizia fallisce.
-    tabella: 'collaboratori_del_negozio',
-    colonna: 'collaboratore_id',
-    azzera: { email: 'eliminato@eliminato.invalid' },
-    sopravvive: false,
-    perche: 'l\'email con cui la persona era stata invitata nel pannello di un negozio',
-  },
+  // 4/12/2026 — Gli inviti nel pannello di un negozio (migrations/999zq, collaboratori_del_negozio) NON
+  // stanno in questo elenco. Quelli accettati hanno la persona collegata (collaboratore_id -> auth.users
+  // ON DELETE CASCADE) e se ne vanno con lei. Quelli mai accettati hanno solo l'email, e la cascata non li
+  // trova: li toglie `togliGliInvitiNonAccettati`, cercandoli per email. Un segnaposto qui al posto
+  // dell'email non andava: la tabella vuole un'email sola per negozio, e due righe dello stesso negozio
+  // col segnaposto si scontrano.
 ];
 
 /**
@@ -774,6 +771,8 @@ export async function togliDallaNewsletter(admin: Admin, userId: string): Promis
     }
     const emailUtente = utenteAuth?.user?.email ?? null;
     if (!emailUtente) return null;
+    // L'email si legge qui una volta sola: serve anche per gli inviti mai accettati (vedi sotto).
+    await togliGliInvitiNonAccettati(admin, emailUtente, userId);
     // 27/11/2026 (R08-003) — L'INDIRIZZO È UN INDIRIZZO, NON UN MODELLO. `ilike` legge `_` e `%` come
     // jolly (e PostgREST legge `*` come `%`): chi cancellava mario_rossi@x.it disiscriveva anche
     // mario.rossi@x.it. Si confronta senza maiuscole ma lettera per lettera: `\`, `%` e `_` si
@@ -790,6 +789,34 @@ export async function togliDallaNewsletter(admin: Admin, userId: string): Promis
   } catch (e) {
     logger.warn('[cancellazione] lettura email per la newsletter fallita', { userId, e });
     return nonRiuscita(`email non letta (${e instanceof Error ? e.message : 'errore'})`);
+  }
+}
+
+/**
+ * 4/12/2026 — GLI INVITI MAI ACCETTATI (migrations/999zq, collaboratori_del_negozio).
+ *
+ * Un negozio invita una persona nel suo pannello scrivendo la sua email. Finché la persona non accetta,
+ * la riga ha solo l'email e nessun legame col suo account: quando la persona chiede di essere cancellata,
+ * la cascata del database non la trova e l'email resterebbe nel pannello del negozio per sempre. Qui la
+ * si cerca per email (la tabella le tiene minuscole e senza spazi) e la si toglie.
+ *
+ * Non ferma la cancellazione: oggi nessuna schermata crea inviti, e finché la migrazione non è applicata
+ * la tabella non c'è. Una pulizia non riuscita si scrive nel registro e basta.
+ */
+export async function togliGliInvitiNonAccettati(admin: Admin, email: string, userId: string): Promise<void> {
+  const indirizzo = email.trim().toLowerCase();
+  if (!indirizzo) return;
+  try {
+    const { error } = await admin
+      .from('collaboratori_del_negozio')
+      .delete()
+      .eq('email', indirizzo)
+      .is('collaboratore_id', null);
+    if (error && !tabellaNonAncoraCreata(error)) {
+      logger.warn('[cancellazione] inviti non accettati non tolti', { userId, err: error.message });
+    }
+  } catch (e) {
+    logger.warn('[cancellazione] inviti non accettati non tolti', { userId, e });
   }
 }
 

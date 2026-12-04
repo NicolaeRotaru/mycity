@@ -167,8 +167,34 @@ describe('il riquadro delle dodici voci', () => {
     await aspetta(() => /su 12/.test(testoVisibile(s.radice)), 4000);
     const punti = s.radice.querySelector('[data-testid="dodici-voci-punti"]')?.textContent;
     const modulo = s.radice.querySelector('[data-testid="numeri-del-negozio"]');
+    const t = testoVisibile(s.radice);
     s.smonta();
     expect(punti).toBe('2');
     expect(modulo).toBeNull();
+    // Collaudo del 4/12, sera: il numero scendeva senza una parola.
+    expect(t).toMatch(/il conto può essere più basso del vero/);
+    expect(t).not.toMatch(/qui sotto/);
+  }, 120000);
+
+  it('con la tabella dei numeri ma senza la riga del negozio: invita a scrivere «qui sotto», e il modulo c’è', async () => {
+    const R = (await monta('components/seller/RiquadroDodiciVoci.tsx')).default as Riquadro;
+    const vuote = { incassoAnnuoEuro: null, lineaMbps: null, personeCheLavorano: null, venditeOnlineAnnoCents: 0, collaboratoriAttivi: 0, gestionaleConCassa: false, schedaDallaFotoUsata: false };
+    g.__DATI_QUERY__ = (o: { queryKey?: unknown[] }) =>
+      chiave(o).includes('preventivo-agenzia')
+        ? { attivo: null }
+        : chiave(o).includes('dodici-voci')
+          ? { numeriDisponibili: true, dichiarati: { incassoAnnuoEuro: null, lineaMbps: null, personeCheLavorano: null }, fondamenta: vuote }
+          : chiave(o).includes('canali') ? {} : undefined;
+    const s = accendi(R, { haVenduto: true });
+    await aspetta(() => /su 12/.test(testoVisibile(s.radice)), 4000);
+    const t = testoVisibile(s.radice);
+    const modulo = s.radice.querySelector('[data-testid="numeri-del-negozio"]');
+    const nome = modulo?.getAttribute('aria-labelledby');
+    const titolo = nome ? s.radice.querySelector(`#${nome}`)?.textContent : null;
+    s.smonta();
+    expect(modulo).not.toBeNull();
+    expect(t).toMatch(/Scrivi qui sotto quanto incassi in un anno, IVA compresa/);
+    expect(titolo, 'il modulo ha un nome che il lettore di schermo legge').toBe('I tuoi numeri');
+    expect(t).not.toMatch(/il conto può essere più basso del vero/);
   }, 120000);
 });

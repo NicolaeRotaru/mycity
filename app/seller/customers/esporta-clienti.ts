@@ -25,9 +25,15 @@ export const INTESTAZIONE_CSV = ['Nome', 'Ordini', 'Speso (euro)', 'Primo ordine
 const BOM = '﻿';
 const SEPARATORE = ';';
 
-/** Un campo che Excel leggerebbe come formula prende un apostrofo davanti. */
+/**
+ * Un campo che Excel leggerebbe come formula prende un apostrofo davanti. Si guarda anche dopo gli
+ * spazi (normali, non separabili, a larghezza zero) e si contano anche gli uguali «larghi» (＝, ﹦):
+ * collaudo del 4/12, sera — « =1+1» e «＝1+1» passavano, e la protezione stava solo nel fatto che
+ * chi chiama toglie gli spazi prima.
+ */
+const COMINCIA_COME_FORMULA = /^[\s\u00a0\u200b-\u200d\u2060\ufeff]*[=+\-@\uff1d\ufe66\uff0b\ufe62\uff0d\ufe63\uff20\t\r\n]/;
 function senzaFormula(testo: string): string {
-  return /^[=+\-@\t\r\n]/.test(testo) ? `'${testo}` : testo;
+  return COMINCIA_COME_FORMULA.test(testo) ? `'${testo}` : testo;
 }
 
 /** Tra virgolette se serve (separatore, virgolette, a capo); le virgolette dentro si raddoppiano. */

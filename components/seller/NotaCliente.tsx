@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CHIAVE_NOTE_CLIENTI, LUNGHEZZA_MASSIMA_NOTA, salvaNotaCliente } from '@/app/seller/customers/note-clienti';
 
@@ -8,8 +8,11 @@ import { CHIAVE_NOTE_CLIENTI, LUNGHEZZA_MASSIMA_NOTA, salvaNotaCliente } from '@
  * LA NOTA DEL NEGOZIO SU UN SUO CLIENTE — 4/12/2026 (la voce europea «gestione dei clienti»).
  *
  * Chiusa mostra la nota e un bottone; aperta è un campo e due bottoni. Svuotarla e salvare toglie la
- * nota: dal browser non si cancella niente (migrations/999zp), si scrive vuota. Se il salvataggio non
+ * nota: dal browser non si cancella niente (migrations/999zq), si scrive vuota. Se il salvataggio non
  * riesce il testo resta nel campo, e lo dice.
+ *
+ * Tastiera (collaudo del 4/12, sera): aperta, il cursore entra nel campo; chiusa con Salva o Annulla,
+ * torna sul bottone. Prima restava sul bottone sparito, e chi naviga con la tastiera ripartiva da capo.
  *
  * Armonia (skill `armonia`): spazi di Fibonacci (`mt-f1`, `gap-f1`). Niente trama dietro al testo.
  */
@@ -17,10 +20,24 @@ export default function NotaCliente({ clienteId, nota, nome }: { clienteId: stri
   const qc = useQueryClient();
   const [aperta, setAperta] = useState(false);
   const [testo, setTesto] = useState(nota);
+  const campo = useRef<HTMLTextAreaElement>(null);
+  const bottone = useRef<HTMLButtonElement>(null);
+  const tornaAlBottone = useRef(false);
+  useEffect(() => {
+    if (aperta) campo.current?.focus();
+    else if (tornaAlBottone.current) {
+      tornaAlBottone.current = false;
+      bottone.current?.focus();
+    }
+  }, [aperta]);
+  const chiudi = () => {
+    tornaAlBottone.current = true;
+    setAperta(false);
+  };
   const salva = useMutation({
     mutationFn: () => salvaNotaCliente(clienteId, testo),
     onSuccess: () => {
-      setAperta(false);
+      chiudi();
       void qc.invalidateQueries({ queryKey: CHIAVE_NOTE_CLIENTI });
     },
   });
@@ -30,6 +47,7 @@ export default function NotaCliente({ clienteId, nota, nome }: { clienteId: stri
       <div data-testid="nota-cliente">
         {nota && <p className="text-sm text-ink-700 whitespace-pre-line break-words">{nota}</p>}
         <button
+          ref={bottone}
           type="button"
           onClick={() => {
             setTesto(nota);
@@ -54,6 +72,7 @@ export default function NotaCliente({ clienteId, nota, nome }: { clienteId: stri
     >
       <label htmlFor={`nota-${clienteId}`} className="sr-only">Nota su {nome}</label>
       <textarea
+        ref={campo}
         id={`nota-${clienteId}`}
         value={testo}
         maxLength={LUNGHEZZA_MASSIMA_NOTA}
@@ -66,7 +85,7 @@ export default function NotaCliente({ clienteId, nota, nome }: { clienteId: stri
         <button type="submit" disabled={salva.isPending} className="rounded-lg bg-primary-700 px-3 py-1 text-xs font-bold text-white min-h-11 md:min-h-0 disabled:opacity-60">
           {salva.isPending ? 'Salvo…' : 'Salva'}
         </button>
-        <button type="button" onClick={() => setAperta(false)} className="rounded-lg px-3 py-1 text-xs font-bold text-ink-600 hover:bg-cream-100 min-h-11 md:min-h-0">
+        <button type="button" onClick={chiudi} className="rounded-lg px-3 py-1 text-xs font-bold text-ink-600 hover:bg-cream-100 min-h-11 md:min-h-0">
           Annulla
         </button>
       </div>

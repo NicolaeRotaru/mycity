@@ -23,7 +23,12 @@
 --    «più di metà di chi lavora usa internet»). Il negozio scrive solo l'indirizzo email: l'invito
 --    nasce «invitato» e senza persona collegata. A collegare la persona, quando entra con quella
 --    email, sarà il server (chiave di servizio), mai il browser: così nessuno si aggancia da solo
---    al pannello di un altro. Il negozio può solo archiviare un invito o rinnovarlo. Al massimo 20.
+--    al pannello di un altro. Il negozio può solo archiviare un invito o rinnovarlo. Al massimo 20
+--    righe per negozio, archiviate comprese: siccome non si cancella niente, sono 20 per sempre (un
+--    tetto contro l'abuso; si alza qui se servirà). Il tetto lo tiene un grilletto, non la politica:
+--    vale anche per un inserimento di 25 righe in un colpo solo e per due richieste in contemporanea.
+--    Chi costruirà l'invito: dal browser `.insert()`, non `.upsert()` (l'upsert prova a riscrivere
+--    seller_id ed email, che il browser non può toccare, e fallisce sempre).
 --    La persona invitata vede la sua riga, e basta. Per ora l'invito non apre nessuna porta: i
 --    permessi del collaboratore arrivano col loro pezzo, a interruttore acceso.
 --
@@ -35,19 +40,32 @@
 --    scritta dalla foto (la voce 9 conta quando la si usa, non quando c'è). La scrive solo il server,
 --    con la funzione `segna_strumento_usato`; il negozio la legge.
 --
+-- ⑥ `public.vendite_online_dell_anno()` — quanto ha venduto il negozio su MyCity nell'ultimo anno,
+--    in centesimi, contato per difetto (le voci 4 e 6: «vendite online sopra l'1% dell'incasso»).
+--    Non è una tabella: è una somma sugli ordini che il negozio vede già.
+--
 -- Il codice funziona anche prima di questa migrazione: senza le tabelle la lista dei clienti si
 -- scarica lo stesso (senza note), i campi dei numeri non compaiono e le voci restano come oggi.
 --
 -- Quando una persona chiede di essere cancellata: le sue righe spariscono con lei (ON DELETE
--- CASCADE su auth.users), in tutte e cinque le tabelle. La nota su un cliente è nell'elenco unico di
--- lib/account/cancellazione.ts (TABELLE_CON_DATI_PERSONALI), perché è testo libero su una persona.
+-- CASCADE su auth.users), in tutte e cinque le tabelle. Due casi in più li fa il codice
+-- (lib/account/cancellazione.ts): la nota su un cliente si svuota prima, perché è testo libero su una
+-- persona; e un invito mai accettato non ha ancora la persona collegata, quindi la cascata non lo
+-- trova: lo si cerca per email e lo si toglie.
+--
+-- Permessi: per ogni tabella prima REVOKE ALL, poi solo quello che serve. Supabase dà da solo tutti i
+-- permessi su ogni tabella e funzione nuova; senza il REVOKE ALL resterebbero DELETE, TRUNCATE (che
+-- ignora le regole di accesso), REFERENCES e TRIGGER. Le date di aggiornamento le mette il database
+-- (grilletto `fondamenta_aggiornato_adesso`), non il browser.
 --
 -- NUMERO. «999zq» viene dopo «999zp_» nell'ordine di byte (LC_ALL=C sort): la 999zp è «chi ha mandato il negozio», già applicata.
 -- SI PUÒ RIESEGUIRE: IF NOT EXISTS su tabelle, colonne e indici; politiche e funzione si ricreano.
 -- NON si applica a mano: la applica Nicola dopo «ok migrazioni».
 -- COME SI TORNA INDIETRO (solo se le tabelle sono vuote; altrimenti si archiviano, non si cancellano):
+--   DROP FUNCTION IF EXISTS public.vendite_online_dell_anno();
 --   DROP FUNCTION IF EXISTS public.segna_strumento_usato(uuid, text);
---   DROP FUNCTION IF EXISTS public.quanti_collaboratori_miei();
+--   DROP FUNCTION IF EXISTS public.collaboratori_tetto_degli_inviti();
+--   DROP FUNCTION IF EXISTS public.fondamenta_aggiornato_adesso();
 --   DROP TABLE IF EXISTS public.strumenti_usati_dal_negozio;
 --   DROP TABLE IF EXISTS public.vendite_al_banco;
 --   DROP TABLE IF EXISTS public.collaboratori_del_negozio;
@@ -56,18 +74,38 @@
 
 BEGIN;
 
+-- La data di aggiornamento la scrive il database, a ogni inserimento e modifica: dal browser
+-- arriverebbe qualunque data.
+CREATE OR REPLACE FUNCTION public.fondamenta_aggiornato_adesso()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $fn$
+BEGIN
+  NEW.aggiornato_il := now();
+  RETURN NEW;
+END
+$fn$;
+
+REVOKE ALL ON FUNCTION public.fondamenta_aggiornato_adesso() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fondamenta_aggiornato_adesso() FROM anon, authenticated;
+
 -- ① Le note sui clienti ------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS public.note_sui_clienti (
   seller_id uuid NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
   cliente_id uuid NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
   nota text NOT NULL DEFAULT '' CHECK (char_length(nota) <= 500),
-  aggiornata_il timestamptz NOT NULL DEFAULT now(),
+  aggiornato_il timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (seller_id, cliente_id),
   CONSTRAINT note_sui_clienti_non_su_se_stesso CHECK (seller_id <> cliente_id)
 );
 
 CREATE INDEX IF NOT EXISTS note_sui_clienti_cliente_idx ON public.note_sui_clienti (cliente_id);
+
+DROP TRIGGER IF EXISTS note_sui_clienti_aggiornato ON public.note_sui_clienti;
+CREATE TRIGGER note_sui_clienti_aggiornato BEFORE INSERT OR UPDATE ON public.note_sui_clienti
+  FOR EACH ROW EXECUTE FUNCTION public.fondamenta_aggiornato_adesso();
 
 ALTER TABLE public.note_sui_clienti ENABLE ROW LEVEL SECURITY;
 
@@ -105,7 +143,7 @@ CREATE POLICY note_sui_clienti_modifica ON public.note_sui_clienti
 
 REVOKE ALL ON TABLE public.note_sui_clienti FROM PUBLIC;
 REVOKE ALL ON TABLE public.note_sui_clienti FROM anon;
-REVOKE DELETE, TRUNCATE ON TABLE public.note_sui_clienti FROM authenticated;
+REVOKE ALL ON TABLE public.note_sui_clienti FROM authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.note_sui_clienti TO authenticated;
 GRANT ALL ON TABLE public.note_sui_clienti TO service_role;
 
@@ -128,6 +166,10 @@ ALTER TABLE public.numeri_del_negozio_dichiarati
   CHECK (persone_che_lavorano IS NULL OR persone_che_lavorano BETWEEN 1 AND 10000);
 
 ALTER TABLE public.numeri_del_negozio_dichiarati ENABLE ROW LEVEL SECURITY;
+
+DROP TRIGGER IF EXISTS numeri_del_negozio_dichiarati_aggiornato ON public.numeri_del_negozio_dichiarati;
+CREATE TRIGGER numeri_del_negozio_dichiarati_aggiornato BEFORE INSERT OR UPDATE ON public.numeri_del_negozio_dichiarati
+  FOR EACH ROW EXECUTE FUNCTION public.fondamenta_aggiornato_adesso();
 
 -- Solo il negozio, e solo se è un negozio: un cliente non ha niente da dichiarare qui.
 DROP POLICY IF EXISTS numeri_del_negozio_dichiarati_lettura ON public.numeri_del_negozio_dichiarati;
@@ -154,7 +196,7 @@ CREATE POLICY numeri_del_negozio_dichiarati_modifica ON public.numeri_del_negozi
 
 REVOKE ALL ON TABLE public.numeri_del_negozio_dichiarati FROM PUBLIC;
 REVOKE ALL ON TABLE public.numeri_del_negozio_dichiarati FROM anon;
-REVOKE DELETE, TRUNCATE ON TABLE public.numeri_del_negozio_dichiarati FROM authenticated;
+REVOKE ALL ON TABLE public.numeri_del_negozio_dichiarati FROM authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.numeri_del_negozio_dichiarati TO authenticated;
 GRANT ALL ON TABLE public.numeri_del_negozio_dichiarati TO service_role;
 
@@ -182,31 +224,41 @@ CREATE INDEX IF NOT EXISTS collaboratori_del_negozio_persona_idx ON public.colla
 
 ALTER TABLE public.collaboratori_del_negozio ENABLE ROW LEVEL SECURITY;
 
--- Il tetto dei 20 inviti si conta qui e non dentro la politica: una politica che legge la sua stessa
--- tabella fa fermare Postgres con «infinite recursion detected in policy». La funzione conta solo le
--- righe di chi chiama (auth.uid()), quindi non dice niente degli altri negozi.
-CREATE OR REPLACE FUNCTION public.quanti_collaboratori_miei()
-RETURNS integer
-LANGUAGE sql
-STABLE
+-- Il tetto dei 20 inviti. Non sta nella politica: una politica che legge la sua stessa tabella fa
+-- fermare Postgres («infinite recursion detected in policy»), e una funzione chiamata dalla politica
+-- vede il database com'era all'inizio dell'istruzione, quindi un inserimento di 25 righe in un colpo
+-- solo passerebbe intero. Un grilletto riga per riga conta davvero, e il lucchetto per negozio mette
+-- in fila due richieste arrivate insieme: la seconda conta dopo che la prima ha finito.
+CREATE OR REPLACE FUNCTION public.collaboratori_tetto_degli_inviti()
+RETURNS trigger
+LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $fn$
-  SELECT count(*)::integer FROM public.collaboratori_del_negozio WHERE seller_id = (SELECT auth.uid());
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('collaboratori_del_negozio:' || NEW.seller_id::text, 0));
+  IF (SELECT count(*) FROM public.collaboratori_del_negozio WHERE seller_id = NEW.seller_id) >= 20 THEN
+    RAISE EXCEPTION 'al massimo 20 inviti per negozio' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
 $fn$;
 
-REVOKE ALL ON FUNCTION public.quanti_collaboratori_miei() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.quanti_collaboratori_miei() FROM anon;
-GRANT EXECUTE ON FUNCTION public.quanti_collaboratori_miei() TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.collaboratori_tetto_degli_inviti() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.collaboratori_tetto_degli_inviti() FROM anon, authenticated;
+
+DROP TRIGGER IF EXISTS collaboratori_tetto ON public.collaboratori_del_negozio;
+CREATE TRIGGER collaboratori_tetto BEFORE INSERT ON public.collaboratori_del_negozio
+  FOR EACH ROW EXECUTE FUNCTION public.collaboratori_tetto_degli_inviti();
 
 DROP POLICY IF EXISTS collaboratori_lettura ON public.collaboratori_del_negozio;
 CREATE POLICY collaboratori_lettura ON public.collaboratori_del_negozio
   FOR SELECT TO authenticated
   USING (seller_id = (SELECT auth.uid()) OR collaboratore_id = (SELECT auth.uid()));
 
--- Invitare: solo un negozio, solo per sé, e fino a 20 righe (archiviate comprese: è un tetto anti
--- abuso, non un limite di lavoro). Le colonne che il browser può scrivere sono solo seller_id ed
--- email (permessi per colonna, sotto): stato, persona e date le mette il database o il server.
+-- Invitare: solo un negozio, solo per sé (il tetto dei 20 lo tiene il grilletto qui sopra). Le
+-- colonne che il browser può scrivere sono solo seller_id ed email (permessi per colonna, sotto):
+-- stato, persona e date le mette il database o il server.
 DROP POLICY IF EXISTS collaboratori_invito ON public.collaboratori_del_negozio;
 CREATE POLICY collaboratori_invito ON public.collaboratori_del_negozio
   FOR INSERT TO authenticated
@@ -215,7 +267,6 @@ CREATE POLICY collaboratori_invito ON public.collaboratori_del_negozio
     AND stato = 'invitato'
     AND collaboratore_id IS NULL
     AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = (SELECT auth.uid()) AND p.role = 'seller')
-    AND public.quanti_collaboratori_miei() < 20
   );
 
 -- Cambiare: solo lo stato, e solo verso «archiviato» o di nuovo «invitato» (un invito rinnovato).
@@ -252,6 +303,10 @@ CREATE TABLE IF NOT EXISTS public.vendite_al_banco (
 
 ALTER TABLE public.vendite_al_banco ENABLE ROW LEVEL SECURITY;
 
+DROP TRIGGER IF EXISTS vendite_al_banco_aggiornato ON public.vendite_al_banco;
+CREATE TRIGGER vendite_al_banco_aggiornato BEFORE INSERT OR UPDATE ON public.vendite_al_banco
+  FOR EACH ROW EXECUTE FUNCTION public.fondamenta_aggiornato_adesso();
+
 DROP POLICY IF EXISTS vendite_al_banco_lettura ON public.vendite_al_banco;
 CREATE POLICY vendite_al_banco_lettura ON public.vendite_al_banco
   FOR SELECT TO authenticated
@@ -281,7 +336,7 @@ CREATE POLICY vendite_al_banco_modifica ON public.vendite_al_banco
 
 REVOKE ALL ON TABLE public.vendite_al_banco FROM PUBLIC;
 REVOKE ALL ON TABLE public.vendite_al_banco FROM anon;
-REVOKE DELETE, TRUNCATE ON TABLE public.vendite_al_banco FROM authenticated;
+REVOKE ALL ON TABLE public.vendite_al_banco FROM authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.vendite_al_banco TO authenticated;
 GRANT ALL ON TABLE public.vendite_al_banco TO service_role;
 
@@ -331,6 +386,42 @@ $fn$;
 REVOKE ALL ON FUNCTION public.segna_strumento_usato(uuid, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.segna_strumento_usato(uuid, text) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.segna_strumento_usato(uuid, text) TO service_role;
+
+-- ⑥ Le vendite online dell'anno -----------------------------------------------------------------
+-- La funzione del cruscotto (`numeri_del_negozio`, migrazione 126) somma il totale intero degli ordini
+-- pagati O rimborsati in parte, e non toglie i rimborsi: un ordine da 1.000 euro rimborsato per 900
+-- entrerebbe per 1.000, e un negozio da 50.000 euro l'anno passerebbe l'1% con 100 euro venduti
+-- davvero. Qui si conta per difetto, perché il numero può finire allegato a una domanda di contributo:
+--  · solo gli ordini pagati per intero (non quelli rimborsati in parte: lì finisce anche una
+--    contestazione persa) e senza nessuna contestazione aperta o chiusa;
+--  · non annullati, degli ultimi 365 giorni;
+--  · il totale meno quello che è tornato al cliente, meno spedizione e quota di consegna, che non
+--    sono soldi del negozio. Il credito MyCity usato dal cliente non si aggiunge.
+-- Il negozio legge solo i suoi ordini: niente parametro, l'id viene dall'accesso, e la regola di
+-- accesso degli ordini vale lo stesso (SECURITY INVOKER).
+CREATE OR REPLACE FUNCTION public.vendite_online_dell_anno()
+RETURNS bigint
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $fn$
+  SELECT coalesce(sum(greatest(0::bigint,
+           round(o.total_price * 100)::bigint
+           - coalesce(o.refunded_amount_cents, 0)::bigint
+           - round(coalesce(o.shipping_cost, 0) * 100)::bigint
+           - coalesce(o.delivery_fee_cents, 0)::bigint)), 0)::bigint
+    FROM public.orders o
+   WHERE o.seller_id = (SELECT auth.uid())
+     AND o.payment_status = 'PAID'
+     AND o.delivery_status IS DISTINCT FROM 'CANCELED'
+     AND o.dispute_status IS NULL
+     AND o.created_at >= now() - interval '365 days';
+$fn$;
+
+REVOKE ALL ON FUNCTION public.vendite_online_dell_anno() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.vendite_online_dell_anno() FROM anon;
+GRANT EXECUTE ON FUNCTION public.vendite_online_dell_anno() TO authenticated, service_role;
 
 NOTIFY pgrst, 'reload schema';
 

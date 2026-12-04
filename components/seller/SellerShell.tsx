@@ -10,7 +10,7 @@ import {
   Users, Star, Wallet, MessageCircle,
   Store, User, LifeBuoy,
   Sparkles, Search, Plus, Menu, X,
-  PanelLeftClose, PanelLeftOpen,
+  PanelLeftClose, PanelLeftOpen, ListChecks,
   type LucideIcon,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
@@ -64,6 +64,8 @@ const NAV: NavGroup[] = [
   { group: 'Negozio', items: [
     { href: '/seller/site', icon: Store, label: 'La tua vetrina' },
     { href: '/seller/profile', icon: User, label: 'Profilo' },
+    // 4/12/2026 — Le 12 voci europee: la pagina con una scheda per voce (app/seller/dodici-voci).
+    { href: '/seller/dodici-voci', icon: ListChecks, label: 'Le 12 voci' },
     { href: '/seller/help', icon: LifeBuoy, label: 'Aiuto' },
   ] },
 ];

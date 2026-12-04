@@ -10,24 +10,25 @@
  * La regola che tiene tutto: una voce conta SOLO se è vera nei dati del negozio. Il numero lo
  * leggerà un negoziante che magari lo allega a una domanda di contributo: un punto regalato è una
  * bugia scritta da noi. Quindi:
- *  · la vetrina su MyCity non vale come «sito»: è una pagina dentro il marketplace. Vale il sito
- *    dell'attività, anche quello fatto da noi su /sito/…, quando il titolare ne scrive l'indirizzo
- *    in «I tuoi canali» (con un abbonamento il sito fatto da noi c'è, ma qui non ne leggiamo
- *    l'indirizzo: lo chiediamo a lui invece di darlo per scritto);
+ *  · la vetrina su MyCity non vale come «sito»: è una pagina dentro il marketplace. Per lo stesso
+ *    motivo non valgono un profilo social, una pagina su Amazon o eBay, un Linktree, la scheda su
+ *    Google Maps o un link di WhatsApp scritti al posto del sito (collaudo del 4/12, sera: con
+ *    facebook.com/… il riquadro diceva «Un sito tuo · Ce l'hai»). Vale il sito dell'attività, anche
+ *    quello fatto da noi su /sito/…;
  *  · «leggere i dati delle vendite» conta quando ci sono vendite da leggere;
  *  · le vendite online, ai privati e in generale, contano per l'Unione europea solo sopra l'1%
  *    dell'incasso dell'anno, che noi non conosciamo: le misura il negozio;
  *  · un abbonamento regalato non vale come servizio pagato (ma chi ce l'ha non viene invitato a
- *    sceglierne uno); uno in ritardo di pagamento sì, perché il servizio è suo e lo sta pagando;
- *  · gestione dei clienti e gestionale contano mezzo, e quindi zero.
+ *    sceglierne uno); uno in ritardo di pagamento sì, perché il servizio è suo e lo sta pagando.
  *
  * 4/12/2026, sera — LE FONDAMENTA (Nicola: «di tutte e undici… le fondamenta in verità»). Il conto
  * legge anche quello che il negozio dichiara e quello che fa su MyCity (migrations/999zq, letto da
  * lib/digitalizzazione/leggi-fondamenta.ts). Ogni dato che manca lascia la voce com'era: le fondamenta
  * aggiungono punti solo quando c'è il dato che li prova.
  *  · le vendite online, ai privati e in generale, contano quando quelle dell'ultimo anno su MyCity
- *    superano l'1% dell'incasso che il negozio ha scritto. Le nostre sono le uniche che vediamo: il
- *    conto è per difetto, mai per eccesso;
+ *    superano l'1% dell'incasso che il negozio ha scritto (IVA compresa, come lo scontrino: anche le
+ *    nostre la comprendono). Le nostre sono le uniche che vediamo, e il database le conta per difetto:
+ *    solo ordini pagati per intero, meno rimborsi e spedizione;
  *  · la linea conta quando il negozio scrive che va ad almeno 30 megabit al secondo;
  *  · «più di metà di chi lavora usa internet»: il titolare è nel pannello, più i collaboratori entrati;
  *  · la gestione dei clienti conta quando ci sono clienti: la lista si raccoglie dagli ordini, si
@@ -36,6 +37,10 @@
  *  · la scheda dalla foto conta se il negozio l'ha usata nell'ultimo anno;
  *  · il servizio pagato completo conta quando l'abbonamento pagato si somma a clienti e gestionale.
 
+ *
+ * Le spiegazioni dicono «scrivi qui sotto» solo quando il modulo dei numeri sotto il riquadro c'è
+ * (`moduloNumeri`): prima della migrazione, o se la lettura non riesce, il modulo non compare.
+ *
  * I nomi delle voci sono scritti per il negoziante (CONTESTO_BUSINESS.md §2.1: con lui non si parla
  * di «tecnologia» né di «intelligenza artificiale»): la voce europea sull'IA qui si chiama per
  * quello che fa, «la scheda del prodotto scritta dalla foto».
@@ -90,6 +95,8 @@ export type SegnaliNegozio = {
   sitoFattoDaNoi?: string | null;
   /** Quello che il negozio dichiara e quello che fa su MyCity. `null` o assente: non lo sappiamo. */
   fondamenta?: Fondamenta | null;
+  /** Sotto il riquadro c'è il modulo per scrivere incasso, linea e persone. */
+  moduloNumeri?: boolean;
 };
 
 /** Ogni campo `null` vuol dire «non lo sappiamo»: la voce resta com'era senza. */
@@ -148,17 +155,56 @@ const pieno = (v: string | null | undefined) => typeof v === 'string' && v.trim(
 /** I domini di MyCity: un indirizzo lì è la vetrina, salvo i siti fatti da noi sotto /sito/. */
 const DOMINI_MYCITY = ['mycity-marketplace.com', 'mycity.it'];
 
+function leggiIndirizzo(indirizzo: string): URL | null {
+  try {
+    return new URL(/^https?:\/\//i.test(indirizzo.trim()) ? indirizzo.trim() : `https://${indirizzo.trim()}`);
+  } catch {
+    return null;
+  }
+}
+
+const sulDominio = (host: string, d: string) => host === d || host.endsWith(`.${d}`);
+const host = (url: URL) => url.hostname.toLowerCase().replace(/\.$/, '');
+
 /** È la vetrina del negozio su MyCity, e non un sito suo? */
 export function eLaVetrinaSuMyCity(indirizzo: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(/^https?:\/\//i.test(indirizzo.trim()) ? indirizzo.trim() : `https://${indirizzo.trim()}`);
-  } catch {
-    return false;
-  }
-  const host = url.hostname.toLowerCase().replace(/\.$/, '');
-  const diMyCity = DOMINI_MYCITY.some((d) => host === d || host.endsWith(`.${d}`));
-  return diMyCity && !url.pathname.startsWith('/sito/');
+  const url = leggiIndirizzo(indirizzo);
+  if (!url) return false;
+  return DOMINI_MYCITY.some((d) => sulDominio(host(url), d)) && !url.pathname.startsWith('/sito/');
+}
+
+/** I social: un loro indirizzo è un profilo, non un sito (e vale come social). */
+const DOMINI_SOCIAL = [
+  'facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'instagr.am', 'tiktok.com', 'youtube.com', 'youtu.be',
+  'x.com', 'twitter.com', 'linkedin.com', 'pinterest.com', 'pinterest.it', 'threads.net', 'threads.com',
+];
+/** Pagine dentro un servizio di altri: elenchi di link, mappe, chat, marketplace, consegne, prenotazioni. */
+const DOMINI_NON_SITO = [
+  'linktr.ee', 'linkin.bio', 'lnk.bio', 'bio.link', 'beacons.ai', 'wa.me', 'whatsapp.com', 't.me', 'telegram.me',
+  'maps.app.goo.gl', 'g.page', 'g.co', 'goo.gl', 'glovoapp.com', 'justeat.it', 'ubereats.com', 'thefork.it',
+  'booking.com', 'etsy.com', 'subito.it', 'paginegialle.it',
+];
+/** Le stesse famiglie con tanti domini nazionali (amazon.it, amazon.de, ebay.co.uk…). */
+const FAMIGLIE_NON_SITO = /(^|\.)(amazon|ebay|tripadvisor|deliveroo|yelp)\.[a-z.]+$/;
+
+/** È un profilo su un social? */
+export function eUnProfiloSocial(indirizzo: string): boolean {
+  const url = leggiIndirizzo(indirizzo);
+  return !!url && DOMINI_SOCIAL.some((d) => sulDominio(host(url), d));
+}
+
+/**
+ * È una pagina dentro il servizio di qualcun altro, e non un sito suo? La vetrina su MyCity, un
+ * social, Amazon o eBay, un Linktree, Google Maps, WhatsApp, un'app di consegne o di prenotazioni.
+ */
+export function nonEUnSitoSuo(indirizzo: string): boolean {
+  const url = leggiIndirizzo(indirizzo);
+  if (!url) return false;
+  const h = host(url);
+  if (eLaVetrinaSuMyCity(indirizzo) || eUnProfiloSocial(indirizzo)) return true;
+  if (DOMINI_NON_SITO.some((d) => sulDominio(h, d)) || FAMIGLIE_NON_SITO.test(h)) return true;
+  // Google: le mappe e i profili dell'attività stanno sotto google.<paese>/maps.
+  return /(^|\.)google\.[a-z.]+$/.test(h) && (h.startsWith('maps.') || url.pathname.startsWith('/maps'));
 }
 
 /**
@@ -176,9 +222,13 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
   const f = s.fondamenta ?? null;
   const sitoScritto = pieno(s.sitoWeb);
   const vetrina = sitoScritto && eLaVetrinaSuMyCity(s.sitoWeb as string);
-  const sitoNostro = pieno(s.sitoFattoDaNoi) && !eLaVetrinaSuMyCity(s.sitoFattoDaNoi as string);
-  const haSito = (sitoScritto && !vetrina) || sitoNostro;
-  const haSocial = s.social.some(pieno);
+  const altroServizio = sitoScritto && !vetrina && nonEUnSitoSuo(s.sitoWeb as string);
+  const sitoSuoScritto = sitoScritto && !vetrina && !altroServizio;
+  const sitoNostro = pieno(s.sitoFattoDaNoi) && !nonEUnSitoSuo(s.sitoFattoDaNoi as string);
+  const haSito = sitoSuoScritto || sitoNostro;
+  // Un profilo social scritto al posto del sito è comunque un profilo social.
+  const haSocial = s.social.some(pieno) || (sitoScritto && eUnProfiloSocial(s.sitoWeb as string));
+  const modulo = s.moduloNumeri === true;
   const abbonato = s.abbonamento !== 'nessuno';
   const UN_PERCENTO = 'Per l’Unione europea conta quando in un anno le vendite online superano l’1% di quello che incassi: con 150.000 euro di incasso, 1.500 euro.';
 
@@ -192,7 +242,13 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
       : conto.ok
         ? { stato: 'si', spiegazione: `Nell’ultimo anno hai venduto su MyCity ${euro(conto.vendute)} euro: più dell’1% dei ${euro(conto.incasso * 100)} euro che incassi.` }
         : { stato: 'a_meta', spiegazione: `Nell’ultimo anno hai venduto su MyCity ${euro(conto.vendute)} euro. L’1% dei ${euro(conto.incasso * 100)} euro che incassi è ${euro(conto.incasso)} euro.` };
-  const dichiaraIncasso = ' Scrivi qui sotto quanto incassi in un anno e il conto lo faccio io.';
+  // Cosa manca per fare il conto, detto solo se è vero e solo se il negozio può rimediare da qui.
+  const cosaManca =
+    incasso === null
+      ? modulo ? ' Scrivi qui sotto quanto incassi in un anno, IVA compresa, e il conto lo faccio io.' : ''
+      : vendute === null
+        ? ' Le tue vendite dell’ultimo anno su MyCity non sono riuscito a leggerle: il conto lo rifaccio appena ci riesco.'
+        : '';
 
   const clientiSi = s.haVenduto === true;
   const gestionaleSi = f?.gestionaleConCassa === true;
@@ -204,12 +260,14 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
 
   const stati: Record<Voce, { stato: StatoVoce; spiegazione: string }> = {
     sito: haSito
-      ? { stato: 'si', spiegazione: sitoNostro && !(sitoScritto && !vetrina) ? 'Il sito che abbiamo fatto per te è online.' : 'Hai scritto l’indirizzo del tuo sito in «I tuoi canali».' }
-      : abbonato
-        ? { stato: 'a_meta', spiegazione: vetrina
-            ? 'L’indirizzo che hai scritto è la tua vetrina su MyCity, che non conta come sito. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.'
-            : 'Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi: così conta.' }
-        : { stato: 'con_abbonamento', spiegazione: 'La vetrina su MyCity non conta come sito: è una pagina dentro il marketplace. Il sito arriva con l’abbonamento Base.' },
+      ? { stato: 'si', spiegazione: sitoNostro && !sitoSuoScritto ? 'Il sito che abbiamo fatto per te è online.' : 'Hai scritto l’indirizzo del tuo sito in «I tuoi canali».' }
+      : altroServizio
+        ? { stato: abbonato ? 'a_meta' : 'con_abbonamento', spiegazione: `L’indirizzo che hai scritto come sito è una pagina dentro un altro servizio (un social, un marketplace, le mappe), che non conta come sito.${abbonato ? ' Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi.' : ' Il sito arriva con l’abbonamento Base.'}` }
+        : abbonato
+          ? { stato: 'a_meta', spiegazione: vetrina
+              ? 'L’indirizzo che hai scritto è la tua vetrina su MyCity, che non conta come sito. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.'
+              : 'Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi: così conta.' }
+          : { stato: 'con_abbonamento', spiegazione: 'La vetrina su MyCity non conta come sito: è una pagina dentro il marketplace. Il sito arriva con l’abbonamento Base.' },
     social: haSocial
       ? { stato: 'si', spiegazione: 'Hai almeno un profilo social in «I tuoi canali».' }
       : abbonato
@@ -221,14 +279,14 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
         ? { stato: 'a_meta', spiegazione: 'Il tuo abbonamento è compreso senza canone, quindi non conta come servizio pagato.' }
         : { stato: 'con_abbonamento', spiegazione: 'Stare su MyCity è gratis, quindi non conta. Conta un abbonamento pagato, dal Base in su.' },
     vendite_privati: s.haVenduto === true
-      ? venditeOnline({ stato: 'dipende_da_te', spiegazione: `Vendi già ai privati dal marketplace. ${UN_PERCENTO}${f ? dichiaraIncasso : ''}` })
+      ? venditeOnline({ stato: 'dipende_da_te', spiegazione: `Vendi già ai privati dal marketplace. ${UN_PERCENTO}${cosaManca}` })
       : s.haVenduto === null
         ? { stato: 'a_meta', spiegazione: 'Negli ultimi 30 giorni non risultano vendite dal marketplace.' }
         : { stato: 'a_meta', spiegazione: 'Il marketplace vende ai cittadini: si comincia dal primo ordine.' },
     analisi: s.haVenduto === true
       ? { stato: 'si', spiegazione: 'La pagina «Andamento» legge le tue vendite: il netto della settimana, i prodotti più visti, le ore di punta.' }
       : { stato: 'a_meta', spiegazione: 'La pagina «Andamento» si riempie col tuo primo ordine.' },
-    vendite_un_percento: venditeOnline({ stato: 'dipende_da_te', spiegazione: `${UN_PERCENTO}${f ? dichiaraIncasso : ''}` }),
+    vendite_un_percento: venditeOnline({ stato: 'dipende_da_te', spiegazione: `${UN_PERCENTO}${cosaManca}` }),
     clienti: clientiSi
       ? { stato: 'si', spiegazione: 'La pagina «Clienti» li raccoglie dai tuoi ordini, e la lista si scarica per Excel.' }
       : { stato: 'a_meta', spiegazione: 'La pagina «Clienti» li raccoglie dai tuoi ordini: si riempie col primo.' },
@@ -243,17 +301,19 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
     servizio_pagato_avanzato: s.abbonamento === 'pagato' && clientiSi && gestionaleSi
       ? { stato: 'si', spiegazione: 'Il tuo servizio pagato si somma alla gestione dei clienti e al gestionale collegato alla cassa.' }
       : s.abbonamento === 'pagato'
-        ? { stato: 'a_meta', spiegazione: 'Hai il servizio pagato. Per contare come completo manca il gestionale collegato alla cassa.' }
+        ? { stato: 'a_meta', spiegazione: `Hai il servizio pagato. Per contare come completo manca ${[!clientiSi && 'la gestione dei clienti', !gestionaleSi && 'il gestionale collegato alla cassa'].filter(Boolean).join(' e ')}.` }
         : { stato: 'non_ancora', spiegazione: 'Conta quando il servizio pagato comprende anche la gestione dei clienti e il gestionale completi.' },
     collaboratori: persone === null
-      ? f
+      ? modulo
         ? { stato: 'dipende_da_te', spiegazione: 'Scrivi qui sotto quante persone lavorano nella tua attività, tu compreso: se sei solo tu, conta già.' }
-        : { stato: 'non_ancora', spiegazione: 'Oggi nel pannello entra solo il titolare.' }
+        : f
+          ? { stato: 'dipende_da_te', spiegazione: 'Dipende da quante persone lavorano nella tua attività: se sei solo tu, conta già.' }
+          : { stato: 'non_ancora', spiegazione: 'Oggi nel pannello entra solo il titolare.' }
       : nelPannello * 2 > persone
         ? { stato: 'si', spiegazione: persone === 1 ? 'Lavori da solo e usi internet per il lavoro: conta.' : `Nel pannello entrano ${nelPannello} persone su ${persone}: più di metà.` }
-        : { stato: 'non_ancora', spiegazione: `Lavorate in ${persone}: ne serve più di metà su internet per il lavoro. Oggi nel pannello entra solo il titolare.` },
+        : { stato: 'non_ancora', spiegazione: `Lavorate in ${persone}: ne serve più di metà su internet per il lavoro. Oggi nel pannello ${nelPannello === 1 ? 'entra solo il titolare' : `entrate in ${nelPannello}`}.` },
     linea: linea === null
-      ? { stato: 'dipende_da_te', spiegazione: `Dipende dalla linea del negozio. Puoi misurarla gratis sul sito misurainternet.it${f ? ' e scrivere qui sotto quanto va' : ''}.` }
+      ? { stato: 'dipende_da_te', spiegazione: `Dipende dalla linea del negozio. Puoi misurarla gratis sul sito misurainternet.it${modulo ? ' e scrivere qui sotto quanto va' : ''}.` }
       : linea >= SOGLIA_LINEA_MBPS
         ? { stato: 'si', spiegazione: `Hai scritto che la tua linea va a ${linea} megabit al secondo: ne bastano ${SOGLIA_LINEA_MBPS}.` }
         : { stato: 'a_meta', spiegazione: `Hai scritto che la tua linea va a ${linea} megabit al secondo: ne servono almeno ${SOGLIA_LINEA_MBPS}.` },

@@ -35,15 +35,19 @@ describe('i numeri che il negozio scrive', () => {
 });
 
 describe('le vendite dell’anno su MyCity', () => {
-  it('si contano per difetto: dall’incasso del periodo si tolgono spedizioni e consegne di sempre', () => {
-    expect(venditeOnlineDellAnnoCents({ incasso_nel_periodo_cents: 200_000, non_del_negozio_cents: 15_000 })).toBe(185_000);
-    expect(venditeOnlineDellAnnoCents({ incasso_nel_periodo_cents: 1_000, non_del_negozio_cents: 5_000 })).toBe(0);
-    expect(venditeOnlineDellAnnoCents({ incasso_nel_periodo_cents: 1_000 })).toBe(1_000);
+  // Il conto vero (pagati per intero, meno rimborsi e spedizione) lo fa il database: si prova in
+  // le-fondamenta-delle-undici-voci-nel-database.test.ts. Qui solo che il numero arrivi intero.
+  it('il numero del database passa com’è, anche se arriva come testo di cifre', () => {
+    expect(venditeOnlineDellAnnoCents(185_000)).toBe(185_000);
+    expect(venditeOnlineDellAnnoCents('185000')).toBe(185_000);
+    expect(venditeOnlineDellAnnoCents(0)).toBe(0);
   });
 
-  it('se il numero non arriva, «non lo so» e non zero', () => {
+  it('se il numero non arriva, o non è un numero, «non lo so» e non zero', () => {
     expect(venditeOnlineDellAnnoCents(null)).toBeNull();
-    expect(venditeOnlineDellAnnoCents({ incasso_nel_periodo_cents: '1000' })).toBeNull();
+    expect(venditeOnlineDellAnnoCents({ incasso_nel_periodo_cents: 1000 })).toBeNull();
+    expect(venditeOnlineDellAnnoCents('mille')).toBeNull();
+    expect(venditeOnlineDellAnnoCents(Number.NaN)).toBeNull();
   });
 
   it('«usata nell’ultimo anno»: 365 giorni sì, 366 no, una data storta no', () => {
@@ -61,7 +65,9 @@ describe('le vendite dell’anno su MyCity', () => {
 });
 
 /** Un client finto che risponde per tabella; ricorda i filtri chiesti. */
-function clientFinto(risposte: Record<string, unknown>) {
+function clientFinto(date: Record<string, unknown>) {
+  // Una tabella non indicata risponde vuota, senza errore.
+  const risposte = new Proxy(date, { get: (t, k: string) => (k in t ? t[k] : { data: null, error: null }) });
   const filtri: Array<[string, string, unknown]> = [];
   const catena = (tabella: string) => {
     const c: Record<string, unknown> = {};
@@ -74,9 +80,14 @@ function clientFinto(risposte: Record<string, unknown>) {
     c.then = (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => Promise.resolve(risposte[tabella]).then(ok, ko);
     return c;
   };
+  const chiamate: Array<[string, unknown]> = [];
   return {
     filtri,
-    client: { from: (t: string) => catena(t), rpc: () => Promise.resolve(risposte.rpc) } as never,
+    chiamate,
+    client: {
+      from: (t: string) => catena(t),
+      rpc: (nome: string, arg?: unknown) => (chiamate.push([nome, arg]), Promise.resolve(nome === 'numeri_del_negozio' ? risposte.ordini : risposte.rpc)),
+    } as never,
   };
 }
 
@@ -86,9 +97,9 @@ describe('la lettura delle fondamenta', () => {
   beforeEach(() => vi.mocked(logger.warn).mockClear());
 
   it('con tutte le tabelle legge tutto, filtrando sul negozio per nome', async () => {
-    const { client, filtri } = clientFinto({
+    const { client, filtri, chiamate } = clientFinto({
       numeri_del_negozio_dichiarati: { data: { incasso_annuo_euro: 150000, linea_mbps: 50, persone_che_lavorano: 2 }, error: null },
-      rpc: { data: { incasso_nel_periodo_cents: 300_000, non_del_negozio_cents: 0 }, error: null },
+      rpc: { data: 300_000, error: null },
       strumenti_usati_dal_negozio: { data: { ultimo_uso: '2026-12-01T10:00:00Z' }, error: null },
       collaboratori_del_negozio: { count: 1, error: null },
       vendite_al_banco: { data: [], error: null },
@@ -99,12 +110,29 @@ describe('la lettura delle fondamenta', () => {
     for (const t of ['numeri_del_negozio_dichiarati', 'strumenti_usati_dal_negozio', 'collaboratori_del_negozio', 'vendite_al_banco']) {
       expect(filtri, `${t} senza il filtro sul negozio`).toContainEqual([t, 'seller_id', 'n1']);
     }
+    // Il conto delle vendite è quello che toglie i rimborsi, non quello del cruscotto (migrazione 126):
+    // quello serve solo a sapere se il negozio ha già venduto.
+    expect(chiamate).toEqual([['vendite_online_dell_anno', undefined], ['numeri_del_negozio', { p_seller: 'n1', p_giorni: 30 }]]);
+  });
+
+  // Collaudo del 4/12, sera: togliendo questi due filtri le prove restavano verdi.
+  it('contano solo i collaboratori entrati, non gli inviti in attesa', async () => {
+    const { client, filtri } = clientFinto({ collaboratori_del_negozio: { count: 0, error: null } });
+    await leggiFondamenta(client, 'n1');
+    expect(filtri).toContainEqual(['collaboratori_del_negozio', 'stato', 'attivo']);
+  });
+
+  it('il gestionale conta solo le vendite mandate dalla cassa, non quelle scritte a mano dal negozio', async () => {
+    const { client, filtri } = clientFinto({ vendite_al_banco: { data: [], error: null } });
+    await leggiFondamenta(client, 'n1');
+    expect(filtri).toContainEqual(['vendite_al_banco', 'origine', 'cassa']);
+    expect(filtri).toContainEqual(['strumenti_usati_dal_negozio', 'strumento', 'scheda_dalla_foto']);
   });
 
   it('prima della migrazione: niente modulo, ogni dato «non lo so», e nessun allarme nei log', async () => {
     const { client } = clientFinto({
       numeri_del_negozio_dichiarati: MANCA, strumenti_usati_dal_negozio: MANCA, collaboratori_del_negozio: { count: null, ...MANCA }, vendite_al_banco: MANCA,
-      rpc: { data: { incasso_nel_periodo_cents: 5_000 }, error: null },
+      rpc: { data: 5_000, error: null },
     });
     const l = await leggiFondamenta(client, 'n1');
     expect(l.numeriDisponibili).toBe(false);
@@ -119,12 +147,21 @@ describe('la lettura delle fondamenta', () => {
   it('una lettura rotta (non una tabella mancante) si annota e lascia «non lo so», non zero', async () => {
     const ROTTA = { data: null, count: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
     const { client } = clientFinto({
-      numeri_del_negozio_dichiarati: ROTTA, strumenti_usati_dal_negozio: ROTTA, collaboratori_del_negozio: ROTTA, vendite_al_banco: ROTTA, rpc: ROTTA,
+      numeri_del_negozio_dichiarati: ROTTA, strumenti_usati_dal_negozio: ROTTA, collaboratori_del_negozio: ROTTA, vendite_al_banco: ROTTA, rpc: ROTTA, ordini: ROTTA,
     });
     const l = await leggiFondamenta(client, 'n1');
     expect(l.fondamenta).toEqual({ incassoAnnuoEuro: null, lineaMbps: null, personeCheLavorano: null, venditeOnlineAnnoCents: null, collaboratoriAttivi: null, gestionaleConCassa: null, schedaDallaFotoUsata: null });
     expect(l.numeriDisponibili).toBe(false);
-    expect(vi.mocked(logger.warn).mock.calls.length).toBe(5);
+    expect(l.haVenduto).toBeNull();
+    expect(vi.mocked(logger.warn).mock.calls.length).toBe(6);
+  });
+
+  it('se il negozio ha già venduto lo dice con la regola della dashboard: di sempre, o negli ultimi 30 giorni', async () => {
+    const leggi = async (ordini: unknown) => (await leggiFondamenta(clientFinto({ ordini }).client, 'n1')).haVenduto;
+    expect(await leggi({ data: { ordini_contati: 3, ordini_nel_periodo: 0 }, error: null })).toBe(true);
+    expect(await leggi({ data: { ordini_contati: 0, ordini_nel_periodo: 0 }, error: null })).toBe(false);
+    expect(await leggi({ data: { ordini_nel_periodo: 2 }, error: null })).toBe(true);
+    expect(await leggi({ data: {}, error: null }), 'senza il conteggio di sempre, uno zero non vuol dire «mai»').toBeNull();
   });
 });
 

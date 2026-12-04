@@ -45,18 +45,19 @@ export function controllaNumeriDichiarati(corpo: unknown): EsitoNumeri {
 
 /**
  * Le vendite dell'ultimo anno su MyCity, in centesimi, dalla funzione del database
- * `numeri_del_negozio(p_giorni => 365)` (migrations/126). Si conta per difetto: dall'incasso del periodo
- * si tolgono spedizioni e quote di consegna di SEMPRE (la funzione non le dà per periodo), che sono
- * soldi del fattorino e della piattaforma. Così il numero può essere più basso del vero, mai più alto:
- * un punto regalato a un negozio che lo allega a una domanda di contributo è una bugia scritta da noi.
- * Se i numeri non arrivano, `null`.
+ * `vendite_online_dell_anno()` (migrations/999zq). Il conto lo fa il database, per difetto: solo
+ * ordini pagati per intero e senza contestazioni, meno rimborsi, spedizione e quota di consegna.
+ * Qui si controlla solo che il numero sia un numero: altrimenti `null`, «non lo so».
+ *
+ * 4/12/2026, sera (collaudo) — Prima il conto partiva da `numeri_del_negozio` (migrazione 126), che
+ * somma per intero anche gli ordini rimborsati in parte e le contestazioni perse: un negozio passava
+ * da 2 a 4 punti con un ordine da 1.000 euro rimborsato per 900. Il commento diceva «mai più alto
+ * del vero», ed era falso.
  */
-export function venditeOnlineDellAnnoCents(numeri: unknown): number | null {
-  const n = (numeri && typeof numeri === 'object' ? numeri : null) as Record<string, unknown> | null;
-  const periodo = n?.incasso_nel_periodo_cents;
-  if (typeof periodo !== 'number' || !Number.isFinite(periodo)) return null;
-  const nonDelNegozio = typeof n?.non_del_negozio_cents === 'number' && Number.isFinite(n.non_del_negozio_cents) ? n.non_del_negozio_cents : 0;
-  return Math.max(0, Math.round(periodo - Math.max(0, nonDelNegozio)));
+export function venditeOnlineDellAnnoCents(valore: unknown): number | null {
+  const n = typeof valore === 'string' && /^\d+$/.test(valore) ? Number(valore) : valore;
+  if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+  return Math.max(0, Math.floor(n));
 }
 
 const UN_ANNO_MS = 365 * 24 * 60 * 60 * 1000;
