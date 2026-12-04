@@ -477,6 +477,9 @@
   ],
   "conto": {
     "agenti": 8,
-    "nota": "5 riparatori in worktree (uno per lotto, insieme) + 3 collaudatori. Tetto di 8 raggiunto: nessun giro di correzione per le voci tornate parziali dal collaudo."
-  }
+    "subagenti": 8,
+    "costo_usd": 40.04,
+    "nota": "5 riparatori in worktree (uno per lotto, lanciati insieme) + 3 collaudatori. Tetto di 8 raggiunto: nessun giro di correzione per le voci tornate parziali dal collaudo. Costo letto con get_session (senza id) prima della consegna: 40,04 $, oltre il limite di 25 $ della campagna (prima di quel momento usage.cost_usd non era leggibile dalla sessione)."
+  },
+  "costo_usd": 40.04
 }
