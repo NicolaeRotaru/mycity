@@ -53,13 +53,12 @@
  *                              che nel Session pooler e' «postgres.<progetto>»,
  *                              o dall'host della connessione diretta
  *                              «db.<progetto>.supabase.co»)
- *   FOTO_SECCHI                default «products stories reviews returns».
- *                              Passano SOLO i secchi dichiarati `pubblico: true`
- *                              in lib/storage/regole-secchi.ts (la casa unica
- *                              delle regole dei magazzini), più `returns`
- *                              (chiuso: solo con la chiave di servizio):
- *                              `cod-proof`, `invoices`, `kyc-docs` restano
- *                              fuori anche se qualcuno li scrive qui.
+ *   FOTO_SECCHI                default «products stories reviews». Passano
+ *                              SOLO i secchi dichiarati `pubblico: true` in
+ *                              lib/storage/regole-secchi.ts (la casa unica
+ *                              delle regole dei magazzini): `cod-proof`,
+ *                              `invoices`, `kyc-docs` restano fuori anche se
+ *                              qualcuno li scrive qui.
  *   FOTO_TETTO_MB              default 3000: oltre, si ferma e lo dice
  *
  * Uscite: 0 riuscita · 1 fallita · 2 uso sbagliato · 3 non configurata (mancano
@@ -113,15 +112,7 @@ export function tettoDaMb(valore) {
   return n * 1024 * 1024;
 }
 
-export const SECCHI_PREDEFINITI = ['products', 'stories', 'reviews', 'returns'];
-/**
- * 4/12/2026 — LE FOTO DEI RESI SONO UN SECCHIO CHIUSO MA ENTRANO NELLA COPIA.
- * `returns` (migrations/500) non e' pubblico, quindi il filtro dei soli secchi pubblici lo scartava e le
- * foto nuove dei resi restavano fuori dalla copia (le vecchie, in `products`, erano copiate li'). E' l'unico
- * secchio chiuso che si copia, per nome, e solo con la chiave di servizio: senza non c'e' un indirizzo
- * pubblico da cui scaricarlo. Gli altri chiusi (`cod-proof`, `invoices`, `kyc-docs`) restano fuori.
- */
-export const SECCHI_CHIUSI_COPIATI = new Set(['returns']);
+export const SECCHI_PREDEFINITI = ['products', 'stories', 'reviews'];
 /** Mai, per nessun motivo: documenti d'identita'. */
 export const SECCHI_VIETATI = new Set(['kyc-docs']);
 
@@ -215,7 +206,7 @@ export function secchiDaCopiare(testo, avvisa = () => {}, pubblici = secchiPubbl
       avvisa(`[foto] Il secchio ${s} non si copia mai (documenti d'identita'): saltato.`);
       return false;
     }
-    if (!pubblici.has(s) && !SECCHI_CHIUSI_COPIATI.has(s)) {
+    if (!pubblici.has(s)) {
       avvisa(`[foto] Il secchio ${s} non e' dichiarato pubblico in lib/storage/regole-secchi.ts: saltato. Un magazzino privato non entra in questa copia senza una decisione.`);
       return false;
     }
@@ -330,9 +321,7 @@ export async function copiaFoto({
   const perSecchio = {};
   for (const secchio of secchi) {
     if (SECCHI_VIETATI.has(secchio)) throw new Error(`il secchio ${secchio} non si copia mai`);
-    const chiuso = !pubblici.has(secchio) && SECCHI_CHIUSI_COPIATI.has(secchio);
-    if (!pubblici.has(secchio) && !chiuso) throw new Error(`il secchio ${secchio} non e' pubblico: non entra in questa copia`);
-    if (chiuso && !chiave) throw new Error(`il secchio ${secchio} e' chiuso: si copia solo con la chiave di servizio`);
+    if (!pubblici.has(secchio)) throw new Error(`il secchio ${secchio} non e' pubblico: non entra in questa copia`);
     const nomi = chiave
       ? await elencaSecchio({ base, chiave, secchio, pagina, fetchFn, scadenzaMs })
       : elencaDalDatabase({ dbUrl, secchio, psql });
@@ -380,14 +369,7 @@ async function principale() {
   }
   try {
     const tettoByte = tettoDaMb(process.env.FOTO_TETTO_MB);
-    let secchi = secchiDaCopiare(process.env.FOTO_SECCHI, (r) => process.stderr.write(`${r}\n`));
-    if (!chiave) {
-      const senzaChiusi = secchi.filter((x) => !SECCHI_CHIUSI_COPIATI.has(x));
-      for (const x of secchi) {
-        if (!senzaChiusi.includes(x)) process.stderr.write(`[foto] Il secchio ${x} e' chiuso e senza la chiave di servizio non si puo' scaricare: NON e' nella copia.\n`);
-      }
-      secchi = senzaChiusi;
-    }
+    const secchi = secchiDaCopiare(process.env.FOTO_SECCHI, (r) => process.stderr.write(`${r}\n`));
     if (secchi.length === 0) throw new Error('nessun secchio pubblico da copiare in FOTO_SECCHI');
     process.stdout.write(
       chiave
