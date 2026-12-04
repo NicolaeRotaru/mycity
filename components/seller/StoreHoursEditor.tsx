@@ -91,11 +91,20 @@ export default function StoreHoursEditor({ value, onChange }: Props) {
   // 2459 — Orari mai impostati: il sito accetta ordini a ogni ora, quindi i giorni non
   // si chiamano «Chiuso» (sarebbe il contrario di quello che vede il cliente).
   const maiImpostati = orariImpostati(value) === null;
+  // R08-003 — La settimana scritta tutta chiusa (lib/store-hours.ts, `orariImpostati`) vuol dire «chiuso
+  // sempre»: nessun ordine, a nessuna ora. Era scritto solo «Chiuso» giorno per giorno, e chi ci finiva
+  // per sbaglio (la X sull'ultima fascia, dati vecchi) non lo sapeva: ora l'editor lo dice.
+  const settimanaTuttaChiusa = !maiImpostati && DAYS.every((d) => (value[d.key] ?? []).length === 0);
   return (
     <div className="space-y-1">
       {maiImpostati && (
         <p role="note" className="mb-2 rounded-lg border border-accent-200 bg-accent-50 px-3 py-2 text-xs text-accent-900">
           Orari non ancora impostati: per ora il negozio riceve ordini a qualunque ora. Aggiungi le fasce di apertura qui sotto.
+        </p>
+      )}
+      {settimanaTuttaChiusa && (
+        <p role="status" className="mb-2 rounded-lg border border-secondary-200 bg-secondary-50 px-3 py-2 text-xs text-secondary-800">
+          Tutti i giorni sono chiusi: il negozio non riceve ordini finché non aggiungi un orario. Per qualche giorno di ferie usa «Giorni di chiusura» qui sotto.
         </p>
       )}
       {DAYS.map((d) => {
