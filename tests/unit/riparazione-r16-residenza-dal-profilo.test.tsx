@@ -36,8 +36,7 @@ vi.mock('@/lib/supabase/client', () => {
     q.maybeSingle = async () => ({ data: stato.profilo, error: null });
     return q;
   };
-  // 4/12/2026 — Il Profilo chiede al database se il negozio è in vetrina (`negozio_in_vetrina`): qui risponde sì.
-  return { supabase: { auth: { getUser: async () => ({ data: { user: { id: 'n1', email: 'a@b.it' } } }) }, from: () => lettura(), rpc: async () => ({ data: true, error: null }) } };
+  return { supabase: { auth: { getUser: async () => ({ data: { user: { id: 'n1', email: 'a@b.it' } } }) }, from: () => lettura() } };
 });
 vi.mock('@/components/hooks/useProfile', () => ({
   useProfile: () => ({ isAuthenticated: true, isLoading: false, isSeller: false }),
@@ -92,8 +91,6 @@ async function monta(modulo: '@/app/sell/page' | '@/app/seller/profile/page') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   ultimoQc = qc;
   await act(async () => { root.render(createElement(QueryClientProvider, { client: qc }, createElement(Pagina))); });
-  await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
-  // 4/12/2026 — La domanda sulla vetrina parte dopo la lettura del profilo (serve il suo id): un giro in più.
   await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
   return radice;
 }
