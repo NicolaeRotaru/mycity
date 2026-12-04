@@ -62,7 +62,6 @@ const NOME_CANALE: Record<string, string> = {
   segnalanteEmail: "l'email a chi ha segnalato",
   segnalanteNotifica: 'la notifica a chi ha segnalato',
   venditore: "l'avviso al venditore",
-  autore: "l'avviso a chi ha scritto il contenuto tolto",
 };
 
 /** I canali che la rotta dell'esito dichiara caduti (`'fallita'`). */
