@@ -2563,6 +2563,7 @@ export interface Database {
           kyc_id_doc_expires_on: string | null;
           deletion_processing_at: string | null;
           su_mycity: boolean | null;
+          portatore: string | null;
         };
         Insert: {
           id: string;
@@ -2658,6 +2659,7 @@ export interface Database {
           kyc_id_doc_expires_on?: string | null;
           deletion_processing_at?: string | null;
           su_mycity?: boolean | null;
+          portatore?: string | null;
         };
         Update: {
           id?: string;
@@ -2753,6 +2755,7 @@ export interface Database {
           kyc_id_doc_expires_on?: string | null;
           deletion_processing_at?: string | null;
           su_mycity?: boolean | null;
+          portatore?: string | null;
         };
         Relationships: [];
       };

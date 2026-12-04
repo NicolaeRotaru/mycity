@@ -59,6 +59,8 @@ type Profile = {
   business_address: string | null;
   business_city: string | null;
   business_pec: string | null;
+  /** 4/12/2026 — Chi ha consigliato il negozio (lib/portatori.ts, migrazione 999zp). Assente finché la migrazione non c'è. */
+  portatore?: string | null;
   created_at: string;
   // Da auth.users via RPC admin_list_user_emails (solo admin):
   email: string | null;
@@ -109,6 +111,9 @@ const COLONNE_COMPLETE = `
   business_address, business_city, business_pec, created_at
 `;
 
+/** 4/12/2026 — Con la colonna del portatore (migrazione 999zp). Se manca si ripiega sulle colonne di prima. */
+const COLONNE_CON_PORTATORE = `${COLONNE_COMPLETE.trimEnd()}, portatore`;
+
 /** Il ripiego se quella migrazione non c'e' ancora: la pagina resta usabile. */
 const COLONNE_MINIME = 'id, role, is_approved, store_name, full_name, phone, store_address, created_at';
 
@@ -152,6 +157,9 @@ const daColonneMinime = (p: Record<string, unknown>): Profile => ({
  * stessa scala di ripiego si sarebbero scollate al primo cambio di colonne.
  */
 async function leggiProfili(chiedi: (colonne: string) => PromiseLike<RispostaProfili>): Promise<Profile[]> {
+  // Prima con il portatore; se la colonna non c'è ancora (migrazione 999zp) si legge come prima, senza perdere le altre.
+  const conPortatore = await chiedi(COLONNE_CON_PORTATORE);
+  if (!conPortatore.error) return (conPortatore.data ?? []).map(conAuthVuoto);
   const completa = await chiedi(COLONNE_COMPLETE);
   if (!completa.error) return (completa.data ?? []).map(conAuthVuoto);
   logger.warn('admin/users: full select failed, fallback to minimal', { code: completa.error.code });
@@ -958,6 +966,7 @@ function AdminUsersPageInner() {
                   <td className="p-3">
                     <p className="font-semibold text-ink-900">{displayName(p)}</p>
                     {p.email && <p className="text-xs text-ink-600 break-all">{p.email}</p>}
+                    {p.portatore && <p className="text-xs text-ink-600">Portato da: {p.portatore}</p>}
                     <p className="text-xs text-ink-400">
                       {(p.phone || p.auth_phone) && <span>{p.phone || p.auth_phone} · </span>}
                       {p.last_sign_in_at
@@ -1110,6 +1119,7 @@ function AdminUsersPageInner() {
                 <div className="min-w-0">
                   <p className="font-semibold text-ink-900 truncate">{displayName(p)}</p>
                   {p.email && <p className="text-xs text-ink-600 truncate">{p.email}</p>}
+                  {p.portatore && <p className="text-xs text-ink-600 truncate">Portato da: {p.portatore}</p>}
                   {(p.phone || p.auth_phone) && (
                     <p className="text-xs text-ink-400">{p.phone || p.auth_phone}</p>
                   )}
@@ -1505,6 +1515,7 @@ function DetailPanel({
         <DetailGroup title="Vetrina" icon={Store}>
           <DetailRow label="Nome negozio">{profile.store_name ?? '—'}</DetailRow>
           <DetailRow label="Indirizzo negozio">{profile.store_address ?? '—'}</DetailRow>
+          {profile.portatore && <DetailRow label="Portato da">{profile.portatore}</DetailRow>}
         </DetailGroup>
 
         <DetailGroup title="Titolare" icon={User}>

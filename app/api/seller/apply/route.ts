@@ -15,6 +15,7 @@ import { MAX_DETTAGLIO_ATTIVITA, TIPI_ATTIVITA, descriviAttivita } from '@/lib/a
 import { cittaDallIndirizzo, indiziDelTitolare, inviaNuovaAttivitaAlFlusso } from '@/lib/agenzia/nuovo-cliente-n8n';
 import { dentroLAreaServita, FRASE_NEGOZIO_FUORI_AREA } from '@/lib/ordini/zona-di-consegna';
 import { RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO } from '@/lib/admin/regole-approvazione';
+import { portatoreValido } from '@/lib/portatori';
 
 export const runtime = 'nodejs';
 
@@ -124,6 +125,9 @@ const CampiRichiesta = z.object({
     .optional()
     .or(z.literal(''))
     .nullable(),
+  // 4/12/2026 — Chi ha mandato il negozio (lib/portatori.ts). Volutamente NON validato qui: uno slug
+  // storto non deve mai far fallire l'iscrizione, si scarta più sotto con `portatoreValido`.
+  portatore: z.unknown().optional(),
   acceptTos: vero('Devi accettare i Termini di servizio'),
   acceptPrivacy: vero('Devi accettare la Privacy policy'),
   acceptAccuracy: vero('Devi confermare i dati'),
@@ -167,6 +171,38 @@ function mancaLaColonnaDelTipo(errore: { code?: string; message?: string } | nul
   if (!errore) return false;
   const codiceColonna = errore.code === 'PGRST204' || errore.code === '42703';
   return codiceColonna && /business_type/.test(errore.message ?? '');
+}
+
+/**
+ * 4/12/2026 — IL PORTATORE SI SALVA A PARTE, E NON FA MAI FALLIRE L'ISCRIZIONE.
+ *
+ * La colonna `profiles.portatore` arriva con la migrazione 999zp. Se il codice va online prima,
+ * scriverla dentro la richiesta farebbe rispondere «colonna sconosciuta» e nessun negozio potrebbe
+ * più iscriversi. Per questo è un secondo aggiornamento, dopo che la richiesta è già salvata: se
+ * fallisce (colonna assente, rete, qualunque cosa) si scrive nel log e si va avanti.
+ * Si scrive solo la prima volta: `.is('portatore', null)` non sovrascrive chi ce l'ha già.
+ */
+async function salvaIlPortatore(
+  admin: ReturnType<typeof getAdminSupabase>,
+  userId: string,
+  portatoreGrezzo: unknown,
+): Promise<void> {
+  const portatore = portatoreValido(portatoreGrezzo);
+  if (!portatore) return;
+  try {
+    const { error } = await admin
+      .from('profiles')
+      .update({ portatore })
+      .eq('id', userId)
+      .is('portatore', null);
+    if (error) {
+      logger.warn('[seller-apply] portatore non salvato (se manca la colonna: migrazione 999zp)', {
+        userId, code: error.code, message: error.message,
+      });
+    }
+  } catch (errore) {
+    logger.warn('[seller-apply] portatore non salvato', { userId, errore });
+  }
 }
 
 export const POST = withAuthRateLimit(
@@ -317,6 +353,9 @@ export const POST = withAuthRateLimit(
       // Lo stato è cambiato fra la lettura e la scrittura (es. sospeso dallo staff).
       return ApiErrors.conflict('Lo stato del tuo account è appena cambiato: ricarica la pagina.');
     }
+
+    // La richiesta è dentro: ora, e solo ora, si prova a segnare chi ha mandato il negozio.
+    await salvaIlPortatore(admin, user.id, f.portatore);
 
     // L'accettazione dei Termini va a verbale con la versione del testo, come
     // alla registrazione: senza la riga, appena approvato il negozio si vedeva
