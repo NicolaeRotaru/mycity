@@ -6,6 +6,7 @@ import { getAdminSupabase } from '@/lib/supabase/server';
 import { rateLimitAsync } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
 import { withSellerAuth } from '@/lib/api/middleware';
+import { segnaSchedaDallaFoto } from '@/lib/digitalizzazione/strumenti-usati';
 import { ApiErrors } from '@/lib/api/responses';
 import { verificaImmagineBase64 } from '@/lib/immagini-base64';
 import { env } from '@/lib/env';
@@ -326,6 +327,9 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
     })
     // Senza foto valide non possiamo creare un prodotto: scartiamo.
     .filter((p) => p.image_indexes.length > 0);
+
+  // 4/12/2026 — Le dodici voci europee: la scheda dalla foto conta quando si usa (lib/digitalizzazione/strumenti-usati.ts).
+  if (out.length > 0) await segnaSchedaDallaFoto(user.id);
 
   return NextResponse.json({ products: out });
 });

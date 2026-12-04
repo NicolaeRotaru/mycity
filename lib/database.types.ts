@@ -698,6 +698,36 @@ export interface Database {
         };
         Relationships: [];
       };
+      collaboratori_del_negozio: {
+        Row: {
+          id: string;
+          seller_id: string;
+          email: string;
+          collaboratore_id: string | null;
+          stato: string;
+          invitato_il: string;
+          accettato_il: string | null;
+        };
+        Insert: {
+          id?: string;
+          seller_id: string;
+          email: string;
+          collaboratore_id?: string | null;
+          stato?: string;
+          invitato_il?: string;
+          accettato_il?: string | null;
+        };
+        Update: {
+          id?: string;
+          seller_id?: string;
+          email?: string;
+          collaboratore_id?: string | null;
+          stato?: string;
+          invitato_il?: string;
+          accettato_il?: string | null;
+        };
+        Relationships: [];
+      };
       consent_log: {
         Row: {
           id: string;
@@ -1568,6 +1598,27 @@ export interface Database {
         };
         Relationships: [];
       };
+      note_sui_clienti: {
+        Row: {
+          seller_id: string;
+          cliente_id: string;
+          nota: string;
+          aggiornata_il: string;
+        };
+        Insert: {
+          seller_id: string;
+          cliente_id: string;
+          nota?: string;
+          aggiornata_il?: string;
+        };
+        Update: {
+          seller_id?: string;
+          cliente_id?: string;
+          nota?: string;
+          aggiornata_il?: string;
+        };
+        Relationships: [];
+      };
       notifications: {
         Row: {
           id: string;
@@ -1601,6 +1652,30 @@ export interface Database {
           created_at?: string | null;
           pushed_at?: string | null;
           category?: string;
+        };
+        Relationships: [];
+      };
+      numeri_del_negozio_dichiarati: {
+        Row: {
+          seller_id: string;
+          incasso_annuo_euro: number | null;
+          linea_mbps: number | null;
+          persone_che_lavorano: number | null;
+          aggiornato_il: string;
+        };
+        Insert: {
+          seller_id: string;
+          incasso_annuo_euro?: number | null;
+          linea_mbps?: number | null;
+          persone_che_lavorano?: number | null;
+          aggiornato_il?: string;
+        };
+        Update: {
+          seller_id?: string;
+          incasso_annuo_euro?: number | null;
+          linea_mbps?: number | null;
+          persone_che_lavorano?: number | null;
+          aggiornato_il?: string;
         };
         Relationships: [];
       };
@@ -3443,6 +3518,30 @@ export interface Database {
         };
         Relationships: [];
       };
+      strumenti_usati_dal_negozio: {
+        Row: {
+          seller_id: string;
+          strumento: string;
+          usi: number;
+          primo_uso: string;
+          ultimo_uso: string;
+        };
+        Insert: {
+          seller_id: string;
+          strumento: string;
+          usi?: number;
+          primo_uso?: string;
+          ultimo_uso?: string;
+        };
+        Update: {
+          seller_id?: string;
+          strumento?: string;
+          usi?: number;
+          primo_uso?: string;
+          ultimo_uso?: string;
+        };
+        Relationships: [];
+      };
       subscription_orders: {
         Row: {
           id: string;
@@ -3575,6 +3674,33 @@ export interface Database {
           user_id?: string;
           items?: Json;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      vendite_al_banco: {
+        Row: {
+          seller_id: string;
+          giorno: string;
+          origine: string;
+          totale_cents: number;
+          scontrini: number | null;
+          aggiornato_il: string;
+        };
+        Insert: {
+          seller_id: string;
+          giorno: string;
+          origine?: string;
+          totale_cents: number;
+          scontrini?: number | null;
+          aggiornato_il?: string;
+        };
+        Update: {
+          seller_id?: string;
+          giorno?: string;
+          origine?: string;
+          totale_cents?: number;
+          scontrini?: number | null;
+          aggiornato_il?: string;
         };
         Relationships: [];
       };

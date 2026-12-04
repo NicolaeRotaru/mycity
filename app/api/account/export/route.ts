@@ -245,6 +245,15 @@ const scarica = withAuthRateLimit(
     // chi le ha scritte (user_id): è un dato di un'altra persona (art. 15.4 GDPR).
     recensioni_ricevute_come_fattorino: tutta((da, a) => admin.from('rider_reviews').select('id, rider_id, order_id, rating, comment, created_at').eq('rider_id', userId).order('id').range(da, a)),
     giornate_di_cassa_del_fattorino: tutta((da, a) => admin.from('cod_reconciliations').select('*').eq('rider_id', userId).order('id').range(da, a)),
+    // 4/12/2026 — Le fondamenta delle dodici voci europee (migrations/999zp). Prima della migrazione le tabelle non ci
+    // sono: la sezione esce dichiarata come non letta, come le altre. Le note escono dalla parte di chi le ha scritte (il
+    // negozio); se debbano uscire anche al cliente di cui parlano è una scelta legale ancora aperta (chi ne è titolare).
+    note_scritte_sui_clienti: tutta((da, a) => admin.from('note_sui_clienti').select('cliente_id, nota, aggiornata_il').eq('seller_id', userId).order('cliente_id').range(da, a)),
+    numeri_dichiarati_dal_negozio: tutta((da, a) => admin.from('numeri_del_negozio_dichiarati').select('*').eq('seller_id', userId).order('seller_id').range(da, a)),
+    collaboratori_invitati: tutta((da, a) => admin.from('collaboratori_del_negozio').select('email, stato, invitato_il, accettato_il').eq('seller_id', userId).order('id').range(da, a)),
+    inviti_ricevuti_da_un_negozio: tutta((da, a) => admin.from('collaboratori_del_negozio').select('seller_id, email, stato, invitato_il, accettato_il').eq('collaboratore_id', userId).order('id').range(da, a)),
+    vendite_al_banco: tutta((da, a) => admin.from('vendite_al_banco').select('*').eq('seller_id', userId).order('giorno').order('origine').range(da, a)),
+    strumenti_usati: tutta((da, a) => admin.from('strumenti_usati_dal_negozio').select('*').eq('seller_id', userId).order('strumento').range(da, a)),
   };
 
   /**

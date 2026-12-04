@@ -5,6 +5,7 @@ import { getServerSupabase } from '@/lib/supabase/server';
 import { rateLimitAsync } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
 import { withSellerAuth } from '@/lib/api/middleware';
+import { segnaSchedaDallaFoto } from '@/lib/digitalizzazione/strumenti-usati';
 import { ApiErrors } from '@/lib/api/responses';
 import { verificaImmagineBase64, TIPI_IMMAGINE, type TipoImmagine } from '@/lib/immagini-base64';
 import { env } from '@/lib/env';
@@ -498,6 +499,9 @@ Usa lo strumento web_search per IDENTIFICARE con certezza il prodotto reale most
       if (tags.length >= 8) break;
     }
   }
+
+  // 4/12/2026 — Le dodici voci europee: la scheda dalla foto conta quando si usa (lib/digitalizzazione/strumenti-usati.ts).
+  await segnaSchedaDallaFoto(user.id);
 
   return NextResponse.json({
     // R04-012 — Come extract-products: solo testo dove si aspetta testo, solo

@@ -32,7 +32,7 @@ async function aspetta(fine: () => boolean, ms: number): Promise<void> {
 const chiave = (o: { queryKey?: unknown[] }) => (o.queryKey ?? []).join('/');
 
 describe('il riquadro delle dodici voci', () => {
-  it('Pane Quotidiano ha venduto e non ha abbonamento: vede 1 su 12, e che con un abbonamento può arrivare a 4', async () => {
+  it('Pane Quotidiano ha venduto e non ha abbonamento: vede 2 su 12, e che con un abbonamento può arrivare a 5', async () => {
     const R = (await monta('components/seller/RiquadroDodiciVoci.tsx')).default as Riquadro;
     g.__DATI_QUERY__ = (o: { queryKey?: unknown[] }) =>
       chiave(o).includes('preventivo-agenzia') ? { attivo: null } : chiave(o).includes('canali') ? {} : undefined;
@@ -42,13 +42,13 @@ describe('il riquadro delle dodici voci', () => {
     const punti = s.radice.querySelector('[data-testid="dodici-voci-punti"]')?.textContent;
     const link = s.radice.querySelector('a[href="/seller/abbonamento"]');
     s.smonta();
-    expect(punti).toBe('1');
-    expect(t).toMatch(/Con un abbonamento puoi guadagnarne 3\s*e arrivare a 4\s*su 12/);
+    expect(punti).toBe('2');
+    expect(t).toMatch(/Con un abbonamento puoi guadagnarne 3\s*e arrivare a 5\s*su 12/);
     expect(link, 'manca il passo verso gli abbonamenti').not.toBeNull();
     expect(t).toMatch(/non un certificato/);
   }, 120000);
 
-  it('col Base pagato e sito e Instagram scritti: 4 su 12, livello base, nessun invito a pagare', async () => {
+  it('col Base pagato e sito e Instagram scritti: 5 su 12, livello base, nessun invito a pagare', async () => {
     const R = (await monta('components/seller/RiquadroDodiciVoci.tsx')).default as Riquadro;
     g.__DATI_QUERY__ = (o: { queryKey?: unknown[] }) =>
       chiave(o).includes('preventivo-agenzia')
@@ -60,7 +60,7 @@ describe('il riquadro delle dodici voci', () => {
     const punti = s.radice.querySelector('[data-testid="dodici-voci-punti"]')?.textContent;
     const link = s.radice.querySelector('a[href="/seller/abbonamento"]');
     s.smonta();
-    expect(punti).toBe('4');
+    expect(punti).toBe('5');
     expect(t).toMatch(/Livello base raggiunto/);
     expect(link, 'chi ha già l’abbonamento non deve vedere l’invito a sceglierne uno').toBeNull();
   }, 120000);
@@ -76,7 +76,7 @@ describe('il riquadro delle dodici voci', () => {
     const punti = s.radice.querySelector('[data-testid="dodici-voci-punti"]')?.textContent;
     const link = s.radice.querySelector('a[href="/seller/abbonamento"]');
     s.smonta();
-    expect(punti).toBe('1');
+    expect(punti).toBe('2');
     expect(link).toBeNull();
   }, 120000);
 
@@ -91,7 +91,7 @@ describe('il riquadro delle dodici voci', () => {
     const punti = s.radice.querySelector('[data-testid="dodici-voci-punti"]')?.textContent;
     const link = s.radice.querySelector('a[href="/seller/abbonamento"]');
     s.smonta();
-    expect(punti).toBe('2');
+    expect(punti).toBe('3');
     expect(link, 'chi sta pagando in ritardo ha già l’abbonamento: niente invito').toBeNull();
   }, 120000);
 
@@ -115,5 +115,60 @@ describe('il riquadro delle dodici voci', () => {
     const t = testoVisibile(s.radice);
     s.smonta();
     expect(t).not.toMatch(/su 12/);
+  }, 120000);
+
+  it('con le fondamenta: le vendite oltre l’1% e la linea contano, e dentro «Vedi le 12 voci» c’è il modulo dei tre numeri', async () => {
+    const R = (await monta('components/seller/RiquadroDodiciVoci.tsx')).default as Riquadro;
+    g.__DATI_QUERY__ = (o: { queryKey?: unknown[] }) =>
+      chiave(o).includes('preventivo-agenzia')
+        ? { attivo: null }
+        : chiave(o).includes('dodici-voci')
+          ? {
+              numeriDisponibili: true,
+              dichiarati: { incassoAnnuoEuro: 150000, lineaMbps: 100, personeCheLavorano: 1 },
+              fondamenta: { incassoAnnuoEuro: 150000, lineaMbps: 100, personeCheLavorano: 1, venditeOnlineAnnoCents: 200000, collaboratoriAttivi: 0, gestionaleConCassa: false, schedaDallaFotoUsata: false },
+            }
+          : chiave(o).includes('canali') ? {} : undefined;
+    const s = accendi(R, { haVenduto: true });
+    await aspetta(() => /su 12/.test(testoVisibile(s.radice)), 4000);
+    const punti = s.radice.querySelector('[data-testid="dodici-voci-punti"]')?.textContent;
+    const modulo = s.radice.querySelector('[data-testid="numeri-del-negozio"]');
+    const campo = s.radice.querySelector('#numeri-incassoAnnuoEuro') as HTMLInputElement | null;
+    s.smonta();
+    // analisi, clienti, vendite ai privati, vendite oltre l'1%, persone (da solo), linea.
+    expect(punti).toBe('6');
+    expect(modulo, 'manca il modulo dei numeri').not.toBeNull();
+    expect(campo?.value).toBe('150000');
+  }, 120000);
+
+  it('il sito fatto da noi, già online, conta anche se il titolare non l’ha scritto', async () => {
+    const R = (await monta('components/seller/RiquadroDodiciVoci.tsx')).default as Riquadro;
+    g.__DATI_QUERY__ = (o: { queryKey?: unknown[] }) =>
+      chiave(o).includes('preventivo-agenzia')
+        ? { attivo: { fascia: 'base', stato: 'active', rinnovoIl: null } }
+        : chiave(o).includes('lavoro-consegnato')
+          ? { lavoro: null, ordine: { sito: { stato: 'pronto', bozza: null, indirizzo: 'https://www.mycity-marketplace.com/sito/pane-ffb27af9' } } }
+          : chiave(o).includes('canali') ? {} : undefined;
+    const s = accendi(R, { haVenduto: false });
+    await aspetta(() => /su 12/.test(testoVisibile(s.radice)), 4000);
+    const punti = s.radice.querySelector('[data-testid="dodici-voci-punti"]')?.textContent;
+    const t = testoVisibile(s.radice);
+    s.smonta();
+    expect(punti).toBe('2');
+    expect(t).toMatch(/Il sito che abbiamo fatto per te è online/);
+  }, 120000);
+
+  it('senza la tabella dei numeri il modulo non c’è, e se le fondamenta non si leggono le voci restano come senza', async () => {
+    const R = (await monta('components/seller/RiquadroDodiciVoci.tsx')).default as Riquadro;
+    g.__DATI_QUERY__ = (o: { queryKey?: unknown[] }) =>
+      chiave(o).includes('preventivo-agenzia') ? { attivo: null } : chiave(o).includes('canali') ? {} : undefined;
+    g.__ESITO_QUERY__ = (o: { queryKey?: unknown[] }) => (chiave(o).includes('dodici-voci') ? { isError: true } : {});
+    const s = accendi(R, { haVenduto: true });
+    await aspetta(() => /su 12/.test(testoVisibile(s.radice)), 4000);
+    const punti = s.radice.querySelector('[data-testid="dodici-voci-punti"]')?.textContent;
+    const modulo = s.radice.querySelector('[data-testid="numeri-del-negozio"]');
+    s.smonta();
+    expect(punti).toBe('2');
+    expect(modulo).toBeNull();
   }, 120000);
 });
