@@ -208,14 +208,9 @@ export function analisiDallaRisposta(grezza: unknown, fascia: Abbonamento, nomeL
   if (mancano.length) return { ok: false, motivo: `all’analisi dell’AD mancano parti del ${FASCE[fascia].nome}: ${mancano.map((p) => TITOLI_PARTI[p]).join(', ')}` };
 
   const nome = nomeLocale.trim().toLowerCase();
-  // Il nome del locale si toglie solo come parole intere: «Bar» non si toglie dentro «Barbara».
-  const nomeRe = nome.length >= 2 ? new RegExp(`(?<![\\p{L}\\p{N}])${nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu') : null;
-  const senzaNome = (t: string) => (nomeRe ? t.replace(nomeRe, ' il locale ') : t);
-  // Prima del controllo dei nomi di persona si toglie solo un nome di almeno due parole («Pizzeria Mario Rossi»): un
-  // locale che si chiama «Mario» non deve nascondere «Mario Bianchi gestisce il locale da solo».
-  const senzaNomePerLePersone = /\s/.test(nome) ? senzaNome : (t: string) => t;
+  const senzaNome = (t: string) => (nome.length >= 2 ? t.split(new RegExp(nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')).join(' il locale ') : t);
   const tutte = [...r.sintesi, ...r.parti.flatMap((p) => p.frasi), ...r.prime_mosse.flatMap((m) => [m.cosa, m.perche]), ...r.da_confermare];
-  if (tutte.some((t) => !fraseMostrabile(senzaNome(t), 1, 10_000) || haUnNomeDiPersona(senzaNomePerLePersone(t)))) {
+  if (tutte.some((t) => !fraseMostrabile(senzaNome(t), 1, 10_000) || haUnNomeDiPersona(senzaNome(t)))) {
     return { ok: false, motivo: 'l’analisi dell’AD ha un prezzo, un contatto, un indirizzo web, un nome di persona o un voto di Google' };
   }
   if (r.parti.some((p) => p.fonti.some(fonteDiGoogle))) return { ok: false, motivo: 'l’analisi dell’AD cita una pagina di Google o TripAdvisor come fonte' };
@@ -232,7 +227,7 @@ export function analisiDallaRisposta(grezza: unknown, fascia: Abbonamento, nomeL
       parti: [...r.parti].sort((a, b) => (ordine.get(a.parte) ?? 0) - (ordine.get(b.parte) ?? 0)).map((p) => ({ parte: p.parte, titolo: TITOLI_PARTI[p.parte], frasi: p.frasi, fonti: p.fonti })),
       primeMosse: r.prime_mosse.map((m) => ({ cosa: m.cosa, perche: m.perche, quando: m.quando && fraseMostrabile(m.quando, 1, 40) && !haUnNomeDiPersona(m.quando) && !VOTO_LARGO.test(m.quando) ? m.quando : null })),
       daConfermare: r.da_confermare,
-      ...pezziDelloStandard(r, fascia, (t) => !!fraseMostrabile(senzaNome(t), 1, 10_000) && !haUnNomeDiPersona(senzaNomePerLePersone(t))),
+      ...pezziDelloStandard(r, fascia, (t) => !!fraseMostrabile(senzaNome(t), 1, 10_000) && !haUnNomeDiPersona(senzaNome(t))),
     },
   };
 }
