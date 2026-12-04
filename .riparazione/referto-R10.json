@@ -1,0 +1,436 @@
+{
+  "sessione": "R10",
+  "aggiornato": "2026-12-04 22:55",
+  "finita": true,
+  "testa": "64fbcfce72ddf208a8a61dcdcb68739c5ae9996a",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "64fbcfce72ddf208a8a61dcdcb68739c5ae9996a",
+    "nota": "npm run verify uscita 0 su 64fbcfc: 2799 file di prove verdi (1 saltato), 17158 casi verdi. Girato su un worktree pulito alla stessa testa. 64fbcfc è il primo commit del referto, sopra la base aa6954b: anche sulla base il verify era verde (2799 file, 17158 casi). Nel ramo non c'è nessun commit di codice: R10-001 e R10-002 escono dall'onda su decisione della regia, perché ognuna farebbe cadere una prova comune; le loro diff sono nelle note. Le altre tre voci non chiedono codice nei miei file."
+  },
+  "voci": [
+    {
+      "id": "R10-001",
+      "chiave": "microcopy|la bozza del sito mostra un indirizzo «.it» col nome del negozio e promette di comprarlo, ma il sito consegnato sta su un indirizzo di mycity o di vercel",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/ogni-servizio-ha-la-sua-voce-nel-menu.test.tsx",
+          "modifica": "riga 172: expect(r.textContent).toContain('barroma.it') → expect(r.textContent).toContain('bar-roma.vercel.app'). La prova è comune (importa app/seller/servizi/[servizio]/page.tsx, components/seller/SellerShell.tsx di R09 e lib/agenzia/preventivo.ts di R07) e controlla proprio il «.it» falso che questa voce toglie."
+        },
+        {
+          "file": "components/seller/AnteprimaServizio.tsx",
+          "modifica": "applicare la parte di AnteprimaServizio.tsx della diff nella nota (commit locale e2b5f19): barra e testo della bozza con l'indirizzo vero, senza nessun .it."
+        },
+        {
+          "file": "lib/agenzia/contenuti-servizi.ts",
+          "modifica": "applicare la parte di contenuti-servizi.ts della diff nella nota (commit locale e2b5f19): indirizzoSuggerito = candidatiDelDominio(...)[0] quando non dipende dalle cifre del negozio, altrimenti null; sitoCheHaiGia al posto di indirizzoEsistente."
+        },
+        {
+          "file": "tests/unit/riparazione-r10-indirizzo-del-sito.test.ts",
+          "modifica": "file nuovo: è nella diff nella nota."
+        },
+        {
+          "file": "tests/unit/contenuti-dei-servizi.test.ts",
+          "modifica": "applicare la parte di questa prova della diff nella nota (per un nome vuoto si aspetta null)."
+        },
+        {
+          "file": "tests/unit/il-sito-e-il-piano-veri-dalla-scheda.test.tsx",
+          "modifica": "applicare la parte di questa prova della diff nella nota."
+        }
+      ],
+      "nota": "Su decisione della regia (strada a) il codice di questa voce esce dall'onda: con la correzione cade la prova comune tests/unit/ogni-servizio-ha-la-sua-voce-nel-menu.test.tsx:172, che si aspetta 'barroma.it'. È lavoro già pagato e collaudato: il giro di correzione dopo l'unione lo riprende per primo, con un padrone solo per codice e prova. Stato della correzione (commit locale e2b5f19, un solo commit sopra aa6954b, non spinto): prova rimessa uscita 0, «regge» (`timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e2b5f19^ --file components/seller/AnteprimaServizio.tsx,lib/agenzia/contenuti-servizi.ts --prove tests/unit/riparazione-r10-indirizzo-del-sito.test.ts --json`). Le prove dei file toccati sono verdi, 129 casi su 129 (22 delle tre prove della voce e 107 delle 6 che importano i file); tsc ed eslint verdi. Cosa fa: nessun listino comprende un dominio e nessun codice ne compra uno. La bozza non promette più nessun .it. Mostra un indirizzo col nome solo quando è il primo che il sito pronto proverà davvero (candidatiDelDominio, senza le cifre del negozio); se no, una frase senza nome. Il testo dice sempre «un indirizzo che ti diamo noi, come X, oppure una pagina di MyCity: quello esatto lo vedi quando il sito è pronto». Diff completa di e2b5f19:\ndiff --git a/components/seller/AnteprimaServizio.tsx b/components/seller/AnteprimaServizio.tsx\nindex b648fc1..c8bdc11 100644\n--- a/components/seller/AnteprimaServizio.tsx\n+++ b/components/seller/AnteprimaServizio.tsx\n@@ -75,6 +75,8 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd }: { nome: string;\n   // giorno d'iscrizione a MyCity, che non cambia mai; senza, Mercurio. Vedi lib/armonia e la skill «armonia».\n   const firma = firmaDi({ nome: b.nome, data: nascita });\n   const ritardi = ritardiDiAccensione(firma.pianeta, b.sezioni.length);\n+  // Il sito pronto va su nome.vercel.app solo se il nome è libero e c'è la chiave di Vercel; se no resta su /sito/… di MyCity.\n+  const dove = `un indirizzo che ti diamo noi${b.indirizzo ? `, come ${b.indirizzo},` : ''} oppure su una pagina di MyCity. Quello esatto lo vedi quando il sito è pronto.`;\n   return (\n     <Riquadro\n       icona={Globe}\n@@ -85,14 +87,14 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd }: { nome: string;\n     >\n       {/* 29/11/2026 — `tema-sempre-chiaro`: il sito del cliente non diventa scuro se chi lo guarda ha la modalità notturna (lib/design/tema-notturno.ts). */}\n       <div className=\"tema-sempre-chiaro overflow-hidden rounded-lg border border-cream-300 bg-white shadow-warm-sm\" style={tokenCss(firma)} data-armonia-numero={firma.numero}>\n-        {/* La barra del browser: l'indirizzo è un suggerimento, da verificare se è libero. */}\n+        {/* La barra del browser: l'indirizzo che il sito nuovo prova per primo; quello esatto si sceglie quando è pronto. Se il primo non si sa prima, nessun indirizzo inventato. */}\n         <div className=\"flex items-center gap-2 border-b border-cream-200 bg-cream-100 px-3 py-1.5\">\n           <span className=\"flex gap-1\" aria-hidden>\n             <span className=\"h-2 w-2 rounded-full bg-cream-300\" />\n             <span className=\"h-2 w-2 rounded-full bg-cream-300\" />\n             <span className=\"h-2 w-2 rounded-full bg-cream-300\" />\n           </span>\n-          <span className=\"flex-1 truncate rounded bg-white px-2 py-0.5 font-mono text-[11px] text-ink-600\">{b.indirizzo}</span>\n+          <span className=\"flex-1 truncate rounded bg-white px-2 py-0.5 font-mono text-[11px] text-ink-600\">{b.indirizzo ?? 'l’indirizzo lo vedi quando il sito è pronto'}</span>\n         </div>\n         <div className=\"relative overflow-hidden bg-ink-900 px-4 py-6 text-center text-white\">\n           <TramaNascosta firma={firma} className=\"text-cream-100\" />\n@@ -120,9 +122,9 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd }: { nome: string;\n         </div>\n       </div>\n       <p className=\"mt-2 text-xs text-ink-500\">\n-        {b.indirizzoEsistente\n-          ? `${b.indirizzo} è l’indirizzo del sito che hai già: lo teniamo, e il sito nuovo va lì.`\n-          : `L’indirizzo ${b.indirizzo} è un suggerimento: prima di comprarlo verifichiamo che sia libero.`}\n+        {b.sitoCheHaiGia\n+          ? `Il sito che hai già (${b.sitoCheHaiGia}) resta com’è: quello nuovo va online su ${dove}`\n+          : `Il sito va online su ${dove}`}\n         {bozzaAd\n           ? ' Ogni testo lo confermi tu: niente va online senza il tuo sì.'\n           : b.sezioni.some((s) => s.dalLocale) && ' I dati del tuo locale li abbiamo trovati in rete: quelli «da confermare» li controlli tu.'}\ndiff --git a/lib/agenzia/contenuti-servizi.ts b/lib/agenzia/contenuti-servizi.ts\nindex 5a2f481..e3f53c0 100644\n--- a/lib/agenzia/contenuti-servizi.ts\n+++ b/lib/agenzia/contenuti-servizi.ts\n@@ -11,11 +11,13 @@\n  * preventivo ha già (nome, tipo di attività, giorno): la pagina disegna, non decide.\n  *\n  * Onestà (regola d'oro): sono ESEMPI e BOZZE, e la pagina lo dice. Niente prezzi, sconti o\n- * numeri inventati dentro i post; l'indirizzo del sito è un suggerimento da verificare; i\n- * post veri li preparerà il flusso n8n quando Nicola lo collega.\n+ * numeri inventati dentro i post; l'indirizzo del sito è quello che il sito nuovo avrà davvero\n+ * (mai un «.it» da comprare: R10-001); i post veri li preparerà il flusso n8n quando Nicola lo collega.\n  */\n \n+import { slugify } from '@/lib/store-site';\n import type { TipoAttivita } from './tipi-attivita';\n+import { eUnAttivitaDiProva, eUnHostDiUnSitoCliente, SUFFISSO_VERCEL } from './sito-finito/dominio';\n import { datoDi, prodottiTipici, senzaValuta, valoreConfermato, vociSenzaPrezzo, type SchedaCliente } from './scheda-cliente';\n \n /*\n@@ -40,10 +42,13 @@ export type SezioneSito = {\n };\n \n export type BozzaSito = {\n-  /** Un indirizzo suggerito, da verificare se è libero: «panequotidiano.it». */\n-  indirizzo: string;\n-  /** Vero se l'indirizzo è quello del sito che il locale ha già (dalla scheda di n8n). */\n-  indirizzoEsistente?: boolean;\n+  /**\n+   * L'indirizzo che il sito nuovo prova per primo: «pane-quotidiano.vercel.app». Quello esatto si sceglie quando è\n+   * pronto. `null` quando il primo indirizzo dipende dalle cifre del negozio o il sito resta su /sito/… di MyCity.\n+   */\n+  indirizzo: string | null;\n+  /** Il sito che il locale ha già (dalla scheda di n8n, confermato): resta com'è, il sito nuovo non va lì. */\n+  sitoCheHaiGia: string | null;\n   nome: string;\n   sottotitolo: string;\n   /** Il pulsante principale della pagina: porta alla vetrina MyCity. */\n@@ -69,15 +74,21 @@ const INVITO: Record<TipoAttivita, string> = {\n   altro: 'Scopri di più',\n };\n \n-/** «Pane Quotidiano» → «panequotidiano.it». Solo lettere e cifre, senza accenti. */\n-export function indirizzoSuggerito(nome: string): string {\n-  const base = nome\n-    .normalize('NFD')\n-    .replace(/[̀-ͯ]/g, '')\n-    .toLowerCase()\n-    .replace(/[^a-z0-9]/g, '')\n-    .slice(0, 40);\n-  return `${base || 'latuaattivita'}.it`;\n+/**\n+ * «Pane Quotidiano» → «pane-quotidiano.vercel.app»: il primo indirizzo che il sito pronto prova, con la regola di\n+ * `candidatiDelDominio` (sito-finito/dominio.ts). Se quel nome è già preso si passa a «-piacenza» o alle cifre del\n+ * negozio, e senza la chiave di Vercel il sito resta su /sito/… di MyCity. Mai un «.it»: nessun pezzo del codice\n+ * compra un dominio (R10-001).\n+ *\n+ * `null` quando il primo indirizzo non si sa prima: un nome vuoto, senza lettere latine o che somiglia al marketplace\n+ * («MyCity Bar») parte dalle cifre del negozio, e un'attività «PROVA…» resta sempre su /sito/… di MyCity. Lì la bozza\n+ * non inventa un indirizzo col nome del locale.\n+ */\n+export function indirizzoSuggerito(nome: string): string | null {\n+  if (eUnAttivitaDiProva(nome)) return null;\n+  const base = slugify(nome).slice(0, 40).replace(/-+$/, '');\n+  const primo = `${base}${SUFFISSO_VERCEL}`;\n+  return base && eUnHostDiUnSitoCliente(primo) ? primo : null;\n }\n \n const elencoUmano = (voci: string[]) =>\n@@ -95,7 +106,7 @@ function dominioDi(url: string | null | undefined): string | null {\n \n export function bozzaSito(nome: string, tipo: TipoAttivita, scheda?: SchedaCliente | null): BozzaSito {\n   const n = nome.trim() || 'La tua attività';\n-  // «È l'indirizzo del sito che hai già» è una frase che afferma: solo col sito confermato.\n+  // «Il sito che hai già» è una frase che afferma: solo col sito confermato.\n   const dominio = dominioDi(valoreConfermato(scheda, 'sito_ufficiale'));\n   const prodotti = prodottiTipici(scheda, 5);\n   const menu = datoDi(scheda, 'menu_testo');\n@@ -131,8 +142,9 @@ export function bozzaSito(nome: string, tipo: TipoAttivita, scheda?: SchedaClien\n     : { titolo: 'Contatti', testo: 'Telefono, WhatsApp e i tuoi social, a un tocco dal telefono del cliente.' };\n \n   return {\n-    indirizzo: dominio ?? indirizzoSuggerito(n),\n-    indirizzoEsistente: Boolean(dominio),\n+    // Col nome vero, non con «La tua attività»: un nome vuoto non ha un indirizzo col nome.\n+    indirizzo: indirizzoSuggerito(nome),\n+    sitoCheHaiGia: dominio,\n     nome: n,\n     sottotitolo: SOTTOTITOLO[tipo],\n     invito: prenota && tipo !== 'negozio' ? 'Prenota' : INVITO[tipo],\ndiff --git a/tests/unit/contenuti-dei-servizi.test.ts b/tests/unit/contenuti-dei-servizi.test.ts\nindex ad97d93..3148945 100644\n--- a/tests/unit/contenuti-dei-servizi.test.ts\n+++ b/tests/unit/contenuti-dei-servizi.test.ts\n@@ -4,9 +4,11 @@ import { TIPI_ATTIVITA } from '@/lib/agenzia/tipi-attivita';\n \n describe('i contenuti già pronti dei servizi (23/11/2026)', () => {\n   it('l indirizzo suggerito toglie accenti, spazi e segni', () => {\n-    expect(indirizzoSuggerito('Pane Quotidiano')).toBe('panequotidiano.it');\n-    expect(indirizzoSuggerito(\"Caffè dell'Università\")).toBe('caffedelluniversita.it');\n-    expect(indirizzoSuggerito('   ')).toBe('latuaattivita.it');\n+    // R10-001: l'indirizzo che il sito pronto prova per primo (nome.vercel.app), mai un «.it» da comprare.\n+    expect(indirizzoSuggerito('Pane Quotidiano')).toBe('pane-quotidiano.vercel.app');\n+    expect(indirizzoSuggerito(\"Caffè dell'Università\")).toBe('caffe-dell-universita.vercel.app');\n+    // Un nome vuoto parte dalle cifre del negozio: nessun indirizzo inventato col nome.\n+    expect(indirizzoSuggerito('   ')).toBeNull();\n   });\n \n   it('la bozza del sito porta il nome e quattro sezioni', () => {\ndiff --git a/tests/unit/il-sito-e-il-piano-veri-dalla-scheda.test.tsx b/tests/unit/il-sito-e-il-piano-veri-dalla-scheda.test.tsx\nindex 12cc403..7a3d67c 100644\n--- a/tests/unit/il-sito-e-il-piano-veri-dalla-scheda.test.tsx\n+++ b/tests/unit/il-sito-e-il-piano-veri-dalla-scheda.test.tsx\n@@ -31,14 +31,15 @@ describe('la bozza del sito', () => {\n   it('senza scheda è uguale a prima', () => {\n     expect(bozzaSito('Ora del Gusto', 'bar', null)).toEqual(bozzaSito('Ora del Gusto', 'bar'));\n     const b = bozzaSito('Ora del Gusto', 'bar');\n-    expect(b.indirizzo).toBe('oradelgusto.it');\n+    expect(b.indirizzo).toBe('ora-del-gusto.vercel.app');\n     expect(b.sezioni.every((s) => !s.dalLocale)).toBe(true);\n   });\n \n   it('con la scheda usa i dati veri del locale', () => {\n     const b = bozzaSito('Ora del Gusto', 'bar', PIENA);\n-    expect(b.indirizzo).toBe('oradelgusto.example');\n-    expect(b.indirizzoEsistente).toBe(true);\n+    // R10-001: il sito che ha già resta suo; quello nuovo va sull'indirizzo che gli diamo noi.\n+    expect(b.sitoCheHaiGia).toBe('oradelgusto.example');\n+    expect(b.indirizzo).toBe('ora-del-gusto.vercel.app');\n     const testo = b.sezioni.map((s) => s.testo).join(' ');\n     expect(testo).toContain('Via Roma 10, Piacenza');\n     expect(testo).toContain('Lun–Sab 7:00–19:30');\n@@ -121,8 +122,8 @@ describe('mai prezzi, mai frasi non vere (collaudo del 24/11)', () => {\n \n   it('un sito solo proposto non diventa «il sito che hai già»', () => {\n     const b = bozzaSito('Ora del Gusto', 'bar', SPORCA);\n-    expect(b.indirizzoEsistente).toBe(false);\n-    expect(b.indirizzo).toBe('oradelgusto.it');\n+    expect(b.sitoCheHaiGia).toBeNull();\n+    expect(b.indirizzo).toBe('ora-del-gusto.vercel.app');\n   });\n \n   it('per il link col codice restano solo i campi confermati, senza l analisi', () => {\n@@ -140,6 +141,6 @@ describe('l anteprima nella pagina', () => {\n     const html = renderToStaticMarkup(<AnteprimaServizio id=\"sito_web\" nome=\"Ora del Gusto\" tipo=\"bar\" giorno=\"2026-12-01\" scheda={PIENA} />);\n     expect(html).toContain('Via Roma 10, Piacenza');\n     expect(html).toContain('da confermare');\n-    expect(html).toContain('è l’indirizzo del sito che hai già');\n+    expect(html).toContain('Il sito che hai già (oradelgusto.example) resta com’è');\n   });\n });\ndiff --git a/tests/unit/riparazione-r10-indirizzo-del-sito.test.ts b/tests/unit/riparazione-r10-indirizzo-del-sito.test.ts\nnew file mode 100644\nindex 0000000..36e234e\n--- /dev/null\n+++ b/tests/unit/riparazione-r10-indirizzo-del-sito.test.ts\n@@ -0,0 +1,108 @@\n+import { describe, it, expect } from 'vitest';\n+import { createElement } from 'react';\n+import { renderToStaticMarkup } from 'react-dom/server';\n+import AnteprimaServizio from '@/components/seller/AnteprimaServizio';\n+import { bozzaSito } from '@/lib/agenzia/contenuti-servizi';\n+import { SchedaInArrivo, type SchedaCliente } from '@/lib/agenzia/scheda-cliente';\n+import { candidatiDelDominio, eUnAttivitaDiProva } from '@/lib/agenzia/sito-finito/dominio';\n+\n+/**\n+ * R10-001 — La bozza del sito mostrava «fornodiprova.it» e prometteva di comprarlo («prima di comprarlo verifichiamo\n+ * che sia libero»); a chi aveva già un sito diceva «lo teniamo, e il sito nuovo va lì». Il sito consegnato invece sta\n+ * su nome.vercel.app o su /sito/… di MyCity, e nessun pezzo del codice compra o collega un dominio. La bozza deve\n+ * mostrare l'indirizzo che il sito pronto prova davvero per primo, e non promettere un acquisto. Quando quel primo\n+ * indirizzo dipende dalle cifre del negozio, o il sito non lo prova affatto, la bozza non ne inventa uno col nome.\n+ */\n+\n+const NEGOZIO = '0de1905e-7000-4000-8000-000000000001';\n+const ALTRO_NEGOZIO = 'ffb27af9-ad17-42a5-8215-a7ad3dfe0224';\n+\n+const bozza = (nome: string, scheda?: SchedaCliente | null) =>\n+  renderToStaticMarkup(createElement(AnteprimaServizio, { id: 'sito_web', nome, tipo: 'bar', giorno: '2026-12-01', nascita: '2026-11-20', scheda }));\n+\n+/** Quello che sta scritto nella barra del browser disegnata nella bozza. */\n+const barra = (html: string) => /font-mono[^>]*>([^<]*)</.exec(html)?.[1] ?? null;\n+\n+/**\n+ * Il primo indirizzo che il sito pronto prova davvero, se si sa già dalla bozza: non dipende dalle cifre del negozio\n+ * (uguale per due negozi diversi) e l'attività non è «PROVA…» (quella resta sempre su /sito/… di MyCity). Se no null.\n+ */\n+const primoStabile = (nome: string): string | null => {\n+  if (eUnAttivitaDiProva(nome)) return null;\n+  const a = candidatiDelDominio(NEGOZIO, nome)[0];\n+  return a && a === candidatiDelDominio(ALTRO_NEGOZIO, nome)[0] ? a : null;\n+};\n+\n+/** I nomi scomodi del collaudo: accenti, apostrofi, maiuscole, «MyCity…», vuoti, emoji, «PROVA…», nomi lunghi. */\n+const NOMI_SCOMODI = [\n+  'Pane Quotidiano', \"Caffè dell'Università\", \"L'Òste\", 'BAR ROMA', '  Bar  Roma  ',\n+  'Antica Trattoria del Borgo Vecchio di San Giuseppe e Santa Maria', 'Bar della Piazza Grande di Piacenza e Provincia 12345',\n+  'MyCity Bar', 'mycity', 'Mycity-Shop', '龙城餐厅', '☕💗', '', '   ', 'PROVA - Raquel Cafè', 'Raquel 💗 Cafè',\n+  'Ristorante «Da Mario» & Figli', 'Ça va', 'Straße', 'Ølbar', 'Æsir', 'Łódź Pub', 'nicolaerotarus-projects', '123', 'a',\n+  'Bar -', 'Ristorante—Pizzeria', 'Caffè… e basta', 'Sushi 寿司 Bar', 'Ποτό Bar',\n+];\n+\n+const ESATTO = 'Quello esatto lo vedi quando il sito è pronto.';\n+\n+const CON_IL_SUO_SITO: SchedaCliente = SchedaInArrivo.parse({\n+  tipo: 'scheda-cliente',\n+  id_attivita: NEGOZIO,\n+  campi: { sito_ufficiale: { valore: 'https://www.oradelgusto.example/', stato: 'confermato', fonte: 'https://example.org' } },\n+});\n+\n+describe('R10-001 · la bozza del sito mostra l’indirizzo che il sito avrà davvero', () => {\n+  it('nella barra e nel testo c’è il primo indirizzo che il sito pronto prova, mai un «.it» da comprare', () => {\n+    for (const nome of ['Forno di Prova', 'Pane Quotidiano', \"Caffè dell'Università\"]) {\n+      const primo = candidatiDelDominio(NEGOZIO, nome)[0];\n+      expect(bozzaSito(nome, 'bar').indirizzo, nome).toBe(primo);\n+      const html = bozza(nome);\n+      expect(barra(html), nome).toBe(primo);\n+      expect(html, nome).not.toMatch(/[a-z0-9-]\\.it\\b/);\n+      expect(html, nome).not.toMatch(/compr/i);\n+      // Senza la chiave di Vercel, o se i nomi sono presi, il sito resta su una pagina di MyCity: il testo lo dice.\n+      expect(html, nome).toContain(`un indirizzo che ti diamo noi, come ${primo}, oppure su una pagina di MyCity. ${ESATTO}`);\n+    }\n+  });\n+\n+  it('a chi ha già un sito non dice che il sito nuovo va lì: il suo resta com’è', () => {\n+    const html = bozza('Ora del Gusto', CON_IL_SUO_SITO);\n+    const primo = candidatiDelDominio(NEGOZIO, 'Ora del Gusto')[0];\n+    expect(barra(html)).toBe(primo);\n+    expect(html).not.toMatch(/sito nuovo va lì|lo teniamo/);\n+    expect(html).toContain('Il sito che hai già (oradelgusto.example) resta com’è');\n+    expect(html).toContain(`oppure su una pagina di MyCity. ${ESATTO}`);\n+    expect(html).not.toMatch(/compr/i);\n+  });\n+\n+  it('sui nomi scomodi la bozza mostra lo stesso primo indirizzo del sito pronto, o nessuno', () => {\n+    // La prova copre tutti e due i casi: nomi col primo indirizzo già noto e nomi dove dipende dalle cifre o non c'è.\n+    expect(primoStabile('BAR ROMA')).toBe('bar-roma.vercel.app');\n+    expect(primoStabile(\"L'Òste\")).toBe('l-oste.vercel.app');\n+    for (const nome of ['MyCity Bar', 'mycity', 'Mycity-Shop', '龙城餐厅', '☕💗', '', '   ', 'nicolaerotarus-projects', 'PROVA - Raquel Cafè']) {\n+      expect(primoStabile(nome), JSON.stringify(nome)).toBeNull();\n+    }\n+\n+    for (const nome of NOMI_SCOMODI) {\n+      const quale = JSON.stringify(nome);\n+      const atteso = primoStabile(nome);\n+      expect(bozzaSito(nome, 'bar').indirizzo, quale).toBe(atteso);\n+      const html = bozza(nome);\n+      expect(html, quale).toContain(ESATTO);\n+      if (atteso) {\n+        expect(barra(html), quale).toBe(atteso);\n+      } else {\n+        // Nessun indirizzo inventato col nome del locale: né nella barra né nel testo.\n+        expect(barra(html), quale).toBe('l’indirizzo lo vedi quando il sito è pronto');\n+        expect(html, quale).not.toMatch(/\\.vercel\\.app|la-tua-attivita|col nome del tuo locale/);\n+      }\n+    }\n+  });\n+\n+  it('a chi ha già un sito e ha un nome senza primo indirizzo noto, non mostra un indirizzo inventato', () => {\n+    const html = bozza('MyCity Bar', CON_IL_SUO_SITO);\n+    expect(barra(html)).toBe('l’indirizzo lo vedi quando il sito è pronto');\n+    expect(html).toContain('Il sito che hai già (oradelgusto.example) resta com’è');\n+    expect(html).toContain(`un indirizzo che ti diamo noi oppure su una pagina di MyCity. ${ESATTO}`);\n+    expect(html).not.toMatch(/\\.vercel\\.app/);\n+  });\n+});\n",
+      "verificato_da": "qa (modello grande), due giri. Giro 1 su d57948b: regge parziale (fallback dell'indirizzo diverso dal sito vero, nessun accenno a /sito/ di MyCity, prova senza uguaglianza). Giro 2 su e2b5f19: regge parziale con un solo difetto raro. Ha rilanciato 85/85 prove, ha confrontato indirizzoSuggerito con candidatiDelDominio su 54 nomi scomodi e 3 negozi (0 differenze), ha controllato i tipi delle due pagine. Resta da fare nel giro dopo l'unione: con store_name vuoto le pagine passano «La tua attività» (app/seller/servizi/[servizio]/page.tsx, la demo del preventivo) e la bozza mostra la-tua-attivita.vercel.app, mentre l'ordine si salva come «Attività senza nome» (ordine-sdg.ts:175, preventivo.ts:592, preventivo-col-codice.ts:124) e il sito prova attivita-senza-nome.vercel.app (contenuti-servizi.ts:145). È raro: l'iscrizione chiede almeno 3 caratteri."
+    },
+    {
+      "id": "R10-002",
+      "chiave": "microcopy|prima del sì il sito promette «niente va online senza il tuo sì», ma il sito va online da solo appena è pronto",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "lib/agenzia/offerta-su-misura.ts",
+          "modifica": "riga 308: «…li abbiamo già trovati: li confermi tu prima che vada online.» → «…li abbiamo già trovati.». È la stessa promessa, fatta prima del sì nel link col codice (OffertaSuMisura in app/(demo)/servizi/[servizio]/page.tsx:62), e lì il sì crea davvero l'ordine e il sito va online da solo."
+        },
+        {
+          "file": "lib/email/templates.ts",
+          "modifica": "riga 1174: «in pubblico va solo quello che confermi tu» → «sulla tua vetrina va solo quello che confermi tu» (il sito esce con i testi dell'AD senza conferma)."
+        },
+        {
+          "file": "lib/agenti/compito.ts",
+          "modifica": "riga 63: «si lavora su WhatsApp, con l'anteprima da approvare» → «si lavora su WhatsApp: i post arrivano in anteprima da approvare, il sito va online appena è pronto» (è il prompt dell'agente: il testo arriva al titolare)."
+        },
+        {
+          "file": "lib/agenzia/lavoro-consegnato/sdg/social.json",
+          "modifica": "riga 210: «ogni cosa ti arriva in anteprima su WhatsApp prima di uscire, e approvi tu» → «i post ti arrivano in anteprima su WhatsApp prima di uscire, e li approvi tu»."
+        },
+        {
+          "file": "tests/unit/il-sito-pronto-nel-link-del-preventivo.test.tsx",
+          "modifica": "riga 119: solo se il giro di correzione cambia la frase di SitoPronto, expect(el.textContent).toContain('Niente va online senza il tuo sì') → expect(el.textContent).toContain('<la frase nuova di SitoPronto.tsx>') (la proposta era 'Il sito non aspetta questi controlli per andare online'). La prova è comune (importa anche app/preventivo/[codice]/page.tsx)."
+        }
+      ],
+      "nota": "Su decisione della regia il codice di questa voce esce dall'onda: toccava una prova comune che controlla la frase vecchia. È il punto di partenza del giro di correzione dopo l'unione. Diff proposta (commit locale d068607, non spinto, fatto sopra il primo giro di R10-001: le righe non si sovrappongono a quelle di R10-001), righe tolte (-) e messe (+), prima AnteprimaServizio.tsx (:83 e :127) e poi SitoPronto.tsx (:64):\n-        ? 'I testi li abbiamo scritti per te con quello che sappiamo del tuo locale. Ogni testo è da confermare: li correggi tu, prima che il sito vada online.'\n+        ? 'I testi li abbiamo scritti per te con quello che sappiamo del tuo locale. Ogni testo è da confermare: si cambia quando vuoi, anche dopo che il sito è online.'\n-          ? ' Ogni testo lo confermi tu: niente va online senza il tuo sì.'\n+          ? ' Dopo che accetti, il sito va online appena è pronto, senza aspettare che confermi i testi.'\n-          Da controllare insieme: {sito.da_confermare.map((d) => d.voce.toLowerCase()).join(', ')}. Niente va online senza il tuo sì.\n+          Da controllare insieme: {sito.da_confermare.map((d) => d.voce.toLowerCase()).join(', ')}. Il sito non aspetta questi controlli per andare online.\nCosa ha trovato il collaudo su questa diff (regge parziale), da tenere nel giro dopo: (1) SitoPronto mostra i siti fatti a mano del registro lavoro-consegnato. Nel caso «da_pubblicare» (Caffè di Piacenza) li pubblica SDG a mano, e SitoConsegnato (lib/agenzia/lavoro-consegnato/caffe-di-piacenza/sito.json:74) dice «quando dici sì togliamo la scritta Anteprima»: lì la frase nuova non è vera, quindi serve una frase per ogni stato. (2) La bozza di AnteprimaServizio si vede solo in /seller/servizi/sito-web, dove «accetti» è «Voglio il X: contattatemi» (POST /api/seller/preventivo), che non crea ordini_sdg: «Dopo che accetti, il sito va online appena è pronto» lì non ha codice dietro. Va detto il vero per quel percorso. (3) SitoPronto.tsx:31 «Te lo mostriamo appena confermi»: senza immagine, dopo il sì SitoConsegnato.tsx:31 dice solo «appena è pubblicato lo vedi qui» (minore). (4) La prova va resa più larga: controlli le frasi nuove e non solo la regex /senza il tuo s[iì]|prima che il sito vada online/. Il sito va online da solo solo dopo il sì del link col codice (lib/agenzia/preventivo-col-codice.ts:421 → creaOrdineSdg, con sito_web fra i servizi scelti).",
+      "verificato_da": "qa (modello grande): ha rilanciato la prova (3/3) e 8 file di prove vicine; ha seguito il codice da accettaPreventivoColCodice a creaOrdineSdg, al cron siti-dei-clienti e a sito-finito/leggi; ha cercato con grep le promesse in app/, components/ e lib/. Verdetto: regge parziale (vedi nota)."
+    },
+    {
+      "id": "R10-003",
+      "chiave": "coerenza-brand|la primitiva card è usata in 10 file, mentre 141 card sono ridisegnate a mano con quattro raggi diversi",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "app/about/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/activity/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/archivio/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/branding/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/categories/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/cod-remittance/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/daily-drops/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/events/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/funnel/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/home/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/pages/[slug]/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/pages/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/shop-of-month/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/sponsored/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/support-chat/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/admin/users/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/cart/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/categorie/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/category/[slug]/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/contact/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/events/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/help/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/lavora-con-noi/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/lists/[id]/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/lists/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/messages/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/not-found.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/orders/[id]/dispute/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/orders/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/product/[id]/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/profile/addresses/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/profile/gift-cards/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/profile/loyalty/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/profile/referral/leaderboard/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/seller/customers/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/seller/dashboard/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/seller/orders/[id]/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/seller/products/import/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/seller/promotions/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/seller/reviews/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/seller/stories/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/shared-cart/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/shop-of-month/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/status/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "app/u/[handle]/page.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/DailyCheckIn.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/LiveActivityFeed.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/PWAInstallBanner.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/ProductQA.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/SkeletonCard.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/StickyAddToCart.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/StoreProductExplorer.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/cart/CartUpsell.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/cms/CmsBlockRenderer.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/home-sections/HomeSectionRenderer.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/home/HeroStoreCard.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/home/HomeEvents.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/seller/DatiDelTitolare.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/seller/DatiPerIBonifici.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/seller/GestisciAbbonamento.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/seller/ProductForm.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/seller/SellerHealthScore.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/seller/site/PageEditor.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/seller/site/SiteEditor.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/seller/site/StoreDetailsEditor.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/store-sections/FaqSection.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/store-sections/RichTextSection.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/ui/LegalLayout.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        },
+        {
+          "file": "components/ui/LoadingState.tsx",
+          "modifica": "Riquadri `bg-white border border-cream-300|surface-200 rounded-*` fatti a mano → <Card> di components/ui/Card.tsx, secondo la regola nella nota di questa voce."
+        }
+      ],
+      "nota": "Il mio file è già a posto sulla base: components/ui/Card.tsx ha i raggi lg/xl/2xl (xl di base), le varianti bordered/elevated/flat/funnel/surface/quiet e href. La prova che lo copre c'è già: tests/unit/riparazione-r10-card-raggio-per-contesto.test.tsx, 4/4 verdi. La primitiva è usata in 25 file. Restano le card fatte a mano in 70 file altrui. Comando che li trova: git grep -lE \"bg-white border border-(cream-300|surface-200) rounded-\" -- 'app/*.tsx' 'components/*.tsx' (tolto Card.tsx). Raggi sulla base: rounded-2xl 72, rounded-xl 51, rounded-lg 5. Regola: Sostituire i riquadri fatti a mano con <Card> di components/ui/Card.tsx. Il caso base `bg-white border border-cream-300 rounded-xl` diventa <Card> (variante bordered e raggio xl sono quelli di base). Con rounded-2xl diventa <Card radius=\"2xl\">; con rounded-lg diventa <Card radius=\"lg\">, ma solo per i riquadri, mai per bottoni, input o link. `bg-white border-cream-300 shadow-warm` diventa variant=\"elevated\"; `bg-surface-0` diventa variant=\"surface\"; `border-cream-200 shadow-warm-sm` diventa variant=\"quiet\"; `border-surface-200 shadow-card` diventa variant=\"funnel\". Il padding resta in className, oppure padding=\"sm|md|lg\" se è p-3/p-4/p-6. Non si toccano le pillole rounded-full, le righe con border-2, quelle con il colore del bordo calcolato (es. ${t.kpiBorder}) e quelle con border senza colore: Card impone border-cream-300.",
+      "verificato_da": "qa (sonnet): Card.tsx sulla base ha già raggi, varianti e href; prova esistente 4/4 verde; elenco di 70 file controllato. Le sue correzioni alla regola sono già dentro: il caso base bordered, elevated solo con cream-300, niente rounded-lg su bottoni e input, esclusi border-2 e i bordi dinamici."
+    },
+    {
+      "id": "R10-004",
+      "chiave": "microcopy|la campanella «ordine pronto» e quella del ritiro dicono ancora «rider»; la pagina dell'ordine, la cassa e altre pagine del cliente pure",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "app/checkout/page.tsx",
+          "modifica": "riga 1713: label=\"Note per il rider (opzionale)\" → label=\"Note per il fattorino (opzionale)\""
+        },
+        {
+          "file": "app/privacy/page.tsx",
+          "modifica": "riga 69: nel riassunto «il negozio e il rider del tuo ordine» → «il negozio e il fattorino del tuo ordine»"
+        },
+        {
+          "file": "app/contact/page.tsx",
+          "modifica": "riga 174: <option>Voglio diventare rider</option> → <option>Voglio diventare fattorino</option>"
+        },
+        {
+          "file": "app/help/page.tsx",
+          "modifica": "riga 62: title: 'Diventa rider' → 'Diventa fattorino'; riga 110: «vuoi diventare rider?» → «vuoi diventare fattorino?»"
+        },
+        {
+          "file": "app/faq/page.tsx",
+          "modifica": "riga 187: title 'Diventare rider' → 'Diventare fattorino'; riga 209: 'Quanto guadagna un rider?' → 'Quanto guadagna un fattorino?'; riga 212: «dalla dashboard rider» → «dalla dashboard del fattorino»"
+        },
+        {
+          "file": "components/Navbar.tsx",
+          "modifica": "righe 605 e 631: nella voce del menu, isRider ? 'Rider' → isRider ? 'Fattorino'"
+        },
+        {
+          "file": "components/MobileAccountSheet.tsx",
+          "modifica": "riga 108: isRider ? 'Rider' → isRider ? 'Fattorino'"
+        }
+      ],
+      "nota": "Le campanelle sono già a posto sulla base, quindi non serve nessuna migrazione. «Ordine pronto» dice «fattorino» in migrations/832_l_ordine_pronto_dice_anche_il_giorno.sql (notify_buyer_on_order_status: è l'ultima definizione nell'ordine LC_ALL=C delle migrazioni, e «rider» resta solo nei commenti). Quella del ritiro dice «Ordine ritirato dal fattorino» in migrations/999z_minori_r10_database.sql:181-182 (verify_pickup_code, l'ultima definizione). La pagina dell'ordine dice già «Il tuo fattorino» (app/orders/[id]/page.tsx:810). Restano i testi dei file altrui elencati qui. Non elencati di proposito: i testi legali in cui «Rider» è il ruolo definito dal contratto (app/terms/page.tsx:40,81,361; app/privacy/page.tsx:127-322; lib/legal/promessa-cliente-assente.ts:241,263-265), che sono una scelta di Nicola (vedi domande), e i testi che vede il negozio (app/seller/layout.tsx:147, app/seller/orders/page.tsx:201, lib/ordini/esporta-ordini.ts:59).",
+      "verificato_da": "qa (sonnet): ha ricontrollato l'ordine di applicazione delle migrazioni (scripts/applica-migrazioni-mancanti.sh:230) e le ultime definizioni delle due funzioni. Le 12 righe citate sono giuste. Ha trovato in più i testi legali e quelli del negozio, che ho messo nella nota."
+    },
+    {
+      "id": "R10-005",
+      "chiave": "rls-database|manca la colonna della scadenza del documento d'identità: si può controllare solo patente e polizza",
+      "esito": "gia_riparato_prima",
+      "prova": "migrations/999y_freno_avviso_scadenza_e_carrello.sql:155 `ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS kyc_id_doc_expires_on date;` (nessuna migrazione dopo la toglie o la rinomina; è in lib/database.types.ts:2563 e la legge app/api/kyc/documenti-rider/[id]/route.ts:47,70). Il punto del registro, migrations/171, parla d'altro: la cancellazione dei documenti dopo 30 giorni.",
+      "verificato_da": "qa (sonnet): ha cercato kyc_id_doc_expires_on, DROP e RENAME in migrations/ e supabase/: la colonna la nomina solo la 999y, sulla tabella profiles, che è quella giusta."
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "la pagina del sito consegnato del caffè promette un dominio col nome del bar «da scegliere insieme», ma nessun codice compra o collega un dominio",
+      "dimensione": "microcopy",
+      "severita": "minore",
+      "file": "lib/agenzia/lavoro-consegnato/caffe-di-piacenza/sito.json:64",
+      "descrizione": "sito.json:64 e :79 («il dominio col nome del bar si sceglie insieme», «Scegliere un dominio col nome del bar») escono in components/seller/lavoro-consegnato/SitoConsegnato.tsx:71-80 e, come voce «dominio», in SitoPronto.tsx:64. Se il dominio lo compra SDG a mano per i siti fatti a mano, la promessa regge, ma va scritto chi lo paga. Se no va tolta, come nella bozza (R10-001)."
+    },
+    {
+      "titolo": "la scadenza del documento d'identità ha la colonna, ma nessuno la scrive e nessun controllo la guarda",
+      "dimensione": "rls-database",
+      "severita": "minore",
+      "file": "lib/admin/regole-approvazione.ts:94",
+      "descrizione": "SCADENZE_RIDER elenca solo patente e polizza RC. Nessun file in app/ o lib/ scrive kyc_id_doc_expires_on (la rotta di caricamento non chiede la data) e nessuno la controlla. Serve in file altrui: chiedere la data quando si carica il documento, aggiungere {colonna:'kyc_id_doc_expires_on', nome:'documento d'identità'} alla lista e la colonna al select di riga 21. Cosa succede quando il documento è scaduto lo decide Nicola, come scrive la stessa 999y."
+    }
+  ],
+  "domande_per_nicola": [
+    "R10-001: vuoi offrire davvero al negozio un dominio .it col suo nome, o collegare il dominio che ha già? Se sì serve una funzione nuova che lo compra o lo collega, e un prezzo nel listino: oggi lib/agenzia/sito-finito/indirizzo-vercel.ts dà solo nome.vercel.app. Intanto la bozza mostra l'indirizzo vero.",
+    "R10-002: vuoi un sì del titolare prima che il sito vada online? Se sì bisogna fermare la pubblicazione automatica (oggi il sito si vede appena sito_stato='pronto', in lib/agenzia/lavoro-dell-ordine.ts e sito-finito/indirizzo-vercel.ts) e aggiungere un passaggio di approvazione, che oggi non c'è. Il codice di questa voce è fuori da quest'onda (vedi la nota della voce).",
+    "R10-004: nei testi legali (termini, privacy, promessa «cliente assente») «Rider» è il ruolo definito dal contratto: vuoi cambiarlo in «fattorino» anche lì?"
+  ],
+  "costo_usd": 15.95,
+  "conto": {
+    "agenti": 6,
+    "subagenti": 6,
+    "nota": "2 lotti (A, i gravi, sul modello grande; B, i minori, su sonnet in un worktree), 3 revisori (uno ripreso per il secondo collaudo di R10-001) e 1 giro di correzione su R10-001. costo_usd letto con get_session senza id: 15,95 $, aggiornato all'ultimo turno chiuso, su un limite di 25 $."
+  }
+}
