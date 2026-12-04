@@ -36,7 +36,7 @@ vi.mock('@/lib/supabase/server', () => ({
     from: (table: string) =>
       table === 'products'
         ? { select: () => ({ eq: () => ({ single: () => Promise.resolve({ data: prodottoCorrente, error: null }) }) }) }
-        : { select: () => ({ eq: () => ({ order: () => ({ limit: () => Promise.resolve({ data: recensioni, error: null }) }) }) }) },
+        : { select: () => ({ eq: () => { const q = { is: () => q, order: () => ({ limit: () => Promise.resolve({ data: recensioni, error: null }) }) }; return q; } }) },
   }),
 }));
 
