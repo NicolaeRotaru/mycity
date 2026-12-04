@@ -248,7 +248,11 @@ describe('le fondamenta delle undici voci', () => {
       expect(nonEUnSitoSuo(scritto), scritto).toBe(true);
       expect(stato({ ...gratis, abbonamento: 'pagato', sitoWeb: scritto }, 'sito'), scritto).toBe('a_meta');
     }
-    for (const indirizzo of ['https://sites.google.com/view/fornomario', 'FORNO-ROSSI.IT', 'forno.it.', 'http://www.forno-rossi.it', 'https://forno.co.uk']) {
+    for (const indirizzo of [
+      'https://sites.google.com/view/fornomario', 'FORNO-ROSSI.IT', 'forno.it.', 'http://www.forno-rossi.it', 'https://forno.co.uk',
+      // Un nome di Google, Amazon o eBay DENTRO il dominio di qualcun altro resta il suo sito.
+      'https://www.google.com.forno.it', 'https://google.forno.it', 'https://ebay.forno.it', 'https://amazon.com.forno.it',
+    ]) {
       expect(nonEUnSitoSuo(indirizzo), indirizzo).toBe(false);
       expect(stato({ ...gratis, sitoWeb: indirizzo }, 'sito'), indirizzo).toBe('si');
     }

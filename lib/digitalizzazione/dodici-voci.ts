@@ -190,7 +190,11 @@ const DOMINI_NON_SITO = [
   'amzn.to', 'amzn.eu', 'a.co', 'wa.link', 'm.me', 'ig.me', 'lnkd.in', 'pin.it', 't.co', 'business.site',
 ];
 /** Le stesse famiglie con tanti domini nazionali (amazon.it, amazon.de, ebay.co.uk…). */
-const FAMIGLIE_NON_SITO = /(^|\.)(amazon|ebay|tripadvisor|deliveroo|yelp)\.[a-z.]+$/;
+// Il suffisso è quello di un paese (amazon.it, ebay.co.uk, amazon.com.br), alla fine del nome: «ebay.forno.it»
+// e «amazon.com.forno.it» sono siti di altri (terzo collaudo, 4/12 notte).
+const SUFFISSO_DI_PAESE = '(com|[a-z]{2}|co\\.[a-z]{2}|com\\.[a-z]{2})$';
+const FAMIGLIE_NON_SITO = new RegExp(`(^|\\.)(amazon|ebay|tripadvisor|deliveroo|yelp)\\.${SUFFISSO_DI_PAESE}`);
+const GOOGLE = new RegExp(`(^|\\.)google\\.${SUFFISSO_DI_PAESE}`);
 
 /** È un profilo su un social? */
 export function eUnProfiloSocial(indirizzo: string): boolean {
@@ -217,7 +221,7 @@ export function nonEUnSitoSuo(indirizzo: string): boolean {
   if (linkGoogleMaps(sicuro.toString())) return true;
   // Tutto quello che sta sotto google.<paese> è una pagina di Google (la scheda dell'attività, il link per
   // le recensioni, il pannello del profilo), tranne i siti fatti con Google Sites (terzo collaudo, 4/12 notte).
-  return /(^|\.)google\.[a-z.]+$/.test(h) && !h.startsWith('sites.google.');
+  return GOOGLE.test(h) && !h.startsWith('sites.google.');
 }
 
 /**
