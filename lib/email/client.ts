@@ -101,7 +101,16 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   const resend = getResend();
   if (!resend) {
     // 🟡-12: niente PII (indirizzo destinatario) nei log; via logger, non console.
-    logger.warn('[email] skipped: RESEND_API_KEY non configurata', { subject: input.subject });
+    // 4/12/2026 — Sul sito vero la chiave mancante vuol dire posta spenta: è un errore, come il
+    // mittente mancante qui sotto (conta per l'allarme ERRORI_DEL_SITO e va a Sentry se c'è), non un
+    // avviso che non guarda nessuno. In anteprima e in locale la posta può mancare apposta.
+    if (process.env.VERCEL_ENV === 'production') {
+      logger.error('[email] posta spenta: RESEND_API_KEY non configurata, nessuna email parte. Impostarla su Vercel (Production)', {
+        subject: input.subject,
+      });
+    } else {
+      logger.warn('[email] skipped: RESEND_API_KEY non configurata', { subject: input.subject });
+    }
     await rimandaQuandoLaPostaTorna(input, 'RESEND_API_KEY non configurata');
     return { ok: false, skipped: true, reason: 'RESEND_API_KEY non configurata' };
   }
