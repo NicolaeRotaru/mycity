@@ -65,6 +65,15 @@ const PAGINE_MASSIME = 20;
 const SCADUTI_PER_GIRO = 100;
 
 /**
+ * R04-002 — IL GIRO NON PRENDE ORDINI NUOVI QUANDO IL TEMPO STA PER FINIRE. La funzione ha 300 s
+ * (`vercel.json`) e ogni rimborso può aspettare Stripe per 10 s con 2 ritentativi: con cento scaduti
+ * veniva spenta a metà, e un ordine già annullato restava senza rimborso e fuori dalla coda. Oltre
+ * questo tempo dall'inizio gli scaduti rimasti restano in NEW e li prende il giro dopo, come fa
+ * external-price-alerts.
+ */
+const TEMPO_PER_PRENDERE_MS = 240_000;
+
+/**
  * Cron: chiude gli ordini ORFANI fermi in NEW che il venditore non ha mai
  * accettato (es. ordine piazzato di notte). Senza questo restano in limbo a
  * tempo indefinito: nessuno stato di prodotto, stock bloccato, buyer all'oscuro.
@@ -141,6 +150,8 @@ function avvisoAFineGiro(
 }
 
 const postSenzaFila = withCronAuth(async (req): Promise<NextResponse> => {
+  // R04-002 — il tempo del giro si conta da qui.
+  const inizioGiro = Date.now();
   // 31/10/2026 — Il fermo dei lavori a orario: dopo il segreto, prima di tutto il resto (lib/cron/fermo-dei-lavori.ts).
   if (chiamataDelCalendarioFerma(req)) return rispostaDelFermo();
   // 5/11/2026 — Senza la chiave di servizio il giro risponde 503 «non configurato», non un 500 muto.
@@ -247,8 +258,16 @@ const postSenzaFila = withCronAuth(async (req): Promise<NextResponse> => {
   const avvisiDelGiro: AvvisoDelCarrello[] = [];
   const annullatiNelGiro = new Set<string>();
   const alCliente: Array<{ o: Candidato; perLEmail: Candidato; avviso: AvvisoDelCarrello | null; come: ComeHaPagato; isCardPaid: boolean }> = [];
+  /** R04-002 — Scaduti lasciati in NEW perché il tempo del giro stava per finire: li prende il giro dopo. */
+  let lasciatiPerIlTempo = 0;
 
-  for (const o of candidates) {
+  for (let posto = 0; posto < candidates.length; posto++) {
+    const o = candidates[posto];
+    if (Date.now() - inizioGiro > TEMPO_PER_PRENDERE_MS) {
+      lasciatiPerIlTempo = candidates.length - posto;
+      logger.warn('[cron] expire-stale-orders: tempo del giro quasi finito, gli scaduti rimasti al giro dopo', { rimasti: lasciatiPerIlTempo });
+      break;
+    }
     // 16/10/2026 — Qui contava solo «PAID». Un rimborso parziale fatto dal
     // cruscotto Stripe porta l'ordine a «PARTIALLY_REFUNDED»: il giro lo
     // annullava come un contrassegno, senza rimborsare il resto. La regola è
@@ -564,9 +583,13 @@ const postSenzaFila = withCronAuth(async (req): Promise<NextResponse> => {
     );
   }
 
+  // R04-002 — Un ordine da chiudere a mano o un rimborso fallito non è un giro riuscito: si risponde 500,
+  // così il battito `:riuscito` non si scrive e il sorvegliante suona CRON_IN_ERRORE se dura. Il corpo
+  // resta quello di prima (`ok` dice che il giro è passato fino in fondo): lo stato dice che resta lavoro.
+  const stato = failed > 0 || daChiudereAMano > 0 ? 500 : 200;
   return NextResponse.json(
-    { ok: true, canceled, refunded, failed, rinviati, daChiudereAMano, inAttesaDellaDivisione, ripristiniFalliti },
-    { status: 200 },
+    { ok: true, canceled, refunded, failed, rinviati, daChiudereAMano, inAttesaDellaDivisione, ripristiniFalliti, lasciatiPerIlTempo },
+    { status: stato },
   );
 });
 
