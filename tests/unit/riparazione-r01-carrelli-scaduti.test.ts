@@ -23,6 +23,7 @@ function query(tabella: string) {
     upsert: () => Promise.resolve({ error: null }),
     insert: () => Promise.resolve({ error: null }),
     eq: (c: string, v: unknown) => { righe = righe.filter((r) => r[c] === v); return q; },
+    is: (c: string, v: unknown) => { righe = righe.filter((r) => (r[c] ?? null) === v); return q; },
     in: (c: string, v: unknown[]) => {
       if (tabella === 'operational_alert_log') db.dimensioniIn.push(v.length);
       righe = righe.filter((r) => v.includes(r[c]));

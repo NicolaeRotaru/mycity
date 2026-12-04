@@ -9,6 +9,12 @@ import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 /** Ore di silenzio fra due avvisi sullo stesso carrello pagato a metà: il giro passa ogni mezz'ora. */
 const ORE_SILENZIO_CARRELLO = 24;
 const chiaveCarrello = (id: string) => `CARRELLO_PAGATO_A_META|${id}`;
+/**
+ * R12-003 — Un carrello PENDING con `processed_at` è stato PRESO dal webhook del pagamento, che sta creando
+ * l'ordine (lib/stripe/webhook/ordini.ts): non si rimette in vendita. Preso da più di questi minuti (il webhook
+ * vive al massimo 60 secondi, vercel.json) è un pagamento rimasto a metà, e si avvisa come gli altri.
+ */
+const MINUTI_PRESO_DAL_PAGAMENTO = 10;
 
 export const runtime = 'nodejs';
 
@@ -65,7 +71,7 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
   const PAGINE_MASSIME = 5;
   type Candidato = {
     id: string; groups: unknown; coupon_code: string | null; stripe_session_id: string | null; expires_at?: string;
-    delivery?: { rivendicazione?: unknown } | null;
+    delivery?: { rivendicazione?: unknown } | null; processed_at?: string | null;
   };
   const candidati: Candidato[] = [];
   const conOrdini = new Set<string>();
@@ -73,7 +79,7 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
   for (let pagina = 0; pagina < PAGINE_MASSIME; pagina++) {
     const { data: lette, error: errLettura } = await admin
       .from('pending_checkouts')
-      .select('id, groups, coupon_code, stripe_session_id, expires_at, delivery')
+      .select('id, groups, coupon_code, stripe_session_id, expires_at, delivery, processed_at')
       .eq('status', 'PENDING')
       .lt('expires_at', cursore)
       .order('expires_at', { ascending: false })
@@ -107,7 +113,7 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
         const sid = (o as { stripe_session_id?: string | null }).stripe_session_id;
         if (sid) conOrdini.add(sid);
       }
-      salvatiQui = righe.filter((c) => !!c.stripe_session_id && conOrdini.has(c.stripe_session_id)).length;
+      salvatiQui = righe.filter((c) => (!!c.stripe_session_id && conOrdini.has(c.stripe_session_id)) || !!c.processed_at).length;
     }
 
     // Pagina non piena: non c'e' altro da leggere. Pagina con almeno un carrello da scadere:
@@ -122,9 +128,11 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
   let avvisoNonPartito: string | null = null;
   /** Nessun amministratore in tabella: riprovare non lo fa comparire, quindi non si ritenta. */
   let avvisoSenzaDestinatario = false;
+  const presoDaTroppo = (c: Candidato) =>
+    !!c.processed_at && Date.parse(c.processed_at) < Date.now() - MINUTI_PRESO_DAL_PAGAMENTO * 60_000;
   const daSalvare = (candidati ?? []).filter((c) => {
     const sid = (c as { stripe_session_id?: string | null }).stripe_session_id;
-    return !!sid && conOrdini.has(sid);
+    return (!!sid && conOrdini.has(sid)) || presoDaTroppo(c);
   });
   // 5/11/2026 — Lo stesso carrello pagato a metà restava fra i candidati e ogni mezz'ora scriveva un
   // avviso nuovo a ogni amministratore. Si avvisa una volta ogni 24 ore per carrello, con la memoria
@@ -175,7 +183,7 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
       category: 'system',
       user_id: a.id,
       title: 'Carrello scaduto con ordini gia creati',
-      body: `${daAvvisare.length} carrello/i sono scaduti ma hanno gia' degli ordini: la merce NON e' stata rimessa in vendita. Vanno chiusi a mano.`,
+      body: `${daAvvisare.length} carrello/i sono scaduti ma hanno gia' degli ordini (o un pagamento arrivato e l'ordine non ancora nato): la merce NON e' stata rimessa in vendita. Vanno chiusi a mano.`,
       link: '/admin/orders',
     }));
     if (errAdmins) {
@@ -210,7 +218,8 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
   // `includes` su un elenco costa un giro dell'elenco per ogni candidato: con
   // duecento candidati sono quarantamila confronti. Un insieme risponde subito.
   const salvati = new Set(daSalvare);
-  const daScadere = (candidati ?? []).filter((c) => !salvati.has(c));
+  // R12-003 — Un carrello preso dal pagamento non scade mai qui: il suo ordine sta nascendo o è rimasto a metà.
+  const daScadere = (candidati ?? []).filter((c) => !salvati.has(c) && !c.processed_at);
   const ids = daScadere.map((c) => c.id);
 
   /**
@@ -238,6 +247,9 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
       .update({ status: 'EXPIRED' })
       .in('id', ids)
       .eq('status', 'PENDING')
+      // R12-003 — E non preso dal pagamento NEMMENO ADESSO: il webhook lo può prendere fra la lettura qui sopra e
+      // questa scrittura. La condizione sta nella scrittura, così o passa il giro o passa il pagamento, mai tutti e due.
+      .is('processed_at', null)
       .select('id');
     if (error) {
       logger.error('[cron] expire-checkouts failed', error);

@@ -20,6 +20,7 @@ function from(t: string) {
   Object.assign(q, {
     select: () => q, limit: () => q, order: () => q, maybeSingle: () => q,
     eq: (c: string, v: unknown) => (filtri.push((r) => r[c] === v), q),
+    is: (c: string, v: unknown) => (filtri.push((r) => (r[c] ?? null) === v), q),
     in: (c: string, vs: unknown[]) => (filtri.push((r) => vs.includes(r[c])), q),
     lt: (c: string, v: unknown) => (filtri.push((r) => String(r[c]) < String(v)), q),
     gte: (c: string, v: unknown) => (filtri.push((r) => String(r[c]) >= String(v)), q),

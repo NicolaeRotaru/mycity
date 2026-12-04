@@ -75,7 +75,7 @@ export type PendingDelivery = {
   slot?: string | null;
 };
 
-export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
+export async function handleCheckoutCompleted(session: Stripe.Checkout.Session, riletto = false): Promise<void> {
   // 057 — `checkout.session.completed` vuol dire «il cliente ha finito la
   // procedura», non «i soldi sono arrivati». Con carta di credito le due cose
   // coincidono; col primo metodo asincrono che si aggiunge (bonifico, SEPA,
@@ -191,6 +191,14 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session) 
   // gia' esistevano da un tentativo precedente (#164): solo i primi meritano
   // email e campanella.
   const createdOrderIds: Array<{ orderId: string; sellerId: string; totalCents: number; itemsCount: number; nuovo: boolean; fascia: string | null; ritiro: boolean; creatoIl: string }> = [];
+
+  // R12-003 — Prima degli ordini il pagamento PRENDE il carrello (`processed_at` su un PENDING = preso; COMPLETED la
+  // riscrive): il giro dei carrelli scaduti non rimette in vendita un carrello preso. Se il giro l'ha scaduto prima,
+  // la riletta lo vede e si va nel ramo della riserva scaduta (rimborso), senza ordine su merce tornata a scaffale.
+  scritturaObbligatoria(await admin.from('pending_checkouts').update({ processed_at: new Date().toISOString() }).eq('id', pendingCheckoutId), 'carrello preso dal pagamento');
+  const { data: ora } = await admin.from('pending_checkouts').select('status').eq('id', pendingCheckoutId).single();
+  if (ora?.status !== 'PENDING' && riletto) throw new Error(`carrello ${pendingCheckoutId} non preso dal pagamento`);
+  if (ora?.status !== 'PENDING') return handleCheckoutCompleted(session, true);
 
   // Crea N ordini, uno per gruppo
   for (const g of groups) {
