@@ -121,7 +121,8 @@ type Fascia = {
  *
  * Nicola: «adesso l'abbonamento comprende tutti i servizi ma in modi diversi, perché ci sono 3
  * abbonamenti: base 300€/mese, business 500€/mese e premium 999€/mese», e alla domanda sul 10%:
- * «solo canone, niente 10%». I prezzi sono suoi. Come si divide ogni servizio fra le fasce è una
+ * «solo canone, niente 10%» (regola superata il 26/11: sul venduto tramite MyCity la commissione resta anche per gli
+ * abbonati, `FRASE_VENDUTO_ABBONATI`). I prezzi sono suoi. Come si divide ogni servizio fra le fasce è una
  * proposta dell'AD dello stesso giorno, da confermare con Nicola: si cambia qui, in un posto solo.
  * Prima di questa data ogni servizio aveva il suo prezzo (sito 500 €, social 300 € al mese, foto e
  * video da 50 a 300 € al mese): non si vendono più uno per uno.
