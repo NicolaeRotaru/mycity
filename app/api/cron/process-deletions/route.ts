@@ -242,8 +242,14 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   // R33-014 — Chi ha chiesto la cancellazione da più di 7 giorni ma non è nella lista: un
   // negozio con un ordine aperto o soldi da incassare (migrazione 572). Non si prende in
   // carico: si rimanda alla notte dopo e si segnala agli amministratori.
-  const rinviatePerOrdiniAperti = await segnalaLeCancellazioniRinviate(admin, new Set(userIds));
-  if (userIds.length === 0) {
+  // R02-005 — E lo si dice anche al negozio: ognuno diventa un tentativo rinviato col suo motivo
+  // (qui sotto, in `tentativi`), così riceve il «rinviata» una volta sola e, passato il mese, il
+  // «termine scaduto» che sveglia qualcuno, come il fattorino con la cassa aperta.
+  const { quante: rinviatePerOrdiniAperti, negozi: negoziInAttesa } = await segnalaLeCancellazioniRinviate(
+    admin,
+    new Set(userIds),
+  );
+  if (userIds.length === 0 && negoziInAttesa.length === 0) {
     // R03-006 — Anche la notte senza nessuno in lista: chi ne è appena uscito ha ancora il suo «scrivile tu».
     await chiudiGliAllarmiDiChiNonAspettaPiu(admin, adesso);
     // R03-003 — E il suo «Persone non avvisate», se non aspetta più o la spiegazione è arrivata.
@@ -258,7 +264,13 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
 
   const results = { ok: 0, errors: [] as string[] };
   let annullateNelFrattempo = 0;
-  const tentativi: TentativoCancellazione[] = [];
+  const tentativi: TentativoCancellazione[] = negoziInAttesa.map((n) => ({
+    userId: n.userId,
+    ok: false,
+    motivo: 'ordini_aperti_del_negozio' as const,
+    errore: n.spiegazione,
+    chiestaIl: n.chiestaIl,
+  }));
   let presiInCarico = 0;
   // R24-006 — Il tetto del ciclo è rigido: è anche la scadenza di ogni account preso (vedi `entroLaScadenza`).
   const scadenzaDelCiclo = adesso + TETTO_CANCELLAZIONI_MS;
@@ -753,9 +765,16 @@ const RINVIATE_PER_PAGINA = 200;
 const RINVIATE_PAGINE_MASSIME = 25;
 const TETTO_RINVIATE_MS = 45_000;
 
-async function segnalaLeCancellazioniRinviate(admin: Admin, prese: Set<string>): Promise<number> {
+/** R02-005 — Un negozio la cui cancellazione aspetta, con la spiegazione da dargli. */
+type NegozioInAttesa = { userId: string; chiestaIl: string; spiegazione: string };
+
+async function segnalaLeCancellazioniRinviate(
+  admin: Admin,
+  prese: Set<string>,
+): Promise<{ quante: number; negozi: NegozioInAttesa[] }> {
   const inizio = Date.now();
   let rinviate = 0;
+  const negozi: NegozioInAttesa[] = [];
   try {
     const soglia = new Date(Date.now() - 7 * 86_400_000).toISOString();
     type Richiesta = { id: string; deletion_requested_at: string };
@@ -796,7 +815,7 @@ async function segnalaLeCancellazioniRinviate(admin: Admin, prese: Set<string>):
             avvisate: rinviate,
             tettoMs: TETTO_RINVIATE_MS,
           });
-          return rinviate;
+          return { quante: rinviate, negozi };
         }
         rinviate++;
         logger.warn('[cron-deletions] cancellazione rinviata: il negozio ha ordini aperti o soldi da incassare', { userId: r.id });
@@ -808,15 +827,153 @@ async function segnalaLeCancellazioniRinviate(admin: Admin, prese: Set<string>):
             'Chiusi ordini e bonifici, la cancellazione parte da sola.',
           `cancellazione-rinviata-ordini:${r.id}`,
         );
+        const spiegazione = await spiegazioneAlNegozio(admin, r.id);
+        if (spiegazione !== null) negozi.push({ userId: r.id, chiestaIl: r.deletion_requested_at, spiegazione });
       }
       if (ultimaPagina || righe.length === 0) break;
       dopo = righe[righe.length - 1];
     }
-    return rinviate;
+    return { quante: rinviate, negozi };
   } catch (e) {
     logger.warn('[cron-deletions] richieste rinviate non lette', { message: e instanceof Error ? e.message : 'errore' });
-    return rinviate;
+    return { quante: rinviate, negozi };
   }
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 4/12/2026 (R02-005) — IL NEGOZIO CHE ASPETTA I SUOI ORDINI NON RICEVEVA NIENTE.
+ *
+ * Dalla migrazione 572 la funzione notturna non restituisce il negozio che ha
+ * ancora un ordine aperto o soldi da incassare: la sua cancellazione aspetta.
+ * Il giro lo diceva solo agli amministratori; al negozio nessun avviso, né il
+ * «rinviata» né, passato il mese, il «termine scaduto». Adesso il giro lo conta
+ * fra i rinvii con il suo motivo, e la spiegazione dice QUALI ordini e cosa
+ * deve succedere perché la cancellazione parta.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Un ordine del negozio, con le sole colonne che decidono se trattiene la cancellazione. */
+type OrdineDelNegozio = {
+  id: string;
+  delivery_status?: string | null;
+  payment_method?: string | null;
+  payment_status?: string | null;
+  payout_status?: string | null;
+};
+
+/** I soldi del negozio ancora da incassare (migrations/572_la_cancellazione_aspetta_gli_ordini_aperti_del_negozio.sql). */
+const STATI_DEI_SOLDI_DA_INCASSARE = [
+  'HELD',
+  'PENDING_SELLER_ONBOARDING',
+  'PROCESSING',
+  'FAILED',
+  'AWAITING_REMITTANCE',
+] as const;
+
+function ordineAperto(o: OrdineDelNegozio): boolean {
+  const stato = o.delivery_status ?? 'NEW';
+  return (
+    stato !== 'DELIVERED' &&
+    stato !== 'CANCELED' &&
+    (o.payment_method === 'cod' || o.payment_status === 'PAID' || o.payment_status === 'PARTIALLY_REFUNDED')
+  );
+}
+
+function soldiDaIncassare(o: OrdineDelNegozio): boolean {
+  return (
+    (o.delivery_status ?? 'NEW') !== 'CANCELED' &&
+    (STATI_DEI_SOLDI_DA_INCASSARE as readonly string[]).includes(String(o.payout_status ?? ''))
+  );
+}
+
+/** La stessa regola della 572, scritta per chi spiega: questo ordine trattiene la cancellazione? */
+function ordineCheTrattieneLaCancellazione(o: OrdineDelNegozio): boolean {
+  return ordineAperto(o) || soldiDaIncassare(o);
+}
+
+/** Cosa manca, per un ordine: in parole del negozio, con il numero che vede nel suo pannello. */
+function cosaManca(o: OrdineDelNegozio): string {
+  const numero = `#${o.id.slice(0, 6).toUpperCase()}`;
+  if (ordineAperto(o)) return `l'ordine ${numero} non è ancora consegnato: va consegnato o annullato`;
+  switch (o.payout_status) {
+    case 'PENDING_SELLER_ONBOARDING':
+      return `il pagamento dell'ordine ${numero} aspetta che tu completi il conto per ricevere i pagamenti`;
+    case 'FAILED':
+      return `il bonifico dell'ordine ${numero} non è andato a buon fine e va rifatto: scrivici per sistemarlo`;
+    case 'PROCESSING':
+      return `il bonifico dell'ordine ${numero} è in corso e non ti è ancora arrivato`;
+    case 'AWAITING_REMITTANCE':
+      return `i contanti dell'ordine ${numero} non sono ancora stati versati dal fattorino`;
+    default:
+      return `il pagamento dell'ordine ${numero} è ancora trattenuto e non ti è ancora arrivato`;
+  }
+}
+
+/** Quanti ordini si nominano al massimo: gli altri si contano. */
+const ORDINI_NOMINATI = 3;
+
+/**
+ * La spiegazione per il negozio la cui cancellazione aspetta: perché aspetta, quali ordini o
+ * pagamenti, e che parte da sola appena sono chiusi. Senza ordini leggibili (lettura caduta) dice lo
+ * stesso il perché, senza i numeri: una spiegazione generica è meglio del silenzio.
+ */
+function spiegazioneDelNegozioInAttesa(ordini: readonly OrdineDelNegozio[]): string {
+  const trattengono = ordini.filter((o) => typeof o?.id === 'string' && ordineCheTrattieneLaCancellazione(o));
+  const nominati = trattengono.slice(0, ORDINI_NOMINATI).map(cosaManca);
+  const altri = trattengono.length - nominati.length;
+  const elenco =
+    nominati.length > 0
+      ? `${nominati.join('; ')}${altri > 0 ? `; e ${altri === 1 ? 'un altro ordine' : `altri ${altri} ordini`}` : ''}.`
+      : 'un ordine non ancora consegnato o un pagamento che non ti è ancora arrivato.';
+  return (
+    `Come negozio hai ancora un ordine aperto o dei soldi da ricevere: ${elenco} ` +
+    "Se cancellassimo adesso l'account, il cliente resterebbe senza il suo negozio e i tuoi soldi senza nessuno a cui versarli. " +
+    'Quando gli ordini sono consegnati o annullati e i pagamenti ti sono arrivati, la cancellazione parte da sola la notte dopo: non devi chiederla di nuovo.'
+  );
+}
+
+/**
+ * R02-005 — Gli ordini che trattengono la cancellazione del negozio: la stessa condizione della
+ * migrazione 572 (un ordine aperto pagato o in contanti, o soldi del negozio ancora da incassare su
+ * un ordine non annullato), scritta per PostgREST. Riletta in `ordineCheTrattieneLaCancellazione`.
+ */
+const ORDINE_CHE_TRATTIENE = (() => {
+  const aperto = 'delivery_status.not.in.(DELIVERED,CANCELED)';
+  const pagato = ['payment_method.eq.cod', 'payment_status.in.(PAID,PARTIALLY_REFUNDED)'];
+  const soldi = `payout_status.in.(${STATI_DEI_SOLDI_DA_INCASSARE.join(',')})`;
+  return [
+    ...pagato.flatMap((p) => [`and(${p},delivery_status.is.null)`, `and(${p},${aperto})`]),
+    `and(${soldi},delivery_status.is.null)`,
+    `and(${soldi},delivery_status.neq.CANCELED)`,
+  ].join(',');
+})();
+
+/**
+ * R02-005 — Cosa trattiene la cancellazione del negozio, detto a lui: gli ordini che la funzione
+ * notturna guarda, letti per nominarli. `null` quando la lettura riesce e non trova niente che
+ * trattenga (un ordine chiuso fra la funzione e questa lettura: la notte dopo la cancellazione parte):
+ * non gli si scrive una cosa falsa. Se la lettura non riesce, la spiegazione esce lo stesso, senza i
+ * numeri: chi la funzione lascia fuori ha un ordine o dei soldi aperti, e deve saperlo anche stanotte.
+ */
+async function spiegazioneAlNegozio(admin: Admin, negozio: string): Promise<string | null> {
+  let ordini: OrdineDelNegozio[];
+  try {
+    const { data, error } = await admin
+      .from('orders')
+      .select('id, delivery_status, payment_method, payment_status, payout_status')
+      .eq('seller_id', negozio)
+      .or(ORDINE_CHE_TRATTIENE)
+      .order('created_at')
+      .limit(20);
+    if (error) throw new Error(error.message);
+    ordini = ((Array.isArray(data) ? data : []) as OrdineDelNegozio[]).filter(ordineCheTrattieneLaCancellazione);
+  } catch (e) {
+    logger.warn('[cron-deletions] ordini del negozio in attesa non letti: spiegazione senza i numeri', {
+      userId: negozio,
+      message: e instanceof Error ? e.message : 'errore',
+    });
+    return spiegazioneDelNegozioInAttesa([]);
+  }
+  return ordini.length > 0 ? spiegazioneDelNegozioInAttesa(ordini) : null;
 }
 
 /**
