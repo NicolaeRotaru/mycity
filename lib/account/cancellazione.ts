@@ -387,45 +387,17 @@ export async function cancellaFilePersonali(
   // lavoro del negozio. Senza opzione, come prima: tutti i secchi.
   opzioni: { soloSecchi?: readonly string[] } = {},
 ): Promise<{ rimossi: number; errori: string[] }> {
-  const tutte = [
-    ...SECCHI_CON_FILE_PERSONALI.map((secchio) => ({ secchio, cartella: userId })),
-    ...cartellePubblicheDi(userId),
-  ];
-  const cartelle = opzioni.soloSecchi ? tutte.filter((c) => opzioni.soloSecchi!.includes(c.secchio)) : tutte;
-  return svuotaCartelle(admin, cartelle);
-}
-
-/**
- * 4/12/2026 (R02-009) — Le cartelle della persona nei secchi pubblici, con il percorso intero.
- * Il percorso dipende solo dall'identificativo: si ritrova anche dopo la chiusura dell'account.
- */
-function cartellePubblicheDi(userId: string): Array<{ secchio: string; cartella: string }> {
-  return CARTELLE_PERSONALI_NEI_SECCHI_PUBBLICI.map(({ secchio, cartella }) => ({
-    secchio,
-    cartella: cartella ? `${userId}/${cartella}` : userId,
-  }));
-}
-
-/**
- * 4/12/2026 (R02-009) — Le cartelle che si svuotano PRIMA di chiudere l'account: i secchi chiusi
- * (documenti, prove, foto delle recensioni e dei resi) e, nel secchio pubblico, le sole foto vecchie dei
- * resi (l'etichetta col nome e l'indirizzo: la riga del reso le ha già staccate). Niente della vetrina:
- * logo, foto dei prodotti e storie si tolgono dopo, quando l'account è sparito davvero.
- */
-function cartellePrimaDellaChiusura(userId: string): Array<{ secchio: string; cartella: string }> {
-  return [
-    ...SECCHI_CON_FILE_PERSONALI.map((secchio) => ({ secchio, cartella: userId })),
-    { secchio: 'products', cartella: `${userId}/returns` },
-  ];
-}
-
-/** Svuota le cartelle date, a qualunque profondità. Quello che si è letto si toglie comunque. */
-async function svuotaCartelle(
-  admin: Admin,
-  cartelle: ReadonlyArray<{ secchio: string; cartella: string }>,
-): Promise<{ rimossi: number; errori: string[] }> {
   let rimossi = 0;
   const errori: string[] = [];
+
+  const tutte = [
+    ...SECCHI_CON_FILE_PERSONALI.map((secchio) => ({ secchio, cartella: userId })),
+    ...CARTELLE_PERSONALI_NEI_SECCHI_PUBBLICI.map(({ secchio, cartella }) => ({
+      secchio,
+      cartella: cartella ? `${userId}/${cartella}` : userId,
+    })),
+  ];
+  const cartelle = opzioni.soloSecchi ? tutte.filter((c) => opzioni.soloSecchi!.includes(c.secchio)) : tutte;
 
   for (const { secchio, cartella } of cartelle) {
     try {
@@ -1306,9 +1278,6 @@ export type EsitoCancellazione = {
  *    persona non esiste più.
  * ③ La cancellazione dell'account: il passo che può fallire.
  * ④ Il profilo (nome, indirizzo, nome del negozio) solo se il ③ è riuscito.
- * ④bis La vetrina nei secchi pubblici (logo, foto dei prodotti, storie), anche
- *    lei solo dopo il ③ (R02-009): il suo percorso è `<utente>/`, si ritrova
- *    senza il legame nel database.
  */
 /**
  * Quale motivo di rinvio corrisponde a ogni esito della cassa.
@@ -1393,8 +1362,7 @@ export async function cancellaAccount(
   await togliINomiDalRegistro(admin, userId);
 
   if ((fermo = fuoriTempo())) return fermo;
-  // R02-009 — Solo i file che la persona non vede: la vetrina pubblica aspetta il ④bis.
-  const file = await svuotaCartelle(admin, cartellePrimaDellaChiusura(userId));
+  const file = await cancellaFilePersonali(admin, userId);
   if (file.errori.length > 0) {
     logger.warn('[cancellazione] file personali non tutti rimossi', { userId, errori: file.errori });
   }
@@ -1478,10 +1446,9 @@ export async function cancellaAccount(
     logger.warn('[cancellazione] abbonamento in contanti non fermato', { userId, err: e instanceof Error ? e.message : 'errore' });
   }
 
-  // ③ Il passo che può fallire. Fin qui non abbiamo toccato la vetrina (logo,
-  // foto dei prodotti, storie) né il profilo: se va male, il negozio resta in
-  // piedi com'era e la richiesta viene ritentata. (Le righe che sopravvivono si
-  // sono già ripulite al ②: quello non si può rimandare, vedi sopra.)
+  // ③ Il passo che può fallire. Fin qui non abbiamo toccato niente di ciò che
+  // la persona vede: se va male, il suo account resta intero e la richiesta
+  // viene ritentata.
   if ((fermo = fuoriTempo(file.rimossi + prove.rimossi))) return fermo;
   const { error: errAuth } = await admin.auth.admin.deleteUser(userId);
   // 13/11/2026 (R14-007, R14-015) — «Utente non trovato» vuol dire che l'account non c'è già
@@ -1510,62 +1477,12 @@ export async function cancellaAccount(
     logger.error('[cancellazione] account cancellato ma profilo non ripulito', { userId, err: profilo.errore });
   }
 
-  // ④bis 4/12/2026 (R02-009) — LA VETRINA SI SVUOTA QUANDO L'ACCOUNT NON C'È PIÙ.
-  // Logo, foto dei prodotti e storie stanno nei secchi pubblici, in `<utente>/`: si toglievano al ②, e
-  // se il ③ falliva il negozio restava vivo con la vetrina vuota (e la persona poteva annullare). Il
-  // loro percorso dipende solo dall'identificativo, quindi si ritrovano anche adesso. Se lo storage dice
-  // di no, la richiesta non c'è più e nessuno riprova: lo si dice agli amministratori, con le cartelle.
-  const vetrina = await svuotaCartelle(admin, cartellePubblicheDi(userId));
-  if (vetrina.errori.length > 0) {
-    logger.error('[cancellazione] account cancellato ma foto pubbliche non tutte tolte', { userId, errori: vetrina.errori });
-    await avvisaDellaVetrinaRimasta(admin, userId);
-  }
-
   if (giaChiuso) logger.info('[cancellazione] account gia chiuso da una cancellazione parallela', { userId });
 
   return {
     ok: true,
     ...(giaChiuso ? { giaCancellato: true } : {}),
-    fileRimossi: file.rimossi + prove.rimossi + vetrina.rimossi,
-    erroriFile: [...file.errori, ...prove.errori, ...vetrina.errori],
+    fileRimossi: file.rimossi + prove.rimossi,
+    erroriFile: [...file.errori, ...prove.errori],
   };
-}
-
-/**
- * 4/12/2026 (R02-009) — Le foto pubbliche di un account già cancellato che lo storage non ha lasciato
- * togliere: dopo il ③ non c'è più una richiesta da ritentare, quindi lo sa chi può farlo a mano. Un avviso
- * per amministratore e per account (identificativo dalla chiave: una cancellazione ripetuta non ne scrive
- * un altro). Non lancia: un avviso non scritto resta nei log.
- */
-async function avvisaDellaVetrinaRimasta(admin: Admin, userId: string): Promise<void> {
-  try {
-    const { data: amministratori, error } = await admin.from('profiles').select('id').eq('role', 'admin').limit(10);
-    if (error) throw new Error(error.message);
-    const cartelle = cartellePubblicheDi(userId).map((c) => `${c.secchio}/${c.cartella}/`).join(' e ');
-    const righe = ((amministratori ?? []) as Array<{ id?: string | null }>)
-      .filter((a): a is { id: string } => typeof a.id === 'string' && a.id.length > 0)
-      .map((a) => ({
-        id: identificativoDaChiave(`vetrina-da-svuotare:${userId}:${a.id}`),
-        user_id: a.id,
-        category: 'system',
-        title: 'Foto di un account cancellato da togliere a mano',
-        body:
-          `L'account ${userId.slice(0, 8)} è stato cancellato, ma alcune sue foto pubbliche (logo, vetrina, ` +
-          `prodotti o storie) non si sono potute togliere: restano in ${cartelle}. Da qui non si riprova più, ` +
-          "perché l'account non c'è più: svuota a mano quelle cartelle dallo storage.",
-        link: '/admin/users',
-      }));
-    if (righe.length === 0) {
-      logger.error('[cancellazione] nessun amministratore a cui dire delle foto pubbliche rimaste', { userId });
-      return;
-    }
-    const { error: erroreAvviso } = await (admin.from('notifications') as unknown as {
-      insert(r: Record<string, unknown>[]): PromiseLike<{ error: { message: string } | null }>;
-    }).insert(righe);
-    if (erroreAvviso && !eUnDoppione(erroreAvviso.message)) throw new Error(erroreAvviso.message);
-  } catch (e) {
-    logger.error('[cancellazione] avviso delle foto pubbliche rimaste non scritto', {
-      userId, err: e instanceof Error ? e.message : 'errore',
-    });
-  }
 }
