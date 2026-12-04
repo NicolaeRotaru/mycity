@@ -12,6 +12,7 @@ import { queryKeys } from '@/lib/queries/keys';
 import { LoadingState } from '@/components/ui/LoadingState';
 import SellerPageTitle from '@/components/seller/SellerPageTitle';
 import { normalizeSite, storeSiteSchema, type StoreSite, type SitePage } from '@/lib/store-site';
+import { sanitizeRichText } from '@/lib/sanitize-html';
 import { normalizeCustomization, accentHex } from '@/lib/store-customization';
 import ThemePicker from './ThemePicker';
 import PageListEditor from './PageListEditor';
@@ -19,6 +20,22 @@ import PageEditor from './PageEditor';
 import StoreDetailsEditor from './StoreDetailsEditor';
 import MenuEditor from './MenuEditor';
 import { clicDaFermare, doveEilProblema } from './dove-e-l-errore';
+
+/**
+ * Il sito come lo pulisce la rotta prima di salvarlo (app/api/seller/site/route.ts): la pulizia può
+ * allungare un testo («&» → «&amp;», spazio non separabile → «&nbsp;»), e il tetto vale su questo.
+ */
+function comeLoPulisceIlServer(site: StoreSite): StoreSite {
+  return {
+    ...site,
+    pages: site.pages.map((p) => ({
+      ...p,
+      sections: p.sections.map((s) =>
+        s.type === 'richText' ? { ...s, config: { ...s.config, body: sanitizeRichText(s.config.body) } } : s,
+      ),
+    })),
+  };
+}
 
 /**
  * Editor del sito vetrina a SCHERMATE separate:
@@ -95,9 +112,12 @@ export default function SiteEditor() {
 
   const save = useMutation({
     mutationFn: async (next: StoreSite) => {
+      // Si controlla anche il sito come lo pulirà il server: un testo che la pulizia allunga oltre
+      // il tetto (il contatore lo segna in rosso) non parte, invece di finire in «Sito salvato!».
       const parsed = storeSiteSchema.safeParse(next);
-      if (!parsed.success) {
-        const problema = parsed.error.issues[0];
+      const controllo = parsed.success ? storeSiteSchema.safeParse(comeLoPulisceIlServer(parsed.data)) : parsed;
+      if (!parsed.success || !controllo.success) {
+        const problema = controllo.error?.issues[0];
         const dove = problema ? doveEilProblema(problema.path, next) : '';
         throw new Error(`${dove ? `${dove}: ` : ''}${problema?.message ?? 'Sito non valido'}`);
       }
