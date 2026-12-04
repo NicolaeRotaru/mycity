@@ -1895,6 +1895,7 @@ export default function CheckoutPage() {
               total={finalTotal}
               isCheckingOut={isCheckingOut}
               paymentMethod={paymentMethod}
+              pickupInStore={pickupInStore}
               disabled={ordineBloccato}
               motivoBlocco={motivoDelBlocco}
               importiLetti={groups.length > 0}
@@ -1954,12 +1955,15 @@ export default function CheckoutPage() {
           // 14/11/2026 (R19-013, giro di correzione) — Sopra il tetto dei contanti, con la carta
           // spenta, la barra diceva ancora «Ordina e paga alla consegna» accanto al motivo per cui non
           // si può: adesso non promette un pagamento che la cassa non accetta.
+          // 04/12/2026 (R07-009) — Col ritiro in negozio non c'è un fattorino: coi contanti si paga al ritiro.
           aria-label={
             contantiFuoriLegge
               ? `Non si può ordinare: sopra ${formatPrice(TETTO_CONTANTI_CENTS / 100)} non si paga in contanti`
-              : paymentMethod === 'card'
-                ? 'Paga con carta e conferma ordine'
-                : 'Ordina e paga alla consegna'
+              : paymentMethod !== 'card' && !pickupInStore
+                ? 'Ordina e paga alla consegna'
+                : paymentMethod === 'card'
+                  ? 'Paga con carta e conferma ordine'
+                  : 'Ordina e paga al ritiro'
           }
           className="flex-1 inline-flex items-center justify-center gap-2 bg-primary-700 hover:bg-primary-800 text-white disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed py-3 rounded-lg font-extrabold text-base transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-2"
         >
@@ -1967,7 +1971,7 @@ export default function CheckoutPage() {
             ? (paymentMethod === 'card' ? 'Apertura…' : 'Elaborazione…')
             : contantiFuoriLegge
               ? 'Non si può ordinare'
-              : (paymentMethod === 'card' ? 'Paga con carta' : 'Ordina e paga alla consegna')}
+              : (paymentMethod === 'card' ? 'Paga con carta' : pickupInStore ? 'Ordina e paga al ritiro' : 'Ordina e paga alla consegna')}
         </button>
       </div>
     </div>

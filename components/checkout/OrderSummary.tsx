@@ -29,6 +29,11 @@ type Props = {
   total: number;
   isCheckingOut: boolean;
   paymentMethod: 'cod' | 'card';
+  /**
+   * 04/12/2026 (R07-009) — «Ritira tu in negozio» scelto. Coi contanti si paga al ritiro, in negozio:
+   * il pulsante e la riga sotto dicevano «paga alla consegna» e «al fattorino quando arriva».
+   */
+  pickupInStore?: boolean;
   /** Disabilita il submit (es. carrello vuoto o articoli senza disponibilità). */
   disabled?: boolean;
   /**
@@ -80,6 +85,7 @@ export function OrderSummary({
   total,
   isCheckingOut,
   paymentMethod,
+  pickupInStore = false,
   disabled = false,
   motivoBlocco = null,
   couponSection,
@@ -201,7 +207,7 @@ export function OrderSummary({
                 riporti una formula inequivocabile. */}
             {paymentMethod === 'card'
               ? `Paga con carta${importiLetti ? ` · ${formatPrice(total)}` : ''}`
-              : `Ordina e paga alla consegna${importiLetti ? ` · ${formatPrice(total)}` : ''}`}
+              : `${pickupInStore ? 'Ordina e paga al ritiro' : 'Ordina e paga alla consegna'}${importiLetti ? ` · ${formatPrice(total)}` : ''}`}
           </span>
         )}
       </button>
@@ -217,7 +223,7 @@ export function OrderSummary({
           ) : (
             <>
               <Banknote size={16} strokeWidth={2.2} className="text-olive-600 shrink-0 mt-0.5" aria-hidden />
-              <span><strong>Non paghi adesso.</strong> Paghi in contanti al fattorino quando arriva.</span>
+              <span><strong>Non paghi adesso.</strong>{pickupInStore ? ' Paghi in negozio quando ritiri la spesa.' : ' Paghi in contanti al fattorino quando arriva.'}</span>
             </>
           )}
         </p>
