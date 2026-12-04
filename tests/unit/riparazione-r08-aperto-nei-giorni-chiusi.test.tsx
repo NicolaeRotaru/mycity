@@ -46,6 +46,10 @@ vi.mock('@/lib/supabase/client', () => ({
 const IMMACOLATA_ALLE_10 = '2026-12-08T09:00:00Z';
 /** Il giorno dopo, stessa ora: il forno è aperto. */
 const GIORNO_DOPO_ALLE_10 = '2026-12-09T09:00:00Z';
+/** Le 00:30 dell'8/12 a Roma: in UTC è ancora il 7. Il giorno si legge all'ora di Roma, non della macchina. */
+const IMMACOLATA_ALLE_0030 = '2026-12-07T23:30:00Z';
+/** Le 00:30 del 9/12 a Roma: in UTC è ancora l'8, il giorno chiuso. */
+const GIORNO_DOPO_ALLE_0030 = '2026-12-08T23:30:00Z';
 
 function orologioA(utc: string) {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -115,6 +119,20 @@ describe.each(SCHEDE)('R08-002 — %s nel giorno chiuso per data', (_nome, sched
 
   it('controprova — il 9/12 alle 10 lo stesso forno è aperto', async () => {
     orologioA(GIORNO_DOPO_ALLE_10);
+    const testo = await nelBrowser(await scheda());
+    expect(testo).toContain('Aperto');
+    expect(testo).not.toContain('Chiuso oggi');
+  });
+
+  it('a mezzanotte vale il giorno di Roma — alle 00:30 dell\'8/12 (in UTC ancora il 7) il forno è già chiuso', async () => {
+    orologioA(IMMACOLATA_ALLE_0030);
+    const testo = await nelBrowser(await scheda());
+    expect(testo, 'alle 00:30 dell\'8/12 a Roma la scheda dice «Aperto»').not.toContain('Aperto');
+    expect(testo).toContain('Chiuso oggi');
+  });
+
+  it('a mezzanotte vale il giorno di Roma — alle 00:30 del 9/12 (in UTC ancora l\'8) il forno è di nuovo aperto', async () => {
+    orologioA(GIORNO_DOPO_ALLE_0030);
     const testo = await nelBrowser(await scheda());
     expect(testo).toContain('Aperto');
     expect(testo).not.toContain('Chiuso oggi');
