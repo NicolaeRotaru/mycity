@@ -1,4 +1,4 @@
-import { eSchemaIndietro, senzaCampi } from '@/lib/db/migrazione-124';
+import { COLONNE_124, eSchemaIndietro, senzaCampi } from '@/lib/db/migrazione-124';
 
 /**
  * IL CODICE DEVE REGGERE ANCHE PRIMA CHE LA MIGRAZIONE 148 SIA APPLICATA.
@@ -72,8 +72,19 @@ export const COLONNE_148 = ['recovered_at'] as const;
  * alla 124. Qui si aggiunge solo il codice del traduttore davanti al database,
  * più il confronto sul testo come rete: i messaggi cambiano fra le versioni.
  */
+function nominaUnaColonnaDella124(errore: NonNullable<ErroreDatabase>): boolean {
+  const t = `${errore.message ?? ''} ${(errore as { details?: unknown }).details ?? ''}`;
+  return COLONNE_124.some((c) => new RegExp(`\\b${c}\\b`).test(t));
+}
+
 export function colonnaNonTrovata(errore: ErroreDatabase, colonne?: readonly string[]): boolean {
   if (!errore) return false;
+  // Senza l'elenco, un PGRST204 su una colonna della 124 (`payout_tentativo`…) non è «colonna mancante»: in
+  // produzione la 124 c'è, e quel codice viene dalla memoria di PostgREST rimasta indietro. Riscrivere senza il
+  // tentativo rimetteva in coda il bonifico della contestazione vinta col numero vecchio, e `bonificoGiaFatto`
+  // registrava quello già stornato: il negozio vinceva e non veniva pagato. Meglio che la scrittura fallisca e
+  // Stripe riprovi. Chi passa l'elenco con una colonna della 124 lo sceglie da sé.
+  if (errore.code === 'PGRST204' && (!colonne || colonne.length === 0) && nominaUnaColonnaDella124(errore)) return false;
   if (eSchemaIndietro(errore)) return true;
   // 5/11/2026 — Con l'elenco delle colonne nuove, un PGRST204 vale solo se nomina una di quelle:
   // un nome scritto male in una scrittura non deve passare per «schema indietro».
