@@ -689,7 +689,12 @@ export function avvisoSullaPubblicazione(
     // 2/12/2026 — La scheda della chat non sa in quale sottocategoria sta il prodotto: se la
     // proposta ne nomina una, il server puo' scrivere un'altra categoria e il database (195)
     // ricontrolla Allergeni e Ingredienti. Meglio un avviso in piu' che un rifiuto dopo Applica.
-    cambiaCategoria: nominaUnaSottocategoria((proposta as { subcategory_name?: unknown }).subcategory_name),
+    // 4/12/2026 — Ma solo insieme a una categoria: senza `category_slug` il server ignora la
+    // sottocategoria (`resolveAiPatch`, lib/products/aiPatch.ts) e non scrive nessuna categoria,
+    // quindi il database non ricontrolla niente. L'avviso spegneva Applica per una modifica buona.
+    cambiaCategoria:
+      Boolean(proposta.category_slug) &&
+      nominaUnaSottocategoria((proposta as { subcategory_name?: unknown }).subcategory_name),
     cambianoAttributi: attributiDiversi(prodotto.attributes, dopo.attributes),
   });
   if (controllo === null) return null;
