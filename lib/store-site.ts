@@ -522,7 +522,10 @@ export function ctaHref(target: CTATarget, storeId: string, site: StoreSite): st
     case 'product':
       return `/product/${target.productId}`;
     case 'category':
-      return `/category/${target.categorySlug}`;
+      // Il pulsante resta nel negozio: /category/<slug> è la pagina di tutta la città, con i
+      // prodotti degli altri negozi, e la vetrina portava via i suoi clienti. Si apre la vetrina
+      // del negozio, con la categoria scritta nell'indirizzo.
+      return `/store/${storeId}?categoria=${encodeURIComponent(target.categorySlug)}`;
     case 'page': {
       const p = pageById(site, target.pageId);
       if (!p) return null;
