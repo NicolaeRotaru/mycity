@@ -50,7 +50,7 @@ const RUOLI_CHE_POSSONO_CHIEDERE = RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO;
 const STATI_CHE_POSSONO_CHIEDERE = ['pending', 'rejected'] as const;
 
 // R04-014 — Un solo controllo della partita IVA, quello dell'approvazione (rifiuta anche «00000000000»).
-import { cosaMancaAlNegozioPerLApprovazione, inUnaFrase, partitaIvaValida } from '@/lib/admin/regole-approvazione';
+import { partitaIvaValida } from '@/lib/admin/regole-approvazione';
 
 const normalizzaPiva = (v: string) => v.replace(/\s+/g, '').toUpperCase().replace(/^IT/, '');
 
@@ -412,7 +412,7 @@ export const PATCH = withAuthRateLimit(
     const admin = getAdminSupabase();
     const { data: attuale, error: errLettura } = await admin
       .from('profiles')
-      .select('role, approval_status, billing_iban, store_name, business_legal_name, business_vat_number, business_address, business_city, business_zip, business_pec, business_sdi, legal_first_name, legal_last_name, legal_fiscal_code, legal_birth_date')
+      .select('role, approval_status, billing_iban, store_name, business_legal_name, business_vat_number, business_address, business_city, business_zip, business_pec, business_sdi')
       .eq('id', user.id)
       .maybeSingle();
     if (errLettura) {
@@ -493,18 +493,9 @@ export const PATCH = withAuthRateLimit(
     if (!ivaPrima) cambiati.push('business_vat_number (prima volta)');
     if (cambiati.length > 0) {
       try {
-        const nome = (attuale as { store_name?: string | null }).store_name ?? 'Un negozio';
-        // R04-015 — Alla prima partita IVA di un negozio in attesa l'avviso dice se si può approvare, come nelle altre due rotte.
-        const ancora = !ivaPrima && att.approval_status === 'pending'
-          ? cosaMancaAlNegozioPerLApprovazione({ ...att, business_vat_number: f.businessVatNumber })
-          : null;
         await notifyAdmins(
           'Dati fiscali del negozio cambiati',
-          ancora === null
-            ? `${nome} ha cambiato: ${cambiati.join(', ')}. Controlla che siano ancora quelli verificati all'approvazione.`
-            : ancora.length === 0
-              ? `${nome} ha inserito la partita IVA: ora ha tutto, si può approvare da Utenti.`
-              : `${nome} ha inserito la partita IVA. Per approvarlo manca ancora ${inUnaFrase(ancora)}: glielo chiede la sua pagina.`,
+          `${(attuale as { store_name?: string | null }).store_name ?? 'Un negozio'} ha cambiato: ${cambiati.join(', ')}. Controlla che siano ancora quelli verificati all'approvazione.`,
           '/admin/users',
         );
       } catch (errore) {
