@@ -26,7 +26,7 @@ import { saveProductVariants, loadProductVariants } from '@/lib/products/persist
 
 const AUTOSAVE_KEY = 'mc_new_product_draft';
 
-type Category = { id: string; name: string; slug: string; parent_id: string | null };
+type Category = { id: string; name: string; slug: string; parent_id: string | null; richiede_dichiarazioni_alimentari?: boolean | null };
 
 type Snapshot = {
   name?: string;
@@ -77,9 +77,12 @@ function NewProductInner() {
   const { data: categories = [], isError: categorieNonLette, isLoading: categorieInLettura, isPending: categorieSenzaDati, fetchStatus: categorieFetchStatus, refetch: rileggiCategorie } = useQuery({
     queryKey: queryKeys.categories.form,
     queryFn: async (): Promise<Category[]> => {
+      // R09-002 — `*` e non i nomi: serve `richiede_dichiarazioni_alimentari` (migrazione 363),
+      // se no sotto una radice con l'obbligo che non si chiama «alimentari» il modulo non mostra
+      // Allergeni e Ingredienti e il database rifiuta. Senza la colonna il modulo usa lo slug.
       const { data, error } = await supabase
         .from('categories')
-        .select('id, name, slug, parent_id')
+        .select('*')
         .order('name');
       if (error) throw error;
       return (data ?? []) as Category[];
