@@ -6,6 +6,14 @@ import { Card } from '@/components/ui/Card';
 import { formatDate } from '@/lib/format';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
 import { usePianoDelNegozio } from '@/components/seller/MenuAccount';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '@/lib/queries/keys';
+import { decidiAccessoArea } from '@/lib/auth/decisione-portiere';
+
+/** L'Aiuto del pannello del negozio: il portiere lo apre solo al negozio approvato (e all'admin). */
+const AIUTO_DEL_PANNELLO = '/seller/help';
+/** I contatti pubblici (modulo, email, WhatsApp): si aprono a tutti, anche al negozio in verifica. */
+const CONTATTI_PUBBLICI = '/contact';
 
 /**
  * L'ABBONAMENTO NELLE IMPOSTAZIONI — 24/11/2026.
@@ -18,6 +26,21 @@ export default function PianoNelProfilo() {
   const { attivo, etichetta } = usePianoDelNegozio();
   const daSistemare = etichetta.tono === 'da_sistemare';
   const Icona = daSistemare ? AlertTriangle : BadgeCheck;
+  // 4/12/2026 — Dal 2/12 il riquadro si vede anche al negozio in verifica («Dati del negozio»), ma il portiere
+  // gli chiude l'Aiuto del pannello e lo rimanda alla pagina d'attesa: per lui il link porta ai contatti.
+  // Il profilo lo legge già la pagina «Dati del negozio» (queryKeys.seller.profile, con ruolo e approvazione):
+  // qui si guarda la sua copia, senza una lettura in più e senza l'ascolto della sessione di useProfile.
+  const { data: profile } = useQuery<{ role?: string | null; is_approved?: boolean | null } | null>({
+    queryKey: queryKeys.seller.profile,
+    enabled: false,
+  });
+  const aiutoAperto =
+    decidiAccessoArea({
+      role: profile?.role === 'seller' || profile?.role === 'admin' ? profile.role : undefined,
+      approved: profile?.is_approved === true,
+      allowed: ['seller', 'admin'],
+      pathname: AIUTO_DEL_PANNELLO,
+    }).azione === 'entra';
 
   const sotto =
     etichetta.tono === 'attivo'
@@ -27,7 +50,9 @@ export default function PianoNelProfilo() {
         ? `Attivo · si rinnova il ${formatDate(attivo.rinnovoIl)}`
         : 'Attivo'
       : daSistemare
-        ? 'Il pagamento non è riuscito: scrivici dall’Aiuto e lo sistemiamo insieme.'
+        ? aiutoAperto
+          ? 'Il pagamento non è riuscito: scrivici dall’Aiuto e lo sistemiamo insieme.'
+          : 'Il pagamento non è riuscito: scrivici e lo sistemiamo insieme.'
         : etichetta.tono === 'nessuno'
           ? 'Foto e video, sito web, social e analisi del business: scegli il piano che fa per te.'
           : 'Qui vedi con quale piano sei.';
@@ -46,10 +71,10 @@ export default function PianoNelProfilo() {
           )}
           <p className={`mt-0.5 text-sm ${daSistemare ? 'font-semibold text-amber-700' : 'text-ink-500'}`}>{sotto}</p>
           <Link
-            href={daSistemare ? '/seller/help' : PERCORSO_ABBONAMENTO}
+            href={daSistemare ? (aiutoAperto ? AIUTO_DEL_PANNELLO : CONTATTI_PUBBLICI) : PERCORSO_ABBONAMENTO}
             className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-700"
           >
-            {daSistemare ? 'Scrivici dall’Aiuto' : pulsante} <ArrowRight size={16} aria-hidden />
+            {daSistemare ? (aiutoAperto ? 'Scrivici dall’Aiuto' : 'Scrivici') : pulsante} <ArrowRight size={16} aria-hidden />
           </Link>
         </div>
       </section>

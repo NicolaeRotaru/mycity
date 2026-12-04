@@ -13,7 +13,7 @@ import { isVerifiedStore } from '@/lib/store-trust';
 import caricatoreFotoRemote from '@/lib/image-loader';
 import { fotoDelNegozio } from '@/lib/media/foto-del-negozio';
 import { coverClassName, socialLinks, badgeLabel } from '@/lib/store-customization';
-import { isOpenNow, streetFromAddress, chiaveDiOggi, type StoreHours } from '@/lib/store-hours';
+import { apertoAdesso, chiusoIlGiorno, streetFromAddress, type StoreHours } from '@/lib/store-hours';
 import { consegnaDellaVetrina, vetrinaChiedeLaVeloce } from '@/lib/promessa-consegna';
 import { useOraDiPiacenza, useVeloceDelNegozio } from '@/components/ui/DeliveryCutoff';
 import type { SectionConfig, SectionContext } from './SectionContext';
@@ -66,9 +66,11 @@ export default function HeroSection({ config, ctx }: { config: SectionConfig<'he
   const media = (Array.isArray(store.store_media) ? store.store_media : []) as StoreMediaItem[];
   const street = streetFromAddress(store.store_address);
   const hours = (store.store_hours ?? {}) as StoreHours;
-  const todayKey = chiaveDiOggi();
   const hasHours = HOUR_KEYS.some((k) => Array.isArray(hours[k]));
-  const openNow = isOpenNow(hours[todayKey]);
+  // R08-002 — Nel giorno che il negozio ha scritto «chiuso» (`store_hours.chiusure`) la pillola dice
+  // «Chiuso oggi», come la scheda Orari e la cassa, anche se l'orario della settimana sarebbe aperto.
+  const chiusoOggi = chiusoIlGiorno(hours);
+  const openNow = apertoAdesso(hours);
   // 30/10/2026 — «Consegna oggi» guardava solo se oggi il negozio aveva un orario: giovedì 29/10
   // alle 20:15 la vetrina di Pane Quotidiano diceva «Chiuso ora» e «Consegna oggi», e il forno
   // aveva chiuso alle 13. Ora lo decide la regola della cassa (`consegnaDellaVetrina`): una fascia
@@ -190,7 +192,7 @@ export default function HeroSection({ config, ctx }: { config: SectionConfig<'he
               }`}
             >
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" aria-hidden />
-              {openNow ? 'Aperto ora' : 'Chiuso ora'}
+              {openNow ? 'Aperto ora' : chiusoOggi ? 'Chiuso oggi' : 'Chiuso ora'}
             </span>
             {consegna && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-olive-700 shadow-warm backdrop-blur-sm">

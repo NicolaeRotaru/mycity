@@ -126,6 +126,17 @@ export default function NewReturnPage() {
   const serveSceltaArticolo = righe.length > 1;
   const articoloMancante = serveSceltaArticolo && !cosaRendo;
   const articoloScelto = serveSceltaArticolo && cosaRendo && cosaRendo !== TUTTO_L_ORDINE ? cosaRendo : undefined;
+  // 4/12/2026 (R08-001) — «Ho cambiato idea» si verifica appena il modulo si apre (e a ogni articolo
+  // scelto), non dopo il clic: su un ordine di pane il motivo era cliccabile, e si spegneva solo dopo
+  // che il cliente l'aveva scelto. Si chiede solo quando il modulo si vede (consegnato, nei 14 giorni,
+  // nessun reso aperto o già rimborsato) e c'è una riga da rendere: senza righe visibili il server,
+  // che le legge con gli stessi permessi del cliente, non ha niente da escludere.
+  const baseDelModulo = order?.delivered_at ?? order?.created_at ?? null;
+  const moduloAperto =
+    !!order?.id && !resoAperto && order.delivery_status === 'DELIVERED' &&
+    (baseDelModulo === null || recessoAperto(baseDelModulo)) &&
+    !percheNonSiChiedeUnAltroReso({ resi: resiRimborsati, pagamento: order.payment_status ?? null });
+  const daVerificare = reason === MOTIVO_RIPENSAMENTO || (moduloAperto && righe.length > 0 && !articoloMancante);
 
   // 12/11/2026 (R07-002) — «Ho cambiato idea» non vale quando tutti i prodotti
   // dell'ordine sono esclusi dal recesso (pane, freschi, su ordinazione). Il server
@@ -159,7 +170,7 @@ export default function NewReturnPage() {
     !!chiaveRipensamento && reason === MOTIVO_RIPENSAMENTO && !!domandeCadute[chiaveRipensamento] &&
     !(chiaveRipensamento in esitiRipensamento);
   useEffect(() => {
-    if (!chiaveRipensamento || reason !== MOTIVO_RIPENSAMENTO || ripensamentoChiestoPer === chiaveRipensamento) return;
+    if (!chiaveRipensamento || !daVerificare || ripensamentoChiestoPer === chiaveRipensamento) return;
     if (chiaveRipensamento in esitiRipensamento) return;
     setRipensamentoChiestoPer(chiaveRipensamento);
     const chiave = chiaveRipensamento;
@@ -184,7 +195,7 @@ export default function NewReturnPage() {
         caduta();
       }
     })();
-  }, [chiaveRipensamento, order?.id, articoloScelto, reason, ripensamentoChiestoPer, esitiRipensamento]);
+  }, [chiaveRipensamento, order?.id, articoloScelto, daVerificare, ripensamentoChiestoPer, esitiRipensamento]);
   useEffect(() => {
     if (rifiutoRipensamento && reason === MOTIVO_RIPENSAMENTO) setReason('');
   }, [rifiutoRipensamento, reason]);
