@@ -227,6 +227,11 @@ export type OrdineDelPannello = {
   payment_status?: string | null;
   /** Collaudo K04 — c'è un reso o un reclamo aperto nelle tabelle (la pagina lo legge a parte). */
   pratica_aperta?: boolean;
+  /**
+   * R06-001 — la lettura di resi e reclami è caduta: non si sa se c'è una pratica aperta. Il contante
+   * resta fermo come con un reclamo, ma con la sua etichetta: è un controllo non riuscito, non un reclamo.
+   */
+  pratiche_non_lette?: boolean;
 };
 
 /**
@@ -253,6 +258,7 @@ export function gruppoDelPannello(o: OrdineDelPannello): { gruppo: GruppoDelPann
     case 'HELD':
       // Contanti con la rimessa confermata: li versa Nicola a mano. Carta: li paga il giro.
       if (contanti && fermoPerReclamo(o)) return { gruppo: 'in_sospeso', etichetta: 'Fermo: reclamo o contestazione' };
+      if (contanti && o.pratiche_non_lette === true) return { gruppo: 'in_sospeso', etichetta: 'Fermo: resi e reclami non letti' };
       return contanti ? { gruppo: 'da_versare', etichetta: 'Da versare' } : { gruppo: 'in_sospeso', etichetta: 'In sospeso' };
     case 'PENDING_SELLER_ONBOARDING':
     case 'PROCESSING':

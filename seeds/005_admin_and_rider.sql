@@ -1,6 +1,7 @@
 -- Seed 005: promuove il titolare del marketplace ad admin + crea un rider demo
 --
--- Idempotente. Cancella eventuali tentativi precedenti per partire pulito.
+-- Idempotente: crea solo quello che manca e non cancella niente (4/12/2026, R06: prima cancellava
+-- il rider demo per ricrearlo, e con lui le sue quadrature dei contanti e il fattorino dei suoi ordini).
 --
 -- 26/11/2026 — L'email del titolare non sta piu' nel codice (il deposito e' pubblico):
 -- la semina la legge dall'impostazione mycity.email_titolare. Senza, il rider demo
@@ -31,13 +32,18 @@ BEGIN
   END IF;
 
   ----------------------------------------------------------------
-  -- 2) Cleanup: rimuovi eventuali tentativi precedenti rotti
+  -- 2) Niente cancellazioni: cancellare il rider demo si portava via le sue quadrature
+  --    dei contanti (cod_reconciliations CASCADE) e lo staccava dai suoi ordini (SET NULL).
+  --    I token NULL di un rider gia' presente li ripara il punto 5. La mail in mano a un
+  --    altro utente si guarda a mano.
   ----------------------------------------------------------------
-  DELETE FROM auth.users
-  WHERE id = rider_uuid OR email = rider_email;
+  IF EXISTS (SELECT 1 FROM auth.users WHERE email = rider_email AND id <> rider_uuid) THEN
+    RAISE EXCEPTION 'Semina 005: % e'' di un altro utente, non di %: controlla a mano (la semina non cancella)',
+      rider_email, rider_uuid;
+  END IF;
 
   ----------------------------------------------------------------
-  -- 3) Crea il rider demo con tutti i campi auth richiesti
+  -- 3) Crea il rider demo con tutti i campi auth richiesti (se manca)
   --    (token NULL fanno fallire il sign-in con "Database error querying schema")
   ----------------------------------------------------------------
   INSERT INTO auth.users (
@@ -78,20 +84,21 @@ BEGIN
     NULL,
     '', NULL,
     false
-  );
+  )
+  ON CONFLICT (id) DO NOTHING;
 
-  -- Identita' auth (richiesta dalle versioni recenti di GoTrue)
+  -- Identita' auth (richiesta dalle versioni recenti di GoTrue), se manca
   INSERT INTO auth.identities (
     id, provider_id, user_id, identity_data, provider,
     last_sign_in_at, created_at, updated_at
-  ) VALUES (
+  ) SELECT
     gen_random_uuid(),
     rider_uuid::text,
     rider_uuid,
     jsonb_build_object('sub', rider_uuid::text, 'email', rider_email, 'email_verified', true, 'phone_verified', false),
     'email',
     now(), now(), now()
-  )
+  WHERE NOT EXISTS (SELECT 1 FROM auth.identities WHERE user_id = rider_uuid AND provider = 'email')
   ON CONFLICT DO NOTHING;
 
   ----------------------------------------------------------------
