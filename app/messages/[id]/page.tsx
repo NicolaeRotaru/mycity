@@ -458,8 +458,13 @@ export default function ConversationThreadPage(props: { params: Promise<{ id: st
           <div ref={scrollEndRef} />
         </RegistroDelFilo>
 
-        {/* INPUT */}
-        <form onSubmit={handleSend} className="border-t bg-white p-3 flex items-center gap-2">
+        {/* INPUT
+            4/12/2026 (R09-001) — SUL TELEFONO IL CAMPO E «INVIA» STAVANO SOTTO IL BORDO DELLO SCHERMO.
+            Il riquadro è alto `100dvh-160px`, ma sopra ha la barra in alto e il menu dell'area account:
+            a 390×844 il campo finiva a y=936, su uno schermo alto 844, e la pagina non scorreva da sola.
+            `sticky bottom-0` tiene il modulo dentro lo schermo qualunque cosa ci sia sopra; il margine
+            sotto scavalca la barra gestuale dell'iPhone (contato solo qui: `bottom` resta 0). */}
+        <form onSubmit={handleSend} className="sticky bottom-0 z-10 border-t bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] flex items-center gap-2">
           <input
             type="text"
             value={text}
