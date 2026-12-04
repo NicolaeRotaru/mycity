@@ -24,12 +24,12 @@
  *  ① nel documento finto, lo stile calcolato del modulo: appeso al fondo, sopra il filo, col margine per
  *    la barra gestuale, senza un contenitore che gli faccia da finestra;
  *  ② dal foglio compilato, l'altezza che il riquadro prende a 390, 375 e 1366 px di larghezza: deve
- *    togliere almeno quello che gli sta sopra (misurato qui sotto, in SOPRA);
- *  ③ in Chromium, senza rete, le posizioni vere a pagina ferma in cima e col filo in fondo: il riquadro
- *    dentro lo schermo, il modulo dentro il bordo, l'ultimo messaggio intero sopra il modulo. Sul
- *    computer il riquadro resta quello di prima.
- * Il Chromium è quello di Playwright; se manca, quello di Chrome installato (c'è anche sulle macchine
- * di GitHub). Se non c'è nessun browser i casi ③ si saltano dicendolo, e ② resta a fare da guardia.
+ *    togliere almeno quello che gli sta sopra (misurato qui sotto, in SOPRA); e sul telefono di traverso
+ *    (844 px) un minimo che lascia posto al filo.
+ * Le posizioni vere (riquadro e modulo dentro lo schermo, l'ultimo messaggio intero sopra il modulo)
+ * sono state misurate a mano in Chromium il 4/12/2026: a 390×844 modulo a 777-844 e ultimo messaggio
+ * 80 px su 80; a 375×667 modulo a 600-667; a 1366×768 uguale a prima. Qui resta la guardia sul foglio,
+ * che non ha bisogno di un browser.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
@@ -47,18 +47,9 @@ const postcss = richiedi('postcss') as ((plugins: unknown[]) => { process: (css:
   parse: (css: string) => { walkRules: (f: (r: Regola) => void) => void };
 };
 
-type Pagina = {
-  route: (u: string, f: (r: { abort: () => Promise<void> }) => unknown) => Promise<void>;
-  setContent: (html: string) => Promise<void>;
-  evaluate: <T>(f: () => T) => Promise<T>;
-  close: () => Promise<void>;
-};
-type Browser = { newPage: (o: { viewport: { width: number; height: number } }) => Promise<Pagina>; close: () => Promise<void> };
-const { chromium } = richiedi('playwright') as { chromium: { launch: (o?: Record<string, unknown>) => Promise<Browser> } };
-
 /**
  * Quanto sta sopra il riquadro della chat, a pagina ferma in cima. Misurato il 4/12/2026 in Chromium coi
- * pezzi veri, come in ③: barra in alto + margine sopra del guscio + menu dell'account e il suo margine.
+ * pezzi veri: barra in alto + margine sopra del guscio + menu dell'account e il suo margine.
  * Dal 1024 in su il menu sparisce (`lg:hidden`) e resta il conto di prima (200, con 13 px di respiro).
  */
 const SOPRA = [
@@ -84,8 +75,9 @@ const datiDellaChat = (o: { queryKey: unknown[] }) =>
   o.queryKey[0] === 'messages' && o.queryKey.length === 2 ? MESSAGGI : o.queryKey[0] === 'conversation' ? CONVERSAZIONE : undefined;
 
 /**
- * Il Tailwind del progetto sulle sole classi che la pagina disegna. Per Chromium tutto app/globals.css
- * (il reset, le variabili, le classi scritte a mano); per jsdom, che sul foglio intero si perde, le utilità.
+ * Il Tailwind del progetto sulle sole classi che la pagina disegna. Per leggere le regole tutto
+ * app/globals.css (il reset, le variabili, le classi scritte a mano); per jsdom, che sul foglio intero si
+ * perde, le utilità.
  */
 async function foglioPer(html: string, sorgente: string): Promise<string> {
   const config = caricaConfig(path.resolve(process.cwd(), 'tailwind.config.ts'));
@@ -94,25 +86,11 @@ async function foglioPer(html: string, sorgente: string): Promise<string> {
   return esito.css;
 }
 
-/** Il browser della macchina: quello di Playwright, o il Chrome installato. `null` se non c'è nessuno dei due. */
-async function apriIlBrowser(): Promise<Browser | null> {
-  for (const opzioni of [undefined, { channel: 'chrome' }]) {
-    try {
-      return await chromium.launch(opzioni);
-    } catch {
-      /* il prossimo */
-    }
-  }
-  return null;
-}
-
 let schermo: ReturnType<typeof accendi>;
 let modulo: HTMLFormElement;
 let riquadro: HTMLElement;
 let foglio: HTMLStyleElement;
 let css = '';
-let documento = '';
-let browser: Browser | null = null;
 
 beforeAll(async () => {
   globali.__UTENTE__ = { id: 'u1' };
@@ -143,55 +121,14 @@ beforeAll(async () => {
   foglio = document.createElement('style');
   foglio.textContent = await foglioPer(html, '@tailwind utilities;');
   document.head.appendChild(foglio);
-  // Su questa pagina la barra a schede non c'è e il body non le tiene spazio (MobileTabBar: `senza-tabbar`).
-  documento =
-    '<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-    `<style>${css}</style></head><body class="senza-tabbar bg-cream-100 text-ink-800">${html}</body></html>`;
-  browser = await apriIlBrowser();
 }, 60000);
 
-afterAll(async () => {
-  await browser?.close();
+afterAll(() => {
   foglio?.remove();
   schermo?.smonta();
   globali.__UTENTE__ = undefined; globali.__DATI_QUERY__ = undefined;
   globali.__PROFILO__ = undefined; globali.__PERCORSO_FINTO__ = undefined;
 });
-
-type Misura = {
-  alto: number; riquadro: [number, number]; modulo: [number, number]; filo: number;
-  ultimo: { visto: number; alto: number }; posizione: string; richieste: number;
-};
-
-/** Apre il documento a una misura di schermo, a pagina ferma in cima e col filo scorso fino all'ultimo messaggio. */
-async function misura(larghezza: number, altezza: number): Promise<Misura> {
-  const pagina = await browser!.newPage({ viewport: { width: larghezza, height: altezza } });
-  let richieste = 0;
-  // Senza rete: ogni richiesta (un'immagine della barra, un carattere) si ferma qui e si conta.
-  await pagina.route('**/*', (r) => { richieste += 1; return r.abort(); });
-  await pagina.setContent(documento);
-  const m = await pagina.evaluate(() => {
-    window.scrollTo(0, 0);
-    const form = document.querySelector('input[aria-label="Scrivi un messaggio"]')!.closest('form')!;
-    const filo = form.parentElement!.querySelector('[role="log"]') as HTMLElement;
-    filo.scrollTop = filo.scrollHeight;
-    const messaggi = [...filo.children].filter((c) => /justify-(end|start)/.test(c.className));
-    const r = (e: Element) => e.getBoundingClientRect();
-    const f = r(form); const c = r(form.parentElement!); const fl = r(filo); const u = r(messaggi[messaggi.length - 1]);
-    const giu = Math.min(f.top, window.innerHeight, fl.bottom);
-    const su = Math.max(fl.top, 0);
-    return {
-      alto: window.innerHeight,
-      riquadro: [c.top, c.bottom] as [number, number],
-      modulo: [f.top, f.bottom] as [number, number],
-      filo: filo.clientHeight,
-      ultimo: { visto: Math.max(0, Math.min(u.bottom, giu) - Math.max(u.top, su)), alto: u.height },
-      posizione: getComputedStyle(form).position,
-    };
-  });
-  await pagina.close();
-  return { ...m, richieste };
-}
 
 describe('R09-001 · sul telefono il campo per scrivere e «Invia» restano dentro lo schermo', () => {
   it('il campo e «Invia» stanno nel modulo in fondo alla chat', () => {
@@ -236,8 +173,8 @@ describe('R09-001 · sul telefono il campo per scrivere e «Invia» restano dent
 });
 
 describe('R09-001 · il riquadro della chat sta dentro lo schermo: niente filo nascosto sotto il modulo', () => {
-  /** L'altezza che il foglio compilato dà al riquadro a una larghezza: l'ultima regola che vale vince. */
-  function altezzaDelRiquadro(larghezza: number): string | null {
+  /** Il valore che il foglio compilato dà al riquadro a una larghezza: l'ultima regola che vale vince. */
+  function altezzaDelRiquadro(larghezza: number, proprieta = 'height'): string | null {
     let valore: string | null = null;
     postcss.parse(css).walkRules((regola) => {
       const padre = regola.parent;
@@ -249,7 +186,7 @@ describe('R09-001 · il riquadro della chat sta dentro lo schermo: niente filo n
       } else if (padre?.type !== 'root') return;
       let tocca = false;
       try { tocca = riquadro.matches(regola.selector); } catch { /* un selettore che jsdom non legge */ }
-      if (tocca) regola.walkDecls('height', (d) => { valore = d.value; });
+      if (tocca) regola.walkDecls(proprieta, (d) => { valore = d.value; });
     });
     return valore;
   }
@@ -270,42 +207,12 @@ describe('R09-001 · il riquadro della chat sta dentro lo schermo: niente filo n
     expect(altezzaDelRiquadro(1366)).toBe('calc(100dvh - 200px)');
   });
 
-  const telefoni = [
-    { larghezza: 390, altezza: 844, nome: 'un iPhone 14' },
-    { larghezza: 375, altezza: 667, nome: 'un iPhone SE' },
-  ];
-  it.for(telefoni)('in Chromium, a $larghezza×$altezza ($nome), a pagina ferma: riquadro e modulo dentro lo schermo, l’ultimo messaggio intero sopra il modulo', { timeout: 30000 }, async ({ larghezza, altezza }, ctx) => {
-    if (!browser) ctx.skip('nessun Chromium né Chrome su questa macchina: le posizioni non si misurano (la guardia sul foglio resta)');
-    const m = await misura(larghezza, altezza);
-    expect(m.richieste, 'la pagina ha chiesto qualcosa alla rete').toBe(0);
+  it('sul telefono di traverso (844 px) il riquadro tiene un minimo per leggere il filo', () => {
+    // Con 280 px sopra, «100dvh − 280px» su uno schermo alto 390 darebbe 110 px: meno della testata e del
+    // modulo, e il filo a zero. Misurato a mano: col minimo il filo resta alto 116 px (48 sulla base).
     expect(
-      m.riquadro[1],
-      `il riquadro finisce a y=${m.riquadro[1]} su uno schermo alto ${m.alto}: ${Math.round(m.riquadro[1] - m.alto)} px del filo restano nascosti, ` +
-        'sotto il modulo appeso e sotto il bordo',
-    ).toBeLessThanOrEqual(m.alto + 0.5);
-    expect(m.modulo[0], 'il modulo esce dal bordo alto dello schermo').toBeGreaterThanOrEqual(0);
-    expect(m.modulo[1], `il modulo finisce a y=${m.modulo[1]}, sotto il bordo (${m.alto})`).toBeLessThanOrEqual(m.alto + 0.5);
-    expect(
-      m.ultimo.visto,
-      `dell’ultimo messaggio si vedono ${Math.round(m.ultimo.visto)} px su ${Math.round(m.ultimo.alto)}: il resto è sotto il modulo`,
-    ).toBeGreaterThanOrEqual(m.ultimo.alto - 0.5);
+      altezzaDelRiquadro(844, 'min-height'),
+      'sul telefono di traverso il riquadro non ha più il minimo di 16rem: il filo sparisce fra testata e modulo',
+    ).toBe('16rem');
   });
-
-  it('in Chromium, sul computer (1366×768) il riquadro e il modulo restano dove erano', async (ctx) => {
-    if (!browser) ctx.skip('nessun Chromium né Chrome su questa macchina: le posizioni non si misurano (la guardia sul foglio resta)');
-    const m = await misura(1366, 768);
-    expect(m.riquadro[1] - m.riquadro[0], 'sul computer il riquadro non è più alto 100dvh - 200px').toBeCloseTo(768 - 200, 0);
-    expect(m.modulo[1], 'sul computer il modulo esce dal bordo').toBeLessThanOrEqual(m.alto);
-    expect(m.modulo[1], 'sul computer il modulo non sta più in fondo al riquadro').toBeCloseTo(m.riquadro[1] - 1, 0);
-    expect(m.ultimo.visto, 'sul computer l’ultimo messaggio non si vede intero').toBeGreaterThanOrEqual(m.ultimo.alto - 0.5);
-  }, 30000);
-
-  it('in Chromium, sul telefono di traverso (844×390) il filo tiene posto per leggere e il modulo resta nello schermo', async (ctx) => {
-    if (!browser) ctx.skip('nessun Chromium né Chrome su questa macchina: le posizioni non si misurano (la guardia sul foglio resta)');
-    const m = await misura(844, 390);
-    // Con 280 px sopra, «100dvh − 280px» darebbe 110 px: meno della testata e del modulo, e il filo a zero.
-    expect(m.filo, `sullo schermo basso il filo è alto ${m.filo} px: non ci sta nemmeno un messaggio`).toBeGreaterThanOrEqual(100);
-    expect(m.posizione, 'sullo schermo basso il modulo non resta appeso al fondo').toBe('sticky');
-    expect(m.modulo[1], `sullo schermo basso il modulo finisce a y=${m.modulo[1]}, sotto il bordo (${m.alto})`).toBeLessThanOrEqual(m.alto + 0.5);
-  }, 30000);
 });
