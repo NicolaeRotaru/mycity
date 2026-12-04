@@ -104,6 +104,8 @@ const MONDO: Mondo = {
   },
   stories: { 'negozio-1/storia.mp4': Buffer.from('una storia') },
   reviews: {},
+  // Il secchio chiuso delle foto dei resi (migrations/500): la copia lo prende per nome, anche vuoto.
+  returns: {},
   'kyc-docs': { 'utente-1/id_front.jpg': Buffer.from('CARTA D IDENTITA') },
 };
 

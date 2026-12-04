@@ -45,12 +45,13 @@
   notturna dal 31/8/2026. Non sono le foto: è la lista di quali file
   esistevano, con che nome e in che secchio — la mappa per sapere cosa manca
 - **File delle foto** (secchi pubblici `products` — prodotti e loghi dei
-  negozi —, `stories`, `reviews`): dal 1/11/2026 **nella copia notturna**,
+  negozi —, `stories`, `reviews`, più il secchio chiuso `returns` — le foto
+  dei resi, che si copia solo con la chiave di servizio): dal 1/11/2026 **nella copia notturna**,
   scaricati dall'API Storage di Supabase da `scripts/copia-foto.mjs` e cifrati
   accanto al database (`mycity-foto_<data>.tar.gpg`, fra gli artefatti come il
   database ma in un caricamento suo, `backup-foto-<corsa>`, 30 giorni). Passano
-  solo i secchi `pubblico: true` di `lib/storage/regole-secchi.ts`: `kyc-docs`,
-  `cod-proof`, `invoices` **mai**. Serve **un** segreto, gratis:
+  i secchi `pubblico: true` di `lib/storage/regole-secchi.ts` e, per nome,
+  `returns`: `kyc-docs`, `cod-proof`, `invoices` **mai**. Serve **un** segreto, gratis:
   `SUPABASE_SERVICE_ROLE_KEY`. Finché manca, ogni notte il passo «Copia le foto
   accanto al database» è **rosso** e apre **una volta** la segnalazione «Le
   foto non sono nella copia di sicurezza (il database sì)», senza un commento
@@ -144,7 +145,7 @@ Dove trovi `SUPABASE_DB_URL`:
 | Cosa | Copiata? | Dove |
 |---|---|---|
 | L'**elenco** dei file (nome, secchio, data, proprietario) | ✅ sì, ogni notte | `mycity-elenco-foto_<data>.dump.gpg`, cifrato, insieme al database |
-| I **file** dei secchi pubblici (`products`, `stories`, `reviews`) | ✅ sì, ogni notte — **appena c'è il segreto `SUPABASE_SERVICE_ROLE_KEY`** | `mycity-foto_<data>.tar.gpg`, cifrato, fra gli artefatti (`backup-foto-<corsa>`, 30 giorni) |
+| I **file** dei secchi pubblici (`products`, `stories`, `reviews`) e delle foto dei resi (`returns`, secchio chiuso) | ✅ sì, ogni notte — **appena c'è il segreto `SUPABASE_SERVICE_ROLE_KEY`** | `mycity-foto_<data>.tar.gpg`, cifrato, fra gli artefatti (`backup-foto-<corsa>`, 30 giorni) |
 | I file di `kyc-docs` (documenti d'identità) | ❌ mai, per scelta di privacy | — |
 | I file di `invoices` e `cod-proof` | ❌ no, finché non si decide (GDPR) | — |
 | Copia delle foto **fuori da GitHub** (rclone, secchio a pagamento) | ❌ spenta | serve un secchio di destinazione e le sue chiavi (sotto) |
@@ -220,7 +221,7 @@ qualche euro al mese: **la decide Nicola.**
 |---|---|---|
 | `STORAGE_SYNC_SOURCE` | il remote rclone del fornitore (finisce con `:`) | `supabase:` |
 | `STORAGE_SYNC_DEST` | il remote rclone di destinazione | `b2:mycity-foto` |
-| `STORAGE_SYNC_BUCKETS` | quali secchi copiare (facoltativa) | `products stories reviews` |
+| `STORAGE_SYNC_BUCKETS` | quali secchi copiare (facoltativa) | `products stories reviews returns` |
 | `STORAGE_SYNC_STORICO` | dove finiscono i file spariti dall'origine (facoltativa) | `b2:mycity-foto-storico` |
 
 > ⚠️ **I secchi da creare sono due, non uno.** Le foto vive vanno nella
