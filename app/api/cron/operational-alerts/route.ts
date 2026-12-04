@@ -594,6 +594,59 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     });
   }
 
+  // 8b-bis) R04-002 — L'ORDINE PAGATO CON LA CARTA, ANNULLATO E MAI RIMBORSATO.
+  //     Il giro degli ordini scaduti che muore prima del rimborso, il rimborso «non ritentabile», l'avviso
+  //     agli amministratori che non si scrive: in tutti questi casi l'ordine resta annullato e pagato, e
+  //     nessun giro lo riprende (quello degli scaduti cerca solo NEW). Come al punto 11, il controllo si fa
+  //     sullo STATO: annullato da più di 30 minuti, carta pagata, rimborsato meno del totale sulla carta
+  //     (`total_price`, lo stesso tetto di `accumula_rimborso`). Un annullato senza l'ora dell'annullo conta
+  //     dalla nascita. Una volta al giorno per ordine, finché non è rimborsato.
+  const { data: annullatiPagati, error: errAnnullatiPagati } = await admin
+    .from('orders')
+    .select('id, total_price, refunded_amount_cents, canceled_at, profiles!orders_seller_id_fkey(store_name)')
+    .eq('payment_method', 'card')
+    .in('payment_status', ['PAID', 'PARTIALLY_REFUNDED'])
+    .eq('delivery_status', 'CANCELED')
+    .or(`canceled_at.lt.${thirtyMinAgo},and(canceled_at.is.null,created_at.lt.${thirtyMinAgo})`)
+    .order('canceled_at', { ascending: false, nullsFirst: false })
+    .limit(50);
+  if (errAnnullatiPagati) controlliSaltati.push('ordini annullati e non rimborsati');
+  for (const o of annullatiPagati ?? []) {
+    const r = o as { id: string; total_price?: number | string | null; refunded_amount_cents?: number | string | null; profiles?: { store_name?: string } | null };
+    const totaleCents = Math.round(Number(r.total_price ?? 0) * 100);
+    const rimborsatoCents = Math.max(0, Math.round(Number(r.refunded_amount_cents ?? 0)) || 0);
+    if (!Number.isFinite(totaleCents) || rimborsatoCents >= totaleCents) continue;
+    alerts.push({
+      key: `ANNULLATO_NON_RIMBORSATO|${r.id}`,
+      type: 'ANNULLATO_NON_RIMBORSATO',
+      detail: `Ordine #${r.id.slice(0, 8)} da ${r.profiles?.store_name ?? 'unknown'}: pagato con la carta e annullato, ma rimborsati solo ${formatPriceFromCents(rimborsatoCents)} su ${formatPriceFromCents(totaleCents)}. Controlla su Stripe e rimborsa il resto a mano.`,
+      url: `/admin/orders/${r.id}`,
+      unaVoltaAlGiorno: true,
+    });
+  }
+
+  // 8b-ter) R04-002 — LO STORNO DEL BONIFICO AL NEGOZIO NON RIUSCITO (REVERSAL_FAILED).
+  //     Il cliente ha avuto i soldi, dal negozio non sono rientrati: l'avviso nasce una volta sola nel
+  //     momento dello storno, e se non si scrive non lo sa nessuno. Si guarda lo stato, una volta al giorno
+  //     per ordine, finché qualcuno non lo recupera.
+  const { data: stornoFallito, error: errStornoFallito } = await admin
+    .from('orders')
+    .select('id, reversal_error, profiles!orders_seller_id_fkey(store_name)')
+    .eq('payout_status', 'REVERSAL_FAILED')
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (errStornoFallito) controlliSaltati.push('storni dei bonifici non riusciti');
+  for (const o of stornoFallito ?? []) {
+    const r = o as { id: string; reversal_error?: string | null; profiles?: { store_name?: string } | null };
+    alerts.push({
+      key: `STORNO_FALLITO|${r.id}`,
+      type: 'STORNO_FALLITO',
+      detail: `Ordine #${r.id.slice(0, 8)}: lo storno del bonifico a ${r.profiles?.store_name ?? 'il negozio'} non è riuscito${r.reversal_error ? ` (${r.reversal_error.slice(0, 120)})` : ''}. Il cliente è stato rimborsato, la quota del negozio va ripresa a mano: guarda prima su Stripe (Connect → il bonifico → Storni).`,
+      url: `/admin/orders/${r.id}`,
+      unaVoltaAlGiorno: true,
+    });
+  }
+
   // 8c) GLI EVENTI STRIPE RIMASTI A META'  (22/8/2026)
   //
   // Ogni evento di Stripe viene scritto in `stripe_event_log` e marcato

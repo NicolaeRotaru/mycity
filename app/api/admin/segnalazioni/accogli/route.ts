@@ -52,9 +52,15 @@ async function nascondiORimetti(
     : { nascosta_il: null, nascosta_da: null, motivo_nascosta: null };
   // «recensione» vale per due tabelle (prodotti e negozi): si prova la prima, poi la seconda.
   for (const tabella of ['reviews', 'store_reviews'] as const) {
+    // R04-009 — «togli» scrive solo dove nascosta_il è ancora vuoto: un secondo «togli» non riscrive la data
+    // né rimanda l'avviso all'autore. «rimetti» non ha filtro.
     const { data, error } = tabella === 'reviews'
-      ? await admin.from('reviews').update(patch).eq('id', recensioneId).select('id, user_id, product_id')
-      : await admin.from('store_reviews').update(patch).eq('id', recensioneId).select('id, user_id, store_id');
+      ? await (nascondi
+        ? admin.from('reviews').update(patch).eq('id', recensioneId).is('nascosta_il', null)
+        : admin.from('reviews').update(patch).eq('id', recensioneId)).select('id, user_id, product_id')
+      : await (nascondi
+        ? admin.from('store_reviews').update(patch).eq('id', recensioneId).is('nascosta_il', null)
+        : admin.from('store_reviews').update(patch).eq('id', recensioneId)).select('id, user_id, store_id');
     if (error && colonnaNonTrovata(error, COLONNE_NASCOSTA)) {
       logger.warn('[segnalazioni] recensione non nascosta: manca la migrazione 999zo', { recensione: recensioneId });
       return NextResponse.json(
@@ -67,7 +73,14 @@ async function nascondiORimetti(
       return ApiErrors.internal(nascondi ? 'Non sono riuscito a nascondere la recensione' : 'Non sono riuscito a rimettere visibile la recensione');
     }
     const riga = ((data ?? []) as RigaRecensione[])[0];
-    if (!riga) continue;
+    if (!riga) {
+      if (nascondi) {
+        // Nessuna riga toccata: o non è in questa tabella, o è già nascosta (niente nuova data, niente nuovo avviso).
+        const { data: esiste } = await admin.from(tabella).select('id').eq('id', recensioneId).maybeSingle();
+        if (esiste) return NextResponse.json({ ok: true, recensione: recensioneId, nascosta: true, giaNascosta: true }, { status: 200 });
+      }
+      continue;
+    }
     logger.info('[segnalazioni] recensione ' + (nascondi ? 'nascosta' : 'rimessa visibile'), { recensione: riga.id, tabella, admin: adminId });
     const link = riga.product_id ? `/product/${riga.product_id}` : riga.store_id ? `/store/${riga.store_id}` : null;
     let autoreAvvisato = false;

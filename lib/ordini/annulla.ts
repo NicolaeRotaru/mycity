@@ -602,12 +602,10 @@ export async function annullaERimborsa(
   if (merceUscita) {
     logger.info('[annullaERimborsa] merce gia uscita dal negozio: non torna a scaffale', { orderId: order.id });
   } else {
-    try {
-      const { error: errScaffale } = await admin.rpc('restore_stock_for_order', { p_order_id: order.id });
-      if (errScaffale) throw new Error(errScaffale.message);
-    } catch (err) {
+    const merceNonTornata = await rimettiLaMerceDellAnnullo(admin, order.id);
+    if (merceNonTornata !== null) {
       logger.error('[annullaERimborsa] merce non rimessa a scaffale dopo l annullo', {
-        orderId: order.id, err: err instanceof Error ? err.message : err,
+        orderId: order.id, err: merceNonTornata,
       });
       try {
         await notifyAdmins(
@@ -644,6 +642,21 @@ export async function annullaERimborsa(
   if (giro?.avviso) await avvisaLaCampanellaDelCarrello(admin, order.user_id, giro.avviso, come);
 
   return { ok: true, refundId: null, ...(creditoNonTornato > 0 ? { creditoNonTornatoCents: creditoNonTornato } : {}) };
+}
+
+/**
+ * R04-012 — LA MERCE DELL'ORDINE ANNULLATO TORNA A SCAFFALE: un passo solo per l'annullo (`annullaERimborsa`)
+ * e per il giro degli ordini scaduti (app/api/cron/expire-stale-orders), che prima ne avevano una copia
+ * ciascuno. Non lancia mai: risponde null se la merce è tornata, il motivo se no. Come dirlo lo decide chi
+ * chiama (l'annullo avvisa subito gli amministratori, il giro lo mette nel suo avviso unico per ordine).
+ */
+export async function rimettiLaMerceDellAnnullo(admin: SupabaseClient, orderId: string): Promise<string | null> {
+  try {
+    const { error } = await admin.rpc('restore_stock_for_order', { p_order_id: orderId });
+    return error ? error.message : null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }
 
 /**

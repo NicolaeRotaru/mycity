@@ -2155,7 +2155,10 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit(
             // R03-003 — un rifiuto di Resend non lancia: si legge l'esito (lib/stripe/webhook/posta-non-partita.ts).
             // R03-002 — se Resend la rifiuta, l'email entra in coda e il giro send-emails la rimanda.
             const esito = await sendEmail({ to: sellerEmail, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale', rimandaA: c.sellerId });
-            await avvisaSeLaPostaNonParte('email «Nuovo ordine» al negozio', { orderId: c.orderId, sellerId: c.sellerId }, segnaLaCodaSeLaPostaESpenta(esito, c.sellerId));
+            // 4/12/2026 — Con la posta spenta la campanella scrive già «l'email «…»» intorno al nome:
+            // lì va solo «Nuovo ordine», o usciva «l'email «email «Nuovo ordine» al negozio»».
+            const cosa = !esito.ok && 'skipped' in esito ? 'Nuovo ordine' : 'email «Nuovo ordine» al negozio';
+            await avvisaSeLaPostaNonParte(cosa, { orderId: c.orderId, sellerId: c.sellerId }, segnaLaCodaSeLaPostaESpenta(esito, c.sellerId));
             await avvisaSeLaPostaESpenta(c.orderId, esito);
           } catch (e) {
             logger.warn('[cod] email nuovo ordine al venditore fallita', { orderId: c.orderId, e });

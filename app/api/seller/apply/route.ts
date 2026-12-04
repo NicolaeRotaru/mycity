@@ -49,23 +49,8 @@ export const runtime = 'nodejs';
 const RUOLI_CHE_POSSONO_CHIEDERE = RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO;
 const STATI_CHE_POSSONO_CHIEDERE = ['pending', 'rejected'] as const;
 
-/**
- * Partita IVA italiana: 11 cifre, l'ultima è il carattere di controllo. Il
- * controllo prende gli errori di battitura, che sono quasi tutti quelli veri.
- */
-function partitaIvaValida(piva: string): boolean {
-  if (!/^[0-9]{11}$/.test(piva)) return false;
-  let somma = 0;
-  for (let i = 0; i < 10; i++) {
-    let c = Number(piva[i]);
-    if (i % 2 === 1) {
-      c *= 2;
-      if (c > 9) c -= 9;
-    }
-    somma += c;
-  }
-  return (10 - (somma % 10)) % 10 === Number(piva[10]);
-}
+// R04-014 — Un solo controllo della partita IVA, quello dell'approvazione (rifiuta anche «00000000000»).
+import { cosaMancaAlNegozioPerLApprovazione, inUnaFrase, partitaIvaValida } from '@/lib/admin/regole-approvazione';
 
 const normalizzaPiva = (v: string) => v.replace(/\s+/g, '').toUpperCase().replace(/^IT/, '');
 
@@ -427,7 +412,7 @@ export const PATCH = withAuthRateLimit(
     const admin = getAdminSupabase();
     const { data: attuale, error: errLettura } = await admin
       .from('profiles')
-      .select('role, approval_status, billing_iban, store_name, business_legal_name, business_vat_number, business_address, business_city, business_zip, business_pec, business_sdi')
+      .select('role, approval_status, billing_iban, store_name, business_legal_name, business_vat_number, business_address, business_city, business_zip, business_pec, business_sdi, legal_first_name, legal_last_name, legal_fiscal_code, legal_birth_date')
       .eq('id', user.id)
       .maybeSingle();
     if (errLettura) {
@@ -508,9 +493,18 @@ export const PATCH = withAuthRateLimit(
     if (!ivaPrima) cambiati.push('business_vat_number (prima volta)');
     if (cambiati.length > 0) {
       try {
+        const nome = (attuale as { store_name?: string | null }).store_name ?? 'Un negozio';
+        // R04-015 — Alla prima partita IVA di un negozio in attesa l'avviso dice se si può approvare, come nelle altre due rotte.
+        const ancora = !ivaPrima && att.approval_status === 'pending'
+          ? cosaMancaAlNegozioPerLApprovazione({ ...att, business_vat_number: f.businessVatNumber })
+          : null;
         await notifyAdmins(
           'Dati fiscali del negozio cambiati',
-          `${(attuale as { store_name?: string | null }).store_name ?? 'Un negozio'} ha cambiato: ${cambiati.join(', ')}. Controlla che siano ancora quelli verificati all'approvazione.`,
+          ancora === null
+            ? `${nome} ha cambiato: ${cambiati.join(', ')}. Controlla che siano ancora quelli verificati all'approvazione.`
+            : ancora.length === 0
+              ? `${nome} ha inserito la partita IVA: ora ha tutto, si può approvare da Utenti.`
+              : `${nome} ha inserito la partita IVA. Per approvarlo manca ancora ${inUnaFrase(ancora)}: glielo chiede la sua pagina.`,
           '/admin/users',
         );
       } catch (errore) {

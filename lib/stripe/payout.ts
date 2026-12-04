@@ -1737,8 +1737,10 @@ async function addebitaQuotaVenditoreSeNonPagato(
    * dal bonifico da fare, il segno entra nella stessa scrittura: o tutte e due o nessuna.
    */
   segno?: string,
-): Promise<{ cents: number; segnoScritto: boolean; recuperoNonRiuscito?: string; statoAllaScrittura?: string | null }> {
+): Promise<{ cents: number; segnoScritto: boolean; recuperoNonRiuscito?: string; statoAllaScrittura?: string | null; scritturaCaduta?: string }> {
   const fermo = { cents: giaStornato, segnoScritto: false };
+  // R04-005 — «Non sono riuscito a scriverla» non è «niente da togliere»: chi chiama deve saperlo.
+  const caduta = (motivo: string) => ({ ...fermo, scritturaCaduta: motivo });
   if (giaStornato !== 0 || sellerShare <= 0 || order.payout_status === 'TRANSFERRED') return fermo;
   // 13/11/2026 (R17-024) — Il bonifico è già uscito e uno storno di prima non è riuscito: il giro non lo
   // paga più, quindi una quota «tolta dal bonifico da fare» resterebbe solo sulla carta. Si riprende a
@@ -1785,7 +1787,7 @@ async function addebitaQuotaVenditoreSeNonPagato(
       logger.error('[refundOrder] quota venditore non addebitata', {
         orderId: order.id, message: errQuota.message,
       });
-      return fermo;
+      return caduta(errQuota.message);
     }
     // Onda 3, R14-013 — con lo stato del bonifico su cui la quota si è scritta davvero: se nel frattempo il
     // bonifico a mano è stato segnato fatto (PAID_MANUALLY), l'avviso giusto è «riprendi», non «già tolta».
@@ -1800,7 +1802,7 @@ async function addebitaQuotaVenditoreSeNonPagato(
       logger.error('[refundOrder] quota venditore non addebitata: ordine cambiato e non riletto', {
         orderId: order.id, message: errLettura?.message,
       });
-      return fermo;
+      return caduta(`ordine cambiato e non riletto${errLettura?.message ? `: ${errLettura.message}` : ''}`);
     }
     const adesso = ora as ReversibleOrder & { stripe_refund_id?: string | null };
     // R03-005 — Il bonifico al negozio è partito mentre il rimborso usciva (era PROCESSING): la quota
@@ -1822,7 +1824,7 @@ async function addebitaQuotaVenditoreSeNonPagato(
     statoLetto = adesso.payout_status ?? null;
   }
   logger.error('[refundOrder] quota venditore non addebitata: l ordine cambia a ogni tentativo', { orderId: order.id });
-  return fermo;
+  return caduta('l ordine cambia a ogni tentativo');
 }
 
 /**
@@ -3345,8 +3347,31 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   // Da versare, versa quello che c'è scritto»: proprio quello che non andava fatto. Adesso l'avviso è
   // quello dello stato su cui la quota è passata davvero (senza quota scritta, quello letto all'inizio).
   const bonificoDellaQuota = quotaTolta.statoAllaScrittura !== undefined ? quotaTolta.statoAllaScrittura : order.payout_status;
-  if (tipo === 'contanti' && bonificoDellaQuota === 'HELD' && sellerShare > 0) {
+  // R04-005 — «Già tolti da Da versare» solo se la quota si è scritta davvero: con la scrittura caduta la
+  // pagina dei bonifici dice ancora il netto pieno, e l'avviso giusto è quello qui sotto.
+  if (tipo === 'contanti' && bonificoDellaQuota === 'HELD' && sellerShare > 0 && !quotaTolta.scritturaCaduta) {
     await avvisaDellaQuotaDaTrattenere(admin, order.id, sellerShare, chiave);
+  }
+  // R04-005 — LA QUOTA CHE NON SI È SCRITTA È UN LAVORO DICHIARATO, COME LO STORNO CADUTO.
+  // Il rimborso è uscito ma la quota del negozio non è tolta dal bonifico ancora da fare: il giro dei
+  // bonifici (carta) o la pagina «Da versare» (contanti) gli darebbero il netto pieno. Prima la funzione
+  // rispondeva come «niente da togliere» e lo sapeva solo il log. Un avviso, una volta per rimborso.
+  if (quotaTolta.scritturaCaduta && sellerShare > 0) {
+    try {
+      await notifyAdmins(
+        'Quota del negozio non tolta dopo un rimborso',
+        `Il rimborso di ${formatPriceFromCents(safeAmountCents)} sull'ordine ${order.id} è uscito, ma la quota del negozio ` +
+          `(${formatPriceFromCents(sellerShare)}) non si è potuta togliere dal bonifico ancora da fare (${quotaTolta.scritturaCaduta}). ` +
+          (tipo === 'contanti'
+            ? `«Da versare» per questo ordine dice ancora il netto pieno: versa ${formatPriceFromCents(sellerShare)} in meno, o riprendili dal negozio se l'hai già pagato. `
+            : `Il giro dei bonifici gli verserebbe il netto pieno: riprendi ${formatPriceFromCents(sellerShare)} dal bonifico del negozio (Connect → il bonifico → Storni). `) +
+          'Prima guarda nella pagina dei bonifici se nel frattempo la quota è già stata tolta (un nuovo tentativo dello stesso rimborso la toglie da solo).',
+        tipo === 'contanti' ? '/admin/cod-remittance' : '/admin/payouts',
+        { unaVoltaPer: `quota-non-tolta:${order.id}:${chiave}` },
+      );
+    } catch (e) {
+      logger.error('[refundOrder] avviso della quota non tolta non inviato', { orderId: order.id, centesimi: sellerShare, e });
+    }
   }
   // Onda 3, R03-007 — il bonifico a mano di questo ordine è già segnato fatto: la quota si riprende dal negozio.
   if (tipo === 'contanti' && bonificoDellaQuota === 'PAID_MANUALLY' && sellerShare > 0) {
@@ -3362,7 +3387,9 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
   // il segno la ripresa lo ritrova fra gli storni del bonifico e scrive totale e segno insieme; col segno
   // scritto qui il totale stornato resterebbe sbagliato per sempre.
   const stornoNonRegistrato = stornatoAlNegozio > 0 && !segnoColloStorno;
-  if (segnoDelCredito && !quotaTolta.segnoScritto && !stornoNonRegistrato) {
+  // R04-005 — Né con la quota caduta: il segno dice «quota compresa», e una ripresa che lo trova uscirebbe
+  // subito senza toglierla.
+  if (segnoDelCredito && !quotaTolta.segnoScritto && !stornoNonRegistrato && !quotaTolta.scritturaCaduta) {
     const errSegno = await aggiungiAllElencoDeiRimborsi(
       admin,
       order.id,

@@ -335,6 +335,34 @@ export async function GET(request: Request) {
   checks.envOpzionali = variabili;
 
   /**
+   * 4/12/2026 — LA POSTA SPENTA HA UNA RIGA SUA.
+   *
+   * Senza RESEND_API_KEY o RESEND_FROM non parte nessuna email (lib/email/client.ts): né il «Nuovo
+   * ordine» al negozio né la conferma al cliente, e l'ordine nasce lo stesso. Il semaforo lo diceva
+   * solo dentro l'elenco «mancano: …», in mezzo a Stripe e Upstash, senza dire cosa voleva dire.
+   * Adesso lo dice col suo nome, con quello che non arriva e come si riaccende; e dice anche quando
+   * manca SUPPORT_EMAIL, la casella degli allarmi. Solo nel dettaglio per chi ha il segreto, come le
+   * variabili: quali chiavi mancano non si dice al mondo.
+   */
+  const senzaPosta = ['RESEND_API_KEY', 'RESEND_FROM'].filter((k) => !valorePresente(process.env[k]));
+  const senzaCasellaAllarmi = !valorePresente(process.env.SUPPORT_EMAIL);
+  const casellaAllarmi = 'SUPPORT_EMAIL manca: gli allarmi operativi non arrivano a nessuna casella.';
+  checks.posta = senzaPosta.length > 0
+    ? {
+        ok: false,
+        stato: 'spenta',
+        error:
+          `posta del sito spenta (manca ${senzaPosta.join(' e ')}): non parte nessuna email, né il «Nuovo ordine» al negozio ` +
+          'né la conferma al cliente, e gli ordini nascono lo stesso. Sul sito vero le email di servizio restano in coda ' +
+          'e partono se la posta torna entro 3 giorni. ' + (senzaCasellaAllarmi ? `${casellaAllarmi} ` : '') +
+          'Per accenderla: RESEND_API_KEY e RESEND_FROM (un mittente del dominio verificato su Resend) su Vercel, ' +
+          'Production, poi va rifatto il deploy',
+      }
+    : senzaCasellaAllarmi
+      ? { ok: false, stato: 'accesa, senza casella degli allarmi', error: `${casellaAllarmi} Va messa su Vercel (Production), poi va rifatto il deploy` }
+      : { ok: true, stato: 'accesa' };
+
+  /**
    * Check 4 (R30-009): LE FOTO DEL SITO ARRIVANO ANCORA?
    *
    * Se l'abbonamento Supabase scade, la trasformazione delle foto (`/render/image/`) risponde 403 e
