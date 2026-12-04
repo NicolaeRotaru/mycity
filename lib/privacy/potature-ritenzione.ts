@@ -187,6 +187,45 @@ async function esigiRpc(
 }
 
 /**
+ * 4/12/2026 — LE FOTO DELLA CONSEGNA RESTANO FINCHÉ LA CONTESTAZIONE È APERTA.
+ *
+ * L'informativa (app/privacy/page.tsx, riga delle prove di consegna) promette «90 giorni dalla
+ * consegna, o fino alla chiusura della contestazione». La potatura dei 90 giorni e quella degli
+ * orfani toglievano i file anche con un reclamo aperto: proprio le foto che servono a decidere chi
+ * ha ragione. Aperto vuol dire un reclamo in `disputes` ancora 'open' o 'under_review' (lo stesso
+ * elenco del giro dei bonifici) o una contestazione in banca con `orders.dispute_status = 'OPEN'`
+ * (la scrive il webhook di Stripe). I file di quegli ordini non si toccano; chiusa la
+ * contestazione, li toglie il passo degli orfani. Se la lettura non riesce LANCIA: non si toglie
+ * niente e la notte lo dice.
+ */
+const RECLAMI_APERTI = ['open', 'under_review'] as const;
+const CONTESTAZIONE_IN_BANCA_APERTA = 'OPEN';
+
+type LetturaContestazioni = PromiseLike<{ data: Array<Record<string, unknown>> | null; error: { message: string } | null }> & {
+  eq(colonna: string, valore: unknown): LetturaContestazioni;
+  in(colonna: string, valori: readonly unknown[]): LetturaContestazioni;
+};
+type ClienteContestazioni = { from(tabella: string): { select(colonne: string): LetturaContestazioni } };
+
+async function ordiniConContestazioneAperta(admin: ClienteContestazioni, ordini: string[]): Promise<Set<string>> {
+  const tutti = [...new Set(ordini)];
+  const aperti = new Set<string>();
+  for (let i = 0; i < tutti.length; i += 100) {
+    const gruppo = tutti.slice(i, i + 100);
+    const letture = [
+      { cosa: 'reclami aperti', colonna: 'order_id', q: admin.from('disputes').select('order_id').in('order_id', gruppo).in('status', RECLAMI_APERTI) },
+      { cosa: 'contestazioni in banca aperte', colonna: 'id', q: admin.from('orders').select('id').in('id', gruppo).eq('dispute_status', CONTESTAZIONE_IN_BANCA_APERTA) },
+    ];
+    for (const { cosa, colonna, q } of letture) {
+      const { data, error } = await q;
+      if (error || !Array.isArray(data)) throw new Error(`${cosa} non letti: ${error?.message ?? 'nessuna riga restituita'}`);
+      for (const r of data) aperti.add(String(r[colonna]));
+    }
+  }
+  return aperti;
+}
+
+/**
  * Fa scadere i file di un secchio, con la regola scritta nel database.
  *
  * Il database non puo' parlare con lo storage: sono due mondi separati. Quindi
@@ -207,11 +246,26 @@ async function potaFileScaduti(
   argomenti: Record<string, unknown> = { p_giorni: 90 },
 ): Promise<void> {
   const data = await esigiRpc(admin, funzione, argomenti);
+  const righe = (data ?? []) as Array<{ percorsi: string[] | null; user_id?: string | null; order_id?: string | null }>;
+  // 4/12/2026 — Le foto di un ordine con la contestazione ancora aperta restano nel secchio
+  // (vedi `ordiniConContestazioneAperta`). Se la lettura non riesce, lancia prima di togliere.
+  const contestati = funzione === 'foto_consegna_da_cancellare'
+    ? await ordiniConContestazioneAperta(
+      admin as unknown as ClienteContestazioni,
+      righe.filter((r) => r.order_id && (r.percorsi ?? []).some(Boolean)).map((r) => String(r.order_id)),
+    )
+    : new Set<string>();
   let tolti = 0;
   const rimasti: string[] = [];
-  for (const riga of (data ?? []) as Array<{ percorsi: string[] | null; user_id?: string | null }>) {
+  for (const riga of righe) {
     const percorsi = (riga.percorsi ?? []).filter(Boolean);
     if (percorsi.length === 0) continue;
+    if (riga.order_id && contestati.has(String(riga.order_id))) {
+      registro.info('[cron-deletions] foto della consegna tenute: contestazione ancora aperta', {
+        ordine: riga.order_id, file: percorsi.length,
+      });
+      continue;
+    }
     const { error: errRimozione } = await admin.storage.from(secchio).remove(percorsi);
     if (errRimozione) {
       // 5/11/2026 — La coda dei documenti d'identità si svuota PRIMA della rimozione
@@ -708,7 +762,11 @@ function etaDellaProva(voce: VoceSecchio): number | null {
   return tempi.length > 0 ? Math.max(...tempi) : null;
 }
 
-export type RiepilogoOrfaniProve = { listati: number; orfani: number; daTogliere: number; rimossi: number; rinviati: number };
+export type RiepilogoOrfaniProve = {
+  listati: number; orfani: number; daTogliere: number; rimossi: number; rinviati: number;
+  /** 4/12/2026 — Orfani vecchi tenuti perché l'ordine ha la contestazione ancora aperta. */
+  tenutiPerContestazione: number;
+};
 
 async function potaOrfaniDelleProve(
   admin: ClienteOrfani,
@@ -753,9 +811,11 @@ async function potaOrfaniDelleProve(
 
   // ③ Gli orfani abbastanza vecchi, i più vecchi per primi, fino al tetto.
   const orfani = file.filter((f) => !vivi.has(f.percorso));
-  const maturi = orfani
-    .filter((f): f is { percorso: string; ordine: string; eta: number } => f.eta !== null && f.eta < limite)
-    .sort((a, b) => a.eta - b.eta);
+  const vecchi = orfani
+    .filter((f): f is { percorso: string; ordine: string; eta: number } => f.eta !== null && f.eta < limite);
+  // 4/12/2026 — Tranne i file di un ordine con la contestazione ancora aperta: restano finché non si chiude.
+  const contestati = await ordiniConContestazioneAperta(admin as unknown as ClienteContestazioni, vecchi.map((f) => f.ordine));
+  const maturi = vecchi.filter((f) => !contestati.has(f.ordine)).sort((a, b) => a.eta - b.eta);
   const scelti = maturi.slice(0, TETTO_ORFANI_PER_NOTTE);
 
   // ③-bis L'ultimo controllo: si rilegge l'ordine della cartella.
@@ -796,6 +856,7 @@ async function potaOrfaniDelleProve(
   }
   const riepilogo = {
     listati: file.length, orfani: orfani.length, daTogliere: daTogliere.length, rimossi, rinviati: maturi.length - scelti.length,
+    tenutiPerContestazione: vecchi.length - maturi.length,
   };
   registro.info('[cron-deletions] orfani del secchio cod-proof', riepilogo);
   if (rifiutati.length > 0) throw new Error(`${rifiutati.length} orfani non rimossi dal secchio ${SECCHIO_PROVE}`);
