@@ -470,6 +470,8 @@ async function leggiLaGriglia(
   const scontatiSotto = !pagato && d.maxPrice !== undefined ? await idsScontatiFinoA(supabase, d.maxPrice, d.sellerId) : [];
 
   const perPrezzo = d.sort === 'price_asc' || d.sort === 'price_desc';
+  /** R05-003 — I simili della ricerca del database, quando nessun nome contiene la parola (sotto). */
+  let perSomiglianza: string[] | null = null;
   const base = (colonne: string = COLONNE) => {
     // R21-005 — Ordinando per prezzo le righe portano anche il prezzo pagato: serve a rimettere
     // nell'ordine del database le righe lette a blocchi (`leggiFraGliIdsColVoto`).
@@ -496,10 +498,33 @@ async function leggiLaGriglia(
 
     q = applicaFiltriComuni(q, d, categorieDaLeggere, pagato, scontatiSotto);
     // Col ramo pertinenza il filtro sul testo l'ha già fatto il database, meglio di così.
-    if (termine && !perPertinenza) q = q.ilike('name', `%${termine}%`);
+    // R05-003 — Con i simili il testo lo filtrano i loro id (coi voti li porta `leggiFraGliIdsColVoto`).
+    if (termine && !perPertinenza) {
+      if (!perSomiglianza) q = q.ilike('name', `%${termine}%`);
+      else if (!soloConVoto) q = q.in('id', perSomiglianza);
+    }
     // Il taglio sugli id col voto NON sta qui: lo mette `leggiFraGliIdsColVoto`, a blocchi (R02-010).
     return q;
   };
+
+  /**
+   * 4/12/2026 (R05-003) — CON UN ALTRO ORDINE, UN ERRORE DI BATTITURA NON DÀ PIÙ ZERO.
+   *
+   * La ricerca che perdona gli errori (`search_products_smart`) si chiedeva solo ordinando per
+   * pertinenza: per prezzo, novità, voto o sconto restava `ilike` sul nome, e «focacia» non trovava
+   * «Focaccia». Adesso, se nessun nome contiene la parola (con gli stessi filtri), si prendono i
+   * prodotti che la ricerca del database dà per simili, nell'ordine scelto. Un blocco di id solo
+   * (vanno nell'indirizzo). Se la funzione non risponde resta lo zero di prima. La decisione non
+   * dipende dalla pagina: tutte le pagine leggono lo stesso elenco.
+   */
+  if (termine && d.search && !perPertinenza && d.sort !== 'relevance') {
+    const { data: unoPerNome, error: errUno } = await base('id').limit(1);
+    if (!errUno && Array.isArray(unoPerNome) && unoPerNome.length === 0) {
+      let simili = await idsPiuPertinenti(supabase, d.search.slice(0, 100), DIMENSIONE_BLOCCO);
+      if (soloConVoto) simili = simili.filter((id) => soloConVoto.has(id));
+      if (simili.length > 0) perSomiglianza = simili;
+    }
+  }
 
   let rows: RigaGriglia[];
   // R11-009 — Quante righe ha dato il database per la finestra (pertinenti + per nome), prima di
@@ -576,8 +601,9 @@ async function leggiLaGriglia(
     }
     rows = ordinati;
   } else {
+    // R05-003 — Coi voti, i simili sono già solo fra i recensiti: si leggono loro.
     const { data, error } = soloConVoto
-      ? await leggiFraGliIdsColVoto(base, d.idsColVoto!, d.sort, d.finestra ? d.finestra[0] : 0, d.finestra ? d.finestra[1] : d.tetto - 1, !!d.finestra)
+      ? await leggiFraGliIdsColVoto(base, perSomiglianza ?? d.idsColVoto!, d.sort, d.finestra ? d.finestra[0] : 0, d.finestra ? d.finestra[1] : d.tetto - 1, !!d.finestra)
       : d.finestra
         ? await base().range(d.finestra[0], d.finestra[1])
         : await base().limit(d.tetto);
