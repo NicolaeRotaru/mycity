@@ -374,7 +374,15 @@ export default function ConversationThreadPage(props: { params: Promise<{ id: st
 
   return (
     <div>
-      <div className="bg-white sm:border sm:rounded-xl flex flex-col h-[calc(100dvh-160px)] sm:h-[calc(100dvh-200px)]">
+      {/* 4/12/2026 (R09-001) — IL RIQUADRO TOGLIE DALLO SCHERMO QUELLO CHE GLI STA DAVVERO SOPRA.
+          Sul telefono era `100dvh-160px`, ma sopra ci sono la barra in alto (189 px), il margine
+          dell'area account (24) e il suo menu (72 + 21): 306 px. Il riquadro sforava di 146 e, a
+          pagina ferma, l'ultimo messaggio restava sotto il modulo. Misurati in Chromium con la barra,
+          il guscio e la pagina veri: 306 sotto i 640 px, 318 fino a 767 (barra 193, margine 32),
+          280 fino a 1023 (la barra del computer, 155, col menu ancora a video), 187 dal 1024 in su,
+          dove resta il conto di prima. `max-lg:min-h-64` lascia un filo da leggere sugli schermi bassi (il
+          telefono di traverso): lì la pagina scorre e il modulo resta appeso al fondo (sotto). */}
+      <div className="bg-white sm:border sm:rounded-xl flex flex-col max-lg:min-h-64 h-[calc(100dvh-306px)] sm:h-[calc(100dvh-318px)] md:h-[calc(100dvh-280px)] lg:h-[calc(100dvh-200px)]">
         {/* HEADER */}
         <div className="flex items-center gap-3 p-4 border-b">
           <Link
@@ -460,9 +468,10 @@ export default function ConversationThreadPage(props: { params: Promise<{ id: st
 
         {/* INPUT
             4/12/2026 (R09-001) — SUL TELEFONO IL CAMPO E «INVIA» STAVANO SOTTO IL BORDO DELLO SCHERMO.
-            Il riquadro è alto `100dvh-160px`, ma sopra ha la barra in alto e il menu dell'area account:
+            Il riquadro era alto `100dvh-160px`, ma sopra ha la barra in alto e il menu dell'area account:
             a 390×844 il campo finiva a y=936, su uno schermo alto 844, e la pagina non scorreva da sola.
-            `sticky bottom-0` tiene il modulo dentro lo schermo qualunque cosa ci sia sopra; il margine
+            L'altezza ora è giusta (sopra); `sticky bottom-0` resta per quando non basta: la tastiera,
+            uno schermo basso, il testo ingrandito che allunga la barra in alto. Il margine
             sotto scavalca la barra gestuale dell'iPhone (contato solo qui: `bottom` resta 0). */}
         <form onSubmit={handleSend} className="sticky bottom-0 z-10 border-t bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] flex items-center gap-2">
           <input
