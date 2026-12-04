@@ -8,6 +8,15 @@ import { categorieConProdotti } from '@/lib/queries/categorie-piene';
 
 export const revalidate = 3600; // sitemap rigenerato ogni ora
 
+/**
+ * 4/12/2026 — IL NEGOZIO DI PROVA NON VA SU GOOGLE.
+ * Il profilo di prova (produzione, profiles) e' approvato come un negozio vero, quindi la vista pubblica lo
+ * elenca e la mappa lo mandava a indicizzare insieme ai suoi prodotti. Si toglie qui dall'elenco dei negozi:
+ * sparisce lui e, siccome i prodotti si leggono per negozio, anche i suoi prodotti. Lo stesso elenco sta in
+ * app/about/page.tsx (conteggio dei negozi). Archiviarlo nel database e' lavoro di Nicola.
+ */
+const NEGOZI_DI_PROVA = new Set(['44444444-4444-4444-4444-aaaaaaaa0001']);
+
 const STATIC_PATHS: Array<{ path: string; priority: number; changeFrequency: 'daily' | 'weekly' | 'monthly' }> = [
   { path: '/',          priority: 1.0, changeFrequency: 'daily'   },
   { path: '/near',      priority: 0.9, changeFrequency: 'daily'   },
@@ -87,7 +96,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .limit(200),
   ]);
 
-  const approvedSellerIds = ((storesRes.data ?? []) as StoreSlug[]).map((s) => s.id);
+  const negoziVeri = ((storesRes.data ?? []) as StoreSlug[]).filter((s) => !NEGOZI_DI_PROVA.has(s.id));
+  const approvedSellerIds = negoziVeri.map((s) => s.id);
   // #93 — Duemila negozi passati tutti nell'indirizzo della richiesta fanno
   // settantaquattromila caratteri: il server risponde 414 e qui si legge
   // «nessun prodotto». La sitemap continuerebbe a rispondere, vuota, e Google
@@ -113,7 +123,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     });
   }
 
-  const stores = storesRes;
+  const stores = { ...storesRes, data: negoziVeri };
   const categories = categoriesRes;
 
   const productEntries: MetadataRoute.Sitemap = ((products.data ?? []) as unknown as ProductSlug[])

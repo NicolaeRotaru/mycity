@@ -36,6 +36,9 @@ const STATS = [
   { value: 'Alla consegna', label: 'paghi alla consegna, anche in contanti' },
 ];
 
+// 4/12/2026 — Il negozio di prova non conta tra i negozi attivi (stesso elenco di app/sitemap.ts).
+const NEGOZIO_DI_PROVA_ID = '44444444-4444-4444-4444-aaaaaaaa0001';
+
 /**
  * Conteggio REALE per la riga stat (nessuno schema nuovo): negozi attivi =
  * profili venditore approvati, via una count query (head: true, niente payload).
@@ -54,9 +57,18 @@ const STATS = [
 async function buildStats(): Promise<typeof STATS> {
   try {
     const supa = await getServerSupabase();
-    const { count: storeCount } = await supa
+    const { count: conteggio } = await supa
       .from('seller_public_profiles')
       .select('id', { count: 'exact', head: true });
+    // Il negozio di prova, se la vista lo elenca, si toglie dal conto (una seconda count, per id).
+    let storeCount = conteggio;
+    if (typeof conteggio === 'number' && conteggio > 0) {
+      const { count: dellaProva } = await supa
+        .from('seller_public_profiles')
+        .select('id', { count: 'exact', head: true })
+        .eq('id', NEGOZIO_DI_PROVA_ID);
+      storeCount = conteggio - (dellaProva ?? 0);
+    }
 
     const stats = [...STATS];
     if (typeof storeCount === 'number' && storeCount > 0) {
