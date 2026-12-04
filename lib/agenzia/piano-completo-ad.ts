@@ -175,25 +175,6 @@ export type EsitoRisposta = { ok: true; piano: PianoDelMese } | { ok: false; mot
  */
 const VIETATI = /\b(sisal|scommess\w*|gratta e vinci|superenalotto|tabacc\w*|sigarett\w*|sigar[oi])\b/i;
 
-/**
- * Collaudo 28/11/2026 — «Canali e tono» lo legge il titolare: una frase che promette fuori listino si toglie. Fuori
- * listino è una frequenza legata alla scheda Google («un post a settimana sulla scheda Google»: nel listino c'è solo il
- * «curata ogni mese» del Premium), o più contenuti o video di quelli della fascia («3 post a settimana» nel Base).
- */
-const FREQUENZA = /\b(?:a|al|alla|ogni|per)\s+(?:settiman|giorn|mes|quindicin)\w*|\b(?:settimanal|giornalier|quotidian|mensil|quindicinal)\w*/i;
-const AL_MESE = /\b(?:al|ogni|per)\s+mese\b|\bmensil\w*/gi;
-// Il numero, cosa conta, e il pezzo di frase che segue fino alla virgola: lì c'è il periodo («a settimana»).
-const QUANTITA = /\b(\d+|un|uno|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|dodici|quindici|venti|trenta)\s+(post|contenuti|video|reel)\b([^,;.]{0,30})/gi;
-const A_PAROLE: Record<string, number> = { un: 1, uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, dodici: 12, quindici: 15, venti: 20, trenta: 30 };
-function fuoriListino(frase: string, fascia: Abbonamento): boolean {
-  const f = FASCE[fascia];
-  if (/google|maps/i.test(frase) && FREQUENZA.test(fascia === 'premium' ? frase.replace(AL_MESE, ' ') : frase)) return true;
-  return [...frase.matchAll(QUANTITA)].some(([, n, cosa, dopo]) => {
-    const alMese = /\b(?:al|ogni|per)\s+giorn|\bgiornalier|\bquotidian/i.test(dopo) ? 30 : /\b(?:a|alla|ogni|per)\s+settiman|\bsettimanal/i.test(dopo) ? 4 : 1;
-    return (/^\d+$/.test(n) ? Number(n) : A_PAROLE[n.toLowerCase()]) * alMese > (/video|reel/i.test(cosa) ? f.video : f.post);
-  });
-}
-
 export function pianoDallaRisposta(grezza: unknown, partenza: PianoDelMese, fascia: Abbonamento): EsitoRisposta {
   const letta = RispostaDellAd.safeParse(grezza);
   if (!letta.success) return { ok: false, motivo: `il piano dell’AD non ha la forma giusta (${letta.error.issues[0]?.path.join('.') || 'risposta'})` };
@@ -228,8 +209,6 @@ export function pianoDallaRisposta(grezza: unknown, partenza: PianoDelMese, fasc
   const daControllare = [...r.note, ...r.contenuti.flatMap((c) => [c.tema, c.didascalia, c.cosa_riprendere, c.in_citta])];
   const intestazione = [r.intestazione.canali_e_tono, r.intestazione.hashtag, r.intestazione.prima_di_pubblicare];
   if (!daControllare.every((t) => mostrabile(t)) || !intestazione.every((t) => mostrabile(t, true))) return { ok: false, motivo: 'il piano dell’AD ha un prezzo, un contatto, un indirizzo web, un nome di persona o un dato di Google' };
-  // Le frasi fuori listino si tolgono; se non resta niente, vale «canali e tono» del piano di partenza.
-  const canaliETono = r.intestazione.canali_e_tono.split(/(?<=[.;!?])\s+/).filter((x) => !fuoriListino(x, fascia)).join(' ').trim() || partenza.intestazione.canaliETono;
 
   const contenuti: ContenutoDelPiano[] = [...r.contenuti]
     .sort((a, b) => (a.data === b.data ? a.ora.localeCompare(b.ora) : a.data.localeCompare(b.data)))
@@ -248,7 +227,7 @@ export function pianoDallaRisposta(grezza: unknown, partenza: PianoDelMese, fasc
       intestazione: {
         cliente: partenza.intestazione.cliente,
         abbonamento: partenza.intestazione.abbonamento,
-        canaliETono,
+        canaliETono: r.intestazione.canali_e_tono,
         hashtag: r.intestazione.hashtag,
         primaDiPubblicare: r.intestazione.prima_di_pubblicare,
       },
