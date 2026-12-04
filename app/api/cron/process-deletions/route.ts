@@ -49,10 +49,10 @@ export const runtime = 'nodejs';
  * - GDPR Compliance: "Hard delete dopo 7gg = soddisfa Art.17 'senza
  *   giustificato ritardo' con grace period documentato."
  *
- * Pipeline per ogni account scaduto:
- *  1) Anonimizza profilo (rimuove PII)
+ * Pipeline per ogni account scaduto (lib/account/cancellazione.ts, `cancellaAccount`):
+ *  1) Toglie quello che dopo non si ritroverebbe più (dati di verifica, testi, file privati)
  *  2) Cancella riga auth.users (sessione invalidata)
- *  3) Log audit per compliance
+ *  3) Solo se il 2 è riuscito: svuota il profilo e la vetrina pubblica (R02-009)
  *
  * Cadenza: ogni notte alle 4. Chi la fa partire sta in `vercel.json` → `crons`.
  * A mano si chiama così (finché LAVORI_A_ORARIO non è «accesi» serve ?a_mano=1).
@@ -269,10 +269,10 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     presiInCarico++;
     const userId = riga.user_id;
     // #178 — La stessa pipeline che usa la cancellazione fatta
-    // dall'amministratore: anonimizza il profilo e i dati di verifica
-    // identita', anonimizza il testo libero, toglie dalla newsletter, cancella
-    // i file dallo storage e infine l'account. Prima erano due elenchi di passi
-    // scritti in due file, e uno dei due era piu' corto.
+    // dall'amministratore: dati di verifica identita', testo libero, newsletter
+    // e file privati, poi l'account, e solo dopo profilo e vetrina pubblica
+    // (R02-009). Prima erano due elenchi di passi scritti in due file, e uno
+    // dei due era piu' corto.
     // 5/11/2026 — La lista si legge una volta a inizio notte: chi intanto ha annullato la richiesta
     // (deletion_requested_at tornato vuoto) non si cancella. Se la rilettura non riesce si va avanti
     // come prima: la richiesta letta dalla RPC era valida.
