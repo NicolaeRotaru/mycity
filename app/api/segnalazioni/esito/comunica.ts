@@ -29,7 +29,8 @@ const DECISIONI_FINALI = ['accolta', 'respinta'] as const;
 export type Canale = 'inviata' | 'fallita' | 'nessun_recapito' | 'non_previsto';
 
 export type EsitoComunicato =
-  | { ok: true; segnalanteEmail: Canale; segnalanteNotifica: Canale; venditore: Canale }
+  // `autore` c'è solo per i contenuti scritti da un utente (domanda, recensione): vedi `autoreDi`.
+  | { ok: true; segnalanteEmail: Canale; segnalanteNotifica: Canale; venditore: Canale; autore?: Canale }
   | { ok: false; motivo: 'non_trovata' | 'non_decisa' | 'lettura_fallita' };
 
 type Risposta<T> = { data: T | null; error: { message: string } | null };
@@ -76,6 +77,44 @@ async function venditoreDi(admin: ClientServizio, s: Segnalazione): Promise<stri
   return data?.seller_id ?? 'nessuno';
 }
 
+/**
+ * 04/12/2026 — CHI HA SCRITTO IL CONTENUTO TOLTO RICEVE IL PERCHÉ.
+ *
+ * Una domanda sotto un prodotto (o una recensione) segnalata e accolta veniva nascosta, e l'esito
+ * motivato arrivava solo a chi aveva segnalato: il terzo canale esisteva solo per prodotto e
+ * negozio, dove chi subisce la decisione è il venditore. Chi aveva scritto la domanda non sapeva
+ * che era stata tolta, né perché, né come contestare (DSA art. 17, per ogni servizio di hosting).
+ * Qui si trova l'autore, a cui va la stessa notifica del venditore: decisione, motivazione e
+ * COME_CONTESTARE. Solo quando la segnalazione è accolta: se è respinta il contenuto resta e
+ * all'autore non si dice che qualcuno l'ha segnalato.
+ * `null` = lettura fallita; `'nessuno'` = il contenuto o l'autore non c'è più.
+ */
+const DOVE_STA_L_AUTORE: Record<string, Array<{ tabella: string; autore: string; pagina: string; prefisso: string }>> = {
+  domanda: [{ tabella: 'product_questions', autore: 'author_id', pagina: 'product_id', prefisso: '/product/' }],
+  // La recensione no: quando la nasconde, app/api/admin/segnalazioni/accogli/route.ts avvisa
+  // già chi l'ha scritta, e qui sarebbe un secondo avviso per la stessa decisione.
+};
+const COSA_HA_SCRITTO: Record<string, { titolo: string; su: string }> = {
+  domanda: { titolo: 'La tua domanda sotto un prodotto è stata tolta', su: 'sulla tua domanda sotto un prodotto' },
+};
+
+async function autoreDi(admin: ClientServizio, s: Segnalazione): Promise<{ id: string; link: string | null } | null | 'nessuno'> {
+  for (const f of DOVE_STA_L_AUTORE[s.tipo] ?? []) {
+    const { data, error }: Risposta<Record<string, string | null>> = await admin
+      .from(f.tabella).select(`${f.autore}, ${f.pagina}`).eq('id', s.oggetto_id).maybeSingle();
+    if (error) {
+      logger.error(new Error(`[segnalazioni] autore non letto: ${error.message}`), { segnalazione: s.id });
+      return null;
+    }
+    if (!data) continue;
+    const id = data[f.autore];
+    if (!id) return 'nessuno';
+    const pagina = data[f.pagina];
+    return { id, link: pagina ? `${f.prefisso}${pagina}` : null };
+  }
+  return 'nessuno';
+}
+
 async function notifica(admin: ClientServizio, userId: string, title: string, body: string, link: string | null, s: Segnalazione): Promise<Canale> {
   const { error } = await admin.from('notifications').insert({
     user_id: userId, title, body, link, category: 'system',
@@ -100,7 +139,7 @@ async function notifica(admin: ClientServizio, userId: string, title: string, bo
  * è un fastidio, un esito perso è un obbligo mancato (DSA).
  */
 const AZIONE_ARRIVATO = 'segnalazione_esito_comunicato';
-type NomeCanale = 'segnalante_email' | 'segnalante_notifica' | 'venditore';
+type NomeCanale = 'segnalante_email' | 'segnalante_notifica' | 'venditore' | 'autore';
 
 function impronta(destinatario: string, s: Segnalazione, motivazione: string): string {
   return createHash('sha256').update(`${destinatario}\n${s.stato}\n${motivazione}`).digest('hex');
@@ -207,5 +246,23 @@ export async function comunicaEsito(admin: ClientServizio, id: string): Promise<
         : 'fallita';
   }
 
-  return { ok: true, segnalanteEmail, segnalanteNotifica, venditore };
+  let autore: Canale | undefined;
+  if (DOVE_STA_L_AUTORE[s.tipo]) {
+    autore = 'non_previsto';
+    if (s.stato === 'accolta') {
+      const a = await autoreDi(admin, s);
+      autore = a === 'nessuno'
+        ? 'nessun_recapito'
+        : a
+          ? await unaVolta(admin, memoria, s, 'autore', impronta(a.id, s, motivazione), () => notifica(
+              admin, a.id,
+              COSA_HA_SCRITTO[s.tipo].titolo,
+              `Una segnalazione per «${motivoLeggibile(s.motivo)}» ${COSA_HA_SCRITTO[s.tipo].su} è stata ${decisione}. Motivazione: ${motivazione}\n\n${COME_CONTESTARE}`,
+              a.link, s,
+            ))
+          : 'fallita';
+    }
+  }
+
+  return { ok: true, segnalanteEmail, segnalanteNotifica, venditore, ...(autore ? { autore } : {}) };
 }
