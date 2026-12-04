@@ -103,6 +103,31 @@ const NUMERO_DI_GOOGLE = /(google|maps|tripadvisor)[^.]*(\d[.,]\d|\d\s*stell|\bv
 /** Nel rapporto nessun voto in stelle, di nessuno («4,6 su 5», «4.6/5»): i voti sono di Google o TripAdvisor. */
 // Una data come «31/5» non è un voto (collaudo finale): «/5» conta solo dopo un decimale («4,6/5»).
 const UN_VOTO = /\d\s*([.,]\s*\d)?\s*su\s*(5|cinque)\b|\d[.,]\d\s*\/\s*5\b/i;
+/**
+ * Un voto detto senza la parola «Google» (collaudo del 28/11): «4,5 stelle fra i clienti», «5 stelline», «★★★★★»,
+ * «quattro stelle e mezzo», «230 opinioni», «duecento recensioni», «8,5 su 10», «9/10 dai clienti». Una frazione nuda
+ * («4/5») no: qui passano anche le date del calendario («il mercato del 4/5»).
+ */
+const VOTO_SENZA_GOOGLE = new RegExp(
+  [
+    String.raw`(?<![\d.,])\d{1,2}(?:\s*[.,]\s*\d)?\s*stell(?:[ae]|in[ae])\b`,
+    String.raw`\b(?:una|due|tre|quattro|cinque)\s+stell(?:in[ae]|[ae]\s+e\s+mezz[oa]|[ae]\s+pien[ae])\b`,
+    '[★☆⭐✩✪✫✬✭✮✯✰🌟]',
+    String.raw`\d+\s*(?:recension|opinion|giudiz|valutaz|punteggi|vot[oi]\b)`,
+    String.raw`\b(?:dieci|venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta|cento|[a-z]+cento|mille|[a-z]+mila)\s+(?:recension|opinion|giudiz|valutaz|vot[oi]\b)`,
+    String.raw`\d[.,]\d\s*su\s*(?:10|dieci)\b`,
+    String.raw`\b\d{1,2}(?:[.,]\d)?\s*\/\s*(?:5|10)\s+(?:dai\s+client|di\s+media|in\s+media)`,
+    String.raw`\b(?:media|voto|giudizio|punteggio|valutazione)\s+(?:di\s+|del\s+|è\s+|:\s*)?\d{1,2}(?:[.,]\d)?\s*\/\s*(?:5|10)\b`,
+  ].join('|'),
+  'iu',
+);
+/**
+ * La categoria ufficiale di un albergo («L'Hotel Roma a 4 stelle», «albergo diffuso a 3 stelle», «B&B 3 stelle») e il
+ * nome di un partito non sono un voto: si tolgono prima di `VOTO_SENZA_GOOGLE`. Con «su 5», «e mezzo», «fra i clienti»
+ * dopo, sì («hotel da 4 stelle su 5» resta un voto).
+ */
+const STELLE_CHE_NON_SONO_UN_VOTO =
+  /\b(?:hotel|albergh?[oi]|resort|relais|b\s*&\s*b|bed\s+and\s+breakfast|agriturism[oi]|campegg(?:io|i)|camping|residence|ostell[oi]|locand[ae]|pension[ei])\b(?:(?:\s+[\p{L}’'.&-]+){0,3}?\s+(?:a|da|di))?\s+(?:[1-5]\s*|(?:una|due|tre|quattro|cinque)\s+)stell[ae]\b(?:\s+(?:superior|lusso|deluxe))?(?!\s*(?:su\b|\/|e\s+mezz|pien|fra\b|tra\b|dai\b|secondo\b|in\s+media|di\s+media))|\bmovimento\s+(?:5|cinque)\s+stelle\b/giu;
 const PREZZO_SENZA_MONETA = /\d+\s*(a persona|a testa|cad\.?|al pezzo|al chilo|al kg)\b|\bcoperto\s*\d/i;
 
 /**
@@ -120,6 +145,7 @@ export function fraseMostrabile(v: unknown, min = 10, max = 300): string | null 
   if (t.length < min || t.length > max) return null;
   if (!senzaPrezzo(t.replace(VOTO, 'voto'))) return null;
   if (CONTATTO.test(t) || INDIRIZZO_WEB.test(t) || MENZIONE.test(t) || EMAIL_A_PAROLE.test(t) || NUMERO_DI_GOOGLE.test(t) || UN_VOTO.test(t) || PREZZO_SENZA_MONETA.test(t)) return null;
+  if (VOTO_SENZA_GOOGLE.test(t.replace(STELLE_CHE_NON_SONO_UN_VOTO, ' '))) return null;
   return t;
 }
 
