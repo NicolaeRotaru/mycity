@@ -8,7 +8,7 @@
  *  - `natural` → Bio, Vegano, Cruelty free, Km 0, Artigianale
  *  - `diet`    → Senza glutine, Senza lattosio
  *
- * Sorgenti, in ordine: denominazioni nel NOME del prodotto · booleani strutturati
+ * Sorgenti, in ordine: denominazioni nel nome/descrizione/tag · booleani strutturati
  * negli attributi · parole chiave curate nei tag. Dedup per chiave.
  */
 import { attributoSpuntato } from '@/lib/category-attributes';
@@ -64,37 +64,6 @@ const TAG_KEYWORD_MARKS: { match: string[]; mark: QualityMark }[] = [
 
 const TONE_ORDER: Record<QualityMarkTone, number> = { origin: 0, natural: 1, diet: 2 };
 
-/**
- * 4/12/2026 — IL BOLLINO DI ORIGINE SI ACCENDEVA SU OGNI SIGLA SCRITTA NEL TESTO.
- * «Salame nostrano, ottimo con un Gutturnio DOC» prendeva il bollino DOC, «Coppa
- * stagionata (non DOP)» il DOP, una focaccia «farcita con Coppa Piacentina DOP» il DOP:
- * il cliente leggeva una denominazione protetta che il negozio non aveva mai dichiarato.
- *
- * Adesso la sigla vale solo se è il negozio a dirla del prodotto, nel suo NOME
- * («Coppa Piacentina DOP»). La descrizione e i tag non accendono più niente: parlano
- * di ingredienti e abbinamenti, e possono essere scritti dall'assistente AI. Nel nome,
- * la sigla non vale se nella stessa frase la precede una negazione («non», «senza»)
- * o una parola che la sposta su un'altra cosa (ingrediente, abbinamento, paragone).
- * Nel dubbio il bollino non si mostra: un marchio mancante costa meno di uno falso.
- */
-const PAROLE_CHE_STACCANO_LA_SIGLA =
-  /(?:^|[^\p{L}])(?:non|no|senza|tipo|stile|simile|imitazione|alternativ[aoie]|come|con|per|abbin\p{L}*|accompagn\p{L}*|farcit\p{L}*|ripien\p{L}*|gusto|sapore|aroma)(?![\p{L}])/iu;
-
-/** Le frasi del nome: la parola che stacca la sigla vale solo dentro la sua frase. */
-const SEPARATORI_DI_FRASE = /[,;:.!?()[\]{}|/\u2013\u2014]|\s-\s/;
-
-/** Vero se nel nome del prodotto la sigla è detta del prodotto stesso. */
-function siglaDelProdotto(nome: string, sigla: string): boolean {
-  const siglaIntera = new RegExp(`\\b${sigla}\\b`, 'g');
-  for (const frase of nome.split(SEPARATORI_DI_FRASE)) {
-    for (const trovata of frase.matchAll(siglaIntera)) {
-      const prima = frase.slice(0, trovata.index);
-      if (!PAROLE_CHE_STACCANO_LA_SIGLA.test(prima)) return true;
-    }
-  }
-  return false;
-}
-
 
 function toStringArray(tags: unknown): string[] {
   if (!Array.isArray(tags)) return [];
@@ -111,11 +80,11 @@ export function deriveQualityMarks(input: QualityMarkInput): QualityMark[] {
   const byKey = new Map<string, QualityMark>();
   const add = (m: QualityMark) => { if (!byKey.has(m.key)) byKey.set(m.key, m); };
 
-  // 1) Denominazioni protette, solo dal nome del prodotto (case-sensitive, word-boundary:
-  //    `\bDOC\b` NON matcha dentro "DOCG"). Descrizione e tag non contano: vedi sopra.
-  const nome = typeof input.name === 'string' ? input.name : '';
+  // 1) Denominazioni protette nel nome/descrizione/tag (case-sensitive, word-boundary:
+  //    `\bDOC\b` NON matcha dentro "DOCG").
+  const haystack = [input.name ?? '', input.description ?? '', ...tags].join(' ');
   for (const d of PROTECTED_DESIGNATIONS) {
-    if (siglaDelProdotto(nome, d.code)) {
+    if (new RegExp(`\\b${d.code}\\b`).test(haystack)) {
       add({ key: d.code, label: d.code, tone: 'origin', title: d.title });
     }
   }
