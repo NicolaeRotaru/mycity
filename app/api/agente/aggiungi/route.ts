@@ -39,7 +39,6 @@ import { instagramDelTitolare, schedaGoogleDelTitolare } from '@/lib/agenzia/ind
 import { instagramPerIlFlusso } from '@/lib/agenti/conferma-ad';
 import { FASCE, type Abbonamento } from '@/lib/agenzia/preventivo';
 import { sbloccaInContanti, sbloccoRiuscito, segnaLaSceltaSulPreventivo } from '@/lib/agenzia/abbonamento-contanti';
-import { pagamentoOnlineAttivo } from '@/lib/agenzia/pagamento-servizi';
 import { PERCENTO_SUL_VENDUTO, SCELTE_INGRESSO, SOLO_MYCITY, colonnaSuMyCityPresente, leggiSceltaMyCity, segnaSuMyCity } from '@/lib/agenzia/solo-mycity';
 
 export const runtime = 'nodejs';
@@ -272,22 +271,18 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
   if (!serviziSegnati) logger.warn('[agente-aggiungi] servizi scelti non scritti sul preventivo: controlla la migrazione 999h', { id: fatto.id });
   // 28/11/2026 (onda 3, R11-004) — Al primo abbonamento di un'attività che c'era già, scheda e pagella si aprono
   // come col primo pagamento online. Per un'attività che nasce adesso no: parte il flusso 16 (qui sotto).
-  // 4/12/2026 — Col pagamento online acceso non si sblocca in contanti: la pagina la sblocca il webhook di Stripe quando
-  // il titolare paga dal link, come all'accettazione (lib/agenzia/preventivo-col-codice.ts). Un abbonamento in contanti
-  // aperto qui farebbe rispondere alla cassa «Hai già un abbonamento attivo».
-  const pagaOnline = pagamentoOnlineAttivo();
-  const sblocco = pagaOnline ? null : await sbloccaInContanti(admin, fatto.id, fascia, { apriSchedaEPagella: !fatto.nuova, dopo: dopoLaRisposta });
-  if (sblocco && !sbloccoRiuscito(sblocco)) logger.error('[agente-aggiungi] pagina del negozio non sbloccata', { id: fatto.id, fascia, dettaglio: sblocco.dettaglio });
-  logger.info('[agente-aggiungi] attività aggiunta', { id: fatto.id, nuova: fatto.nuova, conLink: Boolean(link), fascia, sblocco: sblocco?.esito ?? 'online' });
+  const sblocco = await sbloccaInContanti(admin, fatto.id, fascia, { apriSchedaEPagella: !fatto.nuova, dopo: dopoLaRisposta });
+  if (!sbloccoRiuscito(sblocco)) logger.error('[agente-aggiungi] pagina del negozio non sbloccata', { id: fatto.id, fascia, dettaglio: sblocco.dettaglio });
+  logger.info('[agente-aggiungi] attività aggiunta', { id: fatto.id, nuova: fatto.nuova, conLink: Boolean(link), fascia, sblocco: sblocco.esito });
 
   // 3. Gli stessi passi del modulo 12, e l'avviso a Nicola (una volta per attività).
   avvia();
   let avvisato = false;
   const nomeFascia = FASCE[fascia].nome;
-  const fasciaCambiata = sblocco?.esito === 'cambiata';
+  const fasciaCambiata = sblocco.esito === 'cambiata';
   // Collaudo del 27/11: anche su un'attività che c'era già (modulo 12, o fermata da Nicola per mancato
   // pagamento) una pagina che si sblocca adesso va detta a Nicola, sennò «se non paga, fermalo tu» si annulla.
-  const sbloccataOra = sblocco?.esito === 'sbloccata';
+  const sbloccataOra = sblocco.esito === 'sbloccata';
   // 2/12/2026 — Anche un segno su MyCity non scritto va detto a Nicola, sennò lo scopre solo dalla vetrina.
   // 3/12 (collaudo) — Un abbonamento non scritto sul preventivo, con MyCity sì, fa del link un «Solo MyCity» fermo.
   const avvisoDovuto = fatto.nuova || fasciaCambiata || sbloccataOra || !mycitySegnato || mycityCambiata || !segnata;
@@ -295,13 +290,11 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
     ? ''
     : ` ATTENZIONE: il ${nomeFascia} non si è scritto sul link del titolare${mycity === true ? ': il link lo farebbe entrare su MyCity gratis, senza abbonamento' : ''}. Fai ripremere «Aggiungi attività» o sistemalo a mano.`;
   if (avvisoDovuto) {
-    const pagina = !sblocco
-      ? `La sua pagina si sblocca col ${nomeFascia} quando il titolare paga online dal link del preventivo.`
-      : sblocco.esito === 'gia-online'
-        ? `Ha già un abbonamento ${FASCE[sblocco.fascia].nome} pagato online: quello resta.`
-        : sbloccoRiuscito(sblocco)
-          ? `La sua pagina è sbloccata col ${nomeFascia}, fino alla disdetta: i contanti si ritirano al primo servizio. Se non paga, fermalo tu.`
-          : `ATTENZIONE: la sua pagina NON si è sbloccata col ${nomeFascia}: sistemalo a mano.`;
+    const pagina = sblocco.esito === 'gia-online'
+      ? `Ha già un abbonamento ${FASCE[sblocco.fascia].nome} pagato online: quello resta.`
+      : sbloccoRiuscito(sblocco)
+        ? `La sua pagina è sbloccata col ${nomeFascia}, fino alla disdetta: i contanti si ritirano al primo servizio. Se non paga, fermalo tu.`
+        : `ATTENZIONE: la sua pagina NON si è sbloccata col ${nomeFascia}: sistemalo a mano.`;
     avvisato = await notifyAdmins(
       fasciaCambiata
         ? `${attivita.nome}: l'abbonamento passa dal ${FASCE[sblocco.da].nome} al ${nomeFascia}`
@@ -318,7 +311,7 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
         + `Il negozio è iscritto, nascosto e senza accesso finché il titolare non accetta il preventivo; il link lo trovi in Admin → Preventivi col link.${avvisoCambio}${avvisoMyCity}${avvisoPreventivo}`,
       '/admin/preventivi',
       // Una volta per attività alla nascita; ogni cambio di fascia e ogni nuovo sblocco ha il suo avviso.
-      { unaVoltaPer: fatto.nuova ? `agente-aggiungi:${fatto.id}` : `agente-aggiungi:${fatto.id}:${sblocco?.esito ?? 'online'}:${fascia}:${String(mycity)}:${new Date().toISOString()}` },
+      { unaVoltaPer: fatto.nuova ? `agente-aggiungi:${fatto.id}` : `agente-aggiungi:${fatto.id}:${sblocco.esito}:${fascia}:${String(mycity)}:${new Date().toISOString()}` },
     ).then(() => true, (e: unknown) => {
       logger.warn('[agente-aggiungi] avviso a Nicola non partito', { id: fatto.id, errore: String(e) });
       return false;
@@ -327,7 +320,7 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
 
   // 4. Il link da mandare al titolare.
   return NextResponse.json(
-    { ok: true, data: { nome: attivita.nome, nuova: fatto.nuova, link, avvisato, avvisoDovuto, fascia, mycity, sbloccata: sblocco !== null && sbloccoRiuscito(sblocco), giaOnline: sblocco?.esito === 'gia-online', pagaOnline, segnato: mycitySegnato } },
+    { ok: true, data: { nome: attivita.nome, nuova: fatto.nuova, link, avvisato, avvisoDovuto, fascia, mycity, sbloccata: sbloccoRiuscito(sblocco), giaOnline: sblocco.esito === 'gia-online', segnato: mycitySegnato } },
     { status: fatto.nuova ? 201 : 200, headers: { 'Cache-Control': 'no-store' } },
   );
 });
