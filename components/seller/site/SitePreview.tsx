@@ -200,6 +200,43 @@ function BlockBody({ section, accent, storeName }: { section: SiteSection; accen
       const overlay = c.overlay ?? 'dark';
       const isDark = overlay === 'dark';
       const isLight = overlay === 'light';
+      // Come la vetrina vera (components/store-sections/BannerSection.tsx): con la foto, la foto
+      // col suo velo; senza, il fondo pieno; vuoto, sulla vetrina non compare e qui lo dice.
+      if (!c.imageUrl && !c.heading && !c.subheading && !c.cta?.label) {
+        return (
+          <div className="px-4 py-3.5">
+            <p className="rounded-xl border border-dashed border-cream-300 px-4 py-5 text-sm text-ink-500">
+              Banner vuoto: i clienti non lo vedono. Aggiungi una foto o un titolo.
+            </p>
+          </div>
+        );
+      }
+      if (c.imageUrl) {
+        const velo = isDark ? 'rgba(0,0,0,0.4)' : isLight ? 'rgba(255,255,255,0.3)' : 'linear-gradient(to top, rgba(0,0,0,0.45), rgba(0,0,0,0.1), transparent)';
+        return (
+          <div className="px-4 py-3.5">
+            <div className="relative overflow-hidden rounded-xl" style={{ minHeight: '9rem' }}>
+              <img src={c.imageUrl} alt={c.alt ?? ''} className="absolute inset-0 h-full w-full object-cover" />
+              <div className="absolute inset-0" style={{ background: velo }} aria-hidden />
+              <div
+                className="relative flex min-h-[9rem] flex-col justify-end px-4 py-5"
+                style={{ color: isLight ? 'var(--ink-900)' : '#fff' }}
+              >
+                {c.heading && <span className="font-serif text-lg font-bold">{c.heading}</span>}
+                {c.subheading && <span className="mt-1 text-sm opacity-90">{c.subheading}</span>}
+                {c.cta?.label && (
+                  <span
+                    className="mt-3 inline-flex w-fit items-center rounded-lg px-3.5 py-1.5 text-sm font-semibold"
+                    style={{ background: accent, color: '#fff' }}
+                  >
+                    {c.cta.label}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      }
       return (
         <div className="px-4 py-3.5">
           <div
@@ -212,7 +249,7 @@ function BlockBody({ section, accent, storeName }: { section: SiteSection; accen
                   : { background: 'transparent', color: 'var(--ink-900)', border: '1px solid var(--cream-300)' }
             }
           >
-            <span className="font-serif text-lg font-bold">{c.heading || 'Titolo del banner'}</span>
+            {c.heading && <span className="font-serif text-lg font-bold">{c.heading}</span>}
             {c.subheading && <span className="mt-1 text-sm opacity-90">{c.subheading}</span>}
             {c.cta?.label && (
               <span

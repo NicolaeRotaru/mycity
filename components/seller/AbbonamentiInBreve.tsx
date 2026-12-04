@@ -1,4 +1,4 @@
-import { ABBONAMENTI, FASCE, FRASE_CONDIZIONI, LISTINO, SERVIZI_AGENZIA, canonePrimoMese, scriviCanone, type Abbonamento } from '@/lib/agenzia/preventivo';
+import { ABBONAMENTI, FASCE, FRASE_CONDIZIONI, FRASE_VENDUTO_ABBONATI, LISTINO, SERVIZI_AGENZIA, canonePrimoMese, scriviCanone, type Abbonamento } from '@/lib/agenzia/preventivo';
 import { SERVIZI_IN_BREVE } from '@/lib/agenzia/preventivo-corto';
 
 /**
@@ -8,6 +8,7 @@ import { SERVIZI_IN_BREVE } from '@/lib/agenzia/preventivo-corto';
  * mostrano nome, prezzo e per chi; i servizi una riga ciascuno, solo per la fascia guardata (`scelta`,
  * o la consigliata). I testi interi di `FASCE` restano nella pagina dell'abbonamento del negozio.
  * Niente hook: si disegna sul server.
+ * 4/12/2026 — Le condizioni dicono anche che sul venduto tramite MyCity resta la commissione (`FRASE_VENDUTO_ABBONATI`).
  */
 type Props = {
   consigliato: Abbonamento;
@@ -26,7 +27,7 @@ export default function AbbonamentiInBreve({ consigliato, prezzi, primoMeseScont
   return (
     <section className="mt-6" aria-labelledby="abbonamenti">
       <h2 id="abbonamenti" className="text-lg font-bold text-ink-900">I tre abbonamenti</h2>
-      <p className="mt-1 text-sm text-ink-600">Ognuno comprende tutti i servizi: cambia quanto. {FRASE_CONDIZIONI}{hrefDi ? ' Tocca una fascia per vedere il suo preventivo.' : ''}</p>
+      <p className="mt-1 text-sm text-ink-600">Ognuno comprende tutti i servizi: cambia quanto. {FRASE_CONDIZIONI} {FRASE_VENDUTO_ABBONATI}{hrefDi ? ' Tocca una fascia per vedere il suo preventivo.' : ''}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         {ABBONAMENTI.map((f) => {
           const classe = `block rounded-xl border-2 p-4${hrefDi ? ' transition-colors hover:border-primary-300' : ''} ${f === guardata ? 'border-primary-600 bg-primary-50' : 'border-cream-200 bg-surface-0'}`;

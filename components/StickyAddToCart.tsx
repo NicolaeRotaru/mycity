@@ -42,6 +42,12 @@ type Props = {
    * «Prenota: scrivi al negozio», e l'icona è quella della chat.
    */
   etichette?: { corta: string; intera: string };
+  /**
+   * 4/12/2026 — Il prodotto ha varianti e il cliente non ha ancora scelto (taglia, formato…). Non è
+   * esaurito: la barra scrive «Scegli le opzioni» invece di «Esaurito», e il suo `onAdd` (della scheda)
+   * porta ai selettori.
+   */
+  daScegliere?: boolean;
 };
 
 /**
@@ -74,11 +80,17 @@ const ETICHETTA_CORTA = 'Aggiungi';
 const ETICHETTA_INTERA = 'Aggiungi al carrello';
 const ETICHETTA_ESAURITO_CORTA = 'Esaurito';
 const ETICHETTA_ESAURITO = 'Non disponibile';
+const ETICHETTA_SCEGLI_CORTA = 'Scegli';
+const ETICHETTA_SCEGLI = 'Scegli le opzioni';
 
-export default function StickyAddToCart({ bersaglio, price, available, onAdd, note, qty, onDec, onInc, canDec, canInc, prezzoPieno, etichette }: Props) {
+export default function StickyAddToCart({ bersaglio, price, available, onAdd, note, qty, onDec, onInc, canDec, canInc, prezzoPieno, etichette, daScegliere }: Props) {
   const [visible, setVisible] = useState(false);
   // 27/11/2026 — Per un servizio il nome intero è «Prenota: scrivi al negozio».
   const ETICHETTA_INTERA_DELLA_BARRA = etichette?.intera ?? ETICHETTA_INTERA;
+  // 4/12/2026 — Tre stati, non due: si può aggiungere, c'è da scegliere l'opzione, non c'è. Prima
+  // «non si può aggiungere adesso» diventava sempre «Esaurito», anche con tutte le taglie disponibili.
+  const ETICHETTA_NON_ORA_CORTA = daScegliere ? ETICHETTA_SCEGLI_CORTA : ETICHETTA_ESAURITO_CORTA;
+  const ETICHETTA_NON_ORA = daScegliere ? ETICHETTA_SCEGLI : ETICHETTA_ESAURITO;
   const barraRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -205,7 +217,7 @@ export default function StickyAddToCart({ bersaglio, price, available, onAdd, no
               // giro del Tab e dice di non essere disponibile; chi lo preme riceve il perché da onAdd.
               aria-disabled={!available || undefined}
               // Il nome intero resta qui anche quando a schermo si legge la parola corta.
-              aria-label={available ? ETICHETTA_INTERA_DELLA_BARRA : ETICHETTA_ESAURITO}
+              aria-label={available ? ETICHETTA_INTERA_DELLA_BARRA : ETICHETTA_NON_ORA}
               className="ml-auto inline-flex shrink-0 items-center gap-2 whitespace-nowrap bg-accent-500 hover:bg-accent-600 aria-disabled:bg-cream-200 aria-disabled:text-ink-600 aria-disabled:hover:bg-cream-200 aria-disabled:cursor-not-allowed text-ink-900 px-4 sm:px-5 py-3 rounded-full font-bold text-sm transition-colors"
             >
               {etichette ? (
@@ -213,8 +225,8 @@ export default function StickyAddToCart({ bersaglio, price, available, onAdd, no
               ) : (
                 <ShoppingCart size={18} strokeWidth={2.4} className="hidden sm:inline" aria-hidden />
               )}
-              <span className="sm:hidden">{available ? (etichette?.corta ?? ETICHETTA_CORTA) : ETICHETTA_ESAURITO_CORTA}</span>
-              <span className="hidden sm:inline">{available ? ETICHETTA_INTERA_DELLA_BARRA : ETICHETTA_ESAURITO}</span>
+              <span className="sm:hidden">{available ? (etichette?.corta ?? ETICHETTA_CORTA) : ETICHETTA_NON_ORA_CORTA}</span>
+              <span className="hidden sm:inline">{available ? ETICHETTA_INTERA_DELLA_BARRA : ETICHETTA_NON_ORA}</span>
             </button>
           </div>
 

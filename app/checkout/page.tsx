@@ -549,6 +549,9 @@ export default function CheckoutPage() {
 
       const metodo = metodoDaRimettere(bozza.metodoPagamento, stripeAvailable);
       if (metodo) setPaymentMethod(metodo);
+      // 04/12/2026 (R07-006) — Il ritiro in negozio scelto prima dell'accesso torna scelto. Senza, la
+      // cassa ripartiva con la consegna a casa e 3 € in più, col modulo già pieno e il pulsante pronto.
+      if (RITIRO_IN_NEGOZIO_ATTIVO && bozza.ritiroInNegozio) setPickupInStore(true);
       // 28/11/2026 (onda 3, R18-007) — Giorno e fasce aspettano gli orari dei negozi (effetto qui sotto).
       fasceDellaBozza.current = bozza;
     } catch { /* noop */ }
@@ -1011,6 +1014,8 @@ export default function CheckoutPage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         // Niente errore: redirezione al sign-in mantenendo il checkout come destinazione
+        // R07-006 — Sessione scaduta: anche qui la bozza (ritiro compreso) si mette da parte, nella scheda.
+        salvaLaBozzaPerAccesso('scheda');
         router.push('/sign-in?returnTo=/checkout');
         throw new Error('REDIRECT_TO_SIGNIN');
       }
@@ -1165,6 +1170,8 @@ export default function CheckoutPage() {
     mutationFn: async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
+        // R07-006 — Sessione scaduta: la bozza (ritiro compreso) si mette da parte, nella scheda.
+        salvaLaBozzaPerAccesso('scheda');
         router.push('/sign-in?returnTo=/checkout');
         throw new Error('REDIRECT_TO_SIGNIN');
       }
@@ -1365,6 +1372,7 @@ export default function CheckoutPage() {
         form,
         couponCode: appliedCoupon?.coupon.code ?? couponCode,
         metodoPagamento: paymentMethod,
+        ritiroInNegozio: pickupInStore,
         giorno: slotDay,
         fasciaOggi: slotTodayTime,
         fasciaDomani: slotTomorrowTime,
@@ -1887,6 +1895,7 @@ export default function CheckoutPage() {
               total={finalTotal}
               isCheckingOut={isCheckingOut}
               paymentMethod={paymentMethod}
+              pickupInStore={pickupInStore}
               disabled={ordineBloccato}
               motivoBlocco={motivoDelBlocco}
               importiLetti={groups.length > 0}
@@ -1946,12 +1955,15 @@ export default function CheckoutPage() {
           // 14/11/2026 (R19-013, giro di correzione) — Sopra il tetto dei contanti, con la carta
           // spenta, la barra diceva ancora «Ordina e paga alla consegna» accanto al motivo per cui non
           // si può: adesso non promette un pagamento che la cassa non accetta.
+          // 04/12/2026 (R07-009) — Col ritiro in negozio non c'è un fattorino: coi contanti si paga al ritiro.
           aria-label={
             contantiFuoriLegge
               ? `Non si può ordinare: sopra ${formatPrice(TETTO_CONTANTI_CENTS / 100)} non si paga in contanti`
-              : paymentMethod === 'card'
-                ? 'Paga con carta e conferma ordine'
-                : 'Ordina e paga alla consegna'
+              : paymentMethod !== 'card' && !pickupInStore
+                ? 'Ordina e paga alla consegna'
+                : paymentMethod === 'card'
+                  ? 'Paga con carta e conferma ordine'
+                  : 'Ordina e paga al ritiro'
           }
           className="flex-1 inline-flex items-center justify-center gap-2 bg-primary-700 hover:bg-primary-800 text-white disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed py-3 rounded-lg font-extrabold text-base transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-2"
         >
@@ -1959,7 +1971,7 @@ export default function CheckoutPage() {
             ? (paymentMethod === 'card' ? 'Apertura…' : 'Elaborazione…')
             : contantiFuoriLegge
               ? 'Non si può ordinare'
-              : (paymentMethod === 'card' ? 'Paga con carta' : 'Ordina e paga alla consegna')}
+              : (paymentMethod === 'card' ? 'Paga con carta' : pickupInStore ? 'Ordina e paga al ritiro' : 'Ordina e paga alla consegna')}
         </button>
       </div>
     </div>

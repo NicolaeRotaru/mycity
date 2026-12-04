@@ -3,6 +3,7 @@ import { withSellerAuth } from '@/lib/api/middleware';
 import { ApiErrors, apiSuccess } from '@/lib/api/responses';
 import { storeSiteSchema, siteByteSize, MAX_SITE_BYTES, type StoreSite } from '@/lib/store-site';
 import { sanitizeRichText } from '@/lib/sanitize-html';
+import { doveEilProblema } from '@/components/seller/site/dove-e-l-errore';
 import { jsonRichiesta, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
 
 export const runtime = 'nodejs';
@@ -15,7 +16,7 @@ export const runtime = 'nodejs';
  *  - withSellerAuth: solo seller approvati o admin;
  *  - ri-validazione server con storeSiteSchema (forma + limiti anti-abuso);
  *  - SANITIZZAZIONE server-side del testo ricco (punto canonico, valore già sicuro
- *    a riposo);
+ *    a riposo), e di nuovo storeSiteSchema sul testo pulito;
  *  - guard sulla dimensione serializzata;
  *  - scrittura via admin client scoped a user.id (RLS resta comunque come backstop).
  */
@@ -49,7 +50,16 @@ export const PUT = withSellerAuth(async ({ user, req }) => {
     return ApiErrors.invalidRequest(parsed.error.issues[0]?.message ?? 'Sito non valido');
   }
 
-  const site = sanitizeSite(parsed.data);
+  // La pulizia può allungare un testo oltre il tetto (spazio non separabile → «&nbsp;»): si
+  // ricontrolla il sito pulito, quello che si salva davvero. Prima passava, e alla rilettura il
+  // sito del negozio tornava quello di partenza mentre l'editor diceva «Sito salvato!».
+  const pulito = storeSiteSchema.safeParse(sanitizeSite(parsed.data));
+  if (!pulito.success) {
+    const problema = pulito.error.issues[0];
+    const dove = problema ? doveEilProblema(problema.path, parsed.data) : '';
+    return ApiErrors.invalidRequest(`${dove ? `${dove}: ` : ''}${problema?.message ?? 'Sito non valido'}`);
+  }
+  const site = pulito.data;
 
   if (siteByteSize(site) > MAX_SITE_BYTES) {
     return ApiErrors.payloadTooLarge('Il sito è troppo grande. Riduci testi, immagini o sezioni.');

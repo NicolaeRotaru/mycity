@@ -4,6 +4,10 @@ import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase/client';
 import { domandaVendutoDa } from '@/lib/queries/venduto-da';
+import { eDiSdg } from '@/lib/products/sdgSeller';
+import { MYCITY_STORE_NAME } from '@/lib/products/mycitySeller';
+import { FRASE_PARTNER } from '@/lib/agenzia/preventivo';
+import { FRASE_CONTANTI, PAGAMENTO_ONLINE_SERVIZI } from '@/lib/agenzia/pagamento-servizi';
 
 /**
  * «Venduto da»: chi sta vendendo davvero, con nome, sede e partita IVA.
@@ -42,6 +46,23 @@ export function VendutoDa({ sellerId, storeName }: { sellerId: string; storeName
       motivo: motivoDellErrore(error),
     });
   }, [error, sellerId, storeName]);
+
+  // 4/12/2026 — Gli abbonamenti di SDG non sono merce di un negozio: sono servizi di MyCity che
+  // realizza SDG Agenzia, senza consegna. Il riquadro diceva «Venduto da SDG Agenzia» e «il contratto
+  // è tra te e questo negozio, MyCity gestisce il pagamento e la consegna», mentre il riquadro del
+  // prezzo diceva «Venduto da MyCity». Qui la controparte è MyCity, e si dice come si paga.
+  if (eDiSdg(sellerId)) {
+    return (
+      <section className="mt-6 rounded-xl border border-cream-300 bg-cream-50 p-4 text-[13px] leading-relaxed text-ink-700">
+        <h2 className="mb-1.5 text-[13px] font-bold uppercase tracking-label text-ink-700">Venduto da</h2>
+        <p className="font-semibold text-ink-900">{MYCITY_STORE_NAME}</p>
+        <p className="mt-2 text-ink-500">
+          L’abbonamento è un servizio di MyCity: il contratto è tra la tua attività e MyCity. {FRASE_PARTNER} Non
+          c’è nessuna consegna.{PAGAMENTO_ONLINE_SERVIZI ? '' : ` ${FRASE_CONTANTI}`}
+        </p>
+      </section>
+    );
+  }
 
   if (!data) return null;
 

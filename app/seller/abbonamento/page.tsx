@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/Button';
 import {
   ABBONAMENTI,
   FASCE,
-  FRASE_CONDIZIONI,
+  FRASE_VENDUTO_ABBONATI,
   LISTINO,
   FRASE_PARTNER,
   REALIZZATI_DA,
@@ -23,6 +23,7 @@ import {
   SCONTRINO_DI_PARTENZA,
   SERVIZI_AGENZIA,
   canonePrimoMese,
+  condizioniAbbonamento,
   frasePareggio,
   pareggio,
   type Abbonamento,
@@ -207,7 +208,8 @@ export default function PaginaAbbonamento() {
         <section className="mt-6" aria-labelledby="le-tre-fasce">
           <h2 id="le-tre-fasce" className="font-serif text-lg font-bold text-ink-900">Base, Business o Premium</h2>
           <p className="mt-1 text-sm text-ink-600">
-            Tutti e tre comprendono tutti i servizi e la vetrina su MyCity: cambia quanto ne facciamo per te.
+            {/* 4/12/2026 — Non «tutto compreso»: sul venduto tramite MyCity resta la commissione anche per gli abbonati. */}
+            Tutti e tre comprendono tutti i servizi: cambia quanto ne facciamo per te. {FRASE_VENDUTO_ABBONATI}
           </p>
           <p className="mt-2 text-sm text-ink-700">
             <strong>Ti consigliamo il {FASCE[p.consigliato].nome}.</strong> {p.perche_consigliato}
@@ -289,7 +291,9 @@ export default function PaginaAbbonamento() {
             <div className="mt-2"><CosaCeNellAnalisi fascia={fascia} /></div>
           </section>
           <ul className="mt-4 space-y-1.5 text-sm text-ink-800">
-            <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-olive-700" aria-hidden /> {p.primoMeseScontato ? FRASE_CONDIZIONI : FRASE_CONDIZIONI.replace(' Il primo mese costa la metà.', '')}</li>
+            {condizioniAbbonamento(p.primoMeseScontato).map((frase) => (
+              <li key={frase} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-olive-700" aria-hidden /> {frase}</li>
+            ))}
             <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-olive-700" aria-hidden /> {RESOCONTO_MENSILE}</li>
           </ul>
           <p className="mt-3 text-xs text-ink-500">

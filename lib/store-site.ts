@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { logger } from './logger';
 
 /**
  * Sito vetrina multi-pagina — tipi, validazione (zod), cataloghi curati e helper puri.
@@ -303,17 +304,19 @@ const menuSpentoSchema = z.object({
   links: z.array(z.union([menuLinkSchema, menuLinkBozzaSchema])).max(MAX_MENU_LINKS).default([]),
 });
 
+const menuLettoSchema = z.unknown().transform((menu, ctx): z.infer<typeof menuSchema> => {
+  const spento = !!menu && typeof menu === 'object' && (menu as { enabled?: unknown }).enabled === false;
+  const r = (spento ? menuSpentoSchema : menuSchema).safeParse(menu);
+  if (r.success) return r.data;
+  r.error.issues.forEach((issue) => ctx.addIssue(issue));
+  return z.NEVER;
+});
+
 export const storeSiteSchema = z
   .object({
     theme: z.enum(THEME_KEYS).default(DEFAULT_THEME),
     pages: z.array(pageSchema).min(1).max(MAX_PAGES),
-    menu: z.unknown().transform((menu, ctx): z.infer<typeof menuSchema> => {
-      const spento = !!menu && typeof menu === 'object' && (menu as { enabled?: unknown }).enabled === false;
-      const r = (spento ? menuSpentoSchema : menuSchema).safeParse(menu);
-      if (r.success) return r.data;
-      r.error.issues.forEach((issue) => ctx.addIssue(issue));
-      return z.NEVER;
-    }),
+    menu: menuLettoSchema,
   })
   .superRefine((site, ctx) => {
     // Slug unici (collisione = pagine irraggiungibili in routing).
@@ -367,13 +370,86 @@ export function defaultSite(): StoreSite {
   };
 }
 
+/** Una parte del sito salvato lasciata fuori alla lettura perché non valida. */
+export type ParteScartata = { dove: string; motivo: string };
+
+const primoMotivo = (e: z.ZodError) => e.issues[0]?.message ?? 'non valido';
+
+/**
+ * Legge il sito salvato PARTE PER PARTE e dice cosa ha dovuto lasciare fuori.
+ * Prima un solo blocco fuori regola (un testo che la pulizia del server aveva allungato oltre il
+ * tetto) faceva tornare TUTTO il sito quello di partenza: pagine in «non trovata», menu spento,
+ * tema «classico», e il primo «Salva sito» dall'editor lo scriveva nel database. Ora si scarta
+ * solo il blocco (o il link, o la pagina) che non va, come fa la home del sito.
+ */
+export function leggiSito(raw: unknown): { site: StoreSite; scartate: ParteScartata[] } {
+  if (isDefaultSite(raw)) return { site: defaultSite(), scartate: [] };
+  const intero = storeSiteSchema.safeParse(raw);
+  if (intero.success && intero.data.pages.length > 0) return { site: intero.data, scartate: [] };
+
+  const grezzo = raw as { theme?: unknown; pages?: unknown; menu?: unknown };
+  const scartate: ParteScartata[] = [];
+
+  const tema = z.enum(THEME_KEYS).default(DEFAULT_THEME).safeParse(grezzo.theme);
+  if (!tema.success) scartate.push({ dove: 'tema', motivo: primoMotivo(tema.error) });
+
+  const pages: SitePage[] = [];
+  const slugs = new Set<string>();
+  (Array.isArray(grezzo.pages) ? grezzo.pages : []).forEach((p: unknown, i: number) => {
+    const obj = p && typeof p === 'object' ? (p as Record<string, unknown>) : {};
+    const guscio = pageSchema.safeParse({ ...obj, sections: [] });
+    if (!guscio.success) {
+      scartate.push({ dove: `pagina ${i + 1}`, motivo: primoMotivo(guscio.error) });
+      return;
+    }
+    const dove = `pagina «${guscio.data.title}»`;
+    if (slugs.has(guscio.data.slug) || pages.length >= MAX_PAGES) {
+      scartate.push({ dove, motivo: pages.length >= MAX_PAGES ? `oltre il massimo di ${MAX_PAGES} pagine` : 'indirizzo doppio' });
+      return;
+    }
+    const sections: SiteSection[] = [];
+    (Array.isArray(obj.sections) ? obj.sections : []).forEach((s: unknown, k: number) => {
+      const letta = sectionSchema.safeParse(s);
+      if (!letta.success) scartate.push({ dove: `${dove}, blocco ${k + 1}`, motivo: primoMotivo(letta.error) });
+      else if (sections.length >= MAX_SECTIONS_PER_PAGE) scartate.push({ dove: `${dove}, blocco ${k + 1}`, motivo: `oltre il massimo di ${MAX_SECTIONS_PER_PAGE} blocchi` });
+      else sections.push(letta.data);
+    });
+    slugs.add(guscio.data.slug);
+    pages.push({ ...guscio.data, sections });
+  });
+
+  let menu: StoreSite['menu'] = { enabled: false, links: [] };
+  const menuLetto = menuLettoSchema.safeParse(grezzo.menu);
+  if (menuLetto.success) {
+    menu = menuLetto.data;
+  } else {
+    const m = grezzo.menu && typeof grezzo.menu === 'object' ? (grezzo.menu as { enabled?: unknown; links?: unknown }) : {};
+    const linkSchema = m.enabled === false ? z.union([menuLinkSchema, menuLinkBozzaSchema]) : menuLinkSchema;
+    const links: MenuLink[] = [];
+    (Array.isArray(m.links) ? m.links : []).forEach((l: unknown, k: number) => {
+      const letto = linkSchema.safeParse(l);
+      if (!letto.success) scartate.push({ dove: `menu, link ${k + 1}`, motivo: primoMotivo(letto.error) });
+      else if (links.length >= MAX_MENU_LINKS) scartate.push({ dove: `menu, link ${k + 1}`, motivo: `oltre il massimo di ${MAX_MENU_LINKS} link` });
+      else links.push(letto.data as MenuLink);
+    });
+    menu = { enabled: m.enabled === true, links };
+  }
+
+  const finale = storeSiteSchema.safeParse({
+    theme: tema.success ? tema.data : DEFAULT_THEME,
+    pages: pages.length > 0 ? pages : defaultSite().pages,
+    menu,
+  });
+  if (!finale.success) return { site: defaultSite(), scartate: [...scartate, { dove: 'sito', motivo: primoMotivo(finale.error) }] };
+  return { site: finale.data, scartate };
+}
+
 /** Normalizza un valore qualsiasi (incl. JSONB dal DB) a uno StoreSite renderizzabile. */
 export function normalizeSite(raw: unknown): StoreSite {
-  if (raw && typeof raw === 'object' && Object.keys(raw as object).length > 0) {
-    const parsed = storeSiteSchema.safeParse(raw);
-    if (parsed.success && parsed.data.pages.length > 0) return parsed.data;
-  }
-  return defaultSite();
+  const { site, scartate } = leggiSito(raw);
+  // Una parte lasciata fuori non sparisce in silenzio: resta scritto quale e perché.
+  if (scartate.length > 0) logger.warn('[vetrina] parti del sito salvato scartate perché non valide', { scartate });
+  return site;
 }
 
 /** Vero se il sito è "vuoto" (nessuna personalizzazione salvata): render = default. */
@@ -446,7 +522,10 @@ export function ctaHref(target: CTATarget, storeId: string, site: StoreSite): st
     case 'product':
       return `/product/${target.productId}`;
     case 'category':
-      return `/category/${target.categorySlug}`;
+      // Il pulsante resta nel negozio: /category/<slug> è la pagina di tutta la città, con i
+      // prodotti degli altri negozi, e la vetrina portava via i suoi clienti. Si apre la vetrina
+      // del negozio, con la categoria scritta nell'indirizzo.
+      return `/store/${storeId}?categoria=${encodeURIComponent(target.categorySlug)}`;
     case 'page': {
       const p = pageById(site, target.pageId);
       if (!p) return null;

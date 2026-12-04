@@ -34,7 +34,10 @@ export const inCimaAllaPagina = (s: StatoRiquadro) => s.tipo !== 'attivo';
 
 export const TESTI_RIQUADRO = {
   nascosta: 'La tua vetrina non è ancora visibile sul marketplace',
-  nascostaSotto: 'Scegli un abbonamento: appena è attivo, la tua vetrina va online e i servizi li facciamo noi.',
+  // 4/12/2026 — Era «Scegli un abbonamento: appena è attivo, la tua vetrina va online»: un pedaggio, mentre stare su
+  // MyCity è gratis (Nicola, 1/12, lib/agenzia/solo-mycity.ts). L'abbonamento si offre come servizio in più.
+  nascostaSotto: 'Stare su MyCity è gratis, anche senza abbonamento: scrivici dall’Aiuto e mettiamo online la tua vetrina. L’abbonamento è un servizio in più: foto e video, sito, social e analisi li facciamo noi.',
+  aiuto: 'Scrivici dall’Aiuto',
   visibile: 'Scegli il tuo abbonamento ai servizi',
   visibileSotto: 'Foto e video, sito web, gestione dei social con Google Maps e analisi del business: li facciamo noi, tu resti al bancone.',
   pulsante: 'Scegli l’abbonamento',
@@ -64,4 +67,36 @@ export function pulsantiServizi(
     const riga = righe?.find((r) => r.id === id);
     return { id, href: hrefDi(id), perche: riga?.perche[0] ?? GIA_A_POSTO[id] };
   });
+}
+
+/**
+ * LA PILLOLA DEL CRUSCOTTO E LA RIGA DEL PROFILO — 4/12/2026.
+ *
+ * Dicevano «Negozio attivo» (e il Profilo «I tuoi prodotti sono visibili nel marketplace») guardando solo
+ * l'approvazione, mentre il riquadro qui sopra, nello stesso schermo, diceva «La tua vetrina non è ancora visibile».
+ * Ora leggono la stessa regola del riquadro, `negozio_in_vetrina`: «attivo» solo se il database mette il negozio in
+ * vetrina. Se la domanda al database non ha risposto (`null`), si dice solo quello che si sa: approvato.
+ */
+export type StatoDelNegozio = {
+  tipo: 'visibile' | 'nascosto' | 'approvato' | 'in_verifica';
+  /** La scritta corta: la pillola del cruscotto e l'inizio della riga del Profilo. */
+  etichetta: string;
+  /** Il seguito, col motivo quando non si vede; `null` se non c'è niente di vero da aggiungere. */
+  dettaglio: string | null;
+};
+
+export const TESTI_NEGOZIO = {
+  visibile: 'Negozio attivo',
+  visibileDettaglio: 'I tuoi prodotti sono visibili nel marketplace',
+  nascosto: 'Approvato, non ancora visibile sul marketplace',
+  nascostoDettaglio: 'I clienti non vedono ancora la tua vetrina né i tuoi prodotti. Stare su MyCity è gratis: scrivici dall’Aiuto e la mettiamo online.',
+  approvato: 'Negozio approvato',
+  inVerifica: 'Negozio in verifica',
+} as const;
+
+export function statoDelNegozio(approvato: boolean, inVetrina: boolean | null | undefined): StatoDelNegozio {
+  if (!approvato) return { tipo: 'in_verifica', etichetta: TESTI_NEGOZIO.inVerifica, dettaglio: null };
+  if (inVetrina === true) return { tipo: 'visibile', etichetta: TESTI_NEGOZIO.visibile, dettaglio: TESTI_NEGOZIO.visibileDettaglio };
+  if (inVetrina === false) return { tipo: 'nascosto', etichetta: TESTI_NEGOZIO.nascosto, dettaglio: TESTI_NEGOZIO.nascostoDettaglio };
+  return { tipo: 'approvato', etichetta: TESTI_NEGOZIO.approvato, dettaglio: null };
 }

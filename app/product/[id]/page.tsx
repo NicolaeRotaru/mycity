@@ -52,6 +52,8 @@ import AddToListButton from '@/components/AddToListButton';
 import PhotoReviewUpload from '@/components/PhotoReviewUpload';
 import { SellerCard } from '@/components/products/SellerCard';
 import { VendutoDa } from '@/components/products/VendutoDa';
+import { FRASE_CONDIZIONI } from '@/lib/agenzia/preventivo';
+import { FRASE_CONTANTI, PAGAMENTO_ONLINE_SERVIZI } from '@/lib/agenzia/pagamento-servizi';
 import { Segnala } from '@/components/Segnala';
 import { AllergensAccordion } from '@/components/products/AllergensAccordion';
 import { FrequentlyBoughtTogether } from '@/components/products/FrequentlyBoughtTogether';
@@ -771,6 +773,20 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
     );
   };
 
+  // 4/12/2026 — Sul telefono la barra in fondo, con la taglia ancora da scegliere, diceva «Esaurito»
+  // (canAdd è falso anche solo perché manca la scelta). Adesso dice «Scegli le opzioni» e il tocco
+  // porta ai selettori; senza selettori a schermo resta il perché di handleAdd.
+  const barraDaScegliere = needsVariantChoice && !isOutOfStock;
+  const portaAiSelettori = () => {
+    const blocco = document.getElementById('scelta-opzioni');
+    if (!blocco) {
+      handleAdd();
+      return;
+    }
+    blocco.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    blocco.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  };
+
   const handleBuyNow = () => {
     if (inPartenza) return;
     if (eAbbonamentoSdg || eUnServizio || tipoInLettura) return;
@@ -1112,7 +1128,23 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
                 dinamiche restano tali (DeliveryCutoff conserva la sua logica). */}
             {/* 27/11/2026 — Per un servizio consegna, pagamento alla consegna e reso non valgono: si
                 prenota scrivendo al negozio, e il resto si concorda con lui. */}
-            {eUnServizio ? (
+            {/* 4/12/2026 — Un abbonamento di SDG non è merce: niente consegna, niente costo di consegna,
+                niente «paghi alla consegna» né reso. Il riquadro dice le condizioni del canone e, finché il
+                pagamento online è spento, che si paga in contanti di persona. */}
+            {eAbbonamentoSdg ? (
+            <div className="flex flex-col gap-2 rounded-lg bg-olive-50 border border-olive-200 px-3.5 py-3" data-testid="condizioni-abbonamento-sdg">
+              <span className="inline-flex items-center gap-2 text-sm text-olive-800">
+                <RotateCcw size={16} strokeWidth={2.2} className="text-olive-600 shrink-0" aria-hidden />
+                <span>È un abbonamento ai servizi, non merce: niente consegna e niente reso. {FRASE_CONDIZIONI}</span>
+              </span>
+              {!PAGAMENTO_ONLINE_SERVIZI && (
+                <span className="inline-flex items-center gap-2 text-sm text-olive-800">
+                  <Banknote size={16} strokeWidth={2.2} className="text-olive-600 shrink-0" aria-hidden />
+                  <span>{FRASE_CONTANTI}</span>
+                </span>
+              )}
+            </div>
+            ) : eUnServizio ? (
             <div className="flex flex-col gap-2 rounded-lg bg-olive-50 border border-olive-200 px-3.5 py-3">
               <span className="inline-flex items-center gap-2 text-sm text-olive-800">
                 <MessageCircle size={16} strokeWidth={2.2} className="text-olive-600 shrink-0" aria-hidden />
@@ -1193,7 +1225,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
 
           {/* SELETTORE VARIANTI (taglie/colori) */}
           {hasVariants && optionGroups.length > 0 && (
-            <div className="space-y-3">
+            <div id="scelta-opzioni" className="space-y-3">
               {optionGroups.map((g) => (
                 <div key={g.name}>
                   {/* #142 — Il titolo del gruppo (Taglia, Colore…) non era
@@ -1468,7 +1500,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
               ) : (
               <p className="flex items-center gap-1.5"><Package size={13} className="shrink-0" aria-hidden /> Venduto da <strong className="text-ink-700">{product.profiles?.store_name}</strong> · consegna MyCity</p>
               )}
-              {contantiSuTutteEDue && !eUnServizio && (
+              {contantiSuTutteEDue && !eUnServizio && !eAbbonamentoSdg && (
                 <p className="flex items-center gap-1.5"><ShieldCheck size={13} className="shrink-0" aria-hidden /> Compri sicuro: paghi solo quando arriva.</p>
               )}
             </div>
@@ -1806,7 +1838,10 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
         prezzoPieno={prezzoPieno}
         bersaglio="acquisto-principale"
         available={canAdd}
-        onAdd={handleAdd}
+        // Taglia o formato ancora da scegliere non è «Esaurito»: la barra dice «Scegli le opzioni» e porta
+        // ai selettori. «Esaurito» resta per il prodotto che non c'è più.
+        daScegliere={barraDaScegliere}
+        onAdd={barraDaScegliere ? portaAiSelettori : handleAdd}
         note="Paghi alla consegna"
         // R02-007 — Sopra il tetto dei contanti la riga non si passa. La frase resta scritta qui sopra:
         // è quella che la prova della barra misura a 360 pixel.
