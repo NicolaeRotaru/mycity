@@ -12,7 +12,7 @@ import { fintoDatabase, type FintoDatabase, type Riga } from './aiuti/finto-data
  *
  * Il gestore del pagamento e il giro sono quelli veri, sullo stesso finto database (che applica
  * davvero `eq`, `in`, `is`, `lt`). Stripe è finto: il giro parte mentre il webhook è dentro Stripe
- * (o mentre sta scrivendo l'ordine). L'orologio è finto.
+ * (o mentre sta scrivendo l'ordine, o fra la lettura del giro e la sua scrittura). L'orologio è finto.
  *
  * La torta è una sola: pezzi negli ordini + pezzi a scaffale devono fare 1, sempre.
  */
@@ -169,6 +169,72 @@ describe('R12-003 — il giro dei carrelli scaduti e il pagamento che arriva all
     expect(stato.db.tabelle.orders).toHaveLength(1);
     expect(pezziAScaffale(), 'il giro ha rimesso in vendita la torta di un ordine pagato').toBe(0);
     expect(stato.db.rpc.map((c) => c.nome)).not.toContain('restore_stock');
+    expect(carrello().status).toBe('COMPLETED');
+    expect(stato.rimborsi).toEqual([]);
+  });
+
+  it('IL CASO CHE ROMPEVA — il giro legge il carrello libero, il pagamento lo prende, poi il giro scrive: la scrittura non scade un carrello preso', async () => {
+    alle('2026-12-09T17:00:01.000Z');
+    // Il giro ha già letto il carrello (PENDING, scaduto, processed_at vuoto) e il suo filtro in memoria ha detto sì:
+    // sta per scrivere EXPIRED. Proprio lì parte il webhook, PRENDE il carrello, rilegge PENDING e si ferma sull'ordine.
+    // Solo dopo scrive il giro: a fermarlo resta la condizione dentro la sua scrittura. Poi l'ordine nasce.
+    let lasciaNascereLOrdine!: () => void;
+    const ordineInAttesa = new Promise<void>((r) => { lasciaNascereLOrdine = r; });
+    let avvisaChEPreso!: () => void;
+    const preso = new Promise<void>((r) => { avvisaChEPreso = r; });
+    let pagamento: Promise<void> | null = null;
+    let presoQuandoIlGiroHaLetto: unknown = 'mai';
+    let presoQuandoIlGiroScrive: unknown = 'mai';
+    const daccapo = stato.db.client.from;
+    stato.db.client.from = (tabella: string) => {
+      const q = daccapo(tabella) as unknown as {
+        insert: (v: unknown) => PromiseLike<unknown> & Record<string, unknown>;
+        update: (v: Riga) => PromiseLike<unknown> & Record<string, unknown>;
+      };
+      if (tabella === 'pending_checkouts') {
+        const aggiorna = q.update.bind(q);
+        q.update = (v: Riga) => {
+          const scrittura = aggiorna(v);
+          if (v.status !== 'EXPIRED' || pagamento) return scrittura;
+          const poi = scrittura.then.bind(scrittura);
+          scrittura.then = ((ok: never, ko: never) => {
+            presoQuandoIlGiroHaLetto = carrello().processed_at;
+            pagamento = handleCheckoutCompleted(sessione);
+            return Promise.race([preso, pagamento]).then(() => {
+              presoQuandoIlGiroScrive = carrello().processed_at;
+              return poi(ok, ko);
+            });
+          }) as never;
+          return scrittura;
+        };
+      }
+      if (tabella === 'orders') {
+        const inserisci = q.insert.bind(q);
+        q.insert = (v: unknown) => {
+          const scrittura = inserisci(v);
+          const poi = scrittura.then.bind(scrittura);
+          scrittura.then = ((ok: never, ko: never) => {
+            avvisaChEPreso();
+            return ordineInAttesa.then(() => poi(ok, ko));
+          }) as never;
+          return scrittura;
+        };
+      }
+      return q as never;
+    };
+
+    const esito = await giroDeiCarrelliScaduti();
+    lasciaNascereLOrdine();
+    await pagamento;
+
+    expect(pagamento, 'la prova non ha fatto passare il pagamento fra la lettura e la scrittura del giro').not.toBeNull();
+    expect(presoQuandoIlGiroHaLetto, 'il giro doveva leggere il carrello ancora libero').toBeNull();
+    expect(presoQuandoIlGiroScrive, 'il giro doveva scrivere a carrello già preso').toEqual(expect.any(String));
+    expect(pezziNegliOrdini() + pezziAScaffale(), 'una torta sola, venduta due volte: un ordine pagato e la torta di nuovo in vendita').toBe(1);
+    expect(stato.db.tabelle.orders).toHaveLength(1);
+    expect(pezziAScaffale(), 'il giro ha rimesso a scaffale un carrello preso dal pagamento').toBe(0);
+    expect(stato.db.rpc.map((c) => c.nome)).not.toContain('restore_stock');
+    expect(esito.expired).toBe(0);
     expect(carrello().status).toBe('COMPLETED');
     expect(stato.rimborsi).toEqual([]);
   });
