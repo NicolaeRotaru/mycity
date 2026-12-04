@@ -25,7 +25,7 @@ export const fasciaValida = (v: unknown): v is Abbonamento => typeof v === 'stri
 export type EsitoSblocco =
   /** Riga nuova: la pagina si apre adesso. */
   | { esito: 'sbloccata'; fascia: Abbonamento }
-  /** C'era già, nella stessa fascia: niente da fare. */
+  /** C'era già, nella stessa fascia: niente da fare (al più il canone passa al listino del link, R03-002). */
   | { esito: 'gia-sbloccata'; fascia: Abbonamento }
   /** C'era già in un'altra fascia: ora è nella nuova. */
   | { esito: 'cambiata'; fascia: Abbonamento; da: Abbonamento }
@@ -35,20 +35,27 @@ export type EsitoSblocco =
 
 const IN_CORSO = ['active', 'past_due'] as const;
 
-/** Il canone del listino per quella fascia, in centesimi: le impostazioni dell'agenzia, o il prezzo di Nicola. */
-async function canoneDiListino(admin: SupabaseClient, fascia: Abbonamento): Promise<number> {
+/**
+ * Il canone che il link mostra adesso per quella fascia (`p.prezzi[f]` di app/preventivo/[codice]/page.tsx), in
+ * centesimi: le impostazioni dell'agenzia, o il prezzo di Nicola. `null` = «su richiesta» o impostazioni non lette.
+ */
+async function canoneDelLink(admin: SupabaseClient, fascia: Abbonamento): Promise<number | null> {
   const { data, error } = await admin.from('site_settings').select('agenzia').eq('id', 1).maybeSingle();
-  const scritto = error ? null : leggiImpostazioniAgenzia((data as { agenzia?: unknown } | null)?.agenzia).prezzi[fascia];
-  // «Su richiesta» o impostazioni non lette: la colonna vuole un numero, e il promemoria resta il prezzo di Nicola.
-  return scritto ?? FASCE[fascia].prezzoMese;
+  return error ? null : leggiImpostazioniAgenzia((data as { agenzia?: unknown } | null)?.agenzia).prezzi[fascia];
 }
 
-type Riga = { id: string; fascia: string; origine: string | null };
+/** Il canone del listino per quella fascia, in centesimi: le impostazioni dell'agenzia, o il prezzo di Nicola. */
+async function canoneDiListino(admin: SupabaseClient, fascia: Abbonamento): Promise<number> {
+  // «Su richiesta» o impostazioni non lette: la colonna vuole un numero, e il promemoria resta il prezzo di Nicola.
+  return (await canoneDelLink(admin, fascia)) ?? FASCE[fascia].prezzoMese;
+}
+
+type Riga = { id: string; fascia: string; origine: string | null; canone_centesimi?: number | null };
 
 async function righeInCorso(admin: SupabaseClient, sellerId: string): Promise<{ righe: Riga[] } | { errore: string }> {
   const { data, error } = await admin
     .from('abbonamenti_servizi')
-    .select('id, fascia, origine')
+    .select('id, fascia, origine, canone_centesimi')
     .eq('seller_id', sellerId)
     .in('stato', [...IN_CORSO])
     .limit(20);
@@ -61,9 +68,9 @@ async function righeInCorso(admin: SupabaseClient, sellerId: string): Promise<{ 
  * stessa lo controlla, così un «Ferma» di Nicola arrivato fra la lettura e qui non viene riscritto come
  * «cambiata» su una riga già fermata.
  */
-async function cambiaFascia(admin: SupabaseClient, riga: Riga, fascia: Abbonamento): Promise<EsitoSblocco> {
+async function cambiaFascia(admin: SupabaseClient, riga: Riga, fascia: Abbonamento, canoneGiaLetto?: number): Promise<EsitoSblocco> {
   const da = fasciaValida(riga.fascia) ? riga.fascia : fascia;
-  const canone = await canoneDiListino(admin, fascia);
+  const canone = canoneGiaLetto ?? (await canoneDiListino(admin, fascia));
   const { data, error } = await admin
     .from('abbonamenti_servizi')
     .update({ fascia, canone_centesimi: canone, aggiornato_il: new Date().toISOString() })
@@ -74,6 +81,33 @@ async function cambiaFascia(admin: SupabaseClient, riga: Riga, fascia: Abbonamen
   if (error) return { esito: 'guasto', dettaglio: error.message };
   if ((data ?? []).length === 0) return { esito: 'guasto', dettaglio: 'l’abbonamento in contanti è stato fermato nel frattempo' };
   return { esito: 'cambiata', fascia, da };
+}
+
+/**
+ * 4/12/2026 (R03-002) — A FASCIA UGUALE IL CANONE PASSA A QUELLO CHE IL LINK MOSTRA, FINCHÉ NON SI È INCASSATO.
+ *
+ * La riga nasce al «Sì» dell'agente col listino di quel giorno; il titolare conferma dal link il listino di adesso
+ * (Nicola, 2/12: «I nuovi prezzi valgono per tutti»). L'ordine di SDG prende il canone dalla riga
+ * (lib/agenzia/ordine-sdg.ts) e la pagina dell'agente dall'ordine: se la riga resta vecchia, SDG ritira il prezzo
+ * vecchio. Finché per il negozio non c'è l'ordine di SDG non c'è stato un primo servizio, quindi niente contanti
+ * ritirati: la riga si porta al listino del link, come in `cambiaFascia`. Con l'ordine già nato l'abbonamento è
+ * attivo e tiene il suo canone. Il canone da scrivere, o `null` per non toccare niente: anche con il listino «su
+ * richiesta» o non letto, e con l'ordine non letto (come prima).
+ */
+async function canoneDaRiallineare(admin: SupabaseClient, sellerId: string, riga: Riga, fascia: Abbonamento): Promise<number | null> {
+  try {
+    const delLink = await canoneDelLink(admin, fascia);
+    if (delLink === null || riga.canone_centesimi === delLink) return null;
+    const ordine = await admin.from('ordini_sdg').select('id').eq('seller_id', sellerId).maybeSingle();
+    if (ordine.error) {
+      logger.warn('[abbonamento-contanti] ordine di SDG non letto: il canone in contanti resta com’è', { sellerId, message: ordine.error.message });
+      return null;
+    }
+    return ordine.data ? null : delLink;
+  } catch (e) {
+    logger.warn('[abbonamento-contanti] listino o ordine di SDG non letti: il canone in contanti resta com’è', { sellerId, errore: String(e) });
+    return null;
+  }
 }
 
 /**
@@ -128,7 +162,13 @@ export async function sbloccaInContanti(admin: SupabaseClient, sellerId: string,
   const contanti = prima.righe.find((r) => r.origine === 'contanti');
   const adesso = new Date().toISOString();
   if (contanti) {
-    if (contanti.fascia === fascia) return { esito: 'gia-sbloccata', fascia };
+    if (contanti.fascia === fascia) {
+      // R03-002 — Stessa fascia: il canone passa al listino del link se l'ordine di SDG non c'è ancora.
+      const canone = await canoneDaRiallineare(admin, sellerId, contanti, fascia);
+      const allineata = canone === null ? null : await cambiaFascia(admin, contanti, fascia, canone);
+      if (allineata?.esito === 'guasto') logger.error('[abbonamento-contanti] canone in contanti non portato al listino', { sellerId, fascia, dettaglio: allineata.dettaglio });
+      return { esito: 'gia-sbloccata', fascia };
+    }
     return cambiaFascia(admin, contanti, fascia);
   }
 

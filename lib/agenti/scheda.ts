@@ -275,6 +275,8 @@ export function normalizza(x: unknown): Scheda | null {
  * Adesso la negazione conta solo nelle 5 parole prima della promessa («niente video»); una frase che nomina una
  * fascia più alta («i video arrivano dal Business») o descrive com'è il negozio oggi («oggi pubblica due video»)
  * non promette; i numeri di post e video si confrontano col listino della fascia.
+ * 4/12/2026 — I numeri valgono anche nel Premium (prima il controllo usciva subito, perché il Premium non ha una fascia
+ * sopra) e si riportano al mese: «2 video brevi a settimana» sono 8, «un post al giorno» sono 30.
  */
 const NUMERI: Record<string, number> = { zero: 0, un: 1, uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, undici: 11, dodici: 12, quindici: 15, venti: 20, trenta: 30 };
 const numero = (w: string | undefined): number | undefined => (w === undefined ? undefined : /^\d+$/.test(w) ? Number(w) : NUMERI[w]);
@@ -285,15 +287,35 @@ const SOPRA: Record<IdFascia, RegExp | null> = {
   premium: null,
 };
 const DI = new Set(['del', 'della', 'dei', 'delle', 'degli', 'di', 'dello']);
+/**
+ * Quante volte al mese vale il numero davanti a w[i] (il listino conta al mese): ×4 «a/alla/ogni/per settimana» o
+ * «settimanali», ×30 «al/ogni/per giorno», «giornalieri» o «quotidiani», come cervello/scheda-cliente.mjs. Si guarda
+ * nelle 4 parole dopo, fermandosi a una virgola, a «e», a un altro numero o a un'altra cosa contata («4 video, ogni
+ * settimana l'analisi» restano 4), poi subito prima del numero («ogni giorno un post»).
+ */
+function alMese(w: string[], stacco: boolean[], i: number): number {
+  const unita = (a: string | undefined, b: string | undefined) =>
+    b === 'settimana' && /^(?:a|alla|ogni|per)$/.test(a ?? '') ? 4 : b === 'giorno' && /^(?:al|ogni|per)$/.test(a ?? '') ? 30 : 0;
+  for (let j = i + 1; j <= i + 4 && j < w.length && !stacco[j - 1]; j++) {
+    const x = w[j];
+    if (/^(?:mese|mesi|mensili)$/.test(x)) return 1;
+    const u = unita(w[j - 1], x) || (/^settimanal[ie]$/.test(x) ? 4 : /^(?:giornalier|quotidian)[ie]$/.test(x) ? 30 : 0);
+    if (u) return u;
+    if (numero(x) !== undefined || /^(?:e|ed|o|con|post|contenuti|video|reels?|storie|stories|story)$/.test(x)) break;
+  }
+  return (!stacco[i - 2] && unita(w[i - 3], w[i - 2])) || 1;
+}
 export function promessaFuoriFascia(id: IdFascia, t: string): boolean {
   const sopra = SOPRA[id];
-  if (!sopra) return false;
   const f = FASCE[id];
   for (const pezzo of t.split(/[.;:!?]+/)) {
     if (!pezzo.trim()) continue;
     if (/\boggi\b/i.test(pezzo) && !/\bda\s+oggi\b/i.test(pezzo)) continue; // descrive com'è oggi
-    if (sopra.test(pezzo)) continue; // la mette a confronto con una fascia più alta
+    if (sopra?.test(pezzo)) continue; // la mette a confronto con una fascia più alta
     const w = pezzo.toLowerCase().split(/\s+/).map((x) => x.replace(/[^\p{L}\d]/gu, '')).filter(Boolean);
+    // stacco[k]: tra la parola k e la seguente c'è una virgola, una parentesi o un trattino (le parole sono quelle di `w`).
+    const basso = pezzo.toLowerCase(), parole = [...basso.matchAll(/[\p{L}\d]+(?:[^\s\p{L}\d]+[\p{L}\d]+)*/gu)];
+    const stacco = parole.map((m, k) => /[,()\-—–]/.test(basso.slice((m.index ?? 0) + m[0].length, parole[k + 1]?.index)));
     const negata = (i: number) => w.slice(Math.max(0, i - 5), i).some((x) => NEGAZIONE.has(x));
     const fuori = (i: number) => !negata(i);
     for (let i = 0; i < w.length; i++) {
@@ -301,9 +323,10 @@ export function promessaFuoriFascia(id: IdFascia, t: string): boolean {
       const quanti = numero(w[i - 1]);
       if ((x === 'video' || x === 'reel' || x === 'reels') && fuori(i)) {
         if (f.video === 0 && quanti !== 0) return true;
-        if (quanti !== undefined && quanti > f.video) return true;
+        if (quanti !== undefined && quanti * alMese(w, stacco, i) > f.video) return true;
       }
-      if ((x === 'post' || x === 'contenuti') && quanti !== undefined && quanti > f.post && fuori(i)) return true;
+      if ((x === 'post' || x === 'contenuti') && quanti !== undefined && quanti * alMese(w, stacco, i) > f.post && fuori(i)) return true;
+      if (!sopra) continue; // nel Premium il resto (storie, visite, incontri) c'è: contano solo i numeri
       if ((x === 'storie' || x === 'stories' || x === 'story') && fuori(i)) {
         const racconto = DI.has(w[i + 1] ?? '') && !/^(?:instagram|facebook|tiktok)$/.test(w[i + 2] ?? '');
         if (!racconto) return true;

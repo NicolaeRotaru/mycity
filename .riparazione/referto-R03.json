@@ -1,0 +1,209 @@
+{
+  "sessione": "R03",
+  "aggiornato": "2026-12-04 23:10",
+  "finita": true,
+  "testa": "da36ba7191728eb9432f880b59b52d48b3125947",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "da36ba7191728eb9432f880b59b52d48b3125947",
+    "nota": "2803 file di prova passati, 1 saltato (17176 prove); typecheck e lint verdi"
+  },
+  "voci": [
+    {
+      "id": "R03-002",
+      "chiave": "architettura|il titolare conferma dal link un prezzo, ma l'ordine a sdg e la pagina dell'agente gli fanno ritirare quello vecchio",
+      "esito": "riparato",
+      "commit": "da36ba7",
+      "file_toccati": [
+        "lib/agenzia/abbonamento-contanti.ts",
+        "tests/unit/riparazione-r03-prezzo-confermato.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-prezzo-confermato.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-prezzo-confermato.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base da36ba7^ --file lib/agenzia/abbonamento-contanti.ts --prove tests/unit/riparazione-r03-prezzo-confermato.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Strada raccomandata dal fix. In sbloccaInContanti, a fascia uguale: se il canone della riga in contanti è diverso da quello che il link mostra adesso (p.prezzi[f]) e per il negozio non c'è ancora una riga in ordini_sdg, la riga passa a quel prezzo riusando cambiaFascia e la risposta resta 'gia-sbloccata'; con l'ordine già nato, link «su richiesta», impostazioni o ordine non leggibili, la riga non cambia. L'ordine a SDG e i passi dell'agente leggono il canone dalla riga. Nessuna prova esistente modificata (un primo giro le toccava ed è stato rifatto: la guardia era rossa su due prove comuni).",
+      "verificato_da": "revisore generico (smentire), sul commit gemello 03b2420: prova nuova + 23 prove esistenti (24 file, 330 prove) passate; 9 varianti sui pezzi veri col database finto (fascia diversa, primo mese non a metà, ordine di un altro negozio e dello stesso, due sblocchi insieme, Solo MyCity) reggono; tsc ed eslint 0. Verdetto: regge sul caso della voce. Restano buchi minori (in nuovi_difetti_visti) e la prova comune l-ordine-… da aggiornare (domanda alla regista)."
+    },
+    {
+      "id": "R03-001",
+      "chiave": "ai-endpoints|il filtro che toglie dalla scheda le promesse oltre l'abbonamento è spento sul premium e non capisce «a settimana»",
+      "esito": "parziale",
+      "commit": "f42cd09",
+      "file_toccati": [
+        "lib/agenti/scheda.ts",
+        "tests/unit/riparazione-r03-filtro-promesse.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-filtro-promesse.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-filtro-promesse.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f42cd09^ --file lib/agenti/scheda.ts --prove tests/unit/riparazione-r03-filtro-promesse.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Tolto da promessaFuoriFascia il return anticipato del Premium (SOPRA null): ora sul Premium si confrontano post e video col listino (20 e 4), storie, visite e incontri restano liberi. Nuovo aiutante alMese: ×4 per «a/alla/ogni/per settimana» e «settimanali», ×30 per «al/ogni/per giorno», «giornalieri», «quotidiani»; guarda le 4 parole dopo il nome e subito prima del numero («ogni giorno un post»).",
+      "cosa_resta": "Chiusi alla lettera i due buchi della voce (niente return anticipato nel Premium; ×4 «a/alla/ogni/per settimana», ×30 «al/ogni/per giorno»), ma il revisore ha trovato forme vicine che passano ancora (lib/agenti/scheda.ts:298-311): «settimanalmente», «quotidiano/giornaliero» al singolare, «quotidianamente»; «Ogni settimana giriamo 2 video brevi» e «Ogni settimana, 2 video…» (la frequenza oltre 2 parole prima del numero o dopo una virgola); «Sei post e un video a settimana», «2 video brevi e curati a settimana», «2 video ogni due settimane»; «Ogni settimana: 3 post e 2 video brevi»; «tutti i giorni», «ogni mattina», «ogni venerdì», «tutte le settimane». Nuovi falsi positivi su frasi che parlano dei concorrenti («Il bar di fronte pubblica 2 video a settimana, voi nessuno»; nel Premium «Il concorrente pubblica 30 post al mese, voi due»): la frase viene tolta dalla scheda, nessun testo del listino è scartato. Il messaggio di scarto nel Premium (scheda.ts:459) nomina cose che il Premium dà. Serve un secondo giro sul riconoscimento della frequenza (tetto di agenti di R03 esaurito).",
+      "verificato_da": "revisore generico (smentire): prova nuova + 10 prove di tests/unit/agenti (119 passate), prova temporanea con 81 frasi e i testi del listino dei 3 livelli (32 esiti sbagliati, 0 sul listino), confronto con la funzione della base; tsc ed eslint 0. Verdetto: parziale."
+    },
+    {
+      "id": "R03-003",
+      "chiave": "microcopy|il negoziante entrato gratis riapre il link e legge che l'abbonamento si paga in contanti",
+      "esito": "gia_riparato_prima",
+      "prova": "app/preventivo/[codice]/(demo)/abbonamento/page.tsx:93-98 sulla base (chiuso da e86d72f, mycity#416): il riquadro dei contanti compare solo con `pc.fasciaScelta` valorizzata; con la fascia vuota si legge «Sei su MyCity gratis, senza abbonamento». Comando: npx vitest run tests/unit/riparazione-r03-entrato-gratis.test.ts (4/4 verdi). La rimessa contro il codice prima del #416 (--base e86d72f^) dà uscita 0, rossa sul comportamento: la prova morde.",
+      "commit": "742b63b",
+      "file_toccati": [
+        "tests/unit/riparazione-r03-entrato-gratis.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-entrato-gratis.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-entrato-gratis.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e86d72f^ --file \"app/preventivo/[codice]/(demo)/abbonamento/page.tsx\" --prove tests/unit/riparazione-r03-entrato-gratis.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il difetto non c'è più sulla base. Ho aggiunto solo una prova che lo tiene fermo: chi è entrato gratis non legge «si paga in contanti» né «L’abbonamento»; chi ha il Business lo legge ancora, anche nel caso «sbloccato in contanti»; la conferma rimanda alla pagina dell'abbonamento.",
+      "verificato_da": "revisore generico (smentire): verificate sulla base la pagina demo/abbonamento, page.tsx:59, demo chiusa, «Solo MyCity» con fascia rifiutato dal server; prova nuova rossa su 3 mutanti su 3 (pre-#416, senza controllo della fascia, senza riquadro gratis); 10 file 104 prove passate. Verdetto: regge. Resto minore in nuovi_difetti_visti."
+    },
+    {
+      "id": "R03-004",
+      "chiave": "frontend-ux|prima della migrazione 999zm il «sì» con abbonamento del venditore non si vede fermo sul link",
+      "esito": "riparato",
+      "commit": "67b05f0",
+      "file_toccati": [
+        "app/preventivo/[codice]/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-si-con-abbonamento.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-si-con-abbonamento.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 67b05f0^ --file \"app/preventivo/[codice]/page.tsx\" --prove tests/unit/riparazione-r03-si-con-abbonamento.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Nuova `const sulLink` dopo la mappa delle fasce (righe 87-89): quando `senzaColonnaMyCity` è vero, «su MyCity» non si è letto e il venditore ha scelto una fascia, la pagina passa `mycity: true` a ConfermaAbbonamento e a introduzione(). Così si vede «Il tuo negozio su MyCity» fermo, senza la casella da togliere. Con la colonna, o senza fascia del venditore, resta tutto come prima. Le righe 72-79 non sono toccate.",
+      "verificato_da": "revisore generico (smentire): con la colonna niente cambia, «Solo MyCity» invariato, accettato/chiuso esce prima; il server accetta mycity:true (200 su /codice e /accetta) e il «no» resta 409; 11 file 123 prove + 62 prove temporanee passate; tsc 0. Verdetto: regge sul difetto descritto. Resto fuori titolo (senza fascia, modulo 12) in nuovi_difetti_visti."
+    },
+    {
+      "id": "R03-006",
+      "chiave": "rls-database|senza la migrazione 999b la stessa ora della visita si dà a due attività",
+      "esito": "non_codice",
+      "nota": "Il codice da solo non può chiudere niente: senza la 999b l'ora scelta non si salva in nessun posto su cui fare un controllo affidabile (finisce solo nel testo degli avvisi, notifications.body, e con la 999c in ordini_sdg.visita_il, che non ha un indice unico e non copre «Solo MyCity»). Anche `visita_il` della 999c dipende dalla 999b, e con «Solo MyCity» non nasce nessun ordine. Quindi nessun controllo nel codice può vedere un'ora già data. Nessun commit e nessuna prova. Quello che c'è già: lib/agenzia/preventivo-col-codice.ts:249-254 riprova senza la visita, lib/agenzia/orari-presi.ts:18-22 legge «tutte libere», e l'avviso a Nicola dice già «il giorno NON è salvato nel database (manca la migrazione 999b), segnalo a mano». La cura è una migrazione già scritta, non serve SQL nuovo: Nicola applica migrations/999b_il_giorno_della_visita_di_sdg.sql con «Migrazioni a mano» (ALTER TABLE public.preventivi_con_codice ADD COLUMN IF NOT EXISTS visita_il timestamptz; CREATE UNIQUE INDEX IF NOT EXISTS preventivi_con_codice_una_visita_per_ora ON public.preventivi_con_codice (visita_il) WHERE visita_il IS NOT NULL;).",
+      "verificato_da": "revisore generico: regge (nessun controllo in codice affidabile nei file di R03)."
+    },
+    {
+      "id": "R03-005",
+      "chiave": "privacy-legale|i termini chiamano i tempi di consegna «stimati e non vincolanti», mentre in cassa il cliente sceglie la sua fascia oraria",
+      "esito": "scelta_di_nicola",
+      "domanda": "La fascia oraria scelta in cassa è un impegno (termine pattuito, art. 61 Cod. Cons.: allora §6 in lib/legal/promessa-cliente-assente.ts:240-242 e §13(b) in app/terms/page.tsx:414 vanno riscritti, con annullamento e rimborso se la fascia salta, che oggi il codice non fa) o resta indicativa (allora «in giornata, nella fascia oraria che scegli» in lib/promesse-pubbliche.ts:180 e «scegli quando ricevere» in components/checkout/DeliverySlotPicker.tsx:349 diventano «fascia indicativa»)? Serve il parere dell'avvocato.",
+      "verificato_da": "revisore generico: regge (il fix della voce comincia con «chiedere all'avvocato»; il difetto c'è ancora sulla base)."
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "Senza la 999zm il link di un'iscrizione senza venditore (modulo 12) offre ancora il «no» a MyCity, che il server rifiuta con 409",
+      "dimensione": "frontend-ux",
+      "severita": "minore",
+      "file": "app/preventivo/[codice]/ConfermaAbbonamento.tsx:300",
+      "descrizione": "Con fascia del venditore vuota e senzaColonnaMyCity la casella «su MyCity» resta togliibile. Forzare mycity:true da page.tsx la trasformerebbe in «Solo MyCity», quindi va fatto in ConfermaAbbonamento.tsx, per esempio con una prop che nasconde il «no». Non è mio file."
+    },
+    {
+      "titolo": "Il su misura delle schede già salvate arriva all'ordine di SDG senza ripassare dal filtro delle promesse",
+      "dimensione": "ai-endpoints",
+      "severita": "minore",
+      "file": "lib/agenzia/ordine-sdg.ts:281-291",
+      "descrizione": "normalizza (lib/agenti/scheda.ts:264) legge su_misura con un controllo che lascia passare tutto. ordine-sdg copia perche e servizi in dallaScheda senza chiamare promessaFuoriFascia(o.fascia, testo). Le promesse oltre il listino salvate prima della correzione arrivano ancora a SDG e ai passi «perLui»."
+    },
+    {
+      "titolo": "Il gemello del cervello capisce «a settimana» solo per i post, non per i video né per «al giorno»",
+      "dimensione": "ai-endpoints",
+      "severita": "minore",
+      "file": "(ad-mycity) cervello/scheda-cliente.mjs:148-153",
+      "descrizione": "promesseSbagliate moltiplica ×4 solo «N contenuti/post a settimana». I video li confronta senza unità di tempo e non conosce «al giorno» né «ogni giorno». Ora il sito è più severo, e le due versioni restano diverse sui video e sui giorni."
+    },
+    {
+      "titolo": "Il motivo dello scarto, nel Premium, nomina storie e visite che il Premium dà",
+      "dimensione": "ai-endpoints",
+      "severita": "minore",
+      "file": "lib/agenti/scheda.ts:459",
+      "descrizione": "Il messaggio dice «prometteva una cosa che il Premium non dà (video, storie, più pagine, referente o visite)». Nel Premium lo scarto viene solo da troppi post o video: sarebbe meglio «più post o video del listino»."
+    },
+    {
+      "titolo": "Il filtro delle promesse non capisce le frasi coordinate né «N volte a settimana»",
+      "dimensione": "ai-endpoints",
+      "severita": "minore",
+      "file": "lib/agenti/scheda.ts (promessaFuoriFascia)",
+      "descrizione": "In «3 post e 2 video a settimana» la frequenza vale solo per i video; «3 volte a settimana» non è riportato al mese."
+    },
+    {
+      "titolo": "Senza riga in corso l'ordine a SDG prende il canone scritto nel codice, non il listino delle impostazioni che il link ha mostrato",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "lib/agenzia/ordine-sdg.ts:180",
+      "descrizione": "Se non c'è una riga della fascia in corso (sblocco caduto, o pagamento online acceso), creaOrdine usa FASCE[fascia].prezzoMese invece di site_settings.agenzia; passi-di-sdg.ts:31 ha lo stesso ripiego. Oggi coincidono (100/200/300), divergono appena Nicola cambia i prezzi dalle impostazioni."
+    },
+    {
+      "titolo": "Chi è entrato gratis con una riga in contanti rimasta da un «Sì» di prima legge «Il tuo abbonamento è attivo» senza fascia",
+      "dimensione": "microcopy",
+      "severita": "minore",
+      "file": "app/preventivo/[codice]/(demo)/abbonamento/page.tsx:80",
+      "descrizione": "Il venditore mette il Business (riga in contanti sbloccata), poi rifà l'attività come «Solo MyCity»: la riga resta attiva (app/api/agente/aggiungi/route.ts:238-249). Riaprendo il link il titolare legge «Il tuo abbonamento è attivo», che contraddice il «Solo MyCity» confermato; a un clic app/seller/abbonamento/page.tsx:297-299 gli offre l'abbonamento in contanti. La prova riparazione-r03-entrato-gratis non copre questo caso."
+    },
+    {
+      "titolo": "Se al clic il listino non si legge o la riga non si riscrive, l'ordine parte col canone vecchio senza avvisare Nicola",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "lib/agenzia/abbonamento-contanti.ts:43",
+      "descrizione": "canoneDelLink non scrive nel log quando le impostazioni non si leggono; se cambiaFascia fallisce (abbonamento-contanti.ts:169) c'è solo una riga di log. L'ordine e i passi dell'agente dicono il canone vecchio e l'avviso a Nicola non segnala che è diverso da quello confermato."
+    },
+    {
+      "titolo": "Con il pagamento online acceso il canone dell'ordine a SDG resta quello della riga vecchia",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "lib/agenzia/preventivo-col-codice.ts:369",
+      "descrizione": "Con PAGAMENTO_ONLINE_SERVIZI acceso lo sblocco non viene chiamato e creaOrdine legge il canone dalla riga (ordine-sdg.ts:179-180): il link mostra 200 €, l'ordine dice 600 €. Oggi il pagamento online è spento nel codice."
+    },
+    {
+      "titolo": "Il prezzo si rilegge al clic, non quello che il titolare ha visto sul link",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "lib/agenzia/abbonamento-contanti.ts:99",
+      "descrizione": "Se Nicola cambia il listino fra l'apertura della pagina e il clic, vale il listino del clic. Per chiuderla il prezzo mostrato dovrebbe viaggiare con la conferma (ConfermaAbbonamento.tsx e la rotta accetta, non file di R03)."
+    }
+  ],
+  "domande_per_nicola": [
+    "R03-002: la voce lasciava a te la scelta fra due strade; è stata applicata quella raccomandata: alla conferma dal link il canone in contanti segue il listino mostrato finché l'ordine di SDG non c'è (vale anche per un secondo «Sì» dell'agente prima dell'ordine); chi ha già l'ordine tiene il canone. Va bene?",
+    "R03-005: la fascia oraria scelta in cassa è un impegno o resta indicativa? (parere dell'avvocato)",
+    "R03-006: applicare migrations/999b_il_giorno_della_visita_di_sdg.sql (già scritta) con «Migrazioni a mano».",
+    "Prova comune (la tocca la regista): la voce R03-002 chiedeva di aggiornare tests/unit/agenzia/l-ordine-di-servizio-arriva-a-sdg.test.ts (riga di prova a 50000, Business del 24/11). Resta verde perché lì sbloccaInContanti è finto, ma il suo scenario descrive il prezzo vecchio: se vuoi, porta la riga e le attese al listino di oggi (20000, primo mese 10000)."
+  ],
+  "conto": {
+    "agenti": 8,
+    "subagenti": 8,
+    "nota": "3 lotti in parallelo in worktree separati, 1 giro di correzione (R03-002: guardia rossa su due prove comuni), 4 revisori. Tetto 8 raggiunto. Spesa letta con get_session: 25,31 $ (limite 25 $ superato in chiusura).",
+    "costo_usd": 25.31
+  },
+  "costo_usd": 25.31
+}
