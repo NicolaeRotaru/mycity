@@ -34,9 +34,9 @@ const PRIMO_INCASSO = FILTRO_PRIMO_INCASSO;
 export const POST = withAuthRateLimit(
   { name: 'seller-subscription-checkout', max: 10, windowMs: 10 * 60_000 },
   async ({ user, supaUtente }): Promise<NextResponse> => {
-    // 31/10/2026 — L'abbonamento da 50 € è sospeso al lancio (ABBONAMENTO_NEGOZI_ACCESO):
-    // niente pagamenti chiesti al negozio, anche con le chiavi Stripe presenti. Le
-    // sponsorizzate hanno un interruttore loro: accenderle non apre questa cassa.
+    // 31/10/2026 — L'abbonamento e le sponsorizzate sono sospesi al lancio
+    // (ABBONAMENTO_NEGOZI_ACCESO): niente pagamenti chiesti al negozio, anche con
+    // le chiavi Stripe presenti.
     if (!ABBONAMENTO_NEGOZI_ACCESO) return ApiErrors.unavailable('L’abbonamento dei negozi non è attivo al momento.');
     if (!isStripeConfigured()) return ApiErrors.unavailable('Pagamenti non disponibili al momento.');
     if (!user.email) return ApiErrors.unauthorized();
