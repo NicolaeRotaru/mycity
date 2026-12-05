@@ -1,0 +1,288 @@
+{
+  "sessione": "R15",
+  "aggiornato": "2026-12-05 08:20",
+  "finita": true,
+  "testa": "1b2d31e82886ac8c96c9dad6f30b6ff3d5cbeea4",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "1b2d31e82886ac8c96c9dad6f30b6ff3d5cbeea4",
+    "nota": "uscita 0: tsc pulito, eslint 0 errori (57 avvisi), vitest 2871 file passati e 1 saltato, 17628 prove passate e 2 saltate"
+  },
+  "voci": [
+    {
+      "id": "R15-001",
+      "chiave": "qa-flussi|chi chiede di cancellare l'account resta col profilo svuotato e l'account ancora vivo",
+      "esito": "parziale",
+      "commit": null,
+      "file_toccati": [],
+      "prova_file": [],
+      "prova_comando": "prova SQL locale (fuori dal ramo, migrazioni vietate): apply.sh su Postgres 16 locale + /tmp/claude-0/s/104745084211/scratchpad/l3/prova-999zr-completa.sql",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "non_applicabile",
+        "uscita": null,
+        "comando": ""
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Nessun codice. Difetto ancora sulla base: in cancellaAccount anonimizzaTestoLibero (righe che restano in vetrina) e cancellaFilePersonali (products/<id>, stories/<id>, reviews/<id>) girano prima di Stripe (②ter) e di deleteUser (③); se uno dei due fallisce la persona resta con vetrina e recensioni svuotate e l'account vivo. Ho rivisto sul codice di oggi l'SQL della nota dell'onda 1 e l'ho provato su un Postgres locale ricostruito da tutte le migrazioni: colonne e tipi giusti (reviews.photo_urls text[], returns.photo_urls jsonb), nessuna chiave verso auth.users/profiles che blocca la cancellazione, nessuna chiave da storage.objects verso auth.users. Risultati: con un guardiano che respinge la cascata tutto torna indietro (utente vivo, indirizzo intatto, niente annotato); senza, righe ripulite + utente e profilo cancellati + 4 cartelle annotate; secondo giro P0002; ordine aperto P0001 senza toccare niente; anon/authenticated non eseguono; la migrazione si riesegue.",
+      "cosa_resta": "(A) Applicare la migrazione qui sotto (lo decide Nicola). (B) Poi, in TS (lib/account/cancellazione.ts): al posto di anonimizzaTestoLibero per le righe con sopravvive:true + deleteUser chiamare admin.rpc('cancella_account_tutto_insieme', {p_user}); PGRST202 (funzione assente) = ripiego sul percorso di oggi; P0002 = giaChiuso; P0001 'ordini_aperti_del_cliente' = motivo omonimo. Prima del ③ restano solo i passi che non si vedono: scheda KYC e campi KYC, newsletter, nomi nel registro, file in kyc-docs e cod-proof, prove di consegna (si ritrovano solo dagli ordini), Stripe ②ter e abbonamento in contanti (non stanno in SQL). Le tabelle che spariscono in cascata (store_reviews, rider_reviews, messages, agenti, note_sui_clienti, gift_card_in_attesa) non vanno svuotate prima: se ne vanno con l'utente. (C) Le cartelle products/stories/reviews/returns della persona si tolgono DOPO il ③, leggendo file_da_togliere_dopo_la_cancellazione (si toglie la riga solo quando la cartella è vuota), e il giro notturno, all'inizio, smaltisce le righe rimaste: così una scadenza dei 150 s fra il ③ e la rimozione non lascia foto online per sempre (l'obiezione del collaudo dell'onda 1). Prova: vitest con la scadenza a metà della rimozione + prova SQL tests/sql/rls/riparazione-…-tutto-insieme.test.sql (guardiano che respinge = niente toccato). (D) Da verificare su Supabase vero (non verificabile qui): che il proprietario della funzione (postgres) possa cancellare da auth.users; che la cancellazione diretta lasci GoTrue coerente (identità, sessioni e fattori sono in cascata; non scrive la riga di audit di GoTrue). Nota: dentro la funzione chiamata con la chiave di servizio i guardiani di ordini e profili vedono auth.jwt()->>'role' = 'service_role' anche durante la cascata, quindi la cancellazione passa anche senza 999u.",
+      "nota": "SQL esatto (migrations/999zr_la_cancellazione_ripulisce_e_chiude_insieme.sql):\n-- 999zr — La cancellazione dell'account ripulisce e chiude tutto insieme.\n-- (qa-flussi: chi chiede di cancellare l'account resta col profilo svuotato e l'account ancora vivo)\n--\n-- ① file_da_togliere_dopo_la_cancellazione: le cartelle della persona che si vedono (products/<id>,\n--   stories/<id>, reviews/<id>, returns/<id>) da svuotare DOPO la chiusura, scritte nella stessa transazione che chiude l'account. Se la chiusura\n--   torna indietro torna indietro anche la riga; se riesce e il giro finisce il tempo prima di togliere\n--   i file, la riga resta e la notte dopo li toglie.\n-- ② cancella_account_tutto_insieme(p_user): rifiuta se c'è un ordine del cliente ancora da consegnare\n--   (la regola della 572), azzera le righe che sopravvivono all'utente (le voci `sopravvive: true` di\n--   TABELLE_CON_DATI_PERSONALI), annota quelle cartelle e cancella l'utente da auth.users. Tutto o\n--   niente: se la cascata viene respinta da un guardiano, nessun dato è stato toccato.\n-- Chiamata dal server con la chiave di servizio: i guardiani di ordini e profili si fidano di\n-- auth.jwt()->>'role' = 'service_role', che resta valido anche durante la cascata.\n-- REVERSIBILE: DROP FUNCTION public.cancella_account_tutto_insieme(uuid);\n--              DROP TABLE public.file_da_togliere_dopo_la_cancellazione;\n\nBEGIN;\n\nCREATE TABLE IF NOT EXISTS public.file_da_togliere_dopo_la_cancellazione (\n  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  secchio text NOT NULL,\n  cartella text NOT NULL,\n  chiesto_il timestamptz NOT NULL DEFAULT now(),\n  UNIQUE (secchio, cartella)\n);\nALTER TABLE public.file_da_togliere_dopo_la_cancellazione ENABLE ROW LEVEL SECURITY;\nREVOKE ALL ON public.file_da_togliere_dopo_la_cancellazione FROM PUBLIC, anon, authenticated;\nGRANT SELECT, DELETE ON public.file_da_togliere_dopo_la_cancellazione TO service_role;\n\nCREATE OR REPLACE FUNCTION public.cancella_account_tutto_insieme(p_user uuid)\nRETURNS void\nLANGUAGE plpgsql\nSECURITY DEFINER\nSET search_path = public\nAS $$\nDECLARE\n  n int;\nBEGIN\n  IF p_user IS NULL THEN\n    RAISE EXCEPTION 'cancella_account_tutto_insieme: utente mancante' USING ERRCODE = '22004';\n  END IF;\n\n  IF EXISTS (\n    SELECT 1 FROM public.orders o\n     WHERE o.user_id = p_user\n       AND coalesce(o.delivery_status, 'NEW') NOT IN ('DELIVERED', 'CANCELED')\n       AND (o.payment_method = 'cod' OR o.payment_status IN ('PAID', 'PARTIALLY_REFUNDED'))\n  ) THEN\n    RAISE EXCEPTION 'ordini_aperti_del_cliente' USING ERRCODE = 'P0001';\n  END IF;\n\n  UPDATE public.reviews SET comment = NULL, photo_urls = '{}' WHERE user_id = p_user;\n  UPDATE public.returns SET notes = NULL, photo_urls = '[]'::jsonb WHERE buyer_id = p_user;\n  UPDATE public.contact_messages\n     SET name = '[eliminato]', email = '[eliminato]', message = '[rimosso]'\n   WHERE user_id = p_user;\n  UPDATE public.gift_cards\n     SET recipient_name = NULL, recipient_email = NULL, message = NULL\n   WHERE buyer_id = p_user OR redeemed_by = p_user;\n  UPDATE public.orders\n     SET delivery_full_name = NULL, delivery_phone = NULL, delivery_address = NULL, delivery_zip = NULL,\n         delivery_notes = NULL, delivery_lat = NULL, delivery_lng = NULL\n   WHERE user_id = p_user;\n  UPDATE public.segnalazioni SET email_contatto = NULL, dettaglio = NULL WHERE segnalante_id = p_user;\n\n  INSERT INTO public.file_da_togliere_dopo_la_cancellazione (secchio, cartella)\n  VALUES ('products', p_user::text), ('stories', p_user::text), ('reviews', p_user::text), ('returns', p_user::text)\n  ON CONFLICT (secchio, cartella) DO NOTHING;\n\n  DELETE FROM auth.users WHERE id = p_user;\n  GET DIAGNOSTICS n = ROW_COUNT;\n  IF n = 0 THEN\n    RAISE EXCEPTION 'utente non trovato' USING ERRCODE = 'P0002';\n  END IF;\nEND;\n$$;\n\nREVOKE EXECUTE ON FUNCTION public.cancella_account_tutto_insieme(uuid) FROM PUBLIC, anon, authenticated;\nGRANT EXECUTE ON FUNCTION public.cancella_account_tutto_insieme(uuid) TO service_role;\n\nCOMMIT;\n\nNOTIFY pgrst, 'reload schema';\n",
+      "verificato_da": "nessun revisore indipendente: i revisori interni sono stati fermati al freno di spesa del 70% (usage.cost_usd 18,84 $ su 25 $); restano la prova del riparatore e la prova rimessa (o i mutanti) rilanciate sul ramo; da collaudare"
+    },
+    {
+      "id": "R15-002",
+      "chiave": "qa-flussi|se il cliente ha chiesto di cancellare l'account e ha ancora un ordine da consegnare, la cancellazione toglie indirizzo e telefono anche da quell'ordine, e il fattorino non sa più dove andare",
+      "esito": "riparato",
+      "commit": "ecf35f3b9c2a4cb6c0457913e838d7f7e9e3e0de",
+      "file_toccati": [
+        "lib/account/cancellazione.ts",
+        "app/api/admin/users/[id]/delete/route.ts",
+        "app/api/cron/process-deletions/route.ts",
+        "tests/unit/riparazione-r15-cancellazione-ordine-aperto.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r15-cancellazione-ordine-aperto.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r15-cancellazione-ordine-aperto.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ecf35f3b9c2a4cb6c0457913e838d7f7e9e3e0de^ --file lib/account/cancellazione.ts,app/api/admin/users/[id]/delete/route.ts,app/api/cron/process-deletions/route.ts --prove tests/unit/riparazione-r15-cancellazione-ordine-aperto.test.ts --json",
+        "nota": "rilanciata da R15 sul ramo dopo il cherry-pick dal worktree del lotto; il lotto aveva già dato uscita 0"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "cancellaAccount, prima di toccare qualunque cosa (passo ①bis, dopo la cassa), legge gli ordini del cliente e applica la regola della 572 (né DELIVERED né CANCELED, stato vuoto = NEW; pagato PAID/PARTIALLY_REFUNDED o contanti): se ce n'è uno rinvia con motivo 'ordini_aperti_del_cliente' e una frase per la persona; se gli ordini non si leggono si ferma come guasto (senza motivo). La rotta dell'amministratore risponde 409 col motivo; il giro notturno lo conta fra i rinvii (verdetto: niente sveglia, la persona riceve il perché) e la prima notte dopo la consegna cancella. Prova: 8 casi sulla pipeline vera, sulla rotta notturna vera e sulla rotta admin vera, con il finto database in memoria; rossa 7/8 sulla base.",
+      "nota": "Niente SQL necessario: la guardia in TS ferma tutte e due le strade prima di qualunque scrittura. Tre cose da sapere: (1) nella rotta notturna il motivo nuovo viaggia come 'ordini_aperti_del_negozio' perché TentativoCancellazione/MOTIVI_DI_RINVIO stanno in lib/cron-cancellazioni.ts (non nei file del lotto): per il verdetto è lo stesso caso (rinvio, la spiegazione è la frase di errore, generica); pulizia facoltativa per chi ha quel file: aggiungere 'ordini_aperti_del_cliente' al tipo e a MOTIVI_DI_RINVIO e togliere la conversione in app/api/cron/process-deletions/route.ts. (2) Resta una finestra di pochi secondi fra il controllo e la pulizia (un pagamento con carta che diventa PAID proprio durante il giro): la chiude la funzione SQL proposta nella voce sul profilo svuotato (999zr, controlla gli ordini aperti nella stessa transazione). (3) process_expired_deletions (572) continua a restituire il cliente con ordini aperti: il giro prende il turno, cancellaAccount rinvia, il turno si lascia. Estenderla con lo stesso NOT EXISTS su o.user_id è facoltativo e cambierebbe tests/sql/rls/riparazione-r33-cancellazione-con-ordini.test.sql. Lettura degli ordini come cancellaProveDiConsegna (max_rows 1000): oltre mille ordini per cliente il controllo potrebbe non vedere quelli nuovi.",
+      "verificato_da": "nessun revisore indipendente: i revisori interni sono stati fermati al freno di spesa del 70% (usage.cost_usd 18,84 $ su 25 $); restano la prova del riparatore e la prova rimessa (o i mutanti) rilanciate sul ramo; da collaudare"
+    },
+    {
+      "id": "R15-003",
+      "chiave": "qa-flussi|un ritiro pagato in contanti al banco e poi rimborsato lascia i soldi al negozio: nicola paga il cliente e nessuno riprende al negozio né la merce né la commissione",
+      "esito": "parziale",
+      "commit": "174e8b9761f66b00c2ddc808bfd1cb5206523b38",
+      "file_toccati": [
+        "lib/stripe/payout.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r15-ritiro-contanti-rimborsato.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r15-ritiro-contanti-rimborsato.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 174e8b9761f66b00c2ddc808bfd1cb5206523b38^ --file lib/stripe/payout.ts --prove tests/unit/riparazione-r15-ritiro-contanti-rimborsato.test.ts --json",
+        "nota": "rilanciata da R15 sul ramo dopo il cherry-pick dal worktree del lotto; il lotto aveva già dato uscita 0"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "In refundOrder, su un rimborso di un ordine CASH_IN_STORE, si riusa la strada del bonifico a mano già fatto: la cifra va fra i debiti del negozio (debiti_dei_negozi della 999zl, una riga per ordine+chiave) e agli amministratori arriva «Riprendi X da <negozio>», con un testo suo per il ritiro. Quanto: con la commissione ancora da regolare (payout_at vuoto, riletto dopo il rimborso) si riprendono i contanti restituiti al cliente, cioè merce più commissione della parte rimborsata (20 € su 20; 10 € su un rimborso di 10). Con la commissione già regolata si riprende la quota del negozio (18 €). Prezzi e percentuali non toccati.",
+      "cosa_resta": "(a) Rimborso parziale di un ritiro non regolato: la commissione e il credito MyCity sul resto non si regolano mai, perché segna_bonifico_manuale (916) rifiuta i ritiri PARTIALLY_REFUNDED. Serve SQL (nota), più lo stesso cambio in app/admin/payouts/page.tsx (ritiroDaRegolare, RITIRO_PAGABILE, pagabile, conto: commissione e credito sul resto), da fare solo insieme alla migrazione. (b) La pagina dei bonifici non mostra i ritiri rimborsati in «Da recuperare dal negozio»: contanti_da_recuperare legge solo le righe 'contanti' (SQL nella nota). Poi la pagina li legge solo con servonoManuali, e la sua etichetta dice «dopo il bonifico a mano». (c) La pagina Guadagni del negozio (lib/guadagni/negozio.ts:178-195) conta ancora il ritiro rimborsato fra «in cassa al banco» e la sua commissione fra quelle «da togliere dal lunedì»: è solo da mostrare, non l'ho toccata. (d) La 999zl deve essere applicata: senza la tabella il rimborso va avanti e l'avviso dice che il debito NON è scritto.",
+      "nota": "SQL esatto, migrazione 999zr_il_ritiro_al_banco_rimborsato_si_riprende.sql, dopo la 999zl. BEGIN; (1) CREATE OR REPLACE FUNCTION public.contanti_da_recuperare(): uguale alla 916 (stessa firma, stesso controllo is_admin, stesso RETURNS TABLE), ma dentro la sottoquery q, dopo «WHERE l.tipo = 'contanti'», si aggiunge: UNION ALL SELECT d.order_id, d.seller_id, p.store_name, min(d.created_at), NULL::text, 0, sum(d.importo_cents)::int FROM public.debiti_dei_negozi d JOIN public.orders o ON o.id = d.order_id LEFT JOIN public.profiles p ON p.id = d.seller_id WHERE d.saldato_il IS NULL AND o.payment_method = 'cod' AND o.pickup_in_store IS TRUE GROUP BY d.order_id, d.seller_id, p.store_name. (2) CREATE OR REPLACE FUNCTION public.segna_bonifico_manuale(uuid, uuid[], text, uuid[], integer): il testo della 916 con tre sostituzioni nel SELECT dei ritiri. [i] «coalesce(o.payment_status, '') NOT IN ('REFUNDED', 'PARTIALLY_REFUNDED')» diventa «coalesce(o.payment_status, '') <> 'REFUNDED'». [ii] «sum(GREATEST(0, coalesce(o.application_fee_cents, 0)))», e anche «GREATEST(0, coalesce(o.application_fee_cents, 0))» nell'INSERT della riga 'ritiro', diventano la commissione sul resto: GREATEST(0, coalesce(o.application_fee_cents,0) - coalesce(round(coalesce(o.application_fee_cents,0)::numeric * coalesce(o.refunded_amount_cents,0) / NULLIF(coalesce(o.gross_total_cents, round(o.total_price*100)::int), 0)), 0)::int). [iii] «sum(GREATEST(0, coalesce(o.wallet_applied_cents, 0)))» diventa la stessa formula con wallet_applied_cents al posto di application_fee_cents. La quota della parte rimborsata NON va trattenuta qui: è già nel debito scritto da refundOrder. NOTIFY pgrst, 'reload schema'; COMMIT; Prova SQL da scrivere con la migrazione: rimborso pieno, rimborso parziale, ritiro regolato e poi rimborsato.",
+      "verificato_da": "nessun revisore indipendente: i revisori interni sono stati fermati al freno di spesa del 70% (usage.cost_usd 18,84 $ su 25 $); restano la prova del riparatore e la prova rimessa (o i mutanti) rilanciate sul ramo; da collaudare"
+    },
+    {
+      "id": "R15-004",
+      "chiave": "qa-flussi|nelle contestazioni carta i conti del fattorino non hanno prove: si toglie il controllo contro il doppio storno e 578 file restano verdi",
+      "esito": "riparato",
+      "commit": "d8eee2cf47f6231f24bffe36dc7e85ec2eff4742",
+      "file_toccati": [
+        "tests/unit/riparazione-r15-contestazione-fattorino.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r15-contestazione-fattorino.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r15-contestazione-fattorino.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "mutanti_rossi",
+        "uscita": 1,
+        "comando": "per ogni mutante: riga cambiata a mano nel file, poi npx vitest run tests/unit/riparazione-r15-contestazione-fattorino.test.ts --reporter=dot (uscita 1, ROSSA), poi git checkout -- <file>; sul codice di oggi la stessa prova esce 0 (9/9 verdi); albero pulito dopo",
+        "mutanti": [
+          {
+            "m": "dispute.ts:246 fattorinoGiaStornato = false",
+            "esito": "ROSSA 3/9 (al fattorino [150,150])"
+          },
+          {
+            "m": "dispute.ts:436 il contatore del fattorino non scende (tolto «- stornatoPerLaContestazione»)",
+            "esito": "ROSSA 2/9"
+          },
+          {
+            "m": "dispute.ts:436 contatore azzerato (0)",
+            "esito": "ROSSA 1/9"
+          },
+          {
+            "m": "payout.ts:1463 storno senza idempotencyKey",
+            "esito": "ROSSA 2/9 ([150,150])"
+          },
+          {
+            "m": "payout.ts:1463 chiave con l'importo invece del totale",
+            "esito": "ROSSA 1/9"
+          },
+          {
+            "m": "payout.ts:1452 residuo senza giaStornato",
+            "esito": "ROSSA 1/9"
+          },
+          {
+            "m": "dispute.ts:420 vittoria senza il filtro REVERSED",
+            "esito": "ROSSA 1/9 (tentativo 2)"
+          }
+        ]
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Prova nuova con 9 casi: contestazione di metà arrivata due volte (avviso caduto con 500 e ripetuto, oppure created e poi funds_withdrawn) → un solo storno al fattorino di 1,50 €; storno fatto su Stripe ma non scritto (timeout o risposta persa), poi l'avviso ripassa → la chiave restituisce lo stesso storno; un secondo recupero dello stesso importo avviene davvero; vinta → contatore 300→0 e 400→100, rimesso in coda una volta anche con la vittoria ripetuta; persa dopo il recupero → niente storni in più. Codice invariato: ogni controllo tolto a mano rende rossa la prova.",
+      "verificato_da": "nessun revisore indipendente: i revisori interni sono stati fermati al freno di spesa del 70% (usage.cost_usd 18,84 $ su 25 $); restano la prova del riparatore e la prova rimessa (o i mutanti) rilanciate sul ramo; da collaudare"
+    },
+    {
+      "id": "R15-005",
+      "chiave": "api-backend|con la posta spenta l'avviso in coda perde la chiave di idempotenza: due invii dello stesso avviso diventano due email",
+      "esito": "parziale",
+      "commit": "1b2d31e82886ac8c96c9dad6f30b6ff3d5cbeea4",
+      "file_toccati": [
+        "lib/email/client.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r15-posta-chiave-in-coda.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r15-posta-chiave-in-coda.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 1b2d31e82886ac8c96c9dad6f30b6ff3d5cbeea4^ --file lib/email/client.ts --prove tests/unit/riparazione-r15-posta-chiave-in-coda.test.ts --json",
+        "nota": "rilanciata da R15 sul ramo dopo il cherry-pick dal worktree del lotto; il lotto aveva già dato uscita 0"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "La riga in coda ora conserva metadata.idempotencyKey. Prima di scriverla, rimettiInCoda cerca una riga posta_rimandata non annullata con stesso user_id e stessa chiave (giaInCoda, filtro eq metadata->>idempotencyKey e is cancelled_at null). Se la trova non scrive e risponde true. Se la lettura cade scrive lo stesso: meglio una riga in più che un messaggio perso. Un insert respinto con 23505 conta come già in coda, così il codice è pronto per l'indice unico. Due invii in sequenza dello stesso avviso (la ripresa del rimborso) danno una riga sola. payout.ts non l'ho toccato.",
+      "cosa_resta": "Due invii arrivati nello stesso istante possono passare insieme il controllo e scrivere due righe, che il giro manda con due chiavi diverse (una per riga). Lo chiude l'indice unico (SQL nella nota), oppure la modifica del consumatore in serve_file_altrui. Meglio tutte e due.",
+      "nota": "SQL, nessuna migrazione scritta: migrations/999zr_la_posta_rimandata_una_volta_per_chiave.sql → CREATE UNIQUE INDEX IF NOT EXISTS email_queue_posta_rimandata_una_per_chiave ON public.email_queue (user_id, (metadata->>'idempotencyKey')) WHERE template = 'posta_rimandata' AND cancelled_at IS NULL AND metadata ? 'idempotencyKey'; Le righe che esistono oggi non hanno la chiave e restano fuori dall'indice. client.ts tratta già il 23505 come «già in coda».",
+      "serve_file_altrui": [
+        {
+          "file": "app/api/cron/send-emails/route.ts",
+          "modifica": "riga 611: sostituire `idempotencyKey: `email-queue/${row.id}`,` con `idempotencyKey: rimandata && typeof dati.idempotencyKey === 'string' && dati.idempotencyKey ? `email-queue/${dati.idempotencyKey}` : `email-queue/${row.id}`,`. Così due righe rimandate dello stesso avviso hanno la stessa chiave e Resend ne spedisce una sola. Il prefisso email-queue/ serve: riusare la chiave nuda dell'invio diretto farebbe rispondere a Resend il rifiuto conservato, o un 409 per corpo e tag diversi."
+        }
+      ],
+      "verificato_da": "nessun revisore indipendente: i revisori interni sono stati fermati al freno di spesa del 70% (usage.cost_usd 18,84 $ su 25 $); restano la prova del riparatore e la prova rimessa (o i mutanti) rilanciate sul ramo; da collaudare"
+    },
+    {
+      "id": "R15-006",
+      "chiave": "api-backend|se la coda della posta non accetta la riga, nessun amministratore lo sa",
+      "esito": "riparato",
+      "commit": "301fe7688b3722d1f904169e7a00de578c8767a9",
+      "file_toccati": [
+        "lib/email/client.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r15-posta-coda-rifiutata.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r15-posta-coda-rifiutata.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 301fe7688b3722d1f904169e7a00de578c8767a9^ --file lib/email/client.ts --prove tests/unit/riparazione-r15-posta-coda-rifiutata.test.ts --json",
+        "nota": "rilanciata da R15 sul ramo dopo il cherry-pick dal worktree del lotto; il lotto aveva già dato uscita 0"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Quando l'insert in email_queue cade, nel catch di rimettiInCoda, oltre al log, parte un avviso agli amministratori. Usa notifyAdmins di lib/stripe/webhook/comune.ts, preso con un import dinamico, e scrive nella tabella notifications, quindi non passa dalla posta: nessun giro posta, coda, posta. L'avviso porta l'oggetto dell'email, l'account, il motivo e l'errore della coda, e unaVoltaPer coda-della-posta:<chiave> quando l'invio ha la chiave di idempotenza. Non lancia mai. La prova copre il rifiuto di Resend e la posta spenta con la coda rotta, più la controprova con la coda che accetta.",
+      "verificato_da": "nessun revisore indipendente: i revisori interni sono stati fermati al freno di spesa del 70% (usage.cost_usd 18,84 $ su 25 $); restano la prova del riparatore e la prova rimessa (o i mutanti) rilanciate sul ramo; da collaudare"
+    },
+    {
+      "id": "R15-007",
+      "chiave": "api-backend|l'avviso agli amministratori dice «avvisa tu il destinatario» anche quando l'email è già in coda",
+      "esito": "riparato",
+      "commit": "91a0746db1b8eb96acb56f193671bc4c0b78f0d6",
+      "file_toccati": [
+        "lib/email/client.ts",
+        "lib/stripe/webhook/posta-non-partita.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r15-posta-in-coda.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r15-posta-in-coda.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 91a0746db1b8eb96acb56f193671bc4c0b78f0d6^ --file lib/email/client.ts --prove tests/unit/riparazione-r15-posta-in-coda.test.ts --json",
+        "nota": "rilanciata da R15 sul ramo dopo il cherry-pick dal worktree del lotto; il lotto aveva già dato uscita 0"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Ho applicato la diff dell'onda 1. rimettiInCoda risponde con un boolean (true solo dopo un insert riuscito) e sendEmail aggiunge inCoda:true all'esito d'errore solo in quel caso; il tipo SendEmailResult ha inCoda?. In posta-non-partita.ts ho aggiornato il commento che diceva che client.ts non lo dice. La prova usa il vero sendEmail e il vero avvisaSeLaPostaNonParte: con rimandaA il testo dice «È in coda», senza rimandaA dice «Avvisa tu il destinatario.».",
+      "nota": "Al primo giro la rimessa con --file client.ts,posta-non-partita.ts ha dato 1, perché posta-non-partita.ts porta solo un commento. L'ho tolto da --file: con il solo client.ts la rimessa dà 0.",
+      "verificato_da": "nessun revisore indipendente: i revisori interni sono stati fermati al freno di spesa del 70% (usage.cost_usd 18,84 $ su 25 $); restano la prova del riparatore e la prova rimessa (o i mutanti) rilanciate sul ramo; da collaudare"
+    },
+    {
+      "id": "R15-008",
+      "chiave": "api-backend|l'avviso della posta spenta dice «è in coda» anche quando la scrittura in email_queue è fallita",
+      "esito": "riparato",
+      "commit": "3b17bbc0d3b6e1bc51616c74d082e44949cf92a0",
+      "file_toccati": [
+        "lib/email/client.ts",
+        "lib/stripe/webhook/posta-non-partita.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r15-posta-spenta-coda.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r15-posta-spenta-coda.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3b17bbc0d3b6e1bc51616c74d082e44949cf92a0^ --file lib/email/client.ts,lib/stripe/webhook/posta-non-partita.ts --prove tests/unit/riparazione-r15-posta-spenta-coda.test.ts --json",
+        "nota": "rilanciata da R15 sul ramo dopo il cherry-pick dal worktree del lotto; il lotto aveva già dato uscita 0"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "rimandaQuandoLaPostaTorna risponde true o false quando ha provato a scrivere la riga, e undefined quando non c'era niente da mettere in coda. Gli esiti skipped di sendEmail portano inCoda solo in quel caso. segnaLaCodaSeLaPostaESpenta non sovrascrive un inCoda già booleano. Quindi una scrittura fallita in email_queue fa dire alla campanella «non può andare in coda… Avvisa tu», non «È in coda». La prova segue la strada del webhook della carta (sendEmail, poi segna, poi avvisa), con insert rotto e con insert riuscito. Ciascuno dei due file, rimesso alla base, fa cadere la prova.",
+      "nota": "La campanella separata di app/api/orders/cod/route.ts dice ancora «sono in coda» senza leggere l'esito: è in nuovi_difetti_visti.",
+      "verificato_da": "nessun revisore indipendente: i revisori interni sono stati fermati al freno di spesa del 70% (usage.cost_usd 18,84 $ su 25 $); restano la prova del riparatore e la prova rimessa (o i mutanti) rilanciate sul ramo; da collaudare"
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "Su un ritiro al banco con la quota non scritta parte anche l'avviso pensato per i contanti da versare",
+      "dimensione": "qa-flussi",
+      "severita": "minore",
+      "file": "lib/stripe/payout.ts:3355-3374",
+      "descrizione": "Se la scrittura della quota cade su un ordine CASH_IN_STORE, parte anche l'avviso «Quota del negozio non tolta dopo un rimborso». Quel testo dice di versare meno da «Da versare», ma sul ritiro non c'è nessun bonifico al negozio. Adesso parte anche il giusto «Riprendi X», ma i due testi si contraddicono."
+    },
+    {
+      "titolo": "Su una contestazione di una parte, se lo storno al fattorino riesce su Stripe ma non viene scritto sull'ordine e l'avviso ripassa dopo 24 ore, al fattorino si storna due volte",
+      "dimensione": "pagamenti-stripe",
+      "severita": "minore",
+      "file": "lib/stripe/webhook/dispute.ts:246-251 · lib/stripe/payout.ts:1459-1480",
+      "descrizione": "Quando il contatore non è scritto (timeout dopo lo storno, oppure risposta di Stripe persa), l'unica difesa è la chiave anti-doppione. Stripe la ricorda 24 ore, ma ripete un avviso fino a 3 giorni. Per il negozio lo storno già fatto si cerca su Stripe (stornoGiaFattoPerLaContestazione); per il fattorino no. Serve un secondo guasto nello stesso passaggio che faccia rispondere 500, perché l'errore dello storno al fattorino viene ingoiato. È vicino alla voce aperta «quando si apre una contestazione e lo storno del compenso del fattorino non riesce, nessuno lo sa»."
+    },
+    {
+      "titolo": "L'amministratore può cancellare un negozio archiviato che ha ancora ordini aperti o pagamenti da ricevere: il controllo della 572 c'è solo nel giro notturno",
+      "dimensione": "qa-flussi",
+      "severita": "minore",
+      "file": "app/api/admin/users/[id]/delete/route.ts:86",
+      "descrizione": "«Cancella per legge» chiama cancellaAccount, che controlla la cassa del fattorino e, da oggi, gli ordini del cliente, ma non gli ordini del negozio (seller_id) né i payout HELD/PENDING_SELLER_ONBOARDING/PROCESSING/FAILED/AWAITING_REMITTANCE. Lo fa solo process_expired_deletions (572), per il giro notturno. È raro, perché passa solo da un'attività già archiviata."
+    },
+    {
+      "titolo": "Con la posta spenta la campanella della cassa in contanti dice «sono in coda» anche quando la scrittura in email_queue è fallita",
+      "dimensione": "api-backend",
+      "severita": "minore",
+      "file": "app/api/orders/cod/route.ts:206-227",
+      "descrizione": "La funzione locale avvisaSeLaPostaESpenta scrive sempre «il «Nuovo ordine» al negozio e la conferma al cliente sono in coda» e non legge esito.inCoda. Dopo la riparazione della voce sulla posta spenta, sendEmail riporta inCoda:false quando la riga non entra. Modifica suggerita: alla riga 208 aggiungere `|| esito.inCoda === false` alla condizione di uscita. La campanella «a mano» di posta-non-partita parte già per ogni email non messa in coda."
+    }
+  ],
+  "domande_per_nicola": [
+    "R15-003: nel ritiro in contanti al banco non ancora regolato, il debito del negozio dopo un rimborso comprende anche la commissione della parte rimborsata (si riprendono i contanti resi al cliente; con la commissione già regolata si riprende solo la quota del negozio). Va bene così?",
+    "R15-001, R15-003, R15-005: l'SQL delle migrazioni 999zr è scritto nella nota di ciascuna voce; quando e se applicarle lo decidi tu (R15-003 dipende anche dalla 999zl già scritta)."
+  ],
+  "conto": {
+    "agenti": 6,
+    "nota": "4 riparatori in parallelo in worktree separati (L1 R15-003, L2 R15-004, L3 R15-002+R15-001, L5 R15-005..008) e 2 revisori fermati prima della fine al freno di spesa (18,84 $ letti con get_session, sopra il 70% di 25 $). Tetto approvato dalla regia: 6."
+  }
+}
