@@ -72,12 +72,29 @@ import caricatoreFotoRemote from '@/lib/image-loader';
 import { FOTO_MANCANTE } from '@/lib/foto-mancante';
 import { INVITI_E_PUNTI_ACCESI } from '@/lib/funzioni-al-lancio';
 import { creaFrenoDoppioTocco } from '@/lib/ui/freno-doppio-tocco';
+import { colonnaNonTrovata, type ErroreDatabase } from '@/lib/db/migrazione-148';
 
 // Chiavi attributo gestite dall'accordion "Ingredienti e allergeni": vengono
 // escluse dalla griglia generica "Caratteristiche" per non duplicarle.
 const ALLERGEN_ACCORDION_KEYS = ['allergeni', 'ingredienti', 'conservazione', 'valori_nutrizionali'];
 // R24-003 — Una recensione di questo cliente su questo prodotto c'è già.
 const GIA_RECENSITO = 'Hai già recensito questo prodotto: resta pubblicata la recensione di prima.';
+
+/**
+ * 5/12/2026 — LE RECENSIONI NASCOSTE NON SI VEDONO E NON CONTANO, NEMMENO PER LO STAFF.
+ * La regola di lettura della 999zo lascia all'amministratore anche le recensioni nascoste
+ * (nascosta_il): la scheda le mostrava come le altre e le metteva nella media. La scheda è la
+ * pagina pubblica, quindi le toglie lei, per chiunque la guardi. Prima della 999zo la colonna
+ * non c'è e il database rifiuta il filtro: si legge come prima, senza filtro.
+ */
+async function senzaLeNascoste<T>(
+  leggi: (soloVisibili: boolean) => PromiseLike<{ data: unknown; error: ErroreDatabase }>,
+): Promise<T[]> {
+  let { data, error } = await leggi(true);
+  if (error && colonnaNonTrovata(error, ['nascosta_il'])) ({ data, error } = await leggi(false));
+  if (error) throw error;
+  return (data ?? []) as T[];
+}
 
 /**
  * 30/8/2026 (R068) — La forma della scheda e la domanda che la legge stanno in
@@ -249,13 +266,10 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
   type RiepilogoRow = Pick<ReviewRow, 'rating' | 'photo_urls'>;
   const { data: riepilogoRecensioni = [] } = useQuery({
     queryKey: [...queryKeys.reviews.detail(id), 'riepilogo'],
-    queryFn: async (): Promise<RiepilogoRow[]> => {
-      const { data, error } = await supabase.from('reviews')
-        .select('rating, photo_urls').eq('product_id', id)
-        .limit(500);
-      if (error) throw error;
-      return (data ?? []) as RiepilogoRow[];
-    },
+    queryFn: () => senzaLeNascoste<RiepilogoRow>((soloVisibili) => {
+      const q = supabase.from('reviews').select('rating, photo_urls').eq('product_id', id);
+      return (soloVisibili ? q.is('nascosta_il', null) : q).limit(500);
+    }),
   });
 
   const {
@@ -266,15 +280,14 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
   } = useQuery({
     queryKey: [...queryKeys.reviews.detail(id), 'elenco'],
     enabled: recensioniInVista,
-    queryFn: async (): Promise<ReviewRow[]> => {
-      const { data, error } = await supabase.from('reviews')
-        .select('id, rating, comment, created_at, user_id, photo_urls, verified_purchase').eq('product_id', id)
+    queryFn: () => senzaLeNascoste<ReviewRow>((soloVisibili) => {
+      const q = supabase.from('reviews')
+        .select('id, rating, comment, created_at, user_id, photo_urls, verified_purchase').eq('product_id', id);
+      return (soloVisibili ? q.is('nascosta_il', null) : q)
         .order('verified_purchase', { ascending: false })
         .order('created_at', { ascending: false })
         .limit(200);
-      if (error) throw error;
-      return (data ?? []) as ReviewRow[];
-    },
+    }),
   });
 
   const submitReview = useMutation({
