@@ -113,11 +113,7 @@ function fraseCanone(abbonamentoAcceso: boolean): string {
     // 5/11/2026 — La regola firmata (pricing.abbonamento): sospeso finché il
     // negozio non incassa con MyCity, non «dopo l'approvazione».
     ? `Abbonamento ${PREZZO_ABBONAMENTO_MESE}/mese, che parte solo dopo il tuo primo incasso con MyCity.`
-    // 4/12/2026 — Diceva «Nessun canone finché non incassi con MyCity», come se un canone arrivasse
-    // dopo il primo incasso. Dal 2/12 stare su MyCity è gratis (lib/agenzia/solo-mycity.ts, Nicola
-    // 1/12: «My City è gratuita, sono i servizi che offriamo a avere dei costi»): si paga solo la
-    // commissione sul venduto. I servizi dell'agenzia sono un'altra cosa, e si scelgono a parte.
-    : 'Stare su MyCity è gratis, senza canone.';
+    : 'Nessun canone finché non incassi con MyCity.';
 }
 
 export function frasePrezzoNegozi(abbonamentoAcceso: boolean = ABBONAMENTO_NEGOZI_ACCESO): string {

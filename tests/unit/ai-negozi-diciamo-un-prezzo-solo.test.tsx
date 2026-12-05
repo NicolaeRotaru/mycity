@@ -69,8 +69,7 @@ async function attese() {
   // 28/11/2026 (R13-022) — La dicitura sull'IVA si legge dalla costante: «IVA inclusa» è sospesa.
   const commissione = `${COMMISSIONE_PERCENTO}% solo su quello che vendi tramite MyCity, ${IVA_SULLA_COMMISSIONE}`;
   // R10-005 — Il prezzo si legge dalla costante dell'addebito, non scritto a mano.
-  // 4/12/2026 — Dal 2/12 stare su MyCity è gratis: niente più «Nessun canone finché non incassi».
-  const canone = ABBONAMENTO_NEGOZI_ACCESO ? `Abbonamento ${PREZZO_ABBONAMENTO_MESE}/mese` : 'Stare su MyCity è gratis, senza canone';
+  const canone = ABBONAMENTO_NEGOZI_ACCESO ? `Abbonamento ${PREZZO_ABBONAMENTO_MESE}/mese` : 'Nessun canone finché non incassi con MyCity';
   return { commissione, canone, acceso: ABBONAMENTO_NEGOZI_ACCESO };
 }
 
