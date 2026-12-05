@@ -5,6 +5,7 @@ import { notFound, useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Check } from 'lucide-react';
 import SellerPageTitle from '@/components/seller/SellerPageTitle';
+import SchedeDellAnalisi from '@/components/seller/SchedeDellAnalisi';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Button } from '@/components/ui/Button';
 import { ABBONAMENTI, FASCE, FRASE_PARTNER, LISTINO, servizioDaSlug } from '@/lib/agenzia/preventivo';
@@ -73,6 +74,8 @@ export default function PaginaDelServizio() {
   return (
     <div className="max-w-2xl">
       <SellerPageTitle eyebrow="Servizi" title={voce.titolo} sub={voce.descrizione} />
+      {/* 5/12/2026 — «Analisi di mercato» e «Le tue vendite» sono una voce sola nel menu: due schede. */}
+      {id === 'analisi' && <SchedeDellAnalisi attiva="mercato" />}
 
       {/* Il partner che realizza il servizio (Nicola, 24/11): nella pagina, non nel menu. */}
       <p className="mb-4 text-sm font-semibold text-primary-700">{FRASE_PARTNER}</p>

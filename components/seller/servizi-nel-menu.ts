@@ -40,5 +40,28 @@ export const VOCI_SERVIZI: VoceDelMenu[] = SERVIZI_AGENZIA.map((id) => ({
   label: ETICHETTE_SERVIZI[id],
 }));
 
+/**
+ * 5/12/2026 — LE DUE ANALISI, UNA VOCE SOLA (Nicola, dal telefono: «le due voci analisi fossero una sola voce»).
+ *
+ * Nel menu del negozio approvato c'erano «Analisi di mercato» (questo gruppo) e «Analisi» (l'andamento delle
+ * vendite, nel gruppo Crescita). Adesso c'è una voce sola, «Analisi», al posto di «Analisi di mercato»: porta
+ * all'andamento, e in cima alle due pagine due schede passano dall'una all'altra
+ * (components/seller/SchedeDellAnalisi.tsx). Il listino e le etichette di SDG non cambiano: l'ordine di
+ * servizio e l'avviso a Nicola dicono ancora «Analisi di mercato».
+ *
+ * Il negozio in verifica tiene VOCI_SERVIZI: l'andamento non lo può aprire (lib/auth/decisione-portiere.ts).
+ */
+export const PERCORSO_ANDAMENTO = '/seller/analytics';
+export const PERCORSO_ANALISI_DI_MERCATO = hrefServizio('analisi');
+
+export const VOCE_ANALISI: VoceDelMenu = { href: PERCORSO_ANDAMENTO, icon: ICONE.analisi, label: 'Analisi' };
+
+export const VOCI_SERVIZI_DEL_NEGOZIO_APPROVATO: VoceDelMenu[] = VOCI_SERVIZI.map((v) =>
+  v.href === PERCORSO_ANALISI_DI_MERCATO ? VOCE_ANALISI : v,
+);
+
+/** La voce «Analisi» resta accesa anche nella scheda «Analisi di mercato». */
+export const ancheAccesaSu = (href: string): string[] => (href === PERCORSO_ANDAMENTO ? [PERCORSO_ANALISI_DI_MERCATO] : []);
+
 /** Il titolo intero del servizio, per la pagina. */
 export const titoloServizio = (id: ServizioAgenzia) => LISTINO[id].titolo;

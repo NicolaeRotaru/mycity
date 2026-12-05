@@ -116,7 +116,8 @@ describe('il menu: «Servizi» è il secondo gruppo, coi servizi in alto', () =>
     expect(indice('Servizi')).toBeGreaterThan(indice('Prodotti'));
     expect(indice('Crescita')).toBeGreaterThan(indice('Servizi'));
     // 28/11/2026 — I nomi delle voci come li ha scritti Nicola.
-    const voci = ['Foto e video', 'Gestione sito web', 'Gestione social e Google', 'Analisi di mercato'].map(indice);
+    // 5/12/2026 — «Analisi di mercato» e «Analisi» sono una voce sola, «Analisi», in fondo ai servizi.
+    const voci = ['Foto e video', 'Gestione sito web', 'Gestione social e Google', 'Analisi'].map(indice);
     expect(voci.every((i) => i > indice('Servizi') && i < indice('Crescita')), `voci: ${voci}`).toBe(true);
     expect([...voci].sort((a, b) => a - b)).toEqual(voci);
     expect(testi).not.toContain('Il tuo preventivo');
@@ -126,7 +127,8 @@ describe('il menu: «Servizi» è il secondo gruppo, coi servizi in alto', () =>
 
   it('le voci portano alle pagine nuove', async () => {
     const r = await monta(SellerShell, null, createElement('p', null, 'x'));
-    for (const href of ['/seller/servizi/foto-video', '/seller/servizi/sito-web', '/seller/servizi/social', '/seller/servizi/analisi']) {
+    // 5/12/2026 — La voce dell'analisi porta all'andamento: l'analisi di mercato è la seconda scheda della pagina.
+    for (const href of ['/seller/servizi/foto-video', '/seller/servizi/sito-web', '/seller/servizi/social', '/seller/analytics']) {
       expect(r.querySelector(`a[href="${href}"]`), href).not.toBeNull();
     }
     expect(r.querySelector('a[href^="/seller/preventivo"]')).toBeNull();
