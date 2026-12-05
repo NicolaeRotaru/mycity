@@ -103,6 +103,64 @@ const NUMERO_DI_GOOGLE = /(google|maps|tripadvisor)[^.]*(\d[.,]\d|\d\s*stell|\bv
 /** Nel rapporto nessun voto in stelle, di nessuno («4,6 su 5», «4.6/5»): i voti sono di Google o TripAdvisor. */
 // Una data come «31/5» non è un voto (collaudo finale): «/5» conta solo dopo un decimale («4,6/5»).
 const UN_VOTO = /\d\s*([.,]\s*\d)?\s*su\s*(5|cinque)\b|\d[.,]\d\s*\/\s*5\b/i;
+
+/*
+ * Un voto detto senza la parola «Google» (collaudo del 28/11, difetti del 4/12): «una media di 4,5 stelle», «5 stelle»,
+ * «★★★★★», «230 opinioni», «duecento recensioni», «9 su 10», «lo votano 4/5». La categoria di un albergo («a 4 stelle»,
+ * «Hotel 4 stelle»), le stelle Michelin e i nomi propri («Bar Le 3 Stelle») restano, se intorno non c'è un voto
+ * («votato a 5 stelle», «da 4 stelle su 5»). Una frase scartata qui fa cadere tutta la bozza del sito dell'AD: le regole
+ * sono strette apposta. Niente lookbehind (Safari prima della 16.4 non lo legge): il «prima» si guarda in codice.
+ */
+const NUMERO_A_PAROLE = '(?:(?:due|tre|quattro|cinque|sei|sette|otto|nove)?(?:cento|mila)|mille|venti?|trenta?|quaranta?|cinquanta?|sessanta?|settanta?|ottanta?|novanta?|dieci|undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|uno|due|tré|tre|quattro|cinque|sei|sette|otto|nove)+';
+/** Un conto di recensioni, opinioni, voti o valutazioni, in cifre o a parole («230 opinioni», «duecento recensioni»). */
+const CONTEGGIO_DI_VOTI = new RegExp(`\\b(?:\\d+\\s*|${NUMERO_A_PAROLE}\\s+)(?:recensioni|opinioni|voti|valutazioni|giudizi)\\b`, 'i');
+/** «9 su 10», «8,5/10»: come «su 5» in UN_VOTO. */
+const SU_DIECI = /\d\s*([.,]\s*\d)?\s*su\s*(10|dieci)\b|\d[.,]\d\s*\/\s*10\b/i;
+/** Stelle in fila («★★★★★», «⭐⭐⭐»), o un voto accanto a una stella («4,5★», «★ 4,5»). Una 🌟 sola per decoro resta. */
+const STELLE_IN_FILA = /(?:[★☆⭐✩-✰]\uFE0F?\s?){2,}|\b(?:[0-5](?:[.,]\d)?|10)\s?[★☆⭐]|[★☆⭐]\uFE0F?\s?\d[.,]\d/u;
+/** «4 stelle», «quattro stelle», «5 stelline»: ogni volta si guarda cosa c'è intorno. */
+const NUMERO_E_STELLE = /\b(\d{1,2}(?:[.,]\d{1,2})?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)\s*(stell(?:a|e|ine|ette))\b/gi;
+/** Dopo le stelle, un voto: «su 5», «e mezzo», «piene», «di media», «fra i clienti». */
+const DOPO_UN_VOTO = /^\s*(?:su\s*(?:5|10|cinque|dieci)\b|\/\s*(?:5|10)\b|e\s+mezz[oa]\b|pien[ei]\b|(?:di|in)\s+media\b|(?:fra|tra|dai|dagli|secondo)\s+(?:i\s+|gli\s+|le\s+)?(?:clienti|ospiti|utenti|recension))/i;
+/** Le stelle che non sono un voto: Michelin, di Natale, comete, filanti… */
+const ALTRE_STELLE = /^\s*(?:michelin|di\s+natale|di\s+carta|comet[ae]|cadent[ei]|marin[ae]|filant[ei]|luminos[ae])\b/i;
+/** Prima delle stelle (le ultime tre parole), un voto: «votato a», «recensioni da», «una media di». */
+const PRIMA_UN_VOTO = /\b(?:medi[ao]|vot[oi]|vota|votat\w*|votan\w*|valutat\w*|valutazion\w*|punteggi\w*|giudizi\w*|giudicat\w*|recension\w*|opinion\w*)\b/i;
+/** La categoria: «a 4 stelle», «da 5 stelle», «Hotel 4 stelle», «alberghi a 4 e 5 stelle», «Categoria: 4 stelle». */
+const CATEGORIA = /(?:\b(?:a|da|tra|fra)|\b(?:hotel|albergo|alberghi|resort|relais|ostello|campeggio|camping|agriturismo|residence|categoria|classificazione|classificat[oa])|\bb\s*&\s*b)\s*:?\s*$/i;
+const CATENA_DI_NUMERI = /(?:\b(?:\d{1,2}|due|tre|quattro|cinque)\s*(?:e|ed|o|-|–|,|\/)\s*)+$/i;
+/** «4/5», «9/10» senza decimali: è un voto solo se intorno se ne parla e non è una data («il 4/5», «dal 2 al 5/10»). */
+const FRAZIONE = /\b(\d{1,2})\s*\/\s*(10|5)\b/g;
+const PRIMA_UNA_DATA = /(?:\b(?:il|lo|del|dal|al|nel|sul|entro|fino|giorno|dopo|prima|e|ed|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica|lun|mar|mer|gio|ven|sab|dom)|\bl['’]|\d\s*[-–])\s*$/i;
+const PARLA_DI_VOTI = /\b(?:vot\w*|medi[ao]|valutaz\w*|valutat\w*|punteggi\w*|giudizi\w*|giudicat\w*|recension\w*|opinion\w*|stell\w*|clienti|ospiti)\b/i;
+
+function unVotoSenzaGoogle(t: string): boolean {
+  if (CONTEGGIO_DI_VOTI.test(t) || SU_DIECI.test(t) || STELLE_IN_FILA.test(t)) return true;
+  for (const m of t.matchAll(NUMERO_E_STELLE)) {
+    const [tutto, numero, nome] = m;
+    const inizio = m.index ?? 0;
+    const dopo = t.slice(inizio + tutto.length, inizio + tutto.length + 40);
+    if (/^stell(?:ine|ette)$/i.test(nome) || /[.,]/.test(numero) || DOPO_UN_VOTO.test(dopo)) return true;
+    if (/^\d/.test(numero) && Number(numero) > 10) continue;
+    if (ALTRE_STELLE.test(dopo)) continue;
+    // Il «prima» dentro la stessa frase, senza i numeri in fila («a 4 e 5 stelle» → «a»).
+    const prima = t.slice(Math.max(0, inizio - 80), inizio).split(/[.;!?()[\]\n]/).pop()!.replace(CATENA_DI_NUMERI, '');
+    if (PRIMA_UN_VOTO.test(prima.trim().split(/\s+/).slice(-3).join(' '))) return true;
+    if (nome[0] === 'S' || CATEGORIA.test(prima)) continue;
+    return true;
+  }
+  if (!PARLA_DI_VOTI.test(t)) return false;
+  for (const m of t.matchAll(FRAZIONE)) {
+    const [tutto, numero, base] = m;
+    const inizio = m.index ?? 0;
+    if (/^0\d/.test(numero) || Number(numero) > Number(base)) continue;
+    if (/^\s*[/.-]\s*\d/.test(t.slice(inizio + tutto.length, inizio + tutto.length + 10))) continue;
+    if (PRIMA_UNA_DATA.test(t.slice(Math.max(0, inizio - 40), inizio))) continue;
+    return true;
+  }
+  return false;
+}
+
 const PREZZO_SENZA_MONETA = /\d+\s*(a persona|a testa|cad\.?|al pezzo|al chilo|al kg)\b|\bcoperto\s*\d/i;
 
 /**
@@ -119,7 +177,7 @@ export function fraseMostrabile(v: unknown, min = 10, max = 300): string | null 
   const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
   if (t.length < min || t.length > max) return null;
   if (!senzaPrezzo(t.replace(VOTO, 'voto'))) return null;
-  if (CONTATTO.test(t) || INDIRIZZO_WEB.test(t) || MENZIONE.test(t) || EMAIL_A_PAROLE.test(t) || NUMERO_DI_GOOGLE.test(t) || UN_VOTO.test(t) || PREZZO_SENZA_MONETA.test(t)) return null;
+  if (CONTATTO.test(t) || INDIRIZZO_WEB.test(t) || MENZIONE.test(t) || EMAIL_A_PAROLE.test(t) || NUMERO_DI_GOOGLE.test(t) || UN_VOTO.test(t) || PREZZO_SENZA_MONETA.test(t) || unVotoSenzaGoogle(t)) return null;
   return t;
 }
 
