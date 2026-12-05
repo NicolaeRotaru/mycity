@@ -81,6 +81,7 @@ vi.mock('@/lib/supabase/server', () => {
           single: async () => risposta(tabella, colonne, String(valore)),
           maybeSingle: async () => risposta(tabella, colonne, String(valore)),
           order: () => ({ limit: async () => ({ data: [{ rating: 5, comment: 'Ottimo' }], error: null }) }),
+          is() { return this; },
         }),
       }),
     }),

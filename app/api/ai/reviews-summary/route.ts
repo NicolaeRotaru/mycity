@@ -99,14 +99,15 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   // 03/12/2026 (ondata 3) — Il client di servizio salta la regola di lettura: le recensioni nascoste
   // dallo staff (nascosta_il, migrazione 999zo) si tolgono qui, nel codice. Senza la colonna si
   // legge come prima.
-  const leggi = (colonne: string) => admin
-    .from('reviews')
-    .select(colonne)
-    .eq('product_id', productId)
-    .order('created_at', { ascending: false })
-    .limit(MAX_REVIEWS);
-  let { data: righe, error: erroreRighe } = await leggi('rating, comment, nascosta_il');
-  if (erroreRighe && colonnaNonTrovata(erroreRighe, ['nascosta_il'])) ({ data: righe, error: erroreRighe } = await leggi('rating, comment'));
+  // R16-002 — Il filtro sta nella domanda al database, PRIMA del limite: le ultime N sono N visibili.
+  const leggi = (colonne: string, soloVisibili: boolean) => {
+    const base = admin.from('reviews').select(colonne).eq('product_id', productId);
+    return (soloVisibili ? base.is('nascosta_il', null) : base)
+      .order('created_at', { ascending: false })
+      .limit(MAX_REVIEWS);
+  };
+  let { data: righe, error: erroreRighe } = await leggi('rating, comment, nascosta_il', true);
+  if (erroreRighe && colonnaNonTrovata(erroreRighe, ['nascosta_il'])) ({ data: righe, error: erroreRighe } = await leggi('rating, comment', false));
 
   // R04-010 — Una lettura caduta non è «nessuna recensione»: si dice che è un errore.
   if (erroreRighe) {
