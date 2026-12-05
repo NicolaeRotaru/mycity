@@ -19,6 +19,12 @@ const VA_ONLINE: Record<Fascia, string> = {
   premium: 'Questa versione va online col Premium. Col Base e col Business diventa il sito compreso in quell’abbonamento.',
 };
 
+/** Cosa succede a quello che è da controllare: mai «niente va online senza il tuo sì». */
+const DA_CONTROLLARE: Record<Sito['stato'], string> = {
+  online: 'Il sito è già online: questi li sistemiamo insieme.',
+  da_pubblicare: 'Dopo il tuo sì va online appena è pronto, senza aspettare questi controlli: li sistemiamo insieme anche dopo.',
+};
+
 export default function SitoPronto({ sito, versione, attivita }: { sito: Sito; versione: Fascia; attivita: string }) {
   const online = sito.stato === 'online' && !!sito.indirizzo;
   const immagine = !online && sito.anteprima ? sito.anteprima : null;
@@ -61,7 +67,10 @@ export default function SitoPronto({ sito, versione, attivita }: { sito: Sito; v
       )}
       {sito.da_confermare.length > 0 && (
         <p className="mt-1 text-sm text-ink-600">
-          Da controllare insieme: {sito.da_confermare.map((d) => d.voce.toLowerCase()).join(', ')}. Niente va online senza il tuo sì.
+          {/* 5/12/2026 — Diceva «Niente va online senza il tuo sì», anche sotto il sito già online: dopo il sì il sito va
+              online da solo appena è pronto, senza un'anteprima da approvare (Nicola, 28/11). Una frase per ogni stato. */}
+          Da controllare insieme: {sito.da_confermare.map((d) => d.voce.toLowerCase()).join(', ')}.{' '}
+          {sito.stato === 'online' ? DA_CONTROLLARE.online : DA_CONTROLLARE.da_pubblicare}
         </p>
       )}
       {online && sito.indirizzo && (
