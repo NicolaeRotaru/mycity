@@ -208,7 +208,18 @@ export function analisiDallaRisposta(grezza: unknown, fascia: Abbonamento, nomeL
   if (mancano.length) return { ok: false, motivo: `all’analisi dell’AD mancano parti del ${FASCE[fascia].nome}: ${mancano.map((p) => TITOLI_PARTI[p]).join(', ')}` };
 
   const nome = nomeLocale.trim().toLowerCase();
-  const senzaNome = (t: string) => (nome.length >= 2 ? t.split(new RegExp(nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')).join(' il locale ') : t);
+  // Il nome del locale si toglie solo come parola intera («Leo» non tocca «Leonardo Rossi»), e mai quando è attaccato
+  // a un nome di persona: col locale «Mario» o «Da Mario», in «Mario Bianchi» o «Da Mario Bianchi» resta, e lo
+  // ferma il controllo dei nomi. Confini scritti col gruppo che cattura: niente lookbehind.
+  const nomeIntero = new RegExp(`(^|[^\\p{L}\\p{N}])(${nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?=[^\\p{L}\\p{N}]|$)`, 'giu');
+  const senzaNome = (t: string) => (nome.length >= 2 ? t.replace(nomeIntero, (tutto: string, prima: string, trovato: string, pos: number) => {
+    const inizio = pos + prima.length;
+    const parole = trovato.split(/\s+/);
+    const dopo = /^\s+(\S+)/.exec(t.slice(inizio + trovato.length))?.[1];
+    const avanti = /(\S+)\s+$/.exec(t.slice(0, inizio))?.[1];
+    const attaccato = (!!dopo && haUnNomeDiPersona(`${parole[parole.length - 1]} ${dopo}`)) || (!!avanti && haUnNomeDiPersona(`${avanti} ${parole[0]}`));
+    return attaccato ? tutto : `${prima} il locale `;
+  }) : t);
   const tutte = [...r.sintesi, ...r.parti.flatMap((p) => p.frasi), ...r.prime_mosse.flatMap((m) => [m.cosa, m.perche]), ...r.da_confermare];
   if (tutte.some((t) => !fraseMostrabile(senzaNome(t), 1, 10_000) || haUnNomeDiPersona(senzaNome(t)))) {
     return { ok: false, motivo: 'l’analisi dell’AD ha un prezzo, un contatto, un indirizzo web, un nome di persona o un voto di Google' };
