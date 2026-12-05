@@ -112,6 +112,8 @@
   ],
   "conto": {
     "agenti": 2,
-    "nota": "1 riparatore (lotto unico, modello grande) + 1 revisore (modello grande)"
-  }
+    "nota": "1 riparatore (lotto unico, modello grande) + 1 revisore (modello grande); costo letto con get_session prima della consegna: 10,21 $",
+    "subagenti": 2
+  },
+  "costo_usd": 10.21
 }
