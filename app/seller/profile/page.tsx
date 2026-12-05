@@ -4,7 +4,7 @@ import { QUANDO_SI_PUO_LA_VELOCE, VELOCE_IN_MINUTI } from '@/lib/promessa-conseg
 import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Zap, Palette, CheckCircle2, Clock } from 'lucide-react';
+import { ExternalLink, Zap, Palette, CheckCircle2, Clock, EyeOff } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import { LoadingState } from '@/components/ui/LoadingState';
@@ -21,6 +21,8 @@ import PushNotificationOptIn from '@/components/PushNotificationOptIn';
 import DatiPerIBonifici from '@/components/seller/DatiPerIBonifici';
 import DatiDelTitolare from '@/components/seller/DatiDelTitolare';
 import CanaliDelNegozio from '@/components/seller/CanaliDelNegozio';
+import { useNegozioInVetrina } from '@/components/seller/RiquadroAbbonamento';
+import { statoDelNegozio } from '@/lib/agenzia/riquadro-abbonamento';
 import PartitaIvaDelNegozio from '@/components/seller/PartitaIvaDelNegozio';
 import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase } from '@/lib/admin/regole-approvazione';
 import { cosaMancaAllaVetrina } from '@/lib/seller/cosa-manca-alla-vetrina';
@@ -69,6 +71,9 @@ export default function SellerProfilePage() {
       return data;
     },
   });
+  // 4/12/2026 — La riga in cima diceva «I tuoi prodotti sono visibili nel marketplace» guardando solo l'approvazione,
+  // mentre il cruscotto, al negozio in modalità demo, diceva di no. Ora legge la stessa regola (`negozio_in_vetrina`).
+  const inVetrina = useNegozioInVetrina(queryProfile.data?.id ?? '', queryProfile.data?.is_approved === true);
 
   // Salva SOLO contatti + orari (il branding si salva dal site builder).
   const updateContact = useMutation({
@@ -128,6 +133,7 @@ export default function SellerProfilePage() {
   // 2/12/2026 — La pagina si apre anche al negozio in verifica (lib/auth/decisione-portiere.ts): la riga in
   // cima dice il vero, e cosa manca per l'approvazione e per la vetrina, con le stesse regole di chi approva.
   const approvato = Boolean(profile?.is_approved);
+  const statoNegozio = statoDelNegozio(approvato, inVetrina);
   const mancaPerApprovare = approvato || !profile ? [] : cosaMancaAlNegozioPerLApprovazione(profile);
   const dettaglio = profile ? cosaMancaInDettaglio(profile) : { partitaIva: null, chiFirma: [] };
   const mancaAllaVetrina = profile ? cosaMancaAllaVetrina(profile) : [];
@@ -153,9 +159,14 @@ export default function SellerProfilePage() {
         )}
       </div>
 
-      {approvato ? (
+      {approvato && statoNegozio.tipo === 'nascosto' ? (
+        <div role="status" className="bg-amber-50 border border-amber-300 rounded-lg p-4 text-ink-800 text-sm flex items-start gap-2">
+          <EyeOff size={16} aria-hidden className="shrink-0 mt-0.5" />
+          <p><strong>{statoNegozio.etichetta}</strong> · {statoNegozio.dettaglio}</p>
+        </div>
+      ) : approvato ? (
         <div className="bg-olive-50 border border-olive-200 rounded-lg p-4 text-olive-800 text-sm flex items-center gap-2">
-          <CheckCircle2 size={16} aria-hidden className="shrink-0" /> Negozio attivo · I tuoi prodotti sono visibili nel marketplace
+          <CheckCircle2 size={16} aria-hidden className="shrink-0" /> {statoNegozio.etichetta}{statoNegozio.dettaglio ? ` · ${statoNegozio.dettaglio}` : ''}
         </div>
       ) : (
         // Una riga sola: sopra c'è già l'avviso «in verifica» del guscio (app/seller/layout.tsx).
