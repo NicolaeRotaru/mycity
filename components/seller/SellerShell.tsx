@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
   LayoutDashboard, Receipt, Package, Wand2,
-  Tag, Megaphone, Camera, BarChart3,
+  Tag, Megaphone, Camera,
   Users, Star, Wallet, MessageCircle,
   Store, User, LifeBuoy,
   Sparkles, Search, Plus, Menu, X,
@@ -19,7 +19,8 @@ import { useProfile } from '@/components/hooks/useProfile';
 import { useBottomSheetA11y } from '@/components/hooks/useBottomSheetA11y';
 import { queryKeys } from '@/lib/queries/keys';
 import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
-import { VOCI_SERVIZI } from '@/components/seller/servizi-nel-menu';
+import { VOCI_SERVIZI, VOCI_SERVIZI_DEL_NEGOZIO_APPROVATO, ancheAccesaSu } from '@/components/seller/servizi-nel-menu';
+import { GuscioDelPannello, type MenuDelGuscio } from '@/components/seller/guscio-del-pannello';
 import MenuAccount, { usePianoDelNegozio } from '@/components/seller/MenuAccount';
 import CampanellaConTendina from '@/components/account/CampanellaConTendina';
 import { eDiSdg } from '@/lib/products/sdgSeller';
@@ -48,12 +49,14 @@ const NAV: NavGroup[] = [
   // 24/11/2026 — I servizi di MyCity ai venditori, subito dopo la gestione (Nicola: «le voci dei
   // servizi mettili in alto»): una voce per servizio, dal listino. «Abbonamento» sta in fondo al
   // menu, sotto il nome del negozio, come su Claude (MenuAccount).
-  { group: 'Servizi', items: VOCI_SERVIZI },
+  // 5/12/2026 — Nicola: «le due voci analisi fossero una sola voce». «Analisi di mercato» diventa «Analisi»
+  // e porta all'andamento; le due pagine hanno due schede in cima (components/seller/SchedeDellAnalisi.tsx).
+  { group: 'Servizi', items: VOCI_SERVIZI_DEL_NEGOZIO_APPROVATO },
   { group: 'Crescita', items: [
     { href: '/seller/promotions', icon: Tag, label: 'Promozioni' },
     { href: '/seller/promote', icon: Megaphone, label: 'Sponsorizza' },
     { href: '/seller/stories', icon: Camera, label: 'Storie' },
-    { href: '/seller/analytics', icon: BarChart3, label: 'Analisi' },
+    // 5/12/2026 — «Analisi» (l'andamento) non è più qui: è la voce unica nel gruppo Servizi.
   ] },
   { group: 'Relazioni', items: [
     { href: '/seller/customers', icon: Users, label: 'Clienti' },
@@ -109,7 +112,8 @@ function menuDelNegozio(sellerId: string | null | undefined): NavGroup[] {
  *  · `solo_account` — richiesta non ancora mandata, sospeso o rifiutato: nessuna voce, restano la campanella
  *                     e il riquadro in fondo (abbonamento, cambia account, marketplace, esci).
  */
-export type MenuDelGuscio = 'completo' | 'in_verifica' | 'solo_account';
+// 5/12/2026 — Il tipo sta in components/seller/guscio-del-pannello.ts, perché le pagine lo leggono dal contesto.
+export type { MenuDelGuscio };
 
 // 2/12/2026 — «Dati del negozio»: partita IVA e chi firma (per l'approvazione), orari, telefono e mappa (per la
 // vetrina). Il portiere la apre anche in verifica (PERCORSI_IN_REVISIONE, lib/auth/decisione-portiere.ts).
@@ -142,6 +146,8 @@ function isActive(pathname: string, href: string): boolean {
   if (href === '/seller/products') {
     return pathname === '/seller/products' || pathname.startsWith('/seller/products/');
   }
+  // 5/12/2026 — «Analisi» resta accesa anche nella scheda «Analisi di mercato» (servizi-nel-menu.ts).
+  if (ancheAccesaSu(href).some((altro) => pathname === altro || pathname.startsWith(altro + '/'))) return true;
   return pathname === href || pathname.startsWith(href + '/');
 }
 
@@ -494,7 +500,8 @@ export default function SellerShell({ children, menu = 'completo' }: { children:
             trova due «contenuto principale», senza sapere quale sia quello
             buono. Il punto di riferimento resta uno solo, quello fuori. */}
         <div className="w-full max-w-[1100px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-7">
-          {children}
+          {/* 5/12/2026 — Le pagine sanno che menu ha il negozio (components/seller/guscio-del-pannello.ts). */}
+          <GuscioDelPannello.Provider value={menu}>{children}</GuscioDelPannello.Provider>
         </div>
       </div>
 

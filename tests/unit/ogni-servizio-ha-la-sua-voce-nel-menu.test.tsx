@@ -81,7 +81,9 @@ afterEach(() => {
 describe('il menu del venditore', () => {
   it('ha una voce per ogni servizio del listino (24/11: niente più «Il tuo preventivo», e «Abbonamento» sta sotto il nome)', async () => {
     const r = await monta(SellerShell, createElement('p', null, 'x'));
-    const attesi = SERVIZI_AGENZIA.map((id) => `/seller/servizi/${SLUG_SERVIZIO[id]}`);
+    // 5/12/2026 — Nicola: «le due voci analisi fossero una sola voce». L'analisi di mercato è dentro la voce
+    // «Analisi», che porta all'andamento e ha le due schede in cima (components/seller/SchedeDellAnalisi.tsx).
+    const attesi = SERVIZI_AGENZIA.map((id) => (id === 'analisi' ? '/seller/analytics' : `/seller/servizi/${SLUG_SERVIZIO[id]}`));
     for (const href of attesi) {
       expect(r.querySelector(`a[href="${href}"]`), `manca la voce ${href}`).not.toBeNull();
     }

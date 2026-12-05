@@ -14,6 +14,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { vistaDaQuery } from '@/lib/vista-query';
 import { Card } from '@/components/ui/Card';
 import SellerPageTitle from '@/components/seller/SellerPageTitle';
+import SchedeDellAnalisi from '@/components/seller/SchedeDellAnalisi';
 import { queryKeys } from '@/lib/queries/keys';
 import { numeriDellAndamento, type RigaAndamento } from '@/lib/seller/andamento-negozio';
 import { letturaDellAndamento, tassoDiConversione, numeroOTrattino, ordiniPerOra } from './letture-dell-andamento';
@@ -261,12 +262,16 @@ export default function SellerAnalyticsPage() {
   const vista = vistaDaQuery(queryAnalytics);
   if (!userId || vista.mostraScheletro) return <LoadingState />;
   if (vista.mostraErrore) {
+    // 5/12/2026 — Le due schede anche qui: con l'andamento che non si legge, l'analisi di mercato resta a un tocco.
     return (
+      <>
+      <SchedeDellAnalisi attiva="vendite" />
       <ErrorState
         title="Non sono riuscito a leggere l'andamento del negozio"
         description="La lettura non è riuscita, quindi non so come sta andando. Non vuol dire che sia andato male: riprova fra un momento."
         onRetry={() => queryAnalytics.refetch()}
       />
+      </>
     );
   }
   const analytics = vista.dati!;
@@ -310,6 +315,7 @@ export default function SellerAnalyticsPage() {
   return (
     <div>
       <SellerPageTitle eyebrow="Consigli" title="Analisi" sub="Andamento delle vendite e prodotti migliori" />
+      <SchedeDellAnalisi attiva="vendite" />
 
       {/*
         Quando manca solo il conto delle visite, la pagina resta in piedi ma

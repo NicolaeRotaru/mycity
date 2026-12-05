@@ -110,11 +110,14 @@ describe('il quarto servizio, nel listino e nel menu', () => {
     const r = await monta(SellerShell, createElement('p', null, 'x'));
     const voci = Array.from(r.querySelectorAll('a')).map((a) => a.getAttribute('href'));
     const social = voci.indexOf('/seller/servizi/social');
-    const analisi = voci.indexOf('/seller/servizi/analisi');
+    // 5/12/2026 — Nicola: «le due voci analisi fossero una sola voce». Al posto di «Analisi di mercato» c'è
+    // «Analisi»: porta all'andamento, e l'analisi di mercato è la seconda scheda in cima alla pagina.
+    const analisi = voci.indexOf('/seller/analytics');
     expect(analisi).toBeGreaterThan(social);
     expect(voci).not.toContain('/seller/abbonamento'); // sta sotto il nome del negozio, nel menu dell account
-    // 28/11/2026 — La voce del menu si chiama come l'ha scritta Nicola; il titolo del listino resta.
-    expect(r.querySelector('a[href="/seller/servizi/analisi"]')?.textContent).toContain('Analisi di mercato');
+    expect(voci).not.toContain('/seller/servizi/analisi');
+    expect(voci.filter((h) => h === '/seller/analytics')).toHaveLength(1);
+    expect(r.querySelector('a[href="/seller/analytics"]')?.textContent?.trim()).toBe('Analisi');
   });
 });
 
