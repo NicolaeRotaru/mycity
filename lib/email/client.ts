@@ -83,7 +83,7 @@ export type SendEmailInput = {
 
 export type SendEmailResult =
   | { ok: true; id: string }
-  | { ok: false; skipped: true; reason: string }
+  | { ok: false; skipped: true; reason: string; inCoda?: boolean }
   | { ok: false; error: string; inCoda?: boolean };
 
 /**
@@ -111,8 +111,8 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     } else {
       logger.warn('[email] skipped: RESEND_API_KEY non configurata', { subject: input.subject });
     }
-    await rimandaQuandoLaPostaTorna(input, 'RESEND_API_KEY non configurata');
-    return { ok: false, skipped: true, reason: 'RESEND_API_KEY non configurata' };
+    const inCoda = await rimandaQuandoLaPostaTorna(input, 'RESEND_API_KEY non configurata');
+    return { ok: false, skipped: true, reason: 'RESEND_API_KEY non configurata', ...(inCoda === undefined ? {} : { inCoda }) };
   }
 
   // 6/9/2026 — SENZA MITTENTE NON SI SPEDISCE, E LO SI SA SUBITO.
@@ -135,8 +135,8 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     logger.error('[email] mittente non configurato: nessuna email parte. Impostare RESEND_FROM', {
       subject: input.subject,
     });
-    await rimandaQuandoLaPostaTorna(input, 'RESEND_FROM non configurata');
-    return { ok: false, skipped: true, reason: 'RESEND_FROM non configurata' };
+    const inCoda = await rimandaQuandoLaPostaTorna(input, 'RESEND_FROM non configurata');
+    return { ok: false, skipped: true, reason: 'RESEND_FROM non configurata', ...(inCoda === undefined ? {} : { inCoda }) };
   }
 
   // 🟠-9: un retry su errore transitorio (rete/5xx/429) riduce la perdita di
@@ -287,11 +287,14 @@ const TIMEOUT_INVIO = 'invio email oltre i 10 secondi';
  * tentativi (`rilasciaRiga`), e lo spedisce appena la variabile torna. Doppio invio impossibile:
  * Resend qui non è mai stato chiamato. Solo sul sito vero: in anteprima e in locale la posta può
  * mancare apposta, e nessuno deve trovarsi in coda le email delle prove.
+ *
+ * Risponde se la riga è entrata (vero o falso), o niente quando non c'era niente da mettere in coda:
+ * l'esito `skipped` porta `inCoda` solo così, e un `false` dice che la scrittura è fallita.
  */
-async function rimandaQuandoLaPostaTorna(input: SendEmailInput, motivo: string): Promise<void> {
-  if (!input.rimandaA || (input.tipo ?? 'transazionale') !== 'transazionale') return;
-  if (process.env.VERCEL_ENV !== 'production') return;
-  await rimettiInCoda(input, input.rimandaA, `posta spenta: ${motivo}`);
+async function rimandaQuandoLaPostaTorna(input: SendEmailInput, motivo: string): Promise<boolean | undefined> {
+  if (!input.rimandaA || (input.tipo ?? 'transazionale') !== 'transazionale') return undefined;
+  if (process.env.VERCEL_ENV !== 'production') return undefined;
+  return rimettiInCoda(input, input.rimandaA, `posta spenta: ${motivo}`);
 }
 
 /** Il modello della coda per un messaggio già pronto: lo stesso nome lo legge app/api/cron/send-emails/route.ts. */
