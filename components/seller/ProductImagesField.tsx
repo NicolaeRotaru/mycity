@@ -9,7 +9,7 @@ import { fotoTroppoPiccole, uploadProductImages } from '@/lib/products/uploadIma
 import { LoadingState } from '@/components/ui/LoadingState';
 import CameraCapture from '@/components/seller/CameraCapture';
 import BackgroundRemovalPreview from '@/components/seller/BackgroundRemovalPreview';
-import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
+import { AI_NEGOZI_ACCESA, SFONDO_BIANCO_ACCESO } from '@/lib/funzioni-al-lancio';
 
 /**
  * Campo foto prodotto condiviso (nuovo + modifica annuncio).
@@ -36,7 +36,8 @@ interface Props {
   showCoverBadge?: boolean;
   maxFiles?: number;
   /** «Sfondo bianco» chiama un servizio a pagamento: segue l'interruttore
-   *  degli strumenti AI dei negozi (lib/funzioni-al-lancio.ts). */
+   *  degli strumenti AI dei negozi e il suo (SFONDO_BIANCO_ACCESO, in
+   *  lib/funzioni-al-lancio.ts). */
   sfondoBiancoAcceso?: boolean;
 }
 
@@ -51,7 +52,7 @@ export default function ProductImagesField({
   hint,
   showCoverBadge = true,
   maxFiles = 8,
-  sfondoBiancoAcceso = AI_NEGOZI_ACCESA,
+  sfondoBiancoAcceso = AI_NEGOZI_ACCESA && SFONDO_BIANCO_ACCESO,
 }: Props) {
   const [uploading, setUploadingState] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);

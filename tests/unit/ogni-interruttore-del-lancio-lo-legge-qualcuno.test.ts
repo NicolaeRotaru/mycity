@@ -150,6 +150,7 @@ const PORTA_DEL_SERVER: Record<string, string> = {
   BUONI_REGALO_IN_VENDITA: join('app', 'api', 'gift-cards'),
   NEWSLETTER_ACCESA: join('app', 'api', 'newsletter'),
   AI_NEGOZI_ACCESA: join('app', 'api', 'ai'),
+  SFONDO_BIANCO_ACCESO: join('app', 'api', 'image', 'remove-bg'),
   TRADUCI_ACCESO: join('app', 'api', 'ai', 'translate'),
   CARTA_ACCESA: join('app', 'api', 'stripe', 'checkout'),
   ABBONAMENTO_NEGOZI_ACCESO: join('app', 'api', 'seller', 'subscription'),

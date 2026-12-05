@@ -82,6 +82,16 @@ export const NEWSLETTER_ACCESA: boolean = false;
  *  Per rispegnere: `false` qui, in una richiesta di unione. */
 export const AI_NEGOZI_ACCESA: boolean = true;
 
+/** «Sfondo bianco» sulle foto del prodotto: un fornitore a pagamento diverso
+ *  dal modello (remove.bg o Photoroom, BG_REMOVAL_PROVIDER più la sua chiave),
+ *  che non passa dal tetto di spesa dell'IA. Separato il 5/12/2026, quando gli
+ *  strumenti AI si sono riaccesi: su Vercel quel fornitore non c'è, e il
+ *  pulsante avrebbe risposto con un errore a ogni foto. Letto da
+ *  app/api/image/remove-bg (rifiuto), dal campo foto e dalla fotocamera.
+ *  Per riaccendere: scegliere il fornitore (è un costo nuovo, serve la firma di
+ *  Nicola), mettere BG_REMOVAL_PROVIDER e la chiave su Vercel, provare una foto. */
+export const SFONDO_BIANCO_ACCESO: boolean = false;
+
 /** «Traduci» un prodotto o il catalogo. Per riaccendere: le traduzioni devono
  *  stare ACCANTO all'italiano (campi o tabella per lingua). Oggi il prodotto ha
  *  un nome solo, e tradurre vuol dire cancellare l'italiano. */

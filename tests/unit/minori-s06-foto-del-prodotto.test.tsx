@@ -79,7 +79,9 @@ describe('245 — «Sfondo bianco» spento finché gli strumenti AI dei negozi s
 
   it('il modulo prodotto passa l\'interruttore al campo foto', () => {
     const src = readFileSync('components/seller/ProductForm.tsx', 'utf8');
-    expect(src).toMatch(/sfondoBiancoAcceso=\{aiAccesa\}/);
+    // 5/12/2026 — Più il suo interruttore (SFONDO_BIANCO_ACCESO): l'IA si è riaccesa, il
+    // fornitore dello sfondo no (lo-sfondo-bianco-resta-spento-con-l-ia-accesa.test.tsx).
+    expect(src).toMatch(/sfondoBiancoAcceso=\{aiAccesa && SFONDO_BIANCO_ACCESO\}/);
   });
 });
 
