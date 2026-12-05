@@ -10,7 +10,7 @@ import {
   Users, Star, Wallet, MessageCircle,
   Store, User, LifeBuoy,
   Sparkles, Search, Plus, Menu, X,
-  PanelLeftClose, PanelLeftOpen, ListChecks,
+  PanelLeftClose, PanelLeftOpen, ListChecks, Calculator, Banknote, Contact,
   type LucideIcon,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
@@ -23,6 +23,7 @@ import { VOCI_SERVIZI } from '@/components/seller/servizi-nel-menu';
 import MenuAccount, { usePianoDelNegozio } from '@/components/seller/MenuAccount';
 import CampanellaConTendina from '@/components/account/CampanellaConTendina';
 import { eDiSdg } from '@/lib/products/sdgSeller';
+import { PERCORSO_DODICI_VOCI, PERCORSO_NUMERI, PERCORSO_PERSONE, PERCORSO_VENDITE_AL_BANCO } from '@/lib/digitalizzazione/dove-si-lavora';
 
 type NavItem = { href: string; icon: LucideIcon; label: string; badge?: 'todo' };
 type NavGroup = { group: string; items: NavItem[] };
@@ -65,7 +66,12 @@ const NAV: NavGroup[] = [
     { href: '/seller/site', icon: Store, label: 'La tua vetrina' },
     { href: '/seller/profile', icon: User, label: 'Profilo' },
     // 4/12/2026 — Le 12 voci europee: la pagina con una scheda per voce (app/seller/dodici-voci).
-    { href: '/seller/dodici-voci', icon: ListChecks, label: 'Le 12 voci' },
+    // 5/12/2026 — Nicola, dal telefono: «aggiungi le voci anche dentro il menu a sinistra», e alla domanda
+    // ha scelto le tre pagine nuove. Prima si aprivano solo dai link della pagina delle 12 voci.
+    { href: PERCORSO_DODICI_VOCI, icon: ListChecks, label: 'Le 12 voci' },
+    { href: PERCORSO_NUMERI, icon: Calculator, label: 'I tuoi numeri' },
+    { href: PERCORSO_VENDITE_AL_BANCO, icon: Banknote, label: 'Vendite al banco' },
+    { href: PERCORSO_PERSONE, icon: Contact, label: 'Persone del negozio' },
     { href: '/seller/help', icon: LifeBuoy, label: 'Aiuto' },
   ] },
 ];
