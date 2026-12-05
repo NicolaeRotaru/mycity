@@ -259,12 +259,12 @@ function OrdiniDeiProdotti() {
                               <span className="text-ink-300">·</span>
                               <p className="text-xs text-ink-500">{formatDate(o.created_at)}</p>
                               {fascia && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-cream-100 px-2 py-0.5 text-[11px] font-semibold text-ink-700 ring-1 ring-inset ring-cream-300">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-cream-100 px-2 py-0.5 text-xs font-semibold text-ink-700 ring-1 ring-inset ring-cream-300">
                                   <Clock size={12} aria-hidden /> Consegna: {fascia}
                                 </span>
                               )}
                               {cod && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-olive-50 px-2 py-0.5 text-[11px] font-semibold text-olive-700 ring-1 ring-inset ring-olive-200">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-olive-50 px-2 py-0.5 text-xs font-semibold text-olive-700 ring-1 ring-inset ring-olive-200">
                                   <Banknote size={12} aria-hidden /> Contanti
                                 </span>
                               )}

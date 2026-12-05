@@ -1066,7 +1066,7 @@ function AdminUsersPageInner() {
                       {eAttivita(p) && filter === 'archiviati' && archiviate.has(p.id) && (
                         <button
                           onClick={() => cancellaPerLegge(p)}
-                          className="text-[11px] text-rose-700 underline underline-offset-2 px-1 py-1"
+                          className="text-xs text-rose-700 underline underline-offset-2 px-1 py-1"
                         >
                           Cancella per legge
                         </button>

@@ -57,7 +57,7 @@ function MenuAccountTelefono() {
             setUscendo(true);
             await esciEVaiAllAccesso(router);
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface-0 px-f2 py-f2 text-[15px] font-semibold text-secondary-700 shadow-warm-sm ring-1 ring-cream-200 transition-colors duration-[222ms] ease-armonia hover:bg-secondary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface-0 px-f2 py-f2 text-base font-semibold text-secondary-700 shadow-warm-sm ring-1 ring-cream-200 transition-colors duration-[222ms] ease-armonia hover:bg-secondary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-60"
         >
           <LogOut size={18} strokeWidth={2.2} aria-hidden />
           Esci

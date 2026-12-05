@@ -315,7 +315,7 @@ export default function AdminActivityPage() {
               >
                 <Icon size={16} className={TONE[meta.color].icon} strokeWidth={2.2} aria-hidden />
                 <span className="text-lg font-bold text-ink-900 leading-none">{summary.byCategory[key] ?? 0}</span>
-                <span className="text-[11px] text-ink-500 truncate w-full">{meta.label}</span>
+                <span className="text-xs text-ink-500 truncate w-full">{meta.label}</span>
               </button>
             );
           })}

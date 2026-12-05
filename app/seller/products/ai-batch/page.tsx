@@ -194,7 +194,7 @@ function CreateTab() {
               </span>
               <div className="min-w-0">
                 <p className="font-bold text-ink-900">{m.title}</p>
-                <p className="mt-0.5 text-[13px] leading-snug text-ink-500">{m.desc}</p>
+                <p className="mt-0.5 text-sm leading-snug text-ink-500">{m.desc}</p>
               </div>
             </button>
           );
@@ -294,8 +294,8 @@ function UrlImportPanel() {
         <Card variant="elevated" padding="lg" className="border-olive-300">
           <div className="mb-3 flex items-center gap-2">
             <Sparkles size={16} className="text-olive-700" aria-hidden />
-            <span className="text-[13px] font-bold text-olive-800">Scheda importata dall&apos;AI</span>
-            <span className="inline-flex items-center rounded-full bg-olive-100 px-2 py-0.5 text-[11px] font-semibold text-olive-800 ring-1 ring-inset ring-olive-200">
+            <span className="text-sm font-bold text-olive-800">Scheda importata dall&apos;AI</span>
+            <span className="inline-flex items-center rounded-full bg-olive-100 px-2 py-0.5 text-xs font-semibold text-olive-800 ring-1 ring-inset ring-olive-200">
               Bozza
             </span>
           </div>
@@ -314,7 +314,7 @@ function UrlImportPanel() {
               {imported.tags.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {imported.tags.slice(0, 6).map((t) => (
-                    <span key={t} className="inline-flex items-center rounded-full bg-cream-100 px-2 py-0.5 text-[11px] font-medium text-ink-600">
+                    <span key={t} className="inline-flex items-center rounded-full bg-cream-100 px-2 py-0.5 text-xs font-medium text-ink-600">
                       {t}
                     </span>
                   ))}

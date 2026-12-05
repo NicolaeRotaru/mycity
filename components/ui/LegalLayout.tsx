@@ -82,7 +82,7 @@ export function LegalLayout({ title, active, meta, summary, toc, children }: Pro
         */}
         <nav
           aria-label="Indice della pagina"
-          className="order-2 mt-8 lg:mt-0 lg:sticky lg:top-[var(--header-height)] bg-white border border-cream-300 rounded-lg p-4 text-[13px]"
+          className="order-2 mt-8 lg:mt-0 lg:sticky lg:top-[var(--header-height)] bg-white border border-cream-300 rounded-lg p-4 text-sm"
         >
           <p className="text-2xs font-bold uppercase tracking-label text-ink-900 mb-2">
             In questa pagina

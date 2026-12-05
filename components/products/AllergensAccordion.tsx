@@ -83,22 +83,22 @@ export function AllergensAccordion({ attributes }: { attributes: unknown }) {
           {ingredienti && (
             <div>
               <p className="mb-1 text-xs font-bold uppercase tracking-label text-ink-400">Ingredienti</p>
-              <p className="text-[13px] leading-relaxed text-ink-700">{ingredienti}</p>
+              <p className="text-sm leading-relaxed text-ink-700">{ingredienti}</p>
             </div>
           )}
           {valori && (
             <div>
               <p className="mb-1 text-xs font-bold uppercase tracking-label text-ink-400">Valori nutrizionali</p>
-              <p className="whitespace-pre-line text-[13px] leading-relaxed text-ink-700">{valori}</p>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-ink-700">{valori}</p>
             </div>
           )}
           {conservazione && (
             <div>
               <p className="mb-1 text-xs font-bold uppercase tracking-label text-ink-400">Conservazione</p>
-              <p className="text-[13px] leading-relaxed text-ink-700">{conservazione}</p>
+              <p className="text-sm leading-relaxed text-ink-700">{conservazione}</p>
             </div>
           )}
-          <p className="text-[11px] italic text-ink-400">
+          <p className="text-xs italic text-ink-400">
             Verifica sempre l&apos;etichetta sul prodotto: gli allergeni sono indicati dal produttore.
           </p>
         </div>

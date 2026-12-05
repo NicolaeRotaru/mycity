@@ -55,7 +55,7 @@ function Corta({ analisi, fascia, dettaglioHref, stato }: Props) {
           {frasi.map(({ s, v }) => (
             <li key={s} className="text-sm text-ink-700">
               <span className="font-semibold text-ink-900">{TITOLI_BUSINESS[s]}:</span> {v.testo}{' '}
-              <a href={v.fonte} target="_blank" rel="noopener noreferrer nofollow" className="text-[11px] text-ink-500 underline">{dominio(v.fonte)}</a>
+              <a href={v.fonte} target="_blank" rel="noopener noreferrer nofollow" className="text-xs text-ink-500 underline">{dominio(v.fonte)}</a>
             </li>
           ))}
         </ul>
@@ -89,7 +89,7 @@ export default function AnalisiAziendale(props: Props) {
                 {analisi[s].map((v, i) => (
                   <li key={`${i}-${v.testo}`} className="text-sm text-ink-700">
                     {v.testo}{' '}
-                    <a href={v.fonte} target="_blank" rel="noopener noreferrer nofollow" className="text-[11px] text-ink-500 underline">
+                    <a href={v.fonte} target="_blank" rel="noopener noreferrer nofollow" className="text-xs text-ink-500 underline">
                       {dominio(v.fonte)}
                     </a>
                   </li>
@@ -99,7 +99,7 @@ export default function AnalisiAziendale(props: Props) {
             </div>
           ))}
           </dl>
-          <p className="text-[11px] text-ink-500">Una prima lettura fatta da noi su fonti pubbliche e gratuite: ogni frase ha la sua fonte, e la rivediamo con te.</p>
+          <p className="text-xs text-ink-500">Una prima lettura fatta da noi su fonti pubbliche e gratuite: ogni frase ha la sua fonte, e la rivediamo con te.</p>
         </div>
       ) : (
         <p className="mt-3 rounded-lg border border-dashed border-cream-300 bg-cream-50 p-3 text-sm text-ink-600">

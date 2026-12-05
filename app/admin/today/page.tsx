@@ -101,8 +101,8 @@ export default function AdminTodayPage() {
           </span>
           {on && <AlertCircle size={16} className="text-secondary-600" aria-hidden />}
         </div>
-        <p className="text-[11px] font-bold uppercase tracking-label text-ink-500">{label}</p>
-        <p className="mt-1 text-[26px] font-extrabold leading-none text-ink-900">{value}</p>
+        <p className="text-xs font-bold uppercase tracking-label text-ink-500">{label}</p>
+        <p className="mt-1 text-2xl font-extrabold leading-none text-ink-900">{value}</p>
       </div>
     );
     return href ? <Link href={href} className="block">{inner}</Link> : inner;

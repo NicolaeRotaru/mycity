@@ -191,7 +191,7 @@ export default function ReorderRail() {
                 <ShoppingBasket size={18} strokeWidth={2.2} className="text-primary-700" aria-hidden />
                 Quello che compri spesso
               </p>
-              <p className="mt-1 text-[13px] text-ink-500">
+              <p className="mt-1 text-sm text-ink-500">
                 {staples.length} prodotti che hai preso in più di un ordine
               </p>
             </div>
@@ -239,7 +239,7 @@ export default function ReorderRail() {
                   <Button size="sm" icon={RotateCcw} onClick={() => reorderItems(o)}>
                     Riordina
                   </Button>
-                  <Link href={`/orders/${o.id}`} className="px-2 py-2 text-[13px] font-semibold text-ink-500 hover:text-ink-900">
+                  <Link href={`/orders/${o.id}`} className="px-2 py-2 text-sm font-semibold text-ink-500 hover:text-ink-900">
                     Dettagli
                   </Link>
                   <span className="ml-auto text-sm font-bold text-ink-900">{formatPrice(Number(o.total_price))}</span>

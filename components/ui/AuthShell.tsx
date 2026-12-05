@@ -89,7 +89,7 @@ export function AuthShell({
 
         <ul className="relative flex flex-col gap-4">
           {BENEFITS.map(({ Icon, text }) => (
-            <li key={text} className="flex items-center gap-3 text-[15px]">
+            <li key={text} className="flex items-center gap-3 text-base">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/12">
                 <Icon size={18} strokeWidth={2.2} className="text-accent-300" aria-hidden />
               </span>
@@ -180,7 +180,7 @@ export function AuthAlternatives({
         <span className="h-px flex-1 bg-cream-300" />
       </div>
       {condizioniDalModulo === undefined && (
-      <label className="mb-3 flex items-start gap-2.5 text-[13px] leading-relaxed text-ink-700">
+      <label className="mb-3 flex items-start gap-2.5 text-sm leading-relaxed text-ink-700">
         <input
           type="checkbox"
           checked={condizioniAccettate}
@@ -222,7 +222,7 @@ export function AuthAlternatives({
 export function SellerRiderRecruit() {
   return (
     <div className="mt-6 border-t border-cream-300 pt-5">
-      <p className="mb-2.5 text-[13px] font-bold text-ink-700">Vuoi lavorare con MyCity?</p>
+      <p className="mb-2.5 text-sm font-bold text-ink-700">Vuoi lavorare con MyCity?</p>
       <div className="flex gap-2.5">
         <Link
           href="/sign-up?role=seller"

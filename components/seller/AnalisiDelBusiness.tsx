@@ -167,14 +167,14 @@ export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, le
                   <p className="mt-1 flex items-center gap-2">
                     <span className="text-xl font-extrabold text-ink-900">{v.punteggio}</span>
                     <span className="text-xs text-ink-500">su 100</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${COLORE_VOTO[v.voto]}`}>{PAROLA_VOTO[v.voto]}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${COLORE_VOTO[v.voto]}`}>{PAROLA_VOTO[v.voto]}</span>
                   </p>
                   <p className="mt-1 text-xs text-ink-600">{v.frase}</p>
                 </li>
               ))}
             </ul>
             <Elenco titolo="Cosa sistemare" voci={sito.daSistemare} />
-            <p className="mt-2 text-[11px] text-ink-500">
+            <p className="mt-2 text-xs text-ink-500">
               {dominio(sito.url) ?? 'Il tuo sito'}, letto da Google PageSpeed Insights il {dataItaliana(sito.fatta_il)}, come lo vede chi usa il telefono.
             </p>
           </>
@@ -228,7 +228,7 @@ function PagellaDelNegozio({ p }: { p: Pagella }) {
       <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
         {caselle.map(([titolo, valore]) => (
           <li key={titolo} className="rounded-lg border border-cream-200 bg-white p-2">
-            <p className="text-[11px] text-ink-500">{titolo}</p>
+            <p className="text-xs text-ink-500">{titolo}</p>
             <p className={`text-sm font-bold ${valore === 'non misurato' ? 'text-ink-400' : 'text-ink-900'}`}>{valore}</p>
           </li>
         ))}
@@ -247,8 +247,8 @@ function PagellaDelNegozio({ p }: { p: Pagella }) {
       ) : (
         <p className="mt-3 text-sm text-olive-800">Niente da sistemare: il tuo negozio è in ordine.</p>
       )}
-      {p.nonMisurato.length > 0 && <p className="mt-2 text-[11px] text-ink-500">Non misurato: {p.nonMisurato.join('; ')}.</p>}
-      <p className="mt-1 text-[11px] text-ink-500">Calcolata adesso dai dati del tuo negozio su MyCity.</p>
+      {p.nonMisurato.length > 0 && <p className="mt-2 text-xs text-ink-500">Non misurato: {p.nonMisurato.join('; ')}.</p>}
+      <p className="mt-1 text-xs text-ink-500">Calcolata adesso dai dati del tuo negozio su MyCity.</p>
     </div>
   );
 }
