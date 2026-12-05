@@ -41,6 +41,9 @@ vi.mock('@/components/seller/CameraCapture', () => ({
     }, 'scatta'),
 }));
 vi.mock('@/components/seller/BackgroundRemovalPreview', () => ({ default: () => null }));
+// 5/12/2026 — Gli strumenti AI dei negozi sono riaccesi (lib/funzioni-al-lancio.ts): questa prova
+// misura la versione SPENTA, quindi l'interruttore lo spegne per finta.
+vi.mock('@/lib/funzioni-al-lancio', async (originale) => ({ ...((await originale()) as Record<string, unknown>), AI_NEGOZI_ACCESA: false }));
 vi.mock('@/components/ui/LoadingState', () => ({ LoadingState: () => null }));
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

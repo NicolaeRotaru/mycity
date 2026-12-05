@@ -51,14 +51,14 @@ describe('la chat e il lotto: la categoria proposta', () => {
     expect(esito.changed).not.toContain('categoria');
   });
 
-  it('un prodotto di «Casa» spostato sulla sola radice «Alimentari» non si scrive: va scelta la sottocategoria', () => {
+  it('la sottocategoria di adesso non si perde anche se il modello nomina la sola radice in un modo vuoto', () => {
     const esito = resolveAiPatch({
-      patch: { category_slug: 'alimentari' },
-      current: { attributes: {}, category_id: 'cat-casa', price: 10 },
+      patch: { category_slug: 'alimentari', subcategory_name: '   ' },
+      current: focaccia,
       categories: categorie,
     });
     expect(esito.update).not.toHaveProperty('category_id');
-    expect(esito.rifiutati.map((r) => r.campo)).toContain('category_id');
+    expect(esito.rifiutati).toEqual([]);
   });
 
   it('controprova: la sottocategoria scritta giusta (anche in minuscolo) si scrive', () => {

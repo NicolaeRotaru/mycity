@@ -1,6 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
+import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
 import { describe, it, expect, afterEach } from 'vitest';
 import { act, type ComponentType } from 'react';
 import { monta, testoVisibile } from './aiuti/monta-componente';
@@ -66,7 +67,9 @@ describe('la pagina «Le 12 voci»', () => {
     expect(esiti.sito, 'una voce che arriva con l’abbonamento manda agli abbonamenti').toBe('/seller/abbonamento');
     expect(esiti.collaboratori).toBe('/seller/persone');
     expect(esiti.gestionale).toBe('/seller/vendite-al-banco');
-    expect(esiti.scheda, 'la scheda dalla foto spenta non ha dove usarla').toBeNull();
+    // 5/12/2026 — Segue l'interruttore degli strumenti AI: spenta non ha dove usarla, accesa manda ai prodotti.
+    if (AI_NEGOZI_ACCESA) expect(esiti.scheda, 'la scheda dalla foto accesa manda ai prodotti').toBe('/seller/products');
+    else expect(esiti.scheda, 'la scheda dalla foto spenta non ha dove usarla').toBeNull();
     expect(t, 'qui il modulo dei numeri non è «qui sotto»').not.toMatch(/qui sotto/);
   }, 120000);
 

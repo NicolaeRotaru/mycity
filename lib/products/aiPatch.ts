@@ -538,10 +538,9 @@ function campiDopoLaProposta(
  *   dice perche' (`motivo`);
  * - nessuna sottocategoria, e il prodotto sta gia' dentro quella radice → resta
  *   dov'e' (la sottocategoria di adesso non si perde);
- * - nessuna sottocategoria, prodotto altrove, radice con sottocategorie → con
- *   `solaRadice: 'rifiutata'` (le rotte che scrivono sul database) non si
- *   scrive e si dice di sceglierla; con `'ammessa'` (il modulo, che poi chiede
- *   la sottocategoria prima di salvare) si mette la radice, come prima.
+ * - nessuna sottocategoria, prodotto in un'altra radice → la radice, come prima:
+ *   lo fermano i controlli della pubblicazione (allergeni, ingredienti), e la
+ *   scheda della proposta lo dice con le stesse parole del server.
  * `null`: la radice proposta non esiste, non si scrive niente (come prima).
  */
 export type CategoriaDellaProposta = { id: string } | { motivo: string } | null;
@@ -551,7 +550,6 @@ export function categoriaDellaProposta(
   slug: string,
   subName: string | null | undefined,
   attuale: string | null | undefined,
-  opzioni: { solaRadice: 'ammessa' | 'rifiutata' } = { solaRadice: 'ammessa' },
 ): CategoriaDellaProposta {
   const top = categories.find((c) => !c.parent_id && c.slug === slug);
   if (!top) return null;
@@ -566,11 +564,6 @@ export function categoriaDellaProposta(
     };
   }
   if (attuale && (attuale === top.id || figlie.some((c) => c.id === attuale))) return { id: attuale };
-  if (figlie.length > 0 && opzioni.solaRadice === 'rifiutata') {
-    return {
-      motivo: `Categoria NON cambiata: «${top.name}» va scelta insieme alla sottocategoria. Se va spostato, sceglila tu nel campo «Categoria»`,
-    };
-  }
   return { id: top.id };
 }
 
@@ -1336,12 +1329,10 @@ export function resolveAiPatch(opts: {
   // Categoria → risolvi slug/sottocategoria su category_id. Gli attributi si
   // validano contro la categoria EFFETTIVA (post-cambio): sono i `fields` qui sopra.
   // 5/12/2026 — Qui si scrive sul database (chat, modifiche in massa, lotto): una
-  // sottocategoria che non c'e', o la sola radice di una categoria che ne ha,
-  // non si scrivono. Il prodotto resta dov'e' e il negoziante legge perche'.
+  // sottocategoria che non c'e' non si scrive, e la sola radice non toglie la
+  // sottocategoria di adesso. Il prodotto resta dov'e' e il negoziante legge perche'.
   if (patch.category_slug) {
-    const esito = categoriaDellaProposta(categories, patch.category_slug, patch.subcategory_name, current.category_id, {
-      solaRadice: 'rifiutata',
-    });
+    const esito = categoriaDellaProposta(categories, patch.category_slug, patch.subcategory_name, current.category_id);
     if (esito && 'motivo' in esito) {
       changed.push(esito.motivo);
       rifiutati.push({ campo: 'category_id', motivo: esito.motivo });
