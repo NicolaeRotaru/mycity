@@ -61,6 +61,11 @@ export const AZIONI_AUDIT = [
   'daily_drop.create',
   'daily_drop.delete',
   'cod.remittance_confirm',
+  // 5/12/2026 — le email a chi aspetta la cancellazione: il giro della notte segna qui ogni invio
+  // (lib/privacy/avvisi-a-chi-aspetta.ts). Senza queste righe nel pannello comparivano col codice grezzo.
+  'privacy.avviso_cancellazione.email_tentata',
+  'privacy.avviso_cancellazione.email_partita',
+  'privacy.avviso_cancellazione.email_fallita',
 ] as const;
 
 export type AuditAction = (typeof AZIONI_AUDIT)[number];
@@ -103,6 +108,9 @@ export const ETICHETTE_AZIONI_AUDIT: Record<AuditAction, string> = {
   'daily_drop.create': 'Drop del giorno salvato',
   'daily_drop.delete': 'Drop del giorno eliminato',
   'cod.remittance_confirm': 'Rimessa contanti confermata',
+  'privacy.avviso_cancellazione.email_tentata': 'Email sulla cancellazione: invio tentato',
+  'privacy.avviso_cancellazione.email_partita': 'Email sulla cancellazione partita',
+  'privacy.avviso_cancellazione.email_fallita': 'Email sulla cancellazione non partita',
 };
 
 /** L'etichetta di un'azione letta dal registro; un codice sconosciuto resta com'e'. */
