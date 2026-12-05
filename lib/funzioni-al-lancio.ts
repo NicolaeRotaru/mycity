@@ -67,12 +67,20 @@ export const DROP_DEL_GIORNO_ACCESO: boolean = false;
  *  la disiscrizione. */
 export const NEWSLETTER_ACCESA: boolean = false;
 
-/** Strumenti di intelligenza artificiale per i negozi. Per riaccendere:
- *  ANTHROPIC_API_KEY e chiave di servizio su Vercel, e chiusi prima i difetti
- *  AI aperti (modello in scadenza, prezzo proposto, chat che riscrive).
+/** Strumenti di intelligenza artificiale per i negozi (prodotto dalla foto,
+ *  dalla voce, dal codice a barre, «AI sul catalogo», chat della scheda).
+ *  RIACCESI il 5/12/2026 su richiesta di Nicola: «I prodotti bisogna inserirli
+ *  con l'IA, così come è stato ben impostato». I tre difetti che li tenevano
+ *  spenti erano già chiusi (modello in scadenza, prezzo proposto, «Genera con
+ *  AI» che riscriveva); il grave rimasto — la sottocategoria indovinata male
+ *  che portava il pane sulla sola radice «Alimentari» — è chiuso nella stessa
+ *  richiesta (lib/products/aiPatch.ts, categoriaDellaProposta).
+ *  ATTENZIONE: senza ANTHROPIC_API_KEY su Vercel ogni pulsante risponde «servizio
+ *  non configurato». La chiave va messa PRIMA di unire questa modifica.
  *  Il server lo legge in lib/ai/client.ts, dove nasce il collegamento da cui
- *  passa ogni chiamata al modello: spento, la chiave da sola non riaccende niente. */
-export const AI_NEGOZI_ACCESA: boolean = false;
+ *  passa ogni chiamata al modello: spento, la chiave da sola non riaccende niente.
+ *  Per rispegnere: `false` qui, in una richiesta di unione. */
+export const AI_NEGOZI_ACCESA: boolean = true;
 
 /** «Traduci» un prodotto o il catalogo. Per riaccendere: le traduzioni devono
  *  stare ACCANTO all'italiano (campi o tabella per lingua). Oggi il prodotto ha

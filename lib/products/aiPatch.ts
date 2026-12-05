@@ -514,11 +514,69 @@ function campiDopoLaProposta(
   proposta: AiProductPatch,
   categoriaAttuale: string | null | undefined,
 ): AttributeField[] | null {
+  // 5/12/2026 — La stessa risoluzione di chi scrive: una sottocategoria che non
+  // c'e' lascia la categoria di adesso, e i campi restano i suoi.
   const nuova = proposta.category_slug
-    ? resolveCategoryId(categorie, proposta.category_slug, proposta.subcategory_name)
+    ? idDellaProposta(categoriaDellaProposta(categorie, proposta.category_slug, proposta.subcategory_name, categoriaAttuale))
     : null;
   const { fields, topSlug } = getAttributesForCategory(categorie, nuova ?? categoriaAttuale ?? null);
   return topSlug === null ? null : fields;
+}
+
+/**
+ * 5/12/2026 — LA SOTTOCATEGORIA CHE NON C'E' NON DIVENTA LA SOLA RADICE.
+ *
+ * Il modello conosce solo le categorie di primo livello: il nome della
+ * sottocategoria lo indovina. Prima, un nome appena diverso da quello vero
+ * («Pane» invece di «Panificio») faceva ricadere il prodotto sulla sola radice
+ * «Alimentari»: usciva da «Panificio» e tornava rimborsabile per ripensamento,
+ * mentre la scheda della proposta diceva «Alimentari / Pane».
+ *
+ * Adesso:
+ * - sottocategoria proposta e trovata → quella;
+ * - sottocategoria proposta e NON trovata → la categoria non si scrive, e si
+ *   dice perche' (`motivo`);
+ * - nessuna sottocategoria, e il prodotto sta gia' dentro quella radice → resta
+ *   dov'e' (la sottocategoria di adesso non si perde);
+ * - nessuna sottocategoria, prodotto altrove, radice con sottocategorie → con
+ *   `solaRadice: 'rifiutata'` (le rotte che scrivono sul database) non si
+ *   scrive e si dice di sceglierla; con `'ammessa'` (il modulo, che poi chiede
+ *   la sottocategoria prima di salvare) si mette la radice, come prima.
+ * `null`: la radice proposta non esiste, non si scrive niente (come prima).
+ */
+export type CategoriaDellaProposta = { id: string } | { motivo: string } | null;
+
+export function categoriaDellaProposta(
+  categories: CategoryRow[],
+  slug: string,
+  subName: string | null | undefined,
+  attuale: string | null | undefined,
+  opzioni: { solaRadice: 'ammessa' | 'rifiutata' } = { solaRadice: 'ammessa' },
+): CategoriaDellaProposta {
+  const top = categories.find((c) => !c.parent_id && c.slug === slug);
+  if (!top) return null;
+  const figlie = categories.filter((c) => c.parent_id === top.id);
+  const nomeSotto = typeof subName === 'string' ? subName.trim() : '';
+  if (nomeSotto) {
+    const norm = nomeSotto.toLowerCase();
+    const sub = figlie.find((c) => c.name.trim().toLowerCase() === norm);
+    if (sub) return { id: sub.id };
+    return {
+      motivo: `Categoria NON cambiata: in «${top.name}» non c'è la sottocategoria «${nomeSotto}». Se va spostato, scegli tu la sottocategoria nel campo «Categoria»`,
+    };
+  }
+  if (attuale && (attuale === top.id || figlie.some((c) => c.id === attuale))) return { id: attuale };
+  if (figlie.length > 0 && opzioni.solaRadice === 'rifiutata') {
+    return {
+      motivo: `Categoria NON cambiata: «${top.name}» va scelta insieme alla sottocategoria. Se va spostato, sceglila tu nel campo «Categoria»`,
+    };
+  }
+  return { id: top.id };
+}
+
+/** L'id della categoria proposta, o `null` se non si scrive (vedi `categoriaDellaProposta`). */
+function idDellaProposta(esito: CategoriaDellaProposta): string | null {
+  return esito && 'id' in esito ? esito.id : null;
 }
 
 /** Risolve slug categoria (+ nome sottocategoria) → category_id a due livelli. */
@@ -957,9 +1015,11 @@ export function pianoPatchPerIlModulo(
   if (disponibilita) scritture.push({ campo: 'stock', valore: disponibilita.valore, etichetta: 'disponibilità' });
 
   // Categoria → slug/sottocategoria su category_id.
+  // 5/12/2026 — Una sottocategoria che non c'e' non porta sulla sola radice: si dice.
   if (patch.category_slug) {
-    const risolta = resolveCategoryId(ctx.categorie, patch.category_slug, patch.subcategory_name);
-    if (risolta) scritture.push({ campo: 'category_id', valore: risolta, etichetta: 'categoria' });
+    const esito = categoriaDellaProposta(ctx.categorie, patch.category_slug, patch.subcategory_name, ctx.categoriaAttuale);
+    if (esito && 'motivo' in esito) avvisi.push(esito.motivo);
+    else if (esito && esito.id !== ctx.categoriaAttuale) scritture.push({ campo: 'category_id', valore: esito.id, etichetta: 'categoria' });
   }
 
   if (Array.isArray(patch.tags)) {
@@ -1275,10 +1335,18 @@ export function resolveAiPatch(opts: {
 
   // Categoria → risolvi slug/sottocategoria su category_id. Gli attributi si
   // validano contro la categoria EFFETTIVA (post-cambio): sono i `fields` qui sopra.
+  // 5/12/2026 — Qui si scrive sul database (chat, modifiche in massa, lotto): una
+  // sottocategoria che non c'e', o la sola radice di una categoria che ne ha,
+  // non si scrivono. Il prodotto resta dov'e' e il negoziante legge perche'.
   if (patch.category_slug) {
-    const resolved = resolveCategoryId(categories, patch.category_slug, patch.subcategory_name);
-    if (resolved) {
-      update.category_id = resolved;
+    const esito = categoriaDellaProposta(categories, patch.category_slug, patch.subcategory_name, current.category_id, {
+      solaRadice: 'rifiutata',
+    });
+    if (esito && 'motivo' in esito) {
+      changed.push(esito.motivo);
+      rifiutati.push({ campo: 'category_id', motivo: esito.motivo });
+    } else if (esito && esito.id !== current.category_id) {
+      update.category_id = esito.id;
       changed.push('categoria');
     }
   }
