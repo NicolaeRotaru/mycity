@@ -239,6 +239,8 @@
   ],
   "conto": {
     "agenti": 4,
-    "nota": "4 subagenti: 3 riparatori (lotti A, B, C in worktree separati, poi cherry-pick sul ramo; un giro di correzione ciascuno, mandato allo stesso agente) + 1 revisore sul lotto A. Spesa letta dalla regia con get_session: 26,05 $, oltre il limite di 20 $ (in get_session senza id il costo non compare). Chiuso su richiesta della regia, senza lavoro nuovo."
-  }
+    "nota": "4 subagenti: 3 riparatori (lotti A, B, C in worktree separati, poi cherry-pick sul ramo; un giro di correzione ciascuno, mandato allo stesso agente) + 1 revisore sul lotto A. Spesa con get_session (passando il proprio id) prima della consegna: 26,74 $, oltre il limite di 20 $ (in get_session senza id il costo non compare). Chiuso su richiesta della regia, senza lavoro nuovo.",
+    "subagenti": 4
+  },
+  "costo_usd": 26.74
 }
