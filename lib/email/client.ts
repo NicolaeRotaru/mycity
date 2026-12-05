@@ -309,6 +309,13 @@ const POSTA_RIMANDATA = 'posta_rimandata';
 async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: string): Promise<boolean> {
   try {
     const { getAdminSupabase } = await import('@/lib/supabase/server');
+    // 5/12/2026 — LO STESSO AVVISO ENTRA IN CODA UNA VOLTA. La riga porta la chiave di idempotenza
+    // dell'invio; un secondo invio con la stessa chiave (la ripresa di un rimborso interrotto, con la
+    // posta spenta) trova la riga di prima, ancora da spedire o già spedita, e non ne scrive un'altra.
+    if (input.idempotencyKey && (await giaInCoda(userId, input.idempotencyKey))) {
+      logger.info('[email] messaggio con la stessa chiave già in coda: non si rimette', { subject: input.subject });
+      return true;
+    }
     const { error } = await getAdminSupabase().from('email_queue').insert({
       user_id: userId,
       template: POSTA_RIMANDATA,
@@ -318,9 +325,12 @@ async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: stri
         html: input.html,
         ...(input.text ? { text: input.text } : {}),
         ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+        ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
         motivo: motivo.slice(0, 500),
       },
     });
+    // Un indice unico sulla chiave (se c'è) ferma il secondo invio arrivato nello stesso istante: è già in coda.
+    if (error && input.idempotencyKey && (error as { code?: string }).code === '23505') return true;
     if (error) throw new Error(error.message);
     logger.warn('[email] invio fallito: messaggio rimesso in coda, lo riprova il giro send-emails', { subject: input.subject });
     return true;
@@ -330,6 +340,32 @@ async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: stri
       message: err instanceof Error ? err.message : String(err),
     });
     await avvisaCheLaCodaNonLHaPreso(input, userId, motivo, err instanceof Error ? err.message : String(err));
+    return false;
+  }
+}
+
+/**
+ * C'è già in `email_queue` una riga rimandata con questa chiave, non annullata (da spedire o spedita)?
+ * Se la lettura non riesce risponde no: meglio una riga in più (che il giro manda con una chiave per riga)
+ * che un messaggio perso. Non lancia mai.
+ */
+async function giaInCoda(userId: string, chiave: string): Promise<boolean> {
+  try {
+    const { getAdminSupabase } = await import('@/lib/supabase/server');
+    const { data, error } = await getAdminSupabase()
+      .from('email_queue')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('template', POSTA_RIMANDATA)
+      .eq('metadata->>idempotencyKey', chiave)
+      .is('cancelled_at', null)
+      .limit(1);
+    if (error) throw new Error(error.message);
+    return (data ?? []).length > 0;
+  } catch (err) {
+    logger.warn('[email] coda non letta prima di rimettere il messaggio: si scrive la riga', {
+      message: err instanceof Error ? err.message : String(err),
+    });
     return false;
   }
 }
