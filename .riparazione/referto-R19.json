@@ -1,0 +1,134 @@
+{
+  "sessione": "R19",
+  "aggiornato": "2026-12-05 08:30",
+  "finita": true,
+  "testa": "91f898e25cf4415ffc6b7b3fe3b4d2f5c45baecf",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "91f898e25cf4415ffc6b7b3fe3b4d2f5c45baecf",
+    "nota": "typecheck, lint e prove: 2864 file passati, 1 saltato; 17597 prove passate, 2 saltate. Uscita 0. Il codice è identico alla base (la correzione di R19-002 è tolta col revert)."
+  },
+  "voci": [
+    {
+      "id": "R19-001",
+      "chiave": "microcopy|la campanella «ordine pronto» e quella del ritiro dicono ancora «rider»; la pagina dell'ordine, la cassa e altre pagine del cliente pure",
+      "esito": "serve_file_altrui",
+      "commit": null,
+      "file_toccati": [],
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Nessun codice toccato. Le campanelle sono già a posto sulla base, quindi non serve SQL né una migrazione 999zr: l'ultima definizione di notify_buyer_on_order_status (migrations/832_l_ordine_pronto_dice_anche_il_giorno.sql) e quella di verify_pickup_code (migrations/999z_minori_r10_database.sql) dicono «fattorino». La pagina dell'ordine è già a posto (app/orders/[id]/page.tsx:817 «Il tuo fattorino»). Restano le righe dell'onda 1 nelle pagine del cliente, tutte in file non miei, ancora agli stessi numeri sulla base ffc6eae.",
+      "prova": "grep -nE \"'[^']*\\b[Rr]ider\\b[^']*'\" migrations/832_l_ordine_pronto_dice_anche_il_giorno.sql migrations/999z_minori_r10_database.sql → nessuna riga (uscita 1); «un fattorino passa a prenderlo» / «Un fattorino ha preso» / «Fattorino assegnato» compaiono 5 volte nella 832, «Ordine ritirato dal fattorino» 1 volta nella 999z. Ultima definizione di ogni funzione letta con l'ordine LC_ALL=C: nessun «rider» nei messaggi al cliente (restano rider_release_order e notify_riders_on_ready della 215, che scrivono al negozio e ai fattorini). Prove SQL già presenti: tests/sql/rls/riparazione-r02-ordine-pronto-col-giorno.test.sql, tests/sql/rls/onda3-r10-il-ritiro-dice-fattorino.test.sql.",
+      "serve_file_altrui": [
+        {
+          "file": "app/checkout/page.tsx",
+          "modifica": "riga 1713: label=\"Note per il rider (opzionale)\" → label=\"Note per il fattorino (opzionale)\""
+        },
+        {
+          "file": "app/privacy/page.tsx",
+          "modifica": "riga 69, nel riassunto: «il negozio e il rider del tuo ordine» → «il negozio e il fattorino del tuo ordine»"
+        },
+        {
+          "file": "app/contact/page.tsx",
+          "modifica": "riga 174: <option>Voglio diventare rider</option> → <option>Voglio diventare fattorino</option>"
+        },
+        {
+          "file": "app/help/page.tsx",
+          "modifica": "riga 62: title: 'Diventa rider' → 'Diventa fattorino'; riga 110: «vuoi diventare rider?» → «vuoi diventare fattorino?»"
+        },
+        {
+          "file": "app/faq/page.tsx",
+          "modifica": "riga 187: title: 'Diventare rider' → 'Diventare fattorino'; riga 209: 'Quanto guadagna un rider?' → 'Quanto guadagna un fattorino?'; riga 212: «dalla dashboard rider.» → «dalla dashboard del fattorino.»"
+        },
+        {
+          "file": "components/Navbar.tsx",
+          "modifica": "righe 605 e 631: isRider ? 'Rider' → isRider ? 'Fattorino'"
+        },
+        {
+          "file": "components/MobileAccountSheet.tsx",
+          "modifica": "riga 108: isRider ? 'Rider' → isRider ? 'Fattorino'"
+        },
+        {
+          "file": "tests/unit/riparazione-r05-aiuto-cliente-rider.test.ts",
+          "modifica": "nello stesso commit di app/help/page.tsx (legge il titolo): riga 11 /title: 'Diventa rider'/ → /title: 'Diventa fattorino'/, e il nome della prova alla riga 9"
+        },
+        {
+          "file": "tests/unit/riparazione-r13-aiuto-rider.test.ts",
+          "modifica": "nello stesso commit di app/help/page.tsx: riga 8 /title: 'Diventa rider',\\s*desc/ → /title: 'Diventa fattorino',\\s*desc/"
+        },
+        {
+          "file": "tests/unit/onda3-cucitura-r07-008-aiuto-porta-ai-fattorini.test.tsx",
+          "modifica": "nello stesso commit di app/help/page.tsx: righe 21-22 «Diventa rider» → «Diventa fattorino» nella regex e nel messaggio"
+        },
+        {
+          "file": "tests/unit/per-diventare-fattorino-la-faq-manda-dove-ci-si-iscrive.test.ts",
+          "modifica": "nello stesso commit di app/faq/page.tsx: riga 76 \"title: 'Diventare rider'\" → \"title: 'Diventare fattorino'\""
+        }
+      ],
+      "nota": "Esito serve_file_altrui al posto di parziale: la parte del database (la migrazione 321) è già superata dalle migrazioni 832 e 999z, quindi non resta SQL da scrivere. Il «Rider» di Termini e privacy è un termine del contratto: non è nell'elenco, lo decide Nicola. Le quattro prove da adattare sono trovate con grep sui testi esatti, non lanciate con la modifica applicata (il classificatore della sessione non ha lasciato toccare per un momento i file altrui)."
+    },
+    {
+      "id": "R19-002",
+      "chiave": "qa-flussi|il modulo contatti e la porta cancella account giudicano support_email in due modi",
+      "esito": "scelta_di_nicola",
+      "commit": null,
+      "file_toccati": [],
+      "copre_tutta_la_voce": false,
+      "domanda": "Quando crei SUPPORT_EMAIL su Vercel produzione, su che dominio sarà? Se è su mycity-marketplace.com, i due giudizi coincidono già e non serve altro. Se è una casella di un altro dominio ed è letta davvero, la porta Cancella account va allineata al modulo (accetta qualunque dominio). Se non è sicuro che qualcuno la legga, il modulo va allineato alla porta (senza database non inoltra fuori dominio): questa correzione è pronta.",
+      "cosa_ho_fatto": "La correzione per il terzo verso (il modulo allineato alla porta) è fatta, provata e poi tolta con un revert, perché il verso lo sceglie Nicola. Il ramo resta identico alla base. È nel commit 767707d0116711ace17db48769467dc4f2bfa811 del ramo; il revert è 91f898e25cf4415ffc6b7b3fe3b4d2f5c45baecf. Cosa fa: casellaDelSupporto() in lib/legal/titolare.ts, un solo giudizio su SUPPORT_EMAIL (solo il dominio dei contatti o un suo sottodominio), usata da ilModuloArrivaSenzaDatabase e da inoltraSenzaDatabase. Prova tests/unit/riparazione-r19-support-email.test.ts: 10 casi, 4 rossi senza la correzione. Prova rimessa con --file app/api/contact/route.ts: uscita 0 (regge), anche rilanciata dal revisore. Per il sì basta git cherry-pick 767707d.",
+      "nota": "Perché non è riparato: la stessa direzione era già stata tolta una volta da un collaudo («la voce voleva il verso opposto»). Il 28/11 la voce è passata a scelta di Nicola, con la domanda sopra, e nel registro non c'è risposta. Al 3/11 SUPPORT_EMAIL non esisteva su Vercel produzione: in quel caso porta e modulo dicono tutti e due «nessun canale». Il revisore (sonnet) ha confermato che la correzione regge: il verso modulo→porta è coerente, la porta è invariata su 11 valori, non rompe le 26 prove accanto (248 su 248). Ha anche visto due cose da sapere se Nicola sceglie questo verso. (1) app/api/contact/route.ts:116, l'avviso dopo il salvataggio nel database, legge ancora SUPPORT_EMAIL senza il giudizio: col verso «modulo come la porta» va allineato anche lui, cioè supportEmail = casellaDelSupporto(). (2) Un SUPPORT_EMAIL senza @ passa il giudizio, già oggi nella porta.",
+      "verificato_da": "revisore generico (sonnet), prova a smentire: verso giusto, porta invariata, rimessa 0, nessuna rottura accanto; variante scomoda a route.ts:116"
+    },
+    {
+      "id": "R19-003",
+      "chiave": "qa-flussi|il fattorino nuovo non può finire l'iscrizione: la pagina dei documenti lo tiene fuori finché non è approvato",
+      "esito": "scelta_di_nicola",
+      "commit": null,
+      "file_toccati": [],
+      "copre_tutta_la_voce": false,
+      "domanda": "Il fattorino non approvato deve poter entrare in /rider/onboarding e caricare i documenti dal sito, cambiando la decisione 1 del 26/10 («reclutamento chiuso, nessun documento dal sito»)? Oppure resta fuori, e la rotta d'iscrizione smette di accettare il ruolo rider?",
+      "cosa_ho_fatto": "Ripararla come chiede la voce ribalta una decisione di Nicola scritta nel codice della base (lib/auth/decisione-portiere.ts:287-292) e fissata da 3 prove esistenti. Quindi non c'è commit. La correzione per il «sì» è pronta e controllata: in lib/auth/decisione-portiere.ts si aggiunge `export const PAGINA_DOCUMENTI_FATTORINO = '/rider/onboarding';` e, in decidiAccessoArea, prima di `if (role === 'rider') return { azione: 'rimanda', verso: PAGINA_FATTORINI };`, la riga `if (role === 'rider' && percorso === PAGINA_DOCUMENTI_FATTORINO) return { azione: 'entra' };` (percorso esatto, regge anche la barra in fondo). La sua prova verde controlla: documenti aperti; dashboard, ordini, profilo, guadagni e il resto chiusi; prefissi ingannevoli chiusi (onboarding-falso, onboardingx, onboarding/altro, //onboarding, Onboarding); fattorino approvato e altri ruoli invariati.",
+      "nota": "Con il «sì» diventano rosse 3 prove esistenti che fissano la decisione del 26/10, e vanno rovesciate con la firma di Nicola: tests/unit/il-portiere-non-chiude-fuori-chi-aspetta-e-non-perde-il-rinnovo.test.ts:110-117, tests/unit/onda3-r07-009-il-fattorino-non-attivo-sa-perche.test.ts:13-18, tests/unit/onda3-cucitura-coll-r07-009-fattorino-sospeso-sa-perche.test.tsx:19-26. Servono anche file non miei: app/rider/onboarding/page.tsx:264 (dopo l'invio router.push('/rider') lo rimanda su /fattorini) e :293 (il link /rider/profile lo rimanda fuori). Inoltre middleware.ts:756 legge solo role e is_approved: per lasciare fuori sospesi e respinti deve leggere anche approval_status. Con il «no»: togliere 'rider' da RUOLI_DELL_ISCRIZIONE in app/api/auth/signup/route.ts:10, che dal 2/12 è l'unica strada rimasta per creare un account fattorino che poi non può finire l'iscrizione. Le API dei documenti (kyc/upload-document, rider/anagrafica, kyc/start-check) non passano dal portiere e accettano già il fattorino non approvato. La domanda era già stata fatta il 28/11 e nel registro non c'è risposta."
+    },
+    {
+      "id": "R19-004",
+      "chiave": "qa-flussi|la prova «ogni stato non finale ha un allarme» legge il vincolo solo nella forma in (...)",
+      "esito": "serve_file_altrui",
+      "commit": null,
+      "file_toccati": [],
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Il difetto c'è ancora sulla base: la regex alla riga 165 legge solo CHECK (delivery_status IN (...)). La prova non importa e non legge nessuno dei miei tre file, quindi non la tocco (decisione della regia: solo serve_file_altrui). Ho controllato il lettore proposto con uno script a parte: sulle migrazioni vere dà gli stessi 8 stati, e sulla forma = ANY (ARRAY[...]) dà gli stati giusti.",
+      "prova": "node -e con la regex della riga 165 su CHECK (delivery_status IN ('A','B')) e su CHECK ((delivery_status = ANY (ARRAY['A'::text, 'B'::text]))) → 'IN: true  ANY: false'",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/ondata2-accettato-mai-pronto-passa-a-nicola.test.ts",
+          "modifica": "Nelle righe 160-169 (function statiDiConsegnaDelDatabase) il ciclo for diventa: for (const f of readdirSync(cartella).filter((n) => n.endsWith('.sql')).sort()) { const sql = readFileSync(join(cartella, f), 'utf8').replace(/--[^\\n]*/g, ''); const inizio = /ADD\\s+CONSTRAINT\\s+orders_delivery_status_check\\s+CHECK\\s*\\(/gi; for (let m = inizio.exec(sql); m; m = inizio.exec(sql)) { let profondita = 1; let i = m.index + m[0].length; for (; i < sql.length && profondita > 0; i++) { if (sql[i] === '(') profondita++; else if (sql[i] === ')') profondita--; } const corpo = sql.slice(m.index + m[0].length, i - 1); if (/delivery_status\\s*(?:\\)\\s*)?(?:::\\s*\\w+\\s*)?(?:IN\\b|=\\s*ANY\\b)/i.test(corpo)) { ultimo = [...corpo.matchAll(/'([A-Z_]+)'(?:::\\w+)?/g)].map((x) => x[1]); } } } · cartella, let ultimo e return ultimo restano com'erano. Legge sia IN (...) sia CHECK ((delivery_status = ANY (ARRAY['A'::text, …]))), e anche (delivery_status)::text = ANY; vince l'ultima migrazione che ridefinisce il vincolo. Il resto della prova resta com'è."
+        }
+      ]
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "le prove della «posta a metà» di Cancella account passano per il motivo sbagliato",
+      "dimensione": "qa-flussi",
+      "severita": "minore",
+      "file": "tests/unit/chi-vuole-cancellarsi-trova-una-strada-che-funziona.test.ts:305",
+      "descrizione": "Alle righe 305, 522, 813 e 824 usano SUPPORT_EMAIL=supporto@example.com, che il controllo del dominio scarta già. Così i casi «senza chiave Resend», «senza mittente» e «variabile vuota» restano verdi anche togliendo quei controlli."
+    },
+    {
+      "titolo": "la porta Cancella account pretende anche il mittente sul dominio dei contatti, l'invio no",
+      "dimensione": "qa-flussi",
+      "severita": "minore",
+      "file": "lib/legal/titolare.ts:466",
+      "descrizione": "lib/legal/titolare.ts:466 controlla che RESEND_FROM sia sul dominio dei contatti, lib/email/client.ts:133 no. Con RESEND_FROM fuori dominio la porta dice «nessun canale», mentre il modulo senza database spedisce lo stesso."
+    }
+  ],
+  "domande_per_nicola": [
+    "R19-002: quando crei SUPPORT_EMAIL su Vercel produzione, su che dominio sarà? Su mycity-marketplace.com non serve altro. Su un altro dominio letto davvero: la porta Cancella account si allinea al modulo. Se non è sicuro che la legga qualcuno: il modulo si allinea alla porta (correzione pronta nel ramo, commit 767707d).",
+    "R19-003: il fattorino non approvato deve poter caricare i documenti da /rider/onboarding (si cambia la decisione del 26/10), oppure resta fuori e la rotta d'iscrizione smette di accettare il ruolo rider?"
+  ],
+  "conto": {
+    "agenti": 2,
+    "nota": "1 subagente che ripara (modello grande), 1 revisore (sonnet). Spesa letta prima del revisore: 7,24 $ su 20."
+  }
+}
