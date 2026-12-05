@@ -523,25 +523,39 @@ export function computeApplicationFeeCents(amountCents: number): number {
  * compenso meno commissione (`prezziDelCarrello`): netto + compenso restano
  * dentro l'addebito, che e' quello da cui partono i due bonifici.
  *
- * Invariante: sellerPayout + applicationFee + deliveryFee + shipping === total
+ * Invariante: sellerPayout + applicationFee + deliveryFee + shipping === total + scontoMyCity
  *
- * 28/11/2026 (R13-001) — LO SCONTO DI MYCITY QUI PESA SUL NEGOZIO, E CHI LO PAGA NON È DECISO.
- * `totalCents` arriva già scontato (codice sconto e sconto del ritiro, lib/ordini/prezzi.ts): su
- * 20 € di pane con 5 € di codice il netto è 13,50 € e non i 18 € del «10% del venduto» che i testi
- * del negozio promettono. Oggi non succede (codici spenti, sconto del ritiro a zero), e una prova
- * tiene chiusa la porta finché la scelta non c'è: tests/unit/onda3-r13-001-chi-paga-lo-sconto.test.ts.
- * Se lo paga MyCity, la base qui diventa totale + quota del codice, e con la carta il bonifico al
- * negozio supera l'addebito della stessa charge (`source_transaction`, lib/stripe/payout.ts): la
- * quota dello sconto va versata dal saldo della piattaforma. Se lo paga il negozio, va scritto in
- * Guadagni, Aiuto e Termini prima di riaccendere i codici.
+ * 5/12/2026 (R14-006) — LO SCONTO DI MYCITY NON È DEL NEGOZIO: IL CONTO LO SA FARE.
+ * `totalCents` arriva già scontato (lib/ordini/prezzi.ts). Con `scontoMyCityCents` (la quota del
+ * codice sconto di QUESTO ordine, `PrezzoDiGruppo.couponPortionCents`) la base torna il prezzo dei
+ * prodotti prima dello sconto di MyCity: 20 € di pane con 5 € di codice → commissione 2 €, negozio
+ * 18 € (e non 13,50 €). Gli sconti che fa il negozio stanno già nel prezzo dei suoi prodotti
+ * (`subtotalCents` del gruppo) e restano suoi; il credito MyCity non entra mai (i contanti passano
+ * il lordo prima del credito); lo sconto del ritiro (oggi 0%) qui non entra.
+ *
+ * Le due strade (lib/stripe/webhook/ordini.ts, app/api/orders/cod/route.ts) NON lo passano ancora:
+ * con lo sconto a carico di MyCity la quota del negozio supera quello che il cliente ha pagato, e
+ * oggi tre cose fuori da qui lo rifiutano o lo sbagliano:
+ *   · carta: il bonifico al negozio parte con `source_transaction` (lib/stripe/payout.ts), e Stripe
+ *     non versa da un addebito più di quanto ha incassato (18 € al negozio + 3 € al fattorino su
+ *     18 € pagati): la differenza va versata dal saldo della piattaforma;
+ *   · contanti: il paletto `orders_payout_venditore_sensato` (migrazione 146) vuole la quota del
+ *     negozio non oltre `gross_total_cents` (col ritiro: 18 € su 15 € pagati), e l'ordine non nasce;
+ *   · ritiro pagato al banco: il bonifico del lunedì (`segna_bonifico_manuale`, migrazione 916, e
+ *     app/admin/payouts/page.tsx) conta «credito − commissione» e lo sconto non lo restituisce.
+ * Finché non ci sono, i codici restano spenti (CODICI_SCONTO_IN_CASSA) e la porta la tiene
+ * tests/unit/onda3-r13-001-chi-paga-lo-sconto.test.ts. Prova: tests/unit/riparazione-r14-sconto-mycity.test.ts.
  */
 export function computeOrderSplit(args: {
   totalCents: number;
   deliveryFeeCents: number;
   shippingCents: number;
+  /** La quota del codice sconto di MyCity su questo ordine: la paga MyCity, non il negozio. */
+  scontoMyCityCents?: number;
 }): { subtotalCents: number; applicationFeeCents: number; sellerPayoutCents: number } {
   const { totalCents, deliveryFeeCents, shippingCents } = args;
-  const subtotalCents = Math.max(0, totalCents - deliveryFeeCents - shippingCents);
+  const scontoMyCityCents = Number.isFinite(args.scontoMyCityCents) ? Math.max(0, args.scontoMyCityCents as number) : 0;
+  const subtotalCents = Math.max(0, totalCents - deliveryFeeCents - shippingCents) + scontoMyCityCents;
   const applicationFeeCents = computeApplicationFeeCents(subtotalCents);
   const sellerPayoutCents = Math.max(0, subtotalCents - applicationFeeCents);
   return { subtotalCents, applicationFeeCents, sellerPayoutCents };
