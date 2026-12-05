@@ -102,24 +102,12 @@ export const CARICAMENTO_DA_FILE_ACCESO: boolean = false;
  *  webhook collegato e un pagamento vero provato fino al payout del negozio. */
 export const CARTA_ACCESA: boolean = false;
 
-/** Abbonamento da 50 € al mese dei negozi (la cassa ricorrente di Stripe): soldi
- *  che Stripe chiederebbe al negozio ogni mese. Letto da
- *  app/api/seller/subscription/checkout, subscription/portal e dal banner del
- *  pannello negozio. Per riaccendere: è un costo nuovo per il negozio, cioè uno
- *  dei paletti del lancio — serve la firma di Nicola. E prima va deciso se questo
- *  canone esiste ancora: il listino del 02/12/2026 sono i tre abbonamenti ai
- *  servizi, e la cassa da 50 € non legge `abbonamenti_servizi` (chi paga già il
- *  Base pagherebbe anche questo).
- *  Le sponsorizzate NON dipendono da qui: hanno `SPONSORIZZATE_ACCESE`. */
+/** Abbonamento da 50 € al mese dei negozi e campagne sponsorizzate: soldi che
+ *  Stripe chiederebbe al negozio. Letto da app/api/seller/subscription/checkout,
+ *  subscription/portal, app/api/sponsored/checkout, dal banner del pannello
+ *  negozio e da /seller/promote. Per riaccendere: è un costo nuovo per il
+ *  negozio, cioè uno dei paletti del lancio — serve la firma di Nicola. */
 export const ABBONAMENTO_NEGOZI_ACCESO: boolean = false;
-
-/** Campagne sponsorizzate («In primo piano» nella ricerca): un pagamento una
- *  tantum che Stripe chiederebbe al negozio. Letto da app/api/sponsored/checkout,
- *  da /seller/promote e dall'aiuto dei negozi (app/seller/help/domande.ts). Un
- *  interruttore suo: prima era lo stesso dell'abbonamento da 50 €, e accendere
- *  le sponsorizzate apriva anche la cassa e il banner «Attiva 50,00 €/mese».
- *  Per riaccendere: è un costo nuovo per il negozio — serve la firma di Nicola. */
-export const SPONSORIZZATE_ACCESE: boolean = false;
 
 /** Codici sconto in cassa, in contanti e con carta. Spenti anche nel database
  *  dal 27/10/2026 12:01 (BENVENUTO10 e SPED5 non attivi, carta #214): questo è

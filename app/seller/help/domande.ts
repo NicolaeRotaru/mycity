@@ -1,7 +1,7 @@
 import { Package, ShoppingBag, Euro, Star, Rocket, type LucideIcon } from 'lucide-react';
 import { MARKETPLACE_FEE_BPS } from '@/lib/constants';
 import { FRASE_PREZZO_NEGOZI, spiegazioneCommissione } from '@/app/seller/earnings/commissione';
-import { AI_NEGOZI_ACCESA, SPONSORIZZATE_ACCESE } from '@/lib/funzioni-al-lancio';
+import { ABBONAMENTO_NEGOZI_ACCESO, AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
 import { ORDER_STATUS_LABEL, etichettaPronto } from '@/lib/order-status';
 import { RITIRO_IN_NEGOZIO_ATTIVO } from '@/lib/ritiro-in-negozio';
 
@@ -109,9 +109,8 @@ export const TOPICS: ArgomentoAiuto[] = [
         a: 'Logo + copertina + 10+ prodotti con foto pulite e descrizioni complete (peso, materiali, provenienza).' },
       { q: 'Come miglioro il posizionamento?',
         // Gli stessi criteri dei Termini (app/terms, «come ordiniamo i risultati»).
-        // 12/11/2026 (R09-021) — Le sponsorizzate sono sospese: se ne parla solo da accese.
-        // 05/12/2026 — Col loro interruttore (SPONSORIZZATE_ACCESE), non con quello dell'abbonamento da 50 €.
-        a: `I risultati si ordinano per pertinenza con la ricerca, distanza, voto delle recensioni e disponibilità${SPONSORIZZATE_ACCESE ? '; i prodotti sponsorizzati sono segnalati' : ''}. Schede complete e prodotti disponibili aiutano.` },
+        // 12/11/2026 (R09-021) — Le sponsorizzate sono sospese (ABBONAMENTO_NEGOZI_ACCESO): se ne parla solo da accese.
+        a: `I risultati si ordinano per pertinenza con la ricerca, distanza, voto delle recensioni e disponibilità${ABBONAMENTO_NEGOZI_ACCESO ? '; i prodotti sponsorizzati sono segnalati' : ''}. Schede complete e prodotti disponibili aiutano.` },
     ],
   },
 ];

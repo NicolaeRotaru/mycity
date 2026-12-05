@@ -71,8 +71,6 @@ vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: 
 vi.mock('@/lib/funzioni-al-lancio', async (orig) => ({
   ...(await orig<typeof import('@/lib/funzioni-al-lancio')>()),
   ABBONAMENTO_NEGOZI_ACCESO: true,
-  // Le sponsorizzate hanno un interruttore loro (separato dall'abbonamento da 50 €).
-  SPONSORIZZATE_ACCESE: true,
 }));
 vi.mock('@/lib/stripe/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/stripe/client')>()),
