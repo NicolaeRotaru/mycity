@@ -163,10 +163,11 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
   const [motivazione, setMotivazione] = useState(s.esito_motivato ?? '');
   const serveMotivo = decisione !== 'in_esame';
   // R02-003 — Si può accogliere solo ciò che da qui si sa togliere: il prodotto (va in bozza) e
-  // il negozio (si sospende). I messaggi non hanno ancora un'azione di rimozione.
+  // il negozio (si sospende).
   // 27/11/2026 (R01-013) — Anche la domanda sotto un prodotto: accogliere la nasconde.
   // 03/12/2026 (ondata 3) — Anche la recensione: accogliere la nasconde (resta nel database).
-  const puoTogliere = s.tipo === 'prodotto' || s.tipo === 'negozio' || s.tipo === 'domanda' || s.tipo === 'recensione';
+  // 05/12/2026 (R16-001) — Anche il messaggio della chat: accogliere lo nasconde (resta nel database).
+  const puoTogliere = s.tipo === 'prodotto' || s.tipo === 'negozio' || s.tipo === 'domanda' || s.tipo === 'recensione' || s.tipo === 'messaggio';
   const motivoValido = motivazione.trim().length >= MOTIVAZIONE_MINIMA;
 
   const decidi = useMutation({
@@ -228,9 +229,10 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
           if (erroreLettura || ancora) throw new Error('La domanda non è stata nascosta: decisione non registrata. Riprova.');
         }
       }
-      if (decisione === 'accolta' && s.tipo === 'recensione') {
+      if (decisione === 'accolta' && (s.tipo === 'recensione' || s.tipo === 'messaggio')) {
         // 03/12/2026 (ondata 3) — «Accolta» nasconde la recensione PRIMA di registrare la decisione,
         // come per il prodotto. Se il database non ha ancora la modifica, la rotta lo dice.
+        // 05/12/2026 (R16-001) — Lo stesso per un messaggio della chat.
         const r = await fetch('/api/admin/segnalazioni/accogli', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -238,7 +240,8 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
         });
         const corpo = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
         if (!r.ok) {
-          throw new Error(`${corpo?.error?.message ?? 'La recensione non è stata nascosta.'} Decisione non registrata.`);
+          const nonNascosto = s.tipo === 'messaggio' ? 'Il messaggio non è stato nascosto.' : 'La recensione non è stata nascosta.';
+          throw new Error(`${corpo?.error?.message ?? nonNascosto} Decisione non registrata.`);
         }
       }
       if (decisione === 'accolta' && !puoTogliere) {
@@ -338,6 +341,8 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
                 ? 'Accolta: la domanda viene nascosta'
                 : s.tipo === 'recensione'
                 ? 'Accolta: la recensione viene nascosta'
+                : s.tipo === 'messaggio'
+                ? 'Accolta: il messaggio viene nascosto'
                 : 'Accolta (non disponibile: questo contenuto non si toglie da qui)'}
             </option>
             <option value="respinta">Respinta</option>

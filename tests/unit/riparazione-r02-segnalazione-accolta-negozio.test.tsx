@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * R02-003 (12/11/2026, dopo il QA) — «Accolta» su un negozio: lo sospende solo se è approvato (un
- * negozio già sospeso non blocca più la decisione); su un messaggio l'opzione è spenta (la recensione dall'ondata 3 si nasconde).
+ * negozio già sospeso non blocca più la decisione). La recensione dall'ondata 3 si nasconde, il messaggio da R16-001.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, createElement } from 'react';
@@ -105,12 +105,18 @@ describe('R02-003 · «Accolta» su negozi e recensioni', () => {
   });
 
   // Ondata 3 (03/12/2026): la recensione adesso si accoglie (si nasconde, vedi
-  // ondata3-recensione-nascosta-dal-pannello.test.tsx). Il messaggio no: non ha ancora come nascondersi.
-  it('messaggio: «Accolta» è spenta', async () => {
+  // ondata3-recensione-nascosta-dal-pannello.test.tsx). R16-001 (05/12/2026): anche il messaggio
+  // (si nasconde, vedi riparazione-r16-messaggio-accolto.test.ts): prima la rotta lo nasconde, poi la
+  // decisione si registra.
+  it('messaggio: «Accolta» è accesa, prima si nasconde e poi si registra', async () => {
     RIGA.tipo = 'messaggio';
     const { box, root } = await apri();
     const opzione = box.querySelector('li select option[value="accolta"]') as HTMLOptionElement;
-    expect(opzione.disabled).toBe(true);
+    expect(opzione.disabled).toBe(false);
+    expect(opzione.textContent).toBe('Accolta: il messaggio viene nascosto');
     act(() => root.unmount());
+    const chiamate = await accogli();
+    expect(chiamate[0]).toEqual({ url: '/api/admin/segnalazioni/accogli', method: 'POST' });
+    expect(aggiornamenti).toHaveLength(1);
   });
 });
