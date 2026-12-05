@@ -130,6 +130,7 @@ vi.mock('@/lib/supabase/server', () => ({
         select: (c: string) => { l.colonne = c; return q; },
         eq: (k: string, v: string) => { l.filtri.push(`${k}=${v}`); return q; },
         neq: (k: string, v: string) => { l.filtri.push(`${k}!=${v}`); return q; },
+        is: (k: string, v: unknown) => { l.filtri.push(`${k} is ${v}`); return q; },
         in: () => q, order: () => q, limit: () => q,
         maybeSingle: () => { q.singola = true; return q; },
         then: (ok: (v: unknown) => unknown) => {
