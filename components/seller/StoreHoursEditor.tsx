@@ -31,6 +31,29 @@ function giornoLeggibile(giorno: string): string {
   return `${g}/${m}/${a}`;
 }
 
+/**
+ * R08-012 — «FINITO PER OGGI» E «CHIUSO FINO AL…», PROMESSI AI NEGOZI DELLA PRIMA ONDATA.
+ *
+ * Tutti e due scrivono dentro `chiusure`, la stessa lista dei giorni chiusi per data: la leggono già la
+ * cassa, le rotte che creano l'ordine, il webhook della carta e il freno della veloce, e non tocca gli
+ * ordini già nati. «Finito per oggi» chiude il giorno di Piacenza di adesso: domani quel giorno è
+ * passato e il negozio riparte da solo. «Chiuso fino al…» chiude ogni giorno da oggi a quello scelto,
+ * compreso, al massimo `GIORNI_MASSIMI_DI_FILA` di fila: una chiusura più lunga si fa coi giorni della
+ * settimana, e un anno sbagliato nel campo non riempie gli orari di centinaia di date.
+ */
+const GIORNI_MASSIMI_DI_FILA = 62;
+const UN_GIORNO = 86_400_000;
+
+/** I giorni da `da` a `a` compresi («AAAA-MM-GG»); vuoto se `a` viene prima o se sono troppi di fila. */
+function giorniDiFila(da: string, a: string): string[] {
+  const inizio = Date.parse(`${da}T00:00:00Z`);
+  const fine = Date.parse(`${a}T00:00:00Z`);
+  if (!Number.isFinite(inizio) || !Number.isFinite(fine) || fine < inizio) return [];
+  const quanti = Math.round((fine - inizio) / UN_GIORNO) + 1;
+  if (quanti > GIORNI_MASSIMI_DI_FILA) return [];
+  return Array.from({ length: quanti }, (_, i) => new Date(inizio + i * UN_GIORNO).toISOString().slice(0, 10));
+}
+
 /** Editor visuale degli orari di apertura (più fasce/giorno per la pausa pranzo). */
 export default function StoreHoursEditor({ value, onChange }: Props) {
   // 24/11/2026 — Il valore «senza orari» da cui questo editor ha riempito la settimana (vedi sotto):
@@ -55,6 +78,17 @@ export default function StoreHoursEditor({ value, onChange }: Props) {
   };
   const togliChiusura = (giorno: string) => {
     onChange(conChiusure(value, chiusure.filter((g) => g !== giorno)));
+  };
+  // R08-012 — Le due scorciatoie della prima ondata (vedi `giorniDiFila`).
+  const finitoOggi = chiusure.includes(oggi);
+  const finitoPerOggi = () => onChange(conChiusure(value, [...chiusure, oggi]));
+  const giornoScelto = giorniDiChiusura({ chiusure: [nuovaChiusura] })[0];
+  const fila = giornoScelto && giornoScelto >= oggi ? giorniDiFila(oggi, giornoScelto) : [];
+  const filaTroppoLunga = !!giornoScelto && giornoScelto >= oggi && fila.length === 0;
+  const chiusoFinoAl = () => {
+    if (fila.length === 0) return;
+    onChange(conChiusure(value, [...chiusure, ...fila]));
+    setNuovaChiusura('');
   };
   // 31/10/2026 — Si scrive sempre la settimana intera: un giorno mai toccato diventa «chiuso» (lista
   // vuota), come lo mostra già questo editor. Prima restava assente, e chi chiudeva tutti i giorni
@@ -91,11 +125,20 @@ export default function StoreHoursEditor({ value, onChange }: Props) {
   // 2459 — Orari mai impostati: il sito accetta ordini a ogni ora, quindi i giorni non
   // si chiamano «Chiuso» (sarebbe il contrario di quello che vede il cliente).
   const maiImpostati = orariImpostati(value) === null;
+  // R08-003 — La settimana scritta tutta chiusa (lib/store-hours.ts, `orariImpostati`) vuol dire «chiuso
+  // sempre»: nessun ordine, a nessuna ora. Era scritto solo «Chiuso» giorno per giorno, e chi ci finiva
+  // per sbaglio (la X sull'ultima fascia, dati vecchi) non lo sapeva: ora l'editor lo dice.
+  const settimanaTuttaChiusa = !maiImpostati && DAYS.every((d) => (value[d.key] ?? []).length === 0);
   return (
     <div className="space-y-1">
       {maiImpostati && (
         <p role="note" className="mb-2 rounded-lg border border-accent-200 bg-accent-50 px-3 py-2 text-xs text-accent-900">
           Orari non ancora impostati: per ora il negozio riceve ordini a qualunque ora. Aggiungi le fasce di apertura qui sotto.
+        </p>
+      )}
+      {settimanaTuttaChiusa && (
+        <p role="status" className="mb-2 rounded-lg border border-secondary-200 bg-secondary-50 px-3 py-2 text-xs text-secondary-800">
+          Tutti i giorni sono chiusi: il negozio non riceve ordini finché non aggiungi un orario. Per qualche giorno di ferie usa «Giorni di chiusura» qui sotto.
         </p>
       )}
       {DAYS.map((d) => {
@@ -168,6 +211,19 @@ export default function StoreHoursEditor({ value, onChange }: Props) {
         <p className="mb-2 text-xs text-ink-500">
           Natale, il patrono, un giorno di ferie: in quei giorni il negozio non riceve ordini da consegnare.
         </p>
+        {finitoOggi ? (
+          <p className="mb-2 text-sm font-medium text-ink-700">
+            Finito per oggi: niente più ordini da consegnare oggi. Domani il negozio riparte da solo.
+          </p>
+        ) : (
+          <button
+            type="button"
+            onClick={finitoPerOggi}
+            className="mb-2 inline-flex items-center gap-1 rounded-lg border border-cream-200 bg-white px-3 py-1.5 text-sm font-medium text-ink-800 hover:border-primary-200"
+          >
+            Finito per oggi
+          </button>
+        )}
         {prossimeChiusure.length > 0 && (
           <ul className="mb-2 flex flex-wrap gap-2" aria-label="Giorni di chiusura scelti">
             {prossimeChiusure.map((g) => (
@@ -203,7 +259,20 @@ export default function StoreHoursEditor({ value, onChange }: Props) {
           >
             <Plus size={14} /> Chiuso questo giorno
           </button>
+          <button
+            type="button"
+            onClick={chiusoFinoAl}
+            disabled={fila.length === 0}
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:text-primary-800 disabled:opacity-50"
+          >
+            <Plus size={14} /> Chiuso da oggi fino a questo giorno
+          </button>
         </div>
+        {filaTroppoLunga && (
+          <p className="mt-1 text-xs text-ink-500">
+            «Chiuso fino al…» vale al massimo {GIORNI_MASSIMI_DI_FILA} giorni di fila: per una chiusura più lunga usa «Chiudi» sui giorni della settimana.
+          </p>
+        )}
       </div>
     </div>
   );

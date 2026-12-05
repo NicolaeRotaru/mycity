@@ -332,6 +332,20 @@ export function chiusoIlGiorno(storeHours: unknown, now: Date = romeNow(), piu =
 }
 
 /**
+ * R08-002 — APERTO ADESSO, CONTANDO ANCHE I GIORNI CHIUSI PER DATA.
+ *
+ * La pillola della copertina, le schede dei negozi e il filtro «Aperti ora» di /stores guardavano solo
+ * le ore della settimana (`isOpenNow`): l'8/12, col forno che aveva scritto «chiuso l'8/12», dicevano
+ * «Aperto ora» mentre la scheda Orari e la cassa lo davano chiuso. Una domanda sola per tutti: prima il
+ * giorno chiuso (`chiusoIlGiorno`), poi le ore di oggi, con lo stesso orologio.
+ */
+export function apertoAdesso(storeHours: unknown, now: Date = romeNow()): boolean {
+  if (!storeHours || typeof storeHours !== 'object' || chiusoIlGiorno(storeHours, now)) return false;
+  const oggi = (storeHours as StoreHours)[chiaveDiOggi(now)];
+  return Array.isArray(oggi) && isOpenNow(oggi, now);
+}
+
+/**
  * R12-009 — SI PUÒ PASSARE A RITIRARE?
  *
  * Il ritiro non ha una fascia: il cliente passa negli orari di apertura, e le rotte lo esentano dal

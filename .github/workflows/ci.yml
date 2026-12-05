@@ -1067,6 +1067,118 @@ jobs:
             echo "✅ **Accessibilita (axe)**: girata su $pagine pagine, senza nessun segreto e senza nessuna condizione."
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # 4/12/2026 (R01-001) — IL RILASCIO NON APPLICA LE MIGRAZIONI, E NESSUNO LO DICEVA AL MOMENTO GIUSTO.
+  #
+  # Oggi la produzione la pubblica Vercel da solo a ogni unione su main ("main": true in
+  # vercel.json), e su quella strada il database non lo tocca nessuno: una migrazione nuova
+  # va applicata a mano PRIMA di unire il codice che la usa. Lo diceva solo il riepilogo di
+  # «Rilascio dopo CI verde», che parte DOPO l'unione. Questo lavoro lo dice sulla richiesta
+  # stessa, quando porta migrazioni nuove: senza segreti, senza toccare il database, senza
+  # fermare niente (non sa se sono gia' state applicate a mano). Quando il rilascio dopo la
+  # CI sara' l'unica strada ("main": false e RILASCIO_DOPO_CI = 1), dice che le applica lui.
+  #
+  # Il giro che dice e' quello che si puo' fare davvero: «Migrazioni a mano (produzione)» gira
+  # solo da main e applica solo i file gia' su main, quindi prima si unisce una richiesta con le
+  # sole migrazioni, poi le si applica da main (caselle «quante» e «ultima»), poi si unisce il
+  # codice. Su main, dopo l'unione, dice che sono appena arrivate e vanno applicate ora.
+  migrazioni-nuove:
+    name: Migrazioni nuove — chi le applica in produzione
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Per una richiesta il commit di prova e' un'unione con main: il primo genitore e' main.
+          fetch-depth: 2
+
+      - name: Le migrazioni nuove di questa unione, e chi le applica
+        env:
+          EVENTO: ${{ github.event_name }}
+          PRIMA_DELL_INVIO: ${{ github.event.before }}
+          INTERRUTTORE: ${{ vars.RILASCIO_DOPO_CI }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENTO" = "pull_request" ]; then
+            PRIMA="$(git rev-parse --verify --quiet 'HEAD^1' || true)"
+          else
+            PRIMA="${PRIMA_DELL_INVIO:-}"
+            if [ -n "$PRIMA" ] && ! git cat-file -e "$PRIMA^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$PRIMA" > /dev/null 2>&1 || true
+            fi
+          fi
+          if [ -z "$PRIMA" ] || ! git cat-file -e "$PRIMA^{commit}" 2>/dev/null; then
+            echo "::warning title=Migrazioni nuove::Non so da quale commit parte questa unione, quindi non so dire se porta migrazioni nuove: guarda la cartella migrations/ nei file cambiati."
+            exit 0
+          fi
+
+          # --no-renames: una migrazione di main rinominata (anche ritoccata) per git e' una rinomina,
+          # ma scripts/applica-migrazioni-mancanti.sh la riconosce dal numero davanti al nome e la
+          # applica come nuova. Qui conta come nuova anche lei.
+          if ! AGGIUNTE="$(git -c core.quotePath=false diff --name-only --no-renames --diff-filter=A "$PRIMA" HEAD -- migrations/)"; then
+            echo "::warning title=Migrazioni nuove::Non riesco a confrontare questa unione con il commit da cui parte, quindi non so dire se porta migrazioni nuove: guarda la cartella migrations/ nei file cambiati."
+            exit 0
+          fi
+          # Come lo script che le applica (migrations/*.sql): solo i .sql direttamente in
+          # migrations/, non quelli nelle sottocartelle, che nessuno applica.
+          NUOVE="$(printf '%s\n' "$AGGIUNTE" | grep -E '^migrations/[^/]+\.sql$' || true)"
+          if [ -z "$NUOVE" ]; then
+            echo "Questa unione non porta migrazioni nuove."
+            exit 0
+          fi
+          QUANTE="$(printf '%s\n' "$NUOVE" | wc -l | tr -d ' ')"
+          ELENCO="$(printf '%s\n' "$NUOVE" | sed 's|^migrations/||' | tr '\n' ' ' | sed 's/ $//')"
+          ULTIMA="$(printf '%s\n' "$NUOVE" | sed 's|^migrations/||' | LC_ALL=C sort | tail -n 1)"
+          ULTIMA="${ULTIMA%%_*}"
+          VERCEL_DA_SOLO="$(jq -r '.git.deploymentEnabled.main | tostring' vercel.json 2>/dev/null || echo "illeggibile")"
+
+          if [ "$VERCEL_DA_SOLO" = "false" ] && [ "${INTERRUTTORE:-}" = "1" ]; then
+            echo "::notice title=Migrazioni nuove::Questa unione porta $QUANTE migrazioni nuove ($ELENCO): le applica il rilascio dopo la CI, prima di pubblicare."
+            {
+              echo "## Migrazioni nuove in questa unione: le applica il rilascio"
+              echo ""
+              printf '%s\n' "$NUOVE" | sed 's/^/- `/; s/$/`/'
+              echo ""
+              echo "La produzione la pubblica solo «Rilascio dopo CI verde», che applica queste migrazioni PRIMA di pubblicare e si ferma se non riesce."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          STATO="(\`vercel.json\`: la voce deploymentEnabled per main vale \`$VERCEL_DA_SOLO\`; la variabile \`RILASCIO_DOPO_CI\` vale \`${INTERRUTTORE:-vuota}\`)"
+          FLUSSO="Actions → «Migrazioni a mano (produzione)» → Run workflow dal ramo \`main\`, con \`conferma\` = \`APPLICA\`, \`quante\` = quante ne mancano in produzione e \`ultima\` = il numero dell'ultima (se mancano solo queste: \`quante\` = $QUANTE, \`ultima\` = $ULTIMA). Se il conto non torna, il primo lavoro scrive l'elenco vero e non tocca il database."
+          if [ "$EVENTO" = "pull_request" ]; then
+            echo "::warning title=Migrazioni nuove: il rilascio non le applica::Questa richiesta porta $QUANTE migrazioni nuove ($ELENCO). Unendo, Vercel pubblica il codice SENZA applicarle, e «Migrazioni a mano (produzione)» applica solo le migrazioni gia' su main. Il giro: 1) unisci prima una richiesta con le sole migrazioni; 2) da main lancia «Migrazioni a mano (produzione)» con APPLICA e le caselle «quante» e «ultima»; 3) solo dopo unisci il codice che le usa."
+            {
+              echo "## ⚠️ Questa richiesta porta migrazioni nuove, e il rilascio non le applica"
+              echo ""
+              printf '%s\n' "$NUOVE" | sed 's/^/- `/; s/$/`/'
+              echo ""
+              echo "**Cosa succede unendo:** Vercel pubblica in produzione il codice di questa unione da solo, senza applicare queste migrazioni $STATO. Se il codice le usa, arriva su un database che non le ha. E «Migrazioni a mano (produzione)» non le puo' applicare prima: gira solo da main e applica solo i file gia' su main."
+              echo ""
+              echo "**Il giro che funziona:**"
+              echo ""
+              echo "1. Unisci prima una richiesta con **le sole migrazioni** (se questa porta anche il codice che le usa, il codice va in una richiesta a parte)."
+              echo "2. Appena sono su main, applicale: $FLUSSO"
+              echo "3. Solo dopo unisci il codice che le usa."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning title=Migrazioni nuove: il rilascio non le applica::Su main sono appena arrivate $QUANTE migrazioni nuove ($ELENCO), e Vercel pubblica il codice SENZA applicarle: applicale ora in produzione con «Migrazioni a mano (produzione)», da main, con APPLICA e le caselle «quante» e «ultima»."
+            {
+              echo "## ⚠️ Su main sono appena arrivate migrazioni nuove, e il rilascio non le applica"
+              echo ""
+              printf '%s\n' "$NUOVE" | sed 's/^/- `/; s/$/`/'
+              echo ""
+              echo "**Cosa succede:** Vercel pubblica in produzione il codice di main da solo, senza applicare queste migrazioni $STATO. Finche' non le applichi, il codice che le usa gira su un database che non le ha."
+              echo ""
+              echo "**Cosa fare ora:** $FLUSSO"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          {
+            echo ""
+            echo "Se sono gia' applicate, la sentinella «Deriva migrazioni (produzione)» non ne segnala di mancanti. Questo controllo non legge il database: lo dice per ogni migrazione nuova, anche se e' gia' stata applicata a mano."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # 15/10/2026 (R57) — LA REGOLA «MAIN» ASPETTAVA UN CONTROLLO CHE NON ARRIVAVA MAI.
   #
   # Su GitHub esiste dal 26/5 una regola chiamata «Main» (Settings → Rules →
@@ -1114,6 +1226,7 @@ jobs:
       - e2e-senza-chiavi
       - e2e-telefono
       - a11y
+      - migrazioni-nuove
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

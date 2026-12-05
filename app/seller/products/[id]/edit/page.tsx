@@ -23,7 +23,7 @@ import { colonnaDelRecessoPresente } from '@/lib/ordini/recesso';
 /** Campo interno della lettura: la banca dati ha gia' la colonna del recesso? */
 const RECESSO_SEGNABILE = '__recessoSegnabile';
 
-type Category = { id: string; name: string; slug: string; parent_id: string | null };
+type Category = { id: string; name: string; slug: string; parent_id: string | null; richiede_dichiarazioni_alimentari?: boolean | null };
 
 /** R16-020 — Un no detto dalla pagina stessa (non collegato, prodotto di un altro negozio): riprovare non serve. */
 class LetturaNegata extends Error {}
@@ -198,7 +198,9 @@ export default function EditProductPage(props: { params: Promise<{ id: string }>
   const { data: categories = [], isError: categorieNonLette, isLoading: categorieInLettura, isPending: categorieSenzaDati, fetchStatus: categorieFetchStatus, refetch: rileggiCategorie } = useQuery({
     queryKey: queryKeys.categories.form,
     queryFn: async (): Promise<Category[]> => {
-      const { data, error } = await supabase.from('categories').select('id, name, slug, parent_id').order('name');
+      // R09-002 — `*`: con `richiede_dichiarazioni_alimentari` (363) il modulo vede l'obbligo
+      // anche sotto una radice che non si chiama «alimentari». Senza la colonna usa lo slug.
+      const { data, error } = await supabase.from('categories').select('*').order('name');
       if (error) throw error;
       return (data ?? []) as Category[];
     },

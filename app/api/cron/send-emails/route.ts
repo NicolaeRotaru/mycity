@@ -254,6 +254,26 @@ function messaggioRimandato(dati: Record<string, unknown>): { subject: string; h
 }
 
 /**
+ * 4/12/2026 — IL «NUOVO ORDINE» RIMESSO IN CODA NON PARTE PER UN ORDINE ANNULLATO.
+ *
+ * Una riga `posta_rimandata` vive fino a tre giorni (`scade_at`): se intanto l'ordine viene annullato,
+ * il negozio riceveva lo stesso «Nuovo ordine» e preparava una spesa che nessuno ritira. Chi mette in
+ * coda un messaggio che vale solo per un ordine vivo scrive l'id dell'ordine nella riga, sotto questa
+ * chiave; il giro legge lo stato prima di spedire e, se l'ordine è CANCELED, chiude la riga col motivo,
+ * come le altre righe che non hanno più niente da dire. Le righe senza la chiave (un rimborso, un reso,
+ * che riguardano proprio un ordine annullato) partono come prima.
+ */
+const ORDINE_DELLA_RIGA = 'soloSeOrdineNonAnnullato';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** L'ordine a cui è legata una riga rimandata, se chi l'ha messa in coda l'ha scritto. */
+function ordineDellaRiga(row: { template: string; metadata?: Record<string, unknown> | null }): string | null {
+  if (row.template !== POSTA_RIMANDATA) return null;
+  const id = (row.metadata ?? {})[ORDINE_DELLA_RIGA];
+  return typeof id === 'string' && UUID.test(id) ? id : null;
+}
+
+/**
  * 31/10/2026 — UN ACCOUNT CHE NON ESISTE PIU' NON E' UN ERRORE DI UN ATTIMO.
  *
  * Quando un account si cancella (lib/account/cancellazione.ts) l'utente sparisce
@@ -444,6 +464,26 @@ async function processBatch(
     }
   }
 
+  // 4/12/2026 — Lo stato degli ordini a cui sono legate le righe rimandate, letto una volta (vedi
+  // `ORDINE_DELLA_RIGA`). Se la lettura cade, quelle righe si rilasciano e si riprovano: un ordine di
+  // cui non si sa lo stato non è un ordine vivo.
+  const ordiniDelleRighe = [...new Set(batch.map(ordineDellaRiga).filter((id): id is string => id !== null))];
+  const ordiniAnnullati = new Set<string>();
+  let statoOrdiniIgnoto: string | null = null;
+  if (ordiniDelleRighe.length > 0) {
+    const { data: righeOrdine, error: errOrdini } = await supa
+      .from('orders')
+      .select('id, delivery_status')
+      .in('id', ordiniDelleRighe);
+    if (errOrdini) {
+      statoOrdiniIgnoto = String((errOrdini as { message?: unknown }).message ?? errOrdini);
+      logger.error('[cron] stato degli ordini non letto: la posta rimandata legata a un ordine si rimanda', { message: statoOrdiniIgnoto });
+    }
+    for (const o of (righeOrdine ?? []) as Array<{ id: string; delivery_status: string | null }>) {
+      if (o.delivery_status === 'CANCELED') ordiniAnnullati.add(o.id);
+    }
+  }
+
   for (const row of batch) {
     if (scaduta(row)) {
       skipped++;
@@ -481,6 +521,17 @@ async function processBatch(
       } else {
         await annullaRiga(supa, row.id);
       }
+      continue;
+    }
+    const ordine = ordineDellaRiga(row);
+    if (ordine && statoOrdiniIgnoto !== null) {
+      rinviate++;
+      await rilasciaRiga(supa, row.id, `stato dell'ordine non letto: ${statoOrdiniIgnoto}`);
+      continue;
+    }
+    if (ordine && ordiniAnnullati.has(ordine)) {
+      skipped++;
+      await annullaRiga(supa, row.id, `ordine annullato prima dell'invio: messaggio non piu valido (ordine ${ordine})`);
       continue;
     }
     // Benvenuto, tutorial e i due messaggi d'ordine partono sempre: sono

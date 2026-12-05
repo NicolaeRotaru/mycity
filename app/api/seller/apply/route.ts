@@ -51,23 +51,8 @@ export const runtime = 'nodejs';
 const RUOLI_CHE_POSSONO_CHIEDERE = RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO;
 const STATI_CHE_POSSONO_CHIEDERE = ['pending', 'rejected'] as const;
 
-/**
- * Partita IVA italiana: 11 cifre, l'ultima è il carattere di controllo. Il
- * controllo prende gli errori di battitura, che sono quasi tutti quelli veri.
- */
-function partitaIvaValida(piva: string): boolean {
-  if (!/^[0-9]{11}$/.test(piva)) return false;
-  let somma = 0;
-  for (let i = 0; i < 10; i++) {
-    let c = Number(piva[i]);
-    if (i % 2 === 1) {
-      c *= 2;
-      if (c > 9) c -= 9;
-    }
-    somma += c;
-  }
-  return (10 - (somma % 10)) % 10 === Number(piva[10]);
-}
+// R04-014 — Un solo controllo della partita IVA, quello dell'approvazione (rifiuta anche «00000000000»).
+import { partitaIvaValida } from '@/lib/admin/regole-approvazione';
 
 const normalizzaPiva = (v: string) => v.replace(/\s+/g, '').toUpperCase().replace(/^IT/, '');
 

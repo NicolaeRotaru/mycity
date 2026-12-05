@@ -46,7 +46,7 @@ export type TentativoCancellazione = {
   userId: string;
   ok: boolean;
   /** Presente quando NON si è fatto per una regola nostra, non per un guasto. */
-  motivo?: 'cassa_da_versare';
+  motivo?: 'cassa_da_versare' | 'ordini_aperti_del_negozio';
   errore?: string;
   /**
    * Quando la persona ha chiesto di essere cancellata: la RPC
@@ -63,7 +63,10 @@ export type TentativoCancellazione = {
  * cui sbagliare — un rinvio sconosciuto trattato come normale sarebbe un
  * silenzio, e il silenzio è il difetto che stiamo chiudendo.
  */
-const MOTIVI_DI_RINVIO: readonly string[] = ['cassa_da_versare'];
+// R02-005 — 'ordini_aperti_del_negozio': il negozio che la funzione notturna lascia fuori (migrazione
+// 572) finché ha un ordine aperto o soldi da incassare. È un rinvio deciso da noi come la cassa del
+// fattorino, e gli si deve la stessa spiegazione (la scrive il giro notturno, app/api/cron/process-deletions).
+const MOTIVI_DI_RINVIO: readonly string[] = ['cassa_da_versare', 'ordini_aperti_del_negozio'];
 
 /**
  * Oltre questo, un rinvio smette di essere una regola che funziona e diventa

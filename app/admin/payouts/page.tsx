@@ -45,6 +45,8 @@ type PayoutOrder = {
   internal_dispute_status?: string | null;
   payment_status?: string | null;
   pratica_aperta?: boolean;
+  /** R06-001 — la lettura di resi e reclami è caduta: fermo, ma «non letto», non «reclamo». */
+  pratiche_non_lette?: boolean;
   /** R05-002 — contante consegnato da quando i contanti li paga Stripe: non si versa a mano. */
   lo_paga_stripe?: boolean;
   /**
@@ -170,6 +172,7 @@ function ritiroDaRegolare(o: PayoutOrder): boolean {
     // Gli stessi cancelli dei contanti (916): con un reso, un reclamo, una contestazione o un rimborso,
     // anche parziale, la commissione aspetta.
     o.pratica_aperta !== true &&
+    o.pratiche_non_lette !== true &&
     (!o.dispute_status || o.dispute_status === 'WON') &&
     (!o.internal_dispute_status || o.internal_dispute_status === 'RESOLVED') &&
     o.payment_status !== 'REFUNDED' && o.payment_status !== 'PARTIALLY_REFUNDED'
@@ -299,6 +302,8 @@ type LettiPayout = PayoutOrder[] & {
   totaleChiusi?: number;
   tagliato?: boolean;
   tagliatoPagabili?: boolean;
+  /** R06-001 — la lettura di resi e reclami è caduta: i contanti sono fermi e la pagina lo dice. */
+  controlloCaduto?: boolean;
 };
 
 /**
@@ -487,7 +492,9 @@ export default function AdminPayoutsPage() {
       }
       const daControllare = new Set(contantiHeld);
       for (const o of righe) {
-        if (letturaCaduta ? daControllare.has(o.id) : aperti.has(o.id)) o.pratica_aperta = true;
+        if (aperti.has(o.id)) o.pratica_aperta = true;
+        // R06-001 — lettura caduta: fermi tutti lo stesso, ma come «non letti», non come un reclamo che non c'è.
+        else if (letturaCaduta && daControllare.has(o.id)) o.pratiche_non_lette = true;
       }
       return Object.assign(righe, {
         totale: typeof count === 'number' ? count : righe.length,
@@ -495,6 +502,7 @@ export default function AdminPayoutsPage() {
         totaleChiusi,
         tagliato: contati(daAperti) > TETTO_PAYOUT,
         tagliatoPagabili: contati(daPagabili) > TETTO_PAYOUT,
+        controlloCaduto: letturaCaduta,
       });
     },
   });
@@ -578,6 +586,8 @@ export default function AdminPayoutsPage() {
   const tagliatoPagabili = meta.tagliatoPagabili ?? tagliato;
   // R05-001 — i chiusi hanno il loro tetto: tagliati loro, è un minimo solo «già pagato».
   const tagliatoChiusi = meta.chiusi ? (meta.totaleChiusi ?? 0) > TETTO_PAYOUT : tagliato;
+  // R06-001 — resi e reclami non letti: i contanti sono fermi, quindi le cifre da versare non si sanno (non sono 0).
+  const controlloCaduto = meta.controlloCaduto === true;
   const orders = useMemo(() => {
     const tutti = [...letti, ...((letti as LettiPayout).chiusi ?? [])].map((o) =>
       stripeNonSo && potrebbePagarloStripe(o) && !bonificoStripeAppeso(o)
@@ -732,6 +742,26 @@ export default function AdminPayoutsPage() {
         </div>
       )}
 
+      {/* R06-001 — la lettura degli ordini è riuscita ma quella di resi e reclami no: i contanti sono fermi, e si dice perché. */}
+      {controlloCaduto && (
+        <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-secondary-200 bg-secondary-50 px-4 py-3 text-sm text-secondary-700">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
+          <div className="space-y-2">
+            <p>
+              <strong>Non riesco a controllare resi e reclami:</strong> i contanti da versare sono fermi finché non li leggo. Non è un
+              reclamo: le righe ferme sono «Fermo: resi e reclami non letti». Riprova.
+            </p>
+            <button
+              type="button"
+              onClick={rileggi}
+              className="rounded-lg border border-secondary-300 bg-white px-3 py-1 text-xs font-semibold text-secondary-700 hover:bg-secondary-50"
+            >
+              Riprova
+            </button>
+          </div>
+        </div>
+      )}
+
       {servonoManuali && recuperi.isError && (
         <p role="alert" className="text-sm text-secondary-700">
           Non riesco a leggere i contanti da recuperare dai negozi (rimborsi arrivati dopo un bonifico a mano). Riprova tra poco.
@@ -761,7 +791,13 @@ export default function AdminPayoutsPage() {
 
       {/* KPI: pronto · in sospeso · già pagato */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-        <AdminStatCard icon={Banknote} tone="olive" label="Contanti da versare" value={`${almenoDovuto}${formatPrice(totals.dueCents / 100)}`} />
+        <AdminStatCard
+          icon={Banknote}
+          tone="olive"
+          label="Contanti da versare"
+          value={controlloCaduto ? 'non so' : `${almenoDovuto}${formatPrice(totals.dueCents / 100)}`}
+          nota={controlloCaduto ? 'resi e reclami non letti' : undefined}
+        />
         <AdminStatCard icon={Clock} tone="accent" label="In sospeso" value={`${almeno}${formatPrice(totals.holdCents / 100)}`} />
         <AdminStatCard icon={CheckCircle2} tone="primary" label="Già pagato" value={`${almenoPagati}${formatPrice(totals.paidCents / 100)}`} />
       </div>
@@ -817,7 +853,9 @@ export default function AdminPayoutsPage() {
                 </div>
                 <div className="text-right">
                   <p className="text-[11px] font-bold uppercase tracking-label text-ink-400">Da versare lunedì</p>
-                  <p className="font-mono text-lg font-extrabold text-olive-700">{almenoDovuto}{formatPrice(g.lunediCents / 100)}</p>
+                  <p className="font-mono text-lg font-extrabold text-olive-700">
+                    {g.orders.some((o) => o.pratiche_non_lette === true) ? 'non so' : `${almenoDovuto}${formatPrice(g.lunediCents / 100)}`}
+                  </p>
                   {(g.lunedi.trattenutaCents > 0 || g.lunedi.creditoCents > 0) && (
                     <p className="text-xs text-ink-500">
                       contanti {formatPrice(g.lunedi.contantiCents / 100)}

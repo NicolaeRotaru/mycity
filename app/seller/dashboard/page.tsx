@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 import {
   Plus, ExternalLink, Share2, ArrowRight, TrendingUp, Package, Star, Receipt,
   Tag, Camera, BarChart3, Users, Wallet, LayoutTemplate, Store, Upload, LifeBuoy,
-  Megaphone, Landmark, AlertTriangle, type LucideIcon,
+  Megaphone, Landmark, AlertTriangle, EyeOff, type LucideIcon,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { formatPrice } from '@/lib/format';
@@ -32,6 +32,8 @@ import { Button } from '@/components/ui/Button';
 import { queryKeys } from '@/lib/queries/keys';
 import { CARICAMENTO_DA_FILE_ACCESO } from '@/lib/funzioni-al-lancio';
 import { esitoRientroDaStripe, type EsitoRientro, type StatoConnect } from './esito-stripe';
+import { useNegozioInVetrina } from '@/components/seller/RiquadroAbbonamento';
+import { statoDelNegozio } from '@/lib/agenzia/riquadro-abbonamento';
 
 /**
  * Quante righe d'ordine il browser accetta di leggere in una volta.
@@ -279,6 +281,10 @@ export default function SellerDashboard() {
   // di riprovare. Stessa radice del difetto dei Guadagni, sintomo opposto: là il sito diceva una
   // cosa falsa, qui non diceva niente.
   const vista = vistaDaQuery(queryStats);
+  // 4/12/2026 — La pillola sotto il nome diceva sempre «Negozio attivo», anche col negozio approvato e nascosto ai
+  // clienti, mentre il riquadro qui sopra diceva «La tua vetrina non è ancora visibile». Ora legge la stessa regola.
+  const approvato = profile?.is_approved === true;
+  const statoNegozio = statoDelNegozio(approvato, useNegozioInVetrina(profile?.id ?? '', approvato));
   // 5/11/2026 — L'amministratore entra nell'area negozio, ma la lettura del
   // cruscotto e' accesa solo per i negozi: spenta resta «in caricamento» per
   // sempre. Gli si dice dove guardare invece dello scheletro senza fine.
@@ -340,9 +346,15 @@ export default function SellerDashboard() {
               <h1 className="font-serif text-3xl sm:text-4xl font-bold leading-tight truncate">{storeName}</h1>
               {/* Il verde trasparente lasciava il bianco a 3,89 volte di stacco:
                   olive-600 pieno lo porta a 4,78. */}
-              <span className="inline-flex items-center gap-1.5 mt-1.5 text-xs font-semibold bg-olive-600 text-white rounded-full px-2.5 py-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" /> Negozio attivo
-              </span>
+              {statoNegozio.tipo === 'visibile' ? (
+                <span data-testid="stato-del-negozio" className="inline-flex items-center gap-1.5 mt-1.5 text-xs font-semibold bg-olive-600 text-white rounded-full px-2.5 py-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" /> {statoNegozio.etichetta}
+                </span>
+              ) : (
+                <span data-testid="stato-del-negozio" className="inline-flex items-center gap-1.5 mt-1.5 text-xs font-semibold bg-cream-50 text-ink-900 rounded-full px-2.5 py-1">
+                  {statoNegozio.tipo === 'nascosto' && <EyeOff size={12} aria-hidden />} {statoNegozio.etichetta}
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-2 w-full sm:w-auto">

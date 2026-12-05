@@ -415,7 +415,10 @@ async function controllaCheSiPossaVendere(
     return;
   }
 
-  const { data: categorie, error } = await db.from('categories').select('id, name, slug, parent_id');
+  // R09-002 — `*` e non i nomi: senza `richiede_dichiarazioni_alimentari` (363) una radice con
+  // l'obbligo che non si chiama «alimentari» passava di qui e la rifiutava il database. La
+  // colonna può non esserci ancora: allora vale lo slug, come prima.
+  const { data: categorie, error } = await db.from('categories').select('*');
   if (error) throw error;
 
   // 28/11/2026 (onda 3, CUC-R04-001) — Una bozza nata sulla sola radice «Alimentari» (caricamento

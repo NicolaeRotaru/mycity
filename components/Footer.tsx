@@ -430,8 +430,9 @@ const Footer = () => {
         {/*
           I dati legali si stampano solo se esistono davvero (lib/legal/titolare).
           Qui c'erano una sede, una P.IVA di soli zeri, un REA e una PEC inventati,
-          su OGNI pagina del sito. Finché non c'è una partita IVA attiva questa
-          riga dice solo chi risponde («Titolare: …»), niente sede né P.IVA.
+          su OGNI pagina del sito. Questa riga dice chi risponde («Titolare: …») e
+          ogni altro dato appena c'è davvero: la sede e la PEC non aspettano la
+          partita IVA (4/12/2026: nessuna soglia dei 5000€ per l'identità).
         */}
         {identita && <div>{identita}</div>}
         <div>

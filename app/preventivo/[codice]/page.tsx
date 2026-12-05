@@ -84,13 +84,16 @@ export default async function ConfermaDalLink({
       servizi: SERVIZI_AGENZIA.map((s) => ({ titolo: LISTINO[s].titolo, testo: SERVIZI_IN_BREVE[f][s] })),
     };
   });
+  // 4/12/2026 (collaudo) — Senza la 999zm il «sì» con abbonamento del venditore non si scrive, e il «no» il server lo
+  // rifiuta: la pagina mostra il negozio su MyCity, fermo, invece della casella da togliere.
+  const sulLink = demo.pc.senzaColonnaMyCity && venditore.mycity === null && venditore.fascia !== null ? { ...venditore, mycity: true } : venditore;
 
   return (
     <Cornice>
       <header>
         <p className="text-xs font-bold uppercase tracking-wide text-primary-700">Preventivo n. {p.numero}</p>
         <h1 className="mt-1 font-serif text-2xl font-extrabold text-ink-900 sm:text-3xl">{p.attivita}, {puo.senzaAbbonamento ? 'ecco come entri su MyCity' : 'ecco il tuo abbonamento'}</h1>
-        <p className="mt-2 text-ink-700">{introduzione(venditore)}</p>
+        <p className="mt-2 text-ink-700">{introduzione(sulLink)}</p>
         <p className="mt-1 text-sm text-ink-600">{descriviAttivita(p.tipoAttivita)} · {FRASE_PARTNER}</p>
       </header>
       {/* 27/11/2026 — Nicola: il sito già fatto per lui si vede appena il titolare apre il link del venditore. Solo il sito. */}
@@ -99,7 +102,7 @@ export default async function ConfermaDalLink({
       <ConfermaAbbonamento
         codice={codice}
         fasce={fasce}
-        venditore={venditore}
+        venditore={sulLink}
         consigliata={p.consigliato}
         iniziale={fasciaDaIndirizzo(fascia)}
         giorni={giorniDellaVisita(new Date(), await orariGiaPresi())}

@@ -435,8 +435,13 @@ function aspettaLaRicarica(adesso: number): void {
   (erroriAttesa as { unref?: () => void }).unref?.();
 }
 
-/** Conta un errore del server. Nel browser e senza Upstash non fa niente; non lancia mai. */
-function contaErroreDelSito(adesso: number = Date.now()): void {
+/**
+ * Conta un errore del server. Nel browser e senza Upstash non fa niente; non lancia mai.
+ *
+ * 4/12/2026 — Esportata per instrumentation.ts (`onRequestError`): gli errori che una rotta o una
+ * pagina lancia senza catturarli non passano da `logger.error`, e senza questo non si contavano.
+ */
+export function contaErroreDelSito(adesso: number = Date.now()): void {
   if (typeof window !== 'undefined') return;
   if (!upstashDegliErrori()) return;
   try {

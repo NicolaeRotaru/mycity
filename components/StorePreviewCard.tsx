@@ -7,7 +7,7 @@ import StoreMediaCarousel, { type StoreMediaItem } from './StoreMediaCarousel';
 import { VerifiedBadge } from './ui/VerifiedBadge';
 import { isVerifiedStore } from '@/lib/store-trust';
 import { sizedImage } from '@/lib/image-url';
-import { chiaveDiOggi, isOpenNow, type StoreHours } from '@/lib/store-hours';
+import { apertoAdesso, chiusoIlGiorno, type StoreHours } from '@/lib/store-hours';
 import { consegnaDellaVetrina, vetrinaChiedeLaVeloce } from '@/lib/promessa-consegna';
 import { useOraDiPiacenza, useVeloceDelNegozio } from './ui/DeliveryCutoff';
 import type { PostoDellaFoto } from '@/lib/media/foto-del-negozio';
@@ -77,8 +77,8 @@ interface Props {
  */
 const StorePreviewCard = ({ store, products = [], reviews, distanceKm, compact = false, posto, apertoOra }: Props) => {
   const hours = (store.store_hours ?? {}) as StoreHours;
-  const todayKey = chiaveDiOggi();
-  const open = apertoOra ?? isOpenNow(hours[todayKey]);
+  // R08-002 — «Aperto ora» conta anche i giorni chiusi per data (`apertoAdesso`), come il filtro di /stores.
+  const open = apertoOra ?? apertoAdesso(hours);
   // 30/10/2026 — «consegna oggi» seguiva «aperto adesso»: alle 9 il forno aperto fino alle 13 lo
   // diceva anche senza fattorino, quando le fasce del pomeriggio cadono a forno chiuso. Ora lo decide
   // la regola della vetrina e della cassa (`consegnaDellaVetrina`), con l'ora del browser.
@@ -89,6 +89,8 @@ const StorePreviewCard = ({ store, products = [], reviews, distanceKm, compact =
   // passava da «Aperto ora» ad «Aperto · consegna oggi» dopo il caricamento e si allargava.
   // La consegna sta in una riga sua, con l'altezza già tenuta.
   const stato = open ? 'Aperto ora' : 'Chiuso ora';
+  // R08-002 — Nel giorno che il negozio ha scritto «chiuso» la pillola lo dice: «Chiuso oggi».
+  const scrittaStato = !open && chiusoIlGiorno(hours) ? 'Chiuso oggi' : stato;
   const media = Array.isArray(store.store_media) ? store.store_media : [];
   const storeHref = `/store/${store.id}`;
   const thumbs = products.slice(0, 3);
@@ -149,7 +151,7 @@ const StorePreviewCard = ({ store, products = [], reviews, distanceKm, compact =
         {/* Un solo stato chiaro */}
         <span className={`mt-2 inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold [overflow-wrap:anywhere] ${open ? 'bg-olive-100 text-olive-700' : 'bg-ink-100 text-ink-500'}`}>
           <span className={`inline-block h-1.5 w-1.5 rounded-full ${open ? 'animate-pulse-soft bg-olive-600' : 'bg-ink-400'}`} />
-          {stato}
+          {scrittaStato}
         </span>
         <span className="mt-1 block min-h-[1rem] text-xs font-semibold text-olive-700">
           {consegna ? `consegna ${consegna}` : ''}

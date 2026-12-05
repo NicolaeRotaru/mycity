@@ -5,7 +5,6 @@ import { supabase } from '@/lib/supabase/client';
 import { Input, Textarea, Select } from '@/components/ui/Field';
 import type { SiteSection } from '@/lib/store-site';
 import { SingleImageUpload } from './ImageUpload';
-import CategorySelect from './CategorySelect';
 
 /**
  * R16-004 — Niente `maxLength` sui campi del banner: il browser tagliava in silenzio titolo,
@@ -67,6 +66,7 @@ export default function BannerFields({ section, onChange }: { section: BannerSec
       <div>
         <label className="block text-sm font-medium text-ink-700 mb-1">Immagine</label>
         <SingleImageUpload value={c.imageUrl} onChange={(url) => set({ imageUrl: url })} />
+        <p className="mt-1 text-xs text-ink-500">Facoltativa: senza foto il banner esce su fondo pieno, col colore del negozio.</p>
       </div>
       <Input
         label="Titolo"
@@ -100,7 +100,9 @@ export default function BannerFields({ section, onChange }: { section: BannerSec
         <Select label="Pulsante (CTA)" value={targetKind} onChange={(e) => setTargetKind(e.target.value)}>
           <option value="none">Nessun pulsante</option>
           <option value="external">Link esterno</option>
-          <option value="category">Categoria</option>
+          {/* «Categoria» non si sceglie più: apriva la categoria di tutta la città, con i prodotti
+              degli altri negozi. Resta solo per un banner già salvato così, finché non si cambia. */}
+          {targetKind === 'category' && <option value="category">Categoria</option>}
           <option value="product">Un mio prodotto</option>
         </Select>
 
@@ -122,12 +124,9 @@ export default function BannerFields({ section, onChange }: { section: BannerSec
               />
             )}
             {c.cta.target.kind === 'category' && (
-              <CategorySelect
-                valueKind="slug"
-                label="Categoria"
-                value={c.cta.target.categorySlug}
-                onChange={(slug) => setTarget({ kind: 'category', categorySlug: slug })}
-              />
+              <p role="status" className="text-sm text-ink-600">
+                Il pulsante porta alla tua vetrina, con tutti i tuoi prodotti: la scelta per categoria non c&apos;è più. Per un pulsante più preciso scegli «Un mio prodotto».
+              </p>
             )}
             {c.cta.target.kind === 'product' && prodottiNonLetti && products.length === 0 && (
               <p role="alert" className="text-sm text-ink-600">
