@@ -79,6 +79,9 @@ import { colonnaNonTrovata, type ErroreDatabase } from '@/lib/db/migrazione-148'
 const ALLERGEN_ACCORDION_KEYS = ['allergeni', 'ingredienti', 'conservazione', 'valori_nutrizionali'];
 // R24-003 — Una recensione di questo cliente su questo prodotto c'è già.
 const GIA_RECENSITO = 'Hai già recensito questo prodotto: resta pubblicata la recensione di prima.';
+// 5/12/2026 — La recensione di prima c'è, ma lo staff l'ha nascosta (999zo): «resta pubblicata» non è vero.
+const RECENSIONE_NASCOSTA =
+  'Hai già recensito questo prodotto, ma la tua recensione è stata nascosta dallo staff dopo una segnalazione: non se ne può pubblicare un\'altra.';
 
 /**
  * 5/12/2026 — LE RECENSIONI NASCOSTE NON SI VEDONO E NON CONTANO, NEMMENO PER LO STAFF.
@@ -168,6 +171,9 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
   // scritture; la seconda urtava il vincolo e chi recensiva per la prima volta leggeva «Hai già
   // recensito». Si riapre solo se l'invio non riesce; dopo il successo resta chiuso e lo dice.
   const invioRecensione = useRef<'libero' | 'in_volo' | 'fatto'>('libero');
+  // 5/12/2026 — Vero quando il database ha detto che la recensione c'è già e chi scrive non la vede:
+  // allora è nascosta dallo staff, e al posto del modulo resta la frase che lo dice.
+  const [recensioneNascosta, setRecensioneNascosta] = useState(false);
 
   // Ordinamento + filtro "Con foto" delle recensioni (client-side, sui dati già caricati).
   const [reviewSort, setReviewSort] = useState<'recent' | 'top' | 'low'>('recent');
@@ -316,6 +322,16 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
         photo_urls: reviewPhotos.length > 0 ? reviewPhotos : null,
         verified_purchase: verified,
       });
+      // 5/12/2026 — Il vincolo (product_id, user_id) trova la recensione di prima anche quando è nascosta,
+      // ma la regola di lettura della 999zo all'autore non la mostra più. Se il database dice «c'è già» e
+      // la lettura riuscita non la trova, è nascosta. Se la lettura cade si resta alla frase di sempre.
+      if (error?.code === '23505') {
+        const { data: mia, error: erroreMia } = await supabase.from('reviews')
+          .select('id').eq('product_id', id).eq('user_id', user.id).limit(1);
+        if (!erroreMia && (mia?.length ?? 0) === 0) {
+          throw Object.assign(new Error(RECENSIONE_NASCOSTA), { code: 'RECENSIONE_NASCOSTA' });
+        }
+      }
       if (error) throw error;
 
       // SICUREZZA: il bonus fedeltà per recensione-con-foto (+20) è accreditato
@@ -342,6 +358,11 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
     },
     onError: (err: unknown) => {
       if (err instanceof Error && err.message === 'REDIRECT') return;
+      if ((err as { code?: string } | null)?.code === 'RECENSIONE_NASCOSTA') {
+        setRecensioneNascosta(true);
+        toast.error(RECENSIONE_NASCOSTA);
+        return;
+      }
       // R24-003 — La seconda recensione urta il vincolo (product_id, user_id): si dice cosa è
       // successo, invece di «Questo valore è già stato usato».
       if ((err as { code?: string } | null)?.code === '23505') {
@@ -1611,6 +1632,8 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
             </p>
           ) : haRicevutoIlProdotto === false ? (
             <p className="text-sm text-ink-600">Puoi recensire questo prodotto dopo averlo ricevuto.</p>
+          ) : recensioneNascosta ? (
+            <p className="text-sm text-ink-600">{RECENSIONE_NASCOSTA}</p>
           ) : (
             <form
               onSubmit={(e) => {
