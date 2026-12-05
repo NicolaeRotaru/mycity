@@ -540,7 +540,7 @@ export function computeApplicationFeeCents(amountCents: number): number {
  *     non versa da un addebito più di quanto ha incassato (18 € al negozio + 3 € al fattorino su
  *     18 € pagati): la differenza va versata dal saldo della piattaforma;
  *   · contanti: il paletto `orders_payout_venditore_sensato` (migrazione 146) vuole la quota del
- *     negozio non oltre `gross_total_cents` (col ritiro: 18 € su 15 € pagati), e l'ordine non nasce;
+ *     negozio non oltre il totale lordo pagato dal cliente (col ritiro: 18 € su 15 € pagati), e l'ordine non nasce;
  *   · ritiro pagato al banco: il bonifico del lunedì (`segna_bonifico_manuale`, migrazione 916, e
  *     app/admin/payouts/page.tsx) conta «credito − commissione» e lo sconto non lo restituisce.
  * Finché non ci sono, i codici restano spenti (CODICI_SCONTO_IN_CASSA) e la porta la tiene
