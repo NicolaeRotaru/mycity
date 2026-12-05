@@ -2,7 +2,6 @@ import { withSellerAnchePendingRateLimit } from '@/lib/api/middleware';
 import { ApiErrors, apiSuccess } from '@/lib/api/responses';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
-import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
 import { pagella, type Lettura } from '@/lib/agenzia/pagella';
 import { leggiSchedaEPagellaAperte } from '@/lib/agenzia/scheda-dopo-abbonamento';
 
@@ -30,7 +29,7 @@ const lettura = <T,>(r: Esito<T>): Lettura<T> => (r.error ? null : { righe: r.da
 
 export const GET = withSellerAnchePendingRateLimit({ name: 'seller-pagella', max: 20, windowMs: 60_000 }, async ({ user }) => {
   const admin = getAdminSupabase();
-  let [profilo, prodotti, ordini, confronto, recensioni] = await Promise.all([
+  const [profilo, prodotti, ordini, confronto, recensioni] = await Promise.all([
     admin
       .from('profiles')
       .select('role, approval_status, approval_requested_at, approved_at, created_at, stripe_charges_enabled, stripe_payouts_enabled, store_logo, store_media, store_description, store_hours, store_address')
@@ -45,13 +44,8 @@ export const GET = withSellerAnchePendingRateLimit({ name: 'seller-pagella', max
       .limit(TETTO),
     admin.from('products').select('seller_id', { count: 'exact' }).eq('status', 'available').neq('seller_id', user.id).limit(TETTO_CONFRONTO),
     // Le recensioni del negozio (store_reviews): quelle che il titolare vede e a cui risponde, come nel flusso 18.
-    // R16-003 — Il client di servizio salta la regola di lettura: le nascoste dallo staff si tolgono qui.
-    admin.from('store_reviews').select('rating', { count: 'exact' }).eq('store_id', user.id).is('nascosta_il', null).limit(TETTO),
+    admin.from('store_reviews').select('rating', { count: 'exact' }).eq('store_id', user.id).limit(TETTO),
   ]);
-  // Senza la colonna nuova (migrazione 999zo non ancora applicata) si legge come prima.
-  if (recensioni.error && colonnaNonTrovata(recensioni.error, ['nascosta_il'])) {
-    recensioni = await admin.from('store_reviews').select('rating', { count: 'exact' }).eq('store_id', user.id).limit(TETTO);
-  }
   if (profilo.error) {
     logger.error('[pagella] profilo non letto', { userId: user.id, message: profilo.error.message });
     return ApiErrors.unavailable('Non sono riuscito a preparare la pagella. Riprova fra poco.');
