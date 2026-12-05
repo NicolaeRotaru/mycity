@@ -1,6 +1,6 @@
 {
   "sessione": "R13",
-  "aggiornato": "2026-12-05 09:18",
+  "aggiornato": "2026-12-05 09:20",
   "finita": true,
   "testa": "dd040a0daa50fc72d39827364ba0c80841131256",
   "verifica": {
@@ -42,7 +42,7 @@
       "id": "R13-002",
       "chiave": "architettura|il nome del locale si toglie anche dentro altre parole prima del controllo dei nomi di persona",
       "esito": "riparato",
-      "commit": "b0c80304d490517cc2291facaa11a97aca160e2b",
+      "commit": "b1503422e27e568557dcd4fe77c6d4a3d6b94dd4",
       "file_toccati": [
         "lib/agenzia/analisi-dell-ordine-ad.ts"
       ],
@@ -55,17 +55,18 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node /home/user/ad-mycity/cervello/prova-rimessa.mjs --repo . --base b0c80304d490517cc2291facaa11a97aca160e2b^ --file lib/agenzia/analisi-dell-ordine-ad.ts --prove tests/unit/riparazione-r13-nome-locale-parola-intera.test.ts --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base b1503422e27e568557dcd4fe77c6d4a3d6b94dd4^ --file lib/agenzia/analisi-dell-ordine-ad.ts --prove tests/unit/riparazione-r13-nome-locale-parola-intera.test.ts --json"
       },
       "copre_tutta_la_voce": true,
       "cosa_ho_fatto": "senzaNome toglie il nome del locale solo come parola intera (confine col gruppo che cattura più lookahead, niente lookbehind) e non lo toglie quando, con la parola accanto, forma nome e cognome («Mario Bianchi» col locale «Mario», «Da Mario Bianchi» col locale «Da Mario», «Mario Rossi» col locale «Rossi»): lì decide haUnNomeDiPersona. 8 casi fermati, 5 frasi lecite che passano ancora.",
-      "verificato_da": "revisore (subagente indipendente): 37 varianti su locali di 1-2 parole, apostrofo, accenti, maiuscole, cognome prima e dopo, punteggiatura, doppio spazio, più 25 file di prove esistenti verdi; regge. Resta il limite già presente in lib/agenzia/nomi-di-persona.ts (NOME_E_COGNOME sensibile alle maiuscole: frasi tutte minuscole o maiuscole)."
+      "verificato_da": "revisore (subagente indipendente): 37 varianti su locali di 1-2 parole, apostrofo, accenti, maiuscole, cognome prima e dopo, punteggiatura, doppio spazio, più 25 file di prove esistenti verdi; regge. Resta il limite già presente in lib/agenzia/nomi-di-persona.ts (NOME_E_COGNOME sensibile alle maiuscole: frasi tutte minuscole o maiuscole).",
+      "nota_commit": "Fatto nella copia separata del lotto 2 come b0c8030, portato sul ramo con cherry-pick; prova rimessa rilanciata sul commit del ramo."
     },
     {
       "id": "R13-003",
       "chiave": "architettura|il campo «canali e tono» scritto dall'ad non è confrontato col listino",
       "esito": "parziale",
-      "commit": "4f76da7ea74d1178d151234ccf690edfe41c036d",
+      "commit": "ea9a360ffafdaaac416269a029e049bf10a1f574",
       "file_toccati": [
         "lib/agenzia/piano-completo-ad.ts"
       ],
@@ -78,12 +79,13 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node /home/user/ad-mycity/cervello/prova-rimessa.mjs --repo . --base 4f76da7ea74d1178d151234ccf690edfe41c036d^ --file lib/agenzia/piano-completo-ad.ts --prove tests/unit/riparazione-r13-canali-listino.test.ts --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ea9a360ffafdaaac416269a029e049bf10a1f574^ --file lib/agenzia/piano-completo-ad.ts --prove tests/unit/riparazione-r13-canali-listino.test.ts --json"
       },
       "copre_tutta_la_voce": false,
       "cosa_ho_fatto": "In pianoDallaRisposta «canali e tono» si legge frase per frase, a parole intere: si toglie solo la frase con più post, video o storie della fascia (a settimana x4, al giorno x28) o con una frequenza legata alla scheda Google (nel Premium al massimo una volta al mese); se non resta nessuna frase vale canaliETono del piano di partenza. Chiusi l'esempio della voce e le varianti del collaudo precedente; restano le 5 frasi lecite (Mestre, Messina, messaggio, quotidiano locale, Business «3 post a settimana e la scheda Google»).",
       "cosa_resta": "Nel Base passano ancora tre varianti fuori listino: «Sulla scheda Google, aggiornamenti settimanali.» (la virgola stacca la frequenza dalla scheda nel blocco «La scheda Google» di fraseFuoriListino), «3 post/settimana su Instagram.» (frequenzaA non accetta «post» davanti a «settimana»), «Post: 12 al mese.» (quanti guarda solo la parola prima). Marginali: «Sulla scheda Google pubblichiamo ogni lunedì.», «Daily su Instagram.», «Instagram con reel» senza numero. Gli altri campi del piano (prima_di_pubblicare, note, didascalie) la voce non li nomina. Il giro di correzione non è stato fatto per il limite di spesa.",
-      "verificato_da": "revisore (subagente indipendente): 66 frasi in tre fasce fra fuori listino e lecite, più ripiego al piano di partenza e prove esistenti (tests/unit/agenzia) verdi; nessuna frase lecita tolta; tre varianti fuori listino ancora passanti, quindi parziale."
+      "verificato_da": "revisore (subagente indipendente): 66 frasi in tre fasce fra fuori listino e lecite, più ripiego al piano di partenza e prove esistenti (tests/unit/agenzia) verdi; nessuna frase lecita tolta; tre varianti fuori listino ancora passanti, quindi parziale.",
+      "nota_commit": "Fatto nella copia separata del lotto 2 come 4f76da7, portato sul ramo con cherry-pick; prova rimessa rilanciata sul commit del ramo."
     },
     {
       "id": "R13-004",
@@ -101,7 +103,7 @@
       "id": "R13-005",
       "chiave": "architettura|audit_logs, il registro delle azioni amministrative, diventa il lucchetto delle email, scritto fuori da lib/audit.ts e dal catalogo",
       "esito": "parziale",
-      "commit": "2af922f733949aa1dd8b31d079c3ece9fd5df8c5",
+      "commit": "e1c69afce77724913201676da4539a5c92e9b0ec",
       "file_toccati": [
         "lib/audit-azioni.ts"
       ],
@@ -114,13 +116,14 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node /home/user/ad-mycity/cervello/prova-rimessa.mjs --repo . --base 2af922f733949aa1dd8b31d079c3ece9fd5df8c5^ --file lib/audit-azioni.ts --prove tests/unit/riparazione-r13-azioni-email-nel-catalogo.test.ts --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e1c69afce77724913201676da4539a5c92e9b0ec^ --file lib/audit-azioni.ts --prove tests/unit/riparazione-r13-azioni-email-nel-catalogo.test.ts --json"
       },
       "copre_tutta_la_voce": false,
       "cosa_ho_fatto": "Fatta la modifica scritta: le tre azioni privacy.avviso_cancellazione.email_tentata / email_partita / email_fallita sono ora in AZIONI_AUDIT ed ETICHETTE_AZIONI_AUDIT, con etichette leggibili nella vista admin. La prova legge i codici da avvisi-a-chi-aspetta.ts e controlla catalogo, etichetta e filtro.",
       "cosa_resta": "La tabella apposta per il lucchetto delle email (migrazione, vietata in quest'onda) e lo spostamento di REGISTRO_INVII su di essa, con i finti delle 13 prove: SQL e passi nella nota.",
       "nota": "La cura vera è una tabella apposta. (1) Migrazione per l'onda finale, nome dalla regista (proposta 999zr_il_lucchetto_delle_email_ha_la_sua_tabella.sql): BEGIN; CREATE TABLE IF NOT EXISTS public.avvisi_cancellazione_invii (id uuid PRIMARY KEY, action text NOT NULL CHECK (action IN ('privacy.avviso_cancellazione.email_tentata','privacy.avviso_cancellazione.email_partita','privacy.avviso_cancellazione.email_fallita')), target_table text NOT NULL DEFAULT 'notifications', target_id text NOT NULL, metadata jsonb, created_at timestamptz NOT NULL DEFAULT now()); CREATE INDEX IF NOT EXISTS avvisi_cancellazione_invii_target_idx ON public.avvisi_cancellazione_invii (target_table, target_id); ALTER TABLE public.avvisi_cancellazione_invii ENABLE ROW LEVEL SECURITY; REVOKE ALL ON public.avvisi_cancellazione_invii FROM anon, authenticated; GRANT SELECT, INSERT, UPDATE, DELETE ON public.avvisi_cancellazione_invii TO service_role; INSERT INTO public.avvisi_cancellazione_invii (id, action, target_table, target_id, metadata, created_at) SELECT id, action, COALESCE(target_table,'notifications'), target_id, metadata, created_at FROM public.audit_logs WHERE action LIKE 'privacy.avviso_cancellazione.email_%' AND target_id IS NOT NULL ON CONFLICT (id) DO NOTHING; COMMIT; (la copia serve a non rispedire email già partite). (2) Dopo che Nicola l'ha applicata: lib/privacy/avvisi-a-chi-aspetta.ts:382 REGISTRO_INVII = 'avvisi_cancellazione_invii' e via la riga actor_id: null (:414), insieme ai finti qui sopra. (3) Dopo la messa online: rieseguire l'INSERT … ON CONFLICT DO NOTHING, poi DELETE FROM public.audit_logs WHERE action LIKE 'privacy.avviso_cancellazione.email_%' AND actor_id IS NULL. app/admin/audit/page.tsx a quel punto non va cambiata.",
-      "verificato_da": "revisore (subagente indipendente): i tre codici coincidono con EMAIL_TENTATA/EMAIL_PARTITA/EMAIL_FALLITA di lib/privacy/avvisi-a-chi-aspetta.ts, ETICHETTE_AZIONI_AUDIT resta completo, nessun uso di AZIONI_AUDIT/AuditAction si rompe, nessun CHECK sull'azione di audit_logs; prove r13/r26/contanti verdi; regge come parziale."
+      "verificato_da": "revisore (subagente indipendente): i tre codici coincidono con EMAIL_TENTATA/EMAIL_PARTITA/EMAIL_FALLITA di lib/privacy/avvisi-a-chi-aspetta.ts, ETICHETTE_AZIONI_AUDIT resta completo, nessun uso di AZIONI_AUDIT/AuditAction si rompe, nessun CHECK sull'azione di audit_logs; prove r13/r26/contanti verdi; regge come parziale.",
+      "nota_commit": "Fatto nella copia separata del lotto 2 come 2af922f, portato sul ramo con cherry-pick; prova rimessa rilanciata sul commit del ramo."
     }
   ],
   "nuovi_difetti_visti": [
