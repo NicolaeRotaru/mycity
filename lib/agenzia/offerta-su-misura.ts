@@ -305,7 +305,7 @@ export function offertaSuMisura(d: DatiPerLOfferta): OffertaSuMisura {
         premium: `Un sito completo col tuo nome${conDentro.length ? `, con dentro ${elenco(conDentro)}` : ''}, aggiornato da noi ogni mese`,
       },
       perche: conDentro.length
-        ? `Non hai un sito tuo, e i dati per farlo li abbiamo già trovati.`
+        ? `Non hai un sito tuo, e i dati per farlo li abbiamo già trovati: li confermi tu prima che vada online.`
         : 'Non hai ancora un sito tutto tuo, con il tuo nome.',
       fonte: conDentro.length ? FONTE.scheda : FONTE.vetrina,
       daFascia: 'base',

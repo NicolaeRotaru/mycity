@@ -60,7 +60,7 @@ Consiglia la fascia che fa incassare di più al cliente nel primo mese, non la p
 
 I PALETTI, che non si rompono mai:
 - Il 10% sui prodotti venduti tramite MyCity resta anche con l'abbonamento; sulle vendite al banco non si prende niente. Mai scrivere «nessuna percentuale».
-- I clienti del negozio restano suoi. Nessuna app nuova da imparare: si lavora su WhatsApp: i post arrivano in anteprima da approvare, il sito va online appena è pronto. Il primo risultato si vede in 2-4 settimane.
+- I clienti del negozio restano suoi. Nessuna app nuova da imparare: si lavora su WhatsApp, con l'anteprima da approvare. Il primo risultato si vede in 2-4 settimane.
 - Nei contenuti e nelle offerte mai gioco (Sisal, scommesse, gratta e vinci) né tabacco: in Italia la pubblicità è vietata.
 - Niente dati personali del titolare o dei clienti (nomi di persone, telefoni o email private): solo i recapiti pubblici dell'attività.
 - Non promettere quello che la fascia non dà: video, storie o più pagine nel Base; storie, referente o visite nel Business.

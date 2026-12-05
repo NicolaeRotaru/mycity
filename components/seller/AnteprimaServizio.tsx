@@ -81,10 +81,8 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd }: { nome: string; 
     <Riquadro
       icona={Globe}
       titolo="La bozza del tuo sito"
-      // 5/12/2026 — Diceva «li correggi tu, prima che il sito vada online» e, sotto, «niente va online senza il tuo
-      // sì»: il sito invece va online da solo appena è pronto, senza un'anteprima da approvare (Nicola, 28/11).
       nota={bozzaAd
-        ? 'I testi li abbiamo scritti per te con quello che sappiamo del tuo locale. Ogni testo è da confermare: si cambia quando vuoi, anche dopo che il sito è online.'
+        ? 'I testi li abbiamo scritti per te con quello che sappiamo del tuo locale. Ogni testo è da confermare: li correggi tu, prima che il sito vada online.'
         : 'Una prima bozza fatta con i tuoi dati: testi e foto li completiamo insieme.'}
     >
       {/* 29/11/2026 — `tema-sempre-chiaro`: il sito del cliente non diventa scuro se chi lo guarda ha la modalità notturna (lib/design/tema-notturno.ts). */}
@@ -128,7 +126,7 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd }: { nome: string; 
           ? `Il sito che hai già (${b.sitoCheHaiGia}) resta com’è: quello nuovo va online su ${dove}`
           : `Il sito va online su ${dove}`}
         {bozzaAd
-          ? ' Va online appena è pronto, senza aspettare che confermi i testi: li sistemiamo con te anche dopo.'
+          ? ' Ogni testo lo confermi tu: niente va online senza il tuo sì.'
           : b.sezioni.some((s) => s.dalLocale) && ' I dati del tuo locale li abbiamo trovati in rete: quelli «da confermare» li controlli tu.'}
       </p>
     </Riquadro>

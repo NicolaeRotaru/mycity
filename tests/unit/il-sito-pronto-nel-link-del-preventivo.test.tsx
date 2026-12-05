@@ -116,7 +116,7 @@ describe('il riquadro «Il tuo sito è già pronto»', () => {
     expect(el.querySelector('img')?.getAttribute('src')).toBe('/lavoro-consegnato/caffe-di-piacenza/home.jpg');
     expect(el.querySelector('iframe')).toBeNull();
     expect(el.textContent).toContain('5 pagine');
-    expect(el.textContent).toContain('Dopo il tuo sì va online appena è pronto, senza aspettare questi controlli');
+    expect(el.textContent).toContain('Niente va online senza il tuo sì');
   });
 
   it('online: il sito dal vivo, con lo stesso permesso stretto del riquadro', () => {
