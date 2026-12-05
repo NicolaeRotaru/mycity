@@ -9,6 +9,35 @@ import path from 'node:path';
  *   Per testare API/integrazione usa Playwright (vedi tests/e2e/)."
  */
 
+// 5/12/2026 (R16-004) — LE PROVE MONTANO I COMPONENTI COL REACT DEL SITO.
+// Il sito (App Router di Next 15) gira col React che Next porta dentro di sé
+// (next/dist/compiled/react e react-dom, 19.2), non con quello di package.json (18.3.1):
+// le prove usavano il secondo, quindi un componente poteva passare qui e rompersi online.
+// I moduli arrivano da due strade, e servono tutte e due:
+//  - il codice del sito e delle prove lo legge vite: lo sposta l'alias in fondo
+//    (vale anche per react/jsx-runtime, react-dom/client, react-dom/server…);
+//  - le librerie (lucide-react, next/link, sonner…) le carica Node da solo: le sposta il
+//    gancio qui sotto (module.registerHooks, da Node 22.15), dato con execArgv a ogni
+//    processo delle prove prima di qualunque altro modulo; vale per import e require.
+// Con una strada sola le icone nascono col React 18 dentro un albero del React 19 e la
+// prova cade («A React Element from an older version of React was rendered»).
+// Il gancio è qui come data: URL, non in un file a parte: la correzione sta in un file
+// solo, e la prova rimessa la può togliere tutta insieme.
+const REACT_DI_NEXT = path.resolve(__dirname, 'node_modules/next/dist/compiled');
+const GANCIO_REACT_DI_NEXT = `
+import { registerHooks, createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const daNext = createRequire(${JSON.stringify(`${REACT_DI_NEXT}/`)});
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (/^react(-dom)?(\\/|$)/.test(specifier)) {
+      return { url: pathToFileURL(daNext.resolve('./' + specifier)).href, shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+`;
+
 export default defineConfig({
   // Le prove devono saper leggere il JSX dei componenti. tsconfig.json tiene
   // "jsx": "preserve" perché serve a Next.js, e vite lo erediterebbe: allora
@@ -28,10 +57,13 @@ export default defineConfig({
     // Vale per OGNI prova unitaria: niente rete, e le variabili d'ambiente tornano
     // come le ha trovate. Il perché sta in testa al file.
     setupFiles: ['tests/unit/_setup.ts'],
+    execArgv: [`--import=data:text/javascript,${encodeURIComponent(GANCIO_REACT_DI_NEXT)}`],
   },
   resolve: {
     alias: {
       '@': path.resolve(__dirname),
+      react: path.join(REACT_DI_NEXT, 'react'),
+      'react-dom': path.join(REACT_DI_NEXT, 'react-dom'),
     },
   },
 });
