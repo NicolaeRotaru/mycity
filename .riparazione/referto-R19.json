@@ -1,6 +1,6 @@
 {
   "sessione": "R19",
-  "aggiornato": "2026-12-05 08:30",
+  "aggiornato": "2026-12-05 08:35",
   "finita": true,
   "testa": "91f898e25cf4415ffc6b7b3fe3b4d2f5c45baecf",
   "verifica": {
@@ -129,6 +129,9 @@
   ],
   "conto": {
     "agenti": 2,
-    "nota": "1 subagente che ripara (modello grande), 1 revisore (sonnet). Spesa letta prima del revisore: 7,24 $ su 20."
-  }
+    "subagenti": 2,
+    "costo_usd": 9.14,
+    "nota": "1 subagente che ripara (modello grande), 1 revisore (sonnet), nessuno fermato. usage.cost_usd letto con get_session (senza id) alla consegna: 9,14 $ su 20."
+  },
+  "costo_usd": 9.14
 }
