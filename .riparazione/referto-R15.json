@@ -1,6 +1,6 @@
 {
   "sessione": "R15",
-  "aggiornato": "2026-12-05 08:20",
+  "aggiornato": "2026-12-05 08:30",
   "finita": true,
   "testa": "1b2d31e82886ac8c96c9dad6f30b6ff3d5cbeea4",
   "verifica": {
@@ -100,10 +100,10 @@
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
-        "esito": "mutanti_rossi",
-        "uscita": 1,
-        "comando": "per ogni mutante: riga cambiata a mano nel file, poi npx vitest run tests/unit/riparazione-r15-contestazione-fattorino.test.ts --reporter=dot (uscita 1, ROSSA), poi git checkout -- <file>; sul codice di oggi la stessa prova esce 0 (9/9 verdi); albero pulito dopo",
-        "mutanti": [
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base HEAD^ --file lib/stripe/webhook/dispute.ts,lib/stripe/payout.ts --prove tests/unit/riparazione-r15-contestazione-fattorino.test.ts --json — su un worktree di prova staccato dalla testa 1b2d31e82886ac8c96c9dad6f30b6ff3d5cbeea4, con due commit locali mai spinti: «mutante» (dispute.ts: `const fattorinoGiaStornato = false;` al posto del controllo; payout.ts: reverseRiderTransfer senza idempotencyKey, `{}` come terzo argomento di createReversal) e sopra «correzione rimessa» (i due file tornati come sulla testa). La macchina ha rimesso ognuno dei due file del mutante: prova rossa sul comportamento, poi di nuovo verde.",
+        "mutanti_a_mano": [
           {
             "m": "dispute.ts:246 fattorinoGiaStornato = false",
             "esito": "ROSSA 3/9 (al fattorino [150,150])"
@@ -132,7 +132,8 @@
             "m": "dispute.ts:420 vittoria senza il filtro REVERSED",
             "esito": "ROSSA 1/9 (tentativo 2)"
           }
-        ]
+        ],
+        "nota": "La voce è solo una prova (codice invariato): la prova rimessa si fa contro i controlli tolti, come nel referto di R12 per le voci di sola prova. Il riparatore aveva già fatto 7 mutanti a mano, tutti rossi."
       },
       "copre_tutta_la_voce": true,
       "cosa_ho_fatto": "Prova nuova con 9 casi: contestazione di metà arrivata due volte (avviso caduto con 500 e ripetuto, oppure created e poi funds_withdrawn) → un solo storno al fattorino di 1,50 €; storno fatto su Stripe ma non scritto (timeout o risposta persa), poi l'avviso ripassa → la chiave restituisce lo stesso storno; un secondo recupero dello stesso importo avviene davvero; vinta → contatore 300→0 e 400→100, rimesso in coda una volta anche con la vittoria ripetuta; persa dopo il recupero → niente storni in più. Codice invariato: ogni controllo tolto a mano rende rossa la prova.",
@@ -283,6 +284,8 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "4 riparatori in parallelo in worktree separati (L1 R15-003, L2 R15-004, L3 R15-002+R15-001, L5 R15-005..008) e 2 revisori fermati prima della fine al freno di spesa (18,84 $ letti con get_session, sopra il 70% di 25 $). Tetto approvato dalla regia: 6."
-  }
+    "nota": "4 riparatori in parallelo in worktree separati (L1 R15-003, L2 R15-004, L3 R15-002+R15-001, L5 R15-005..008) e 2 revisori fermati prima della fine al freno di spesa (18,84 $ letti con get_session, sopra il 70% di 25 $). Tetto approvato dalla regia: 6. Costo letto con get_session (senza id) prima della consegna: 20,85 $ (18,84 $ al momento del freno).",
+    "subagenti": 6
+  },
+  "costo_usd": 20.85
 }
