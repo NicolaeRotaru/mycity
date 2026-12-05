@@ -84,7 +84,7 @@ export type SendEmailInput = {
 export type SendEmailResult =
   | { ok: true; id: string }
   | { ok: false; skipped: true; reason: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; inCoda?: boolean };
 
 /**
  * Wrapper Resend tollerante: se RESEND_API_KEY non e' configurata, NON
@@ -266,9 +266,12 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   logger.error('[email] invio fallito dopo retry', { message: lastErr });
   // R03-002 (giro 2) — In coda solo un rifiuto certo o una rete caduta prima dell'invio. Dopo un
   // timeout no: il giro la rispedirebbe con una chiave nuova, e la stessa email arriverebbe due volte.
-  if (input.rimandaA && tipo === 'transazionale' && !esitoIgnoto) await rimettiInCoda(input, input.rimandaA, lastErr);
+  // Chi legge l'esito (l'avviso agli amministratori) deve sapere se il messaggio è davvero in coda:
+  // `inCoda` vale solo quando la riga in email_queue è stata scritta.
+  let inCoda = false;
+  if (input.rimandaA && tipo === 'transazionale' && !esitoIgnoto) inCoda = await rimettiInCoda(input, input.rimandaA, lastErr);
   else if (input.rimandaA && esitoIgnoto) logger.warn('[email] esito ignoto dopo il timeout: non si rimette in coda', { subject: input.subject });
-  return { ok: false, error: lastErr };
+  return inCoda ? { ok: false, error: lastErr, inCoda: true } : { ok: false, error: lastErr };
 }
 
 const TIMEOUT_INVIO = 'invio email oltre i 10 secondi';
@@ -298,8 +301,9 @@ const POSTA_RIMANDATA = 'posta_rimandata';
  * 27/11/2026 (R03-002) — Mette in `email_queue` un messaggio di servizio che non è partito (vedi
  * `rimandaA`). Il destinatario è l'account: la coda legge l'indirizzo al momento di spedire, come per
  * le altre righe. Non lancia mai: chi spedisce è il webhook di Stripe o la creazione di un ordine.
+ * Risponde se la riga è entrata davvero.
  */
-async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: string): Promise<void> {
+async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: string): Promise<boolean> {
   try {
     const { getAdminSupabase } = await import('@/lib/supabase/server');
     const { error } = await getAdminSupabase().from('email_queue').insert({
@@ -316,11 +320,13 @@ async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: stri
     });
     if (error) throw new Error(error.message);
     logger.warn('[email] invio fallito: messaggio rimesso in coda, lo riprova il giro send-emails', { subject: input.subject });
+    return true;
   } catch (err) {
     logger.error('[email] invio fallito e messaggio NON rimesso in coda', {
       subject: input.subject,
       message: err instanceof Error ? err.message : String(err),
     });
+    return false;
   }
 }
 

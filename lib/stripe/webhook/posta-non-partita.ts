@@ -55,8 +55,8 @@ export async function avvisaSeLaPostaNonParte(
         (dati.orderId ? ` (ordine #${String(dati.orderId).slice(0, 8)})` : '') +
         `: il servizio di posta ha risposto «${errore.slice(0, 120)}». ` +
         // 2/12/2026 (ondata 2) — Se l'esito dice che è in coda, non si chiede un avviso a mano: il
-        // negozio lo riceverebbe due volte. Senza `inCoda` (oggi lib/email/client.ts non lo dice
-        // ancora sui rifiuti di Resend) resta la richiesta di avvisare: meglio due avvisi che nessuno.
+        // negozio lo riceverebbe due volte. Sui rifiuti di Resend lib/email/client.ts mette `inCoda`
+        // solo dopo aver scritto davvero la riga in email_queue; senza, resta la richiesta di avvisare.
         (e.inCoda === true ? IN_CODA : 'Avvisa tu il destinatario.'),
       dati.orderId ? `/admin/orders` : '/admin',
       { unaVoltaPer: `posta-non-partita:${cosa}:${riferimento}` },
