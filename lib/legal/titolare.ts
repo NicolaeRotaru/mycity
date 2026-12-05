@@ -462,31 +462,18 @@ export function ilModuloArrivaSenzaDatabase(): boolean {
   // 5/11/2026 — Il mittente si chiede a `env.resendFrom()`, la stessa regola di
   // `sendEmail` (fuori rete ripiega e spedisce): prima qui si rileggeva
   // process.env e le due copie potevano dire cose diverse.
-  const supporto = casellaDelSupporto();
+  const supporto = process.env.SUPPORT_EMAIL?.trim() ?? '';
   const chiave = process.env.RESEND_API_KEY?.trim() ?? '';
   const mittente = env.resendFrom()?.trim() ?? '';
   if (!supporto || !chiave || !mittente) return false;
-  // Il mittente non deve stare fuori dal dominio dei contatti.
-  return mittenteFuoriDominio(mittente, dominioDeiContatti()) === null;
-}
-
-/**
- * La casella del supporto (SUPPORT_EMAIL) a cui il modulo dei contatti inoltra, giudicata
- * in un posto solo: la usano sia la porta qui sopra sia il modulo (app/api/contact/route.ts).
- * R19-002 — prima il modulo inoltrava a qualunque indirizzo e la porta pretendeva il dominio
- * dei contatti: con SUPPORT_EMAIL altrove la porta diceva «nessun canale» e il modulo spediva.
- * null se manca o se sta fuori dal dominio dei contatti (o da un suo sottodominio).
- */
-export function casellaDelSupporto(): string | null {
-  const supporto = process.env.SUPPORT_EMAIL?.trim() ?? '';
-  if (!supporto) return null;
-  // 5/11/2026 — Non basta che la variabile ci sia: con SUPPORT_EMAIL su un
+  // 5/11/2026 — Non basta che le variabili ci siano: con SUPPORT_EMAIL su un
   // dominio che non è il nostro (support@mycity.it, quello dell'esempio) la
-  // richiesta va dove nessuno legge.
+  // richiesta va dove nessuno legge. Il supporto deve stare sul dominio dei
+  // contatti (o un suo sottodominio) e il mittente non deve esserne fuori.
   const dominio = dominioDeiContatti();
   const dominioSupporto = ripulisciDominio(supporto);
-  if (!dominioSupporto || (dominioSupporto !== dominio && !dominioSupporto.endsWith(`.${dominio}`))) return null;
-  return supporto;
+  if (!dominioSupporto || (dominioSupporto !== dominio && !dominioSupporto.endsWith(`.${dominio}`))) return false;
+  return mittenteFuoriDominio(mittente, dominio) === null;
 }
 
 /**

@@ -13,7 +13,7 @@ import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 // regola sono tre regole, e il giorno in cui va aggiunto un carattere da
 // filtrare due restano indietro senza dirlo a nessuno.
 import { escapeHtml } from '@/lib/html-escape';
-import { casellaDelSupporto, recapitoPrivacy } from '@/lib/legal/titolare';
+import { recapitoPrivacy } from '@/lib/legal/titolare';
 import { indirizzoContatto, mailtoContatto } from '@/lib/contatti-pubblici';
 import { dopoLaRisposta } from '@/lib/api/dopo-la-risposta';
 import { conFilaPerRichiesta } from '@/lib/api/fila-per-richiesta';
@@ -189,9 +189,7 @@ function htmlDelMessaggio(p: Messaggio, utenteId: string | null = null): string 
  * messaggio che non è arrivato a nessuno, è peggio di un errore.
  */
 async function inoltraSenzaDatabase(p: Messaggio, utenteId: string | null): Promise<boolean> {
-  // R19-002 — La casella giudicata come la giudica la porta «Cancella account»
-  // (lib/legal/titolare.ts): solo sul dominio dei contatti, non a qualunque indirizzo.
-  const supporto = casellaDelSupporto();
+  const supporto = process.env.SUPPORT_EMAIL?.trim();
   // 5/11/2026 — Una traccia di chi ha scritto, anche quando il database non c'è.
   logger.warn('[contact] messaggio da inoltrare senza database', { utente: utenteId, oggetto: p.subject });
   if (!supporto) return false;
