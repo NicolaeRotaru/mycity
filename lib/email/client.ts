@@ -329,7 +329,35 @@ async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: stri
       subject: input.subject,
       message: err instanceof Error ? err.message : String(err),
     });
+    await avvisaCheLaCodaNonLHaPreso(input, userId, motivo, err instanceof Error ? err.message : String(err));
     return false;
+  }
+}
+
+/**
+ * 5/12/2026 — SE LA CODA NON PRENDE LA RIGA, LO SA UN AMMINISTRATORE.
+ *
+ * Un messaggio di servizio non partito e rifiutato anche da `email_queue` è perso: nessun giro lo
+ * rimanda, e lo diceva solo una riga nel log. Chi chiama `sendEmail` da un rimborso o da un reso non
+ * avvisa nessuno da sé. Qui parte l'avviso agli amministratori, nella campanella del pannello
+ * (`notifyAdmins`, tabella notifications): non per email, che con la posta che non parte tornerebbe
+ * qui. Non lancia mai.
+ */
+async function avvisaCheLaCodaNonLHaPreso(input: SendEmailInput, userId: string, motivo: string, errore: string): Promise<void> {
+  try {
+    const { notifyAdmins } = await import('@/lib/stripe/webhook/comune');
+    await notifyAdmins(
+      'Email persa: la coda della posta non l\'ha presa',
+      `L'email «${input.subject.slice(0, 120)}» per l'account ${userId} non è partita (${motivo.slice(0, 160)}) ` +
+        `e la coda della posta non l'ha accettata («${errore.slice(0, 120)}»): nessuno la rimanda. Avvisa tu il destinatario.`,
+      '/admin/users',
+      input.idempotencyKey ? { unaVoltaPer: `coda-della-posta:${input.idempotencyKey}` } : {},
+    );
+  } catch (err) {
+    logger.error('[email] avviso agli amministratori della coda rifiutata non partito', {
+      subject: input.subject,
+      message: err instanceof Error ? err.message : String(err),
+    });
   }
 }
 
