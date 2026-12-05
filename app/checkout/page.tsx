@@ -65,6 +65,7 @@ import { merceCheTengoIo, problemiDiDisponibilita, type TentativoAperto } from '
 import { friendlyError, apiErrorMessage } from '@/lib/errors';
 import { leggiJson, messaggioDiRete } from '@/lib/api/leggi-json';
 import { queryKeys } from '@/lib/queries/keys';
+import { prezzoCambiato } from '@/lib/ordini/prezzo-cambiato';
 
 /**
  * 5/11/2026 — Il motivo del blocco nel riepilogo mentre si aspetta la veloce. Era la stessa frase
@@ -335,7 +336,7 @@ export default function CheckoutPage() {
       const prezziCambiati = cart
         .filter((it) => {
           const adesso = priceMap.get(it.id);
-          return adesso != null && Math.abs(adesso - it.price) >= 0.01;
+          return adesso != null && prezzoCambiato(it.price, adesso);
         })
         .map((it) => ({ id: it.id, name: it.name, prima: it.price, adesso: priceMap.get(it.id) as number }));
 
