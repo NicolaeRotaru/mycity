@@ -1,13 +1,13 @@
 {
   "sessione": "R17",
-  "aggiornato": "2026-12-05 08:05",
+  "aggiornato": "2026-12-05 08:25",
   "finita": true,
-  "testa": "f8371357b99fcb2dabae2af28b9b2f8442b520a0",
+  "testa": "348140b0e95263b031719bc5129832ad0b210f32",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "f8371357b99fcb2dabae2af28b9b2f8442b520a0",
-    "nota": "typecheck e lint verdi (0 errori, 57 avvisi già presenti); test: 2866 file passati, 1 saltato; 17603 prove passate, 2 saltate. Uscita 0."
+    "testa": "348140b0e95263b031719bc5129832ad0b210f32",
+    "nota": "Dopo l annullamento di R17-003: typecheck e lint verdi (0 errori, 57 avvisi già presenti); test: 2865 file passati, 1 saltato; 17599 prove passate, 2 saltate. Uscita 0."
   },
   "voci": [
     {
@@ -28,27 +28,22 @@
     {
       "id": "R17-003",
       "chiave": "immagini-media|next.config.js ammette ancora le immagini di placehold.co, che il sito non usa più",
-      "esito": "riparato",
-      "commit": "baa478c5d045ad0ae2b4ca3e2961b72d7e9160f0",
-      "file_toccati": [
-        "next.config.js",
-        "lib/indirizzo-immagine-ammesso.ts",
-        "tests/unit/l-indirizzo-che-il-sito-non-sa-mostrare-lo-dice-subito.test.ts",
-        "tests/unit/riparazione-r17-immagini.test.ts"
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/l-indirizzo-che-il-sito-non-sa-mostrare-lo-dice-subito.test.ts",
+          "modifica": "Riga 72: il titolo «gli altri tre domini ammessi passano» diventa «gli altri due domini ammessi passano». Nell'elenco degli indirizzi che devono passare (righe 72-79) togliere la riga 'https://placehold.co/600x400.png',. È una prova comune: serve la firma di Nicola per l'eccezione «prove_comuni». La modifica va fatta insieme alle due qui sotto, nei file di R17, perché la prova lega le due liste."
+        },
+        {
+          "file": "next.config.js",
+          "modifica": "(file di R17, da cambiare insieme alla prova) riga 51: togliere { protocol: 'https', hostname: 'placehold.co' }, da images.remotePatterns."
+        },
+        {
+          "file": "lib/indirizzo-immagine-ammesso.ts",
+          "modifica": "(file di R17, da cambiare insieme alla prova) riga 34: togliere 'placehold.co', da HOST_IMMAGINI_AMMESSI; riga 7: «solo da quattro domini» diventa «solo da tre domini»."
+        }
       ],
-      "prova_file": [
-        "tests/unit/riparazione-r17-immagini.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r17-immagini.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base baa478c5d045ad0ae2b4ca3e2961b72d7e9160f0^ --file next.config.js,lib/indirizzo-immagine-ammesso.ts --prove tests/unit/riparazione-r17-immagini.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Tolto placehold.co dai remotePatterns di next.config.js e da HOST_IMMAGINI_AMMESSI («quattro domini» → «tre domini»). Nella prova esistente, che importa lib/indirizzo-immagine-ammesso.ts e legge next.config.js per nome, tolto l'indirizzo placehold.co e il titolo è diventato «gli altri due». La prova nuova carica il next.config vero e la lista della casa: placehold.co non passa più, i tre domini legittimi sì. Grep prima: né il codice che gira né il seed usano più placehold.co.",
+      "nota": "Il lavoro è fatto e provato nel commit baa478c5d045ad0ae2b4ca3e2961b72d7e9160f0, che resta nella storia di questo ramo. Lì c'erano le tre modifiche qui sopra e la prova nuova tests/unit/riparazione-r17-immagini.test.ts (placehold.co non passa, i tre domini legittimi sì). La prova rimessa reggeva (uscita 0) e il revisore aveva confermato. È stato annullato con il commit «R17-003 annullato…» perché la firma di Nicola per toccare la prova comune non è arrivata prima della consegna. Se Nicola firma, la voce rientra senza rifare niente: git revert del commit di annullamento, oppure git cherry-pick baa478c5d045ad0ae2b4ca3e2961b72d7e9160f0. Diff di baa478c sui tre file: next.config.js @@ -48,7 +48,6 @@ -      { protocol: 'https', hostname: 'placehold.co' }, · lib/indirizzo-immagine-ammesso.ts @@ -4,7 +4,7 @@ - * solo da quattro domini. … + * solo da tre domini. … e @@ -31,7 +31,6 @@ -  'placehold.co', · prova comune @@ -69,10 +69,9 @@ -  it('gli altri tre domini ammessi passano', () => { +  it('gli altri due domini ammessi passano', () => { e -      'https://placehold.co/600x400.png',",
       "verificato_da": "revisore (subagente diverso): prova R17 e 15 file di prova sulle immagini verdi (207 casi); rimesso placehold.co in un posto solo, prima solo in next.config.js poi solo in lib/indirizzo-immagine-ammesso.ts: la prova nuova cade ogni volta (2 casi su 4); nessun componente, seed o fixture carica più placehold.co."
     },
     {
@@ -108,12 +103,12 @@
     }
   ],
   "domande_per_nicola": [
-    "R17-003: la modifica alla prova comune tests/unit/l-indirizzo-che-il-sito-non-sa-mostrare-lo-dice-subito.test.ts (tolto l'indirizzo placehold.co dagli indirizzi che devono passare, titolo «gli altri due») chiede la tua firma per l'eccezione «prove_comuni», già chiesta dalla regia. Senza firma la regia annulla il commit e la voce torna serve_file_altrui con questa modifica."
+    "R17-003: firmi l'eccezione «prove_comuni» per tests/unit/l-indirizzo-che-il-sito-non-sa-mostrare-lo-dice-subito.test.ts? (togliere l'indirizzo placehold.co dagli indirizzi che devono passare e cambiare il titolo in «gli altri due»). Con la firma, la voce rientra dal commit baa478c già provato."
   ],
   "conto": {
     "agenti": 2,
-    "nota": "1 riparatore (lotto unico, modello grande) + 1 revisore (modello grande); costo letto con get_session prima della consegna: 10,21 $",
+    "nota": "1 riparatore (lotto unico, modello grande) + 1 revisore (modello grande); costo letto con get_session prima della consegna: 11,18 $",
     "subagenti": 2
   },
-  "costo_usd": 10.21
+  "costo_usd": 11.18
 }
