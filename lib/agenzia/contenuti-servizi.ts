@@ -11,13 +11,11 @@
  * preventivo ha già (nome, tipo di attività, giorno): la pagina disegna, non decide.
  *
  * Onestà (regola d'oro): sono ESEMPI e BOZZE, e la pagina lo dice. Niente prezzi, sconti o
- * numeri inventati dentro i post; l'indirizzo del sito è quello che il sito nuovo avrà davvero
- * (mai un «.it» da comprare: R10-001); i post veri li preparerà il flusso n8n quando Nicola lo collega.
+ * numeri inventati dentro i post; l'indirizzo del sito è un suggerimento da verificare; i
+ * post veri li preparerà il flusso n8n quando Nicola lo collega.
  */
 
-import { slugify } from '@/lib/store-site';
 import type { TipoAttivita } from './tipi-attivita';
-import { eUnAttivitaDiProva, eUnHostDiUnSitoCliente, SUFFISSO_VERCEL } from './sito-finito/dominio';
 import { datoDi, prodottiTipici, senzaValuta, valoreConfermato, vociSenzaPrezzo, type SchedaCliente } from './scheda-cliente';
 
 /*
@@ -42,13 +40,10 @@ export type SezioneSito = {
 };
 
 export type BozzaSito = {
-  /**
-   * L'indirizzo che il sito nuovo prova per primo: «pane-quotidiano.vercel.app». Quello esatto si sceglie quando è
-   * pronto. `null` quando il primo indirizzo dipende dalle cifre del negozio o il sito resta su /sito/… di MyCity.
-   */
-  indirizzo: string | null;
-  /** Il sito che il locale ha già (dalla scheda di n8n, confermato): resta com'è, il sito nuovo non va lì. */
-  sitoCheHaiGia: string | null;
+  /** Un indirizzo suggerito, da verificare se è libero: «panequotidiano.it». */
+  indirizzo: string;
+  /** Vero se l'indirizzo è quello del sito che il locale ha già (dalla scheda di n8n). */
+  indirizzoEsistente?: boolean;
   nome: string;
   sottotitolo: string;
   /** Il pulsante principale della pagina: porta alla vetrina MyCity. */
@@ -74,21 +69,15 @@ const INVITO: Record<TipoAttivita, string> = {
   altro: 'Scopri di più',
 };
 
-/**
- * «Pane Quotidiano» → «pane-quotidiano.vercel.app»: il primo indirizzo che il sito pronto prova, con la regola di
- * `candidatiDelDominio` (sito-finito/dominio.ts). Se quel nome è già preso si passa a «-piacenza» o alle cifre del
- * negozio, e senza la chiave di Vercel il sito resta su /sito/… di MyCity. Mai un «.it»: nessun pezzo del codice
- * compra un dominio (R10-001).
- *
- * `null` quando il primo indirizzo non si sa prima: un nome vuoto, senza lettere latine o che somiglia al marketplace
- * («MyCity Bar») parte dalle cifre del negozio, e un'attività «PROVA…» resta sempre su /sito/… di MyCity. Lì la bozza
- * non inventa un indirizzo col nome del locale.
- */
-export function indirizzoSuggerito(nome: string): string | null {
-  if (eUnAttivitaDiProva(nome)) return null;
-  const base = slugify(nome).slice(0, 40).replace(/-+$/, '');
-  const primo = `${base}${SUFFISSO_VERCEL}`;
-  return base && eUnHostDiUnSitoCliente(primo) ? primo : null;
+/** «Pane Quotidiano» → «panequotidiano.it». Solo lettere e cifre, senza accenti. */
+export function indirizzoSuggerito(nome: string): string {
+  const base = nome
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 40);
+  return `${base || 'latuaattivita'}.it`;
 }
 
 const elencoUmano = (voci: string[]) =>
@@ -106,7 +95,7 @@ function dominioDi(url: string | null | undefined): string | null {
 
 export function bozzaSito(nome: string, tipo: TipoAttivita, scheda?: SchedaCliente | null): BozzaSito {
   const n = nome.trim() || 'La tua attività';
-  // «Il sito che hai già» è una frase che afferma: solo col sito confermato.
+  // «È l'indirizzo del sito che hai già» è una frase che afferma: solo col sito confermato.
   const dominio = dominioDi(valoreConfermato(scheda, 'sito_ufficiale'));
   const prodotti = prodottiTipici(scheda, 5);
   const menu = datoDi(scheda, 'menu_testo');
@@ -142,9 +131,8 @@ export function bozzaSito(nome: string, tipo: TipoAttivita, scheda?: SchedaClien
     : { titolo: 'Contatti', testo: 'Telefono, WhatsApp e i tuoi social, a un tocco dal telefono del cliente.' };
 
   return {
-    // Col nome vero, non con «La tua attività»: un nome vuoto non ha un indirizzo col nome.
-    indirizzo: indirizzoSuggerito(nome),
-    sitoCheHaiGia: dominio,
+    indirizzo: dominio ?? indirizzoSuggerito(n),
+    indirizzoEsistente: Boolean(dominio),
     nome: n,
     sottotitolo: SOTTOTITOLO[tipo],
     invito: prenota && tipo !== 'negozio' ? 'Prenota' : INVITO[tipo],
