@@ -396,25 +396,7 @@ async function contenutoAncoraOnline(
     }
     return null;
   }
-  // 05/12/2026 (R16-001) — Un messaggio della chat si toglie NASCONDENDOLO (nascosto_il, migrazione
-  // nuova): «rimosso» parte quando è nascosto o non c'è più. Senza la colonna non si è potuto
-  // nascondere, quindi non parte; una lettura caduta si ferma, come sopra.
-  // Si legge la riga intera: così la lettura non cade quando la colonna manca, e che manchi si vede
-  // dalla riga stessa (nessuna query chiede una colonna che il database non ha ancora).
-  if (s.tipo === 'messaggio') {
-    const { data: m, error: e } = await admin.from('messages').select('*').eq('id', s.oggetto_id).maybeSingle();
-    if (e) return NON_VERIFICATO;
-    if (!m) return null;
-    const riga = m as unknown as Record<string, unknown>;
-    if (!('nascosto_il' in riga)) {
-      return 'Per togliere un messaggio serve prima una modifica al database: l\'esito «rimosso» non può partire.';
-    }
-    if (!riga.nascosto_il) {
-      return 'Il messaggio è ancora visibile nella chat: nascondilo prima di comunicare «rimosso».';
-    }
-    return null;
-  }
-  // Un tipo che da qui non si sa togliere: «rimosso» non parte.
+  // Un messaggio della chat non ha ancora un modo di essere nascosto: serve una colonna sua.
   return 'Questo tipo di contenuto non si toglie da qui: l\'esito «rimosso» non può partire.';
 }
 

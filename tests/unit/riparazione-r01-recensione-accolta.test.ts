@@ -83,11 +83,8 @@ describe('R01-007 · la recensione segnalata come falsa', () => {
     expect(comunicate).toEqual([]);
   });
 
-  // R16-001 (05/12/2026): un messaggio adesso si nasconde (nascosto_il). Finché è visibile resta fermo.
-  it('un messaggio accolto resta fermo finché è visibile nella chat', async () => {
+  it('un messaggio accolto resta fermo: da qui non si toglie', async () => {
     db.segnalazione = { stato: 'accolta', tipo: 'messaggio', oggetto_id: 'm-1' };
-    db.tabelle.messages = { id: 'm-1', nascosto_il: null };
     expect((await chiama()).status).toBe(409);
-    expect(comunicate).toEqual([]);
   });
 });

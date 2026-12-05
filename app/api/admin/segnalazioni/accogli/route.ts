@@ -105,58 +105,6 @@ async function nascondiORimetti(
   return NextResponse.json({ ok: true, recensione: recensioneId, giaAssente: true }, { status: 200 });
 }
 
-/**
- * 05/12/2026 (R16-001) — UN MESSAGGIO ACCOLTO SI NASCONDE, NON SI CANCELLA.
- *
- * Da qui un messaggio della chat non si poteva togliere: la segnalazione restava senza decisione.
- * Adesso la riga resta nel database con nascosto_il, nascosto_da e il motivo: la regola di lettura
- * (migrazione nuova) lo toglie ai due della conversazione e lascia vederlo allo staff. Senza la
- * migrazione non si nasconde niente e lo si dice. Come per le recensioni, si scrive solo dove
- * nascosto_il è ancora vuoto: un secondo «Accolta» non riscrive il quando e il chi. Zero righe
- * toccate: o è già nascosto, o non c'è più; in tutti e due i casi dalla chat è già fuori e la
- * decisione si può registrare.
- */
-const COLONNE_NASCOSTO = ['nascosto_il', 'nascosto_da', 'motivo_nascosto'] as const;
-const SERVE_LA_MIGRAZIONE_MESSAGGIO =
-  'Per nascondere un messaggio serve prima una modifica al database. Finché non c\'è, il messaggio resta visibile.';
-
-async function nascondiMessaggio(
-  admin: ReturnType<typeof getAdminSupabase>,
-  messaggioId: string,
-  adminId: string,
-  motivo: string | undefined,
-): Promise<NextResponse> {
-  const patch = { nascosto_il: new Date().toISOString(), nascosto_da: adminId, motivo_nascosto: motivo || 'Segnalazione accolta dallo staff' };
-  const { data, error } = await admin
-    .from('messages')
-    // Le colonne arrivano con la migrazione nuova: i tipi generati del database non le conoscono ancora
-    // (per questo il filtro «is null» si scrive con .filter: senza la colonna la scrittura cade, e qui
-    // sotto si risponde che serve la migrazione).
-    .update(patch as never)
-    .eq('id', messaggioId)
-    .filter('nascosto_il', 'is', null)
-    .select('id');
-  if (error && colonnaNonTrovata(error, COLONNE_NASCOSTO)) {
-    logger.warn('[segnalazioni] messaggio non nascosto: manca la migrazione', { messaggio: messaggioId });
-    return NextResponse.json(
-      { ok: false, error: { code: 'MIGRAZIONE_MANCANTE', message: SERVE_LA_MIGRAZIONE_MESSAGGIO } },
-      { status: 409 },
-    );
-  }
-  if (error) {
-    logger.error('[segnalazioni] messaggio non nascosto', { messaggio: messaggioId, error: error.message });
-    return ApiErrors.internal('Non sono riuscito a nascondere il messaggio');
-  }
-  if (!data || data.length === 0) {
-    // Nessuna riga toccata: o è già nascosto (niente nuova data, niente nuovo «chi»), o non c'è più.
-    const { data: esiste } = await admin.from('messages').select('id').eq('id', messaggioId).maybeSingle();
-    if (esiste) return NextResponse.json({ ok: true, messaggio: messaggioId, nascosto: true, giaNascosto: true }, { status: 200 });
-    return NextResponse.json({ ok: true, messaggio: messaggioId, giaAssente: true }, { status: 200 });
-  }
-  logger.info('[segnalazioni] messaggio nascosto', { messaggio: messaggioId, admin: adminId });
-  return NextResponse.json({ ok: true, messaggio: messaggioId, nascosto: true }, { status: 200 });
-}
-
 export const POST = withAdminAuth(async ({ user, req }): Promise<NextResponse> => {
   let corpo;
   try {
@@ -180,11 +128,8 @@ export const POST = withAdminAuth(async ({ user, req }): Promise<NextResponse> =
   if (corpo.azione === 'rimetti') {
     return ApiErrors.conflict('Da qui si rimette visibile solo una recensione.');
   }
-  if (s.tipo === 'messaggio') {
-    return nascondiMessaggio(admin, s.oggetto_id, user.id, corpo.motivo);
-  }
   if (s.tipo !== 'prodotto') {
-    return ApiErrors.conflict('Da qui si tolgono solo i prodotti, le recensioni e i messaggi.');
+    return ApiErrors.conflict('Da qui si tolgono solo i prodotti e le recensioni.');
   }
 
   // 28/11/2026 (R01-010, onda 2) — IL VENDITORE LO RIMETTEVA IN VENDITA DA SOLO. La bozza da sola non
