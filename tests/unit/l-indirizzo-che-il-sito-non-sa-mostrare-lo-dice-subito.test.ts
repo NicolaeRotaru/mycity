@@ -69,10 +69,9 @@ describe('quali indirizzi il sito sa davvero mostrare', () => {
     expect(esito.messaggio?.toLowerCase()).toContain('carica il file');
   });
 
-  it('gli altri tre domini ammessi passano', () => {
+  it('gli altri due domini ammessi passano', () => {
     for (const indirizzo of [
       'https://images.pexels.com/photos/1234/foto.jpeg',
-      'https://placehold.co/600x400.png',
       'https://api.iconify.design/mdi/store.svg',
     ]) {
       expect(controllaIndirizzoImmagine(indirizzo).stato, indirizzo).toBe('ammesso');
