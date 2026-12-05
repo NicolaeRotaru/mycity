@@ -4,7 +4,7 @@
  * ── Il difetto che questo file chiude (8/9/2026) ─────────────────────────────────────────────
  * Il campo immagine dell'amministrazione (`components/ImageUrlField.tsx`) invita a incollare un
  * indirizzo qualsiasi: «oppure incolla un URL https://…». Ma il sito le immagini le sa mostrare
- * solo da tre domini. Un indirizzo fuori elenco veniva accettato in silenzio, salvato, e la
+ * solo da quattro domini. Un indirizzo fuori elenco veniva accettato in silenzio, salvato, e la
  * copertina restava un buco bianco sulla home e sulla pagina eventi. Nessuno diceva perché.
  *
  * ── Perché non bastava riparare il campo ─────────────────────────────────────────────────────
@@ -31,6 +31,7 @@
  */
 export const HOST_IMMAGINI_AMMESSI = [
   '*.supabase.co',
+  'placehold.co',
   'api.iconify.design',
   'images.pexels.com',
 ] as const;
