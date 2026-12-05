@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { ArrowLeftRight, ChevronDown, UserPlus } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { fondiCarrelli, getCart, type CartItem } from '@/lib/cart';
@@ -142,7 +142,9 @@ export default function CambiaAccount({
   useEffect(() => {
     if (nessunAltro) setFinestra(false);
   }, [nessunAltro]);
-  const appenaAperta = () => Date.now() - apertaIl.current < ATTESA_DOPO_APERTURA_MS;
+  // L'attesa vale per il dito e il mouse (`detail` 1 o più): un clic dato con la tastiera (Invio, spazio) ha
+  // `detail` 0, non è un doppio tocco, e deve valere subito.
+  const appenaAperta = (e: MouseEvent) => e.detail > 0 && Date.now() - apertaIl.current < ATTESA_DOPO_APERTURA_MS;
   function apriOChiudi() {
     if (!finestra) {
       apertaIl.current = Date.now();
@@ -165,8 +167,8 @@ export default function CambiaAccount({
     if (contenitore) contenitore.scrollTop += scarto;
   }, [finestra]);
 
-  async function passa(a: AccountSalvato) {
-    if (appenaAperta()) return;
+  async function passa(a: AccountSalvato, e: MouseEvent) {
+    if (appenaAperta(e)) return;
     setAvviso(null);
     setInCorso(a.id);
     const esito = await cambiaAccount(a.id, mondo).catch(() => ({ ok: false as const, motivo: 'rete' as const, email: a.email }));
@@ -184,8 +186,8 @@ export default function CambiaAccount({
     );
   }
 
-  async function aggiungi() {
-    if (appenaAperta()) return;
+  async function aggiungi(e: MouseEvent) {
+    if (appenaAperta(e)) return;
     setInCorso('aggiungi');
     // Carrello e bozze di chi c'è si mettono da parte: il nuovo account parte pulito (collaudo del 25/11).
     const dove = await preparaAggiunta(mondo).catch(() => '/sign-in?aggiungi=1');
@@ -258,7 +260,7 @@ export default function CambiaAccount({
                 <button
                   key={a.id}
                   type="button"
-                  onClick={() => passa(a)}
+                  onClick={(e) => passa(a, e)}
                   disabled={inCorso !== null}
                   aria-label={`Passa all’account ${etichetta(a)}${a.email && a.nome ? ` (${a.email})` : ''}`}
                   className={voceInFinestra}
