@@ -265,6 +265,7 @@ export default function SellerAnalyticsPage() {
     // 5/12/2026 — Le due schede anche qui: con l'andamento che non si legge, l'analisi di mercato resta a un tocco.
     return (
       <>
+      <SellerPageTitle eyebrow="Consigli" title="Analisi" sub="Andamento delle vendite e prodotti migliori" />
       <SchedeDellAnalisi attiva="vendite" />
       <ErrorState
         title="Non sono riuscito a leggere l'andamento del negozio"
