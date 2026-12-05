@@ -169,7 +169,7 @@ describe('cosa ricevi, già pronto dentro il servizio', () => {
     stato.slug = 'sito-web';
     const r = await monta(ServizioDelPreventivoPage);
     expect(r.textContent).toContain('La bozza del tuo sito');
-    expect(r.textContent).toContain('barroma.it');
+    expect(r.textContent).toContain('bar-roma.vercel.app');
     expect(r.querySelector('[aria-label="La bozza del tuo sito"]')?.textContent).toContain('Bar Roma');
     expect(r.textContent).toContain('Chi siamo');
   });

@@ -4,9 +4,11 @@ import { TIPI_ATTIVITA } from '@/lib/agenzia/tipi-attivita';
 
 describe('i contenuti già pronti dei servizi (23/11/2026)', () => {
   it('l indirizzo suggerito toglie accenti, spazi e segni', () => {
-    expect(indirizzoSuggerito('Pane Quotidiano')).toBe('panequotidiano.it');
-    expect(indirizzoSuggerito("Caffè dell'Università")).toBe('caffedelluniversita.it');
-    expect(indirizzoSuggerito('   ')).toBe('latuaattivita.it');
+    // R10-001: l'indirizzo che il sito pronto prova per primo (nome.vercel.app), mai un «.it» da comprare.
+    expect(indirizzoSuggerito('Pane Quotidiano')).toBe('pane-quotidiano.vercel.app');
+    expect(indirizzoSuggerito("Caffè dell'Università")).toBe('caffe-dell-universita.vercel.app');
+    // Un nome vuoto parte dalle cifre del negozio: nessun indirizzo inventato col nome.
+    expect(indirizzoSuggerito('   ')).toBeNull();
   });
 
   it('la bozza del sito porta il nome e quattro sezioni', () => {

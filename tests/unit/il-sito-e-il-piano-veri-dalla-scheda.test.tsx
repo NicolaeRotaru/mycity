@@ -31,14 +31,15 @@ describe('la bozza del sito', () => {
   it('senza scheda è uguale a prima', () => {
     expect(bozzaSito('Ora del Gusto', 'bar', null)).toEqual(bozzaSito('Ora del Gusto', 'bar'));
     const b = bozzaSito('Ora del Gusto', 'bar');
-    expect(b.indirizzo).toBe('oradelgusto.it');
+    expect(b.indirizzo).toBe('ora-del-gusto.vercel.app');
     expect(b.sezioni.every((s) => !s.dalLocale)).toBe(true);
   });
 
   it('con la scheda usa i dati veri del locale', () => {
     const b = bozzaSito('Ora del Gusto', 'bar', PIENA);
-    expect(b.indirizzo).toBe('oradelgusto.example');
-    expect(b.indirizzoEsistente).toBe(true);
+    // R10-001: il sito che ha già resta suo; quello nuovo va sull'indirizzo che gli diamo noi.
+    expect(b.sitoCheHaiGia).toBe('oradelgusto.example');
+    expect(b.indirizzo).toBe('ora-del-gusto.vercel.app');
     const testo = b.sezioni.map((s) => s.testo).join(' ');
     expect(testo).toContain('Via Roma 10, Piacenza');
     expect(testo).toContain('Lun–Sab 7:00–19:30');
@@ -121,8 +122,8 @@ describe('mai prezzi, mai frasi non vere (collaudo del 24/11)', () => {
 
   it('un sito solo proposto non diventa «il sito che hai già»', () => {
     const b = bozzaSito('Ora del Gusto', 'bar', SPORCA);
-    expect(b.indirizzoEsistente).toBe(false);
-    expect(b.indirizzo).toBe('oradelgusto.it');
+    expect(b.sitoCheHaiGia).toBeNull();
+    expect(b.indirizzo).toBe('ora-del-gusto.vercel.app');
   });
 
   it('per il link col codice restano solo i campi confermati, senza l analisi', () => {
@@ -140,6 +141,6 @@ describe('l anteprima nella pagina', () => {
     const html = renderToStaticMarkup(<AnteprimaServizio id="sito_web" nome="Ora del Gusto" tipo="bar" giorno="2026-12-01" scheda={PIENA} />);
     expect(html).toContain('Via Roma 10, Piacenza');
     expect(html).toContain('da confermare');
-    expect(html).toContain('è l’indirizzo del sito che hai già');
+    expect(html).toContain('Il sito che hai già (oradelgusto.example) resta com’è');
   });
 });

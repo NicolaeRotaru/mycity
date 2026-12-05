@@ -75,6 +75,8 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd }: { nome: string; 
   // giorno d'iscrizione a MyCity, che non cambia mai; senza, Mercurio. Vedi lib/armonia e la skill «armonia».
   const firma = firmaDi({ nome: b.nome, data: nascita });
   const ritardi = ritardiDiAccensione(firma.pianeta, b.sezioni.length);
+  // Il sito pronto va su nome.vercel.app solo se il nome è libero e c'è la chiave di Vercel; se no resta su /sito/… di MyCity.
+  const dove = `un indirizzo che ti diamo noi${b.indirizzo ? `, come ${b.indirizzo},` : ''} oppure su una pagina di MyCity. Quello esatto lo vedi quando il sito è pronto.`;
   return (
     <Riquadro
       icona={Globe}
@@ -85,14 +87,14 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd }: { nome: string; 
     >
       {/* 29/11/2026 — `tema-sempre-chiaro`: il sito del cliente non diventa scuro se chi lo guarda ha la modalità notturna (lib/design/tema-notturno.ts). */}
       <div className="tema-sempre-chiaro overflow-hidden rounded-lg border border-cream-300 bg-white shadow-warm-sm" style={tokenCss(firma)} data-armonia-numero={firma.numero}>
-        {/* La barra del browser: l'indirizzo è un suggerimento, da verificare se è libero. */}
+        {/* La barra del browser: l'indirizzo che il sito nuovo prova per primo; quello esatto si sceglie quando è pronto. Se il primo non si sa prima, nessun indirizzo inventato. */}
         <div className="flex items-center gap-2 border-b border-cream-200 bg-cream-100 px-3 py-1.5">
           <span className="flex gap-1" aria-hidden>
             <span className="h-2 w-2 rounded-full bg-cream-300" />
             <span className="h-2 w-2 rounded-full bg-cream-300" />
             <span className="h-2 w-2 rounded-full bg-cream-300" />
           </span>
-          <span className="flex-1 truncate rounded bg-white px-2 py-0.5 font-mono text-[11px] text-ink-600">{b.indirizzo}</span>
+          <span className="flex-1 truncate rounded bg-white px-2 py-0.5 font-mono text-[11px] text-ink-600">{b.indirizzo ?? 'l’indirizzo lo vedi quando il sito è pronto'}</span>
         </div>
         <div className="relative overflow-hidden bg-ink-900 px-4 py-6 text-center text-white">
           <TramaNascosta firma={firma} className="text-cream-100" />
@@ -120,9 +122,9 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd }: { nome: string; 
         </div>
       </div>
       <p className="mt-2 text-xs text-ink-500">
-        {b.indirizzoEsistente
-          ? `${b.indirizzo} è l’indirizzo del sito che hai già: lo teniamo, e il sito nuovo va lì.`
-          : `L’indirizzo ${b.indirizzo} è un suggerimento: prima di comprarlo verifichiamo che sia libero.`}
+        {b.sitoCheHaiGia
+          ? `Il sito che hai già (${b.sitoCheHaiGia}) resta com’è: quello nuovo va online su ${dove}`
+          : `Il sito va online su ${dove}`}
         {bozzaAd
           ? ' Ogni testo lo confermi tu: niente va online senza il tuo sì.'
           : b.sezioni.some((s) => s.dalLocale) && ' I dati del tuo locale li abbiamo trovati in rete: quelli «da confermare» li controlli tu.'}
