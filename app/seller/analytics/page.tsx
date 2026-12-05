@@ -317,7 +317,7 @@ export default function SellerAnalyticsPage() {
         del negozio, non una lettura che non e' riuscita.
       */}
       {analytics.visiteIgnote && (
-        <p className="mb-5 rounded-lg border border-accent-200 bg-accent-50 px-4 py-3 text-[13px] text-ink-700">
+        <p className="mb-5 rounded-lg border border-accent-200 bg-accent-50 px-4 py-3 text-sm text-ink-700">
           Le visite e le recensioni non si sono lette: dove c’è un trattino non vuol dire zero, vuol dire che
           in questo momento non lo so. Ordini e fatturato qui sotto sono giusti.
         </p>
@@ -418,7 +418,7 @@ export default function SellerAnalyticsPage() {
                     style={{ height: `${Math.max((d.value / maxRev) * 100, d.value > 0 ? 6 : 2)}%` }}
                   />
                 </div>
-                <span className="text-[11px] text-ink-500">{d.label}</span>
+                <span className="text-xs text-ink-500">{d.label}</span>
               </div>
             ))}
           </div>
@@ -438,14 +438,14 @@ export default function SellerAnalyticsPage() {
                 const maxViews = analytics.topProducts[0].views || 1;
                 return (
                   <Link key={p.id} href={`/product/${p.id}`} className="flex items-center gap-2.5">
-                    <span className="w-4 text-[13px] font-extrabold text-ink-400">{i + 1}</span>
+                    <span className="w-4 text-sm font-extrabold text-ink-400">{i + 1}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-semibold text-ink-900">{p.name}</p>
+                      <p className="truncate text-sm font-semibold text-ink-900">{p.name}</p>
                       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-cream-200">
                         <span className="block h-full rounded-full bg-olive-500" style={{ width: `${(p.views / maxViews) * 100}%` }} />
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-[13px] font-bold text-ink-700">
+                    <span className="inline-flex items-center gap-1 text-sm font-bold text-ink-700">
                       <Eye size={13} aria-hidden /> {p.views}
                     </span>
                   </Link>
@@ -460,7 +460,7 @@ export default function SellerAnalyticsPage() {
       {analytics.peakHours.length > 0 && (
         <Card variant="bordered" padding="lg" className="mt-5">
           <h2 className="font-serif text-lg font-bold text-ink-900">Ore di punta</h2>
-          <p className="mb-4 text-[13px] text-ink-500">Quando arrivano i tuoi ordini — assicurati di essere pronto e disponibile.</p>
+          <p className="mb-4 text-sm text-ink-500">Quando arrivano i tuoi ordini — assicurati di essere pronto e disponibile.</p>
           <div className="flex h-28 items-end gap-2.5">
             {analytics.peakHours.map((h) => (
               <div key={h.label} className="flex h-full flex-1 flex-col items-center gap-2">
@@ -471,12 +471,12 @@ export default function SellerAnalyticsPage() {
                     style={{ height: `${Math.max(h.pct, 6)}%` }}
                   />
                 </div>
-                <span className="text-[11px] font-semibold text-ink-500">{h.label}</span>
+                <span className="text-xs font-semibold text-ink-500">{h.label}</span>
               </div>
             ))}
           </div>
           {analytics.peakLabel && (
-            <p className="mt-3 inline-flex items-center gap-2 rounded-md bg-olive-50 px-3 py-2.5 text-[13px] text-olive-800">
+            <p className="mt-3 inline-flex items-center gap-2 rounded-md bg-olive-50 px-3 py-2.5 text-sm text-olive-800">
               <Lightbulb size={15} className="text-olive-700" aria-hidden /> Picco tra le <strong>{analytics.peakLabel}</strong>: tieni il negozio online e tieni pronta la merce.
             </p>
           )}
@@ -522,7 +522,7 @@ function InsightCard({ icon: Icon, tone, title, body, ctaLabel, ctaHref }: Insig
         <Icon size={18} className={c.fg} aria-hidden />
       </span>
       <p className="text-sm font-bold text-ink-900">{title}</p>
-      <p className="mb-3 mt-1 text-[13px] leading-snug text-ink-600">{body}</p>
+      <p className="mb-3 mt-1 text-sm leading-snug text-ink-600">{body}</p>
       <Link href={ctaHref} className={`inline-flex rounded-full px-3.5 py-2 text-[13px] font-bold text-white transition-colors ${c.btn}`}>
         {ctaLabel}
       </Link>

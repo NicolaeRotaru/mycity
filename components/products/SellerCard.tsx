@@ -169,7 +169,7 @@ export function SellerCard({
           aria-pressed={seguiPremibile ? seguiAcceso : undefined}
           aria-label={!seguiPremibile ? `Non sono riuscito a sapere se segui ${storeName}` : isFollowing ? `Smetti di seguire ${storeName}` : `Segui ${storeName}`}
           title={!seguiPremibile ? 'Non sono riuscito a leggere questo dato: riprova fra un momento' : undefined}
-          className={`inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-[13px] font-bold transition-colors ${
+          className={`inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-sm font-bold transition-colors ${
             !seguiPremibile
               ? 'cursor-not-allowed border border-cream-200 bg-white text-ink-400'
               : seguiAcceso
@@ -186,7 +186,7 @@ export function SellerCard({
 
         <Link
           href={`/store/${sellerId}`}
-          className="inline-flex items-center justify-center gap-1 rounded-full border border-cream-300 bg-white px-3 py-1.5 text-[13px] font-bold text-primary-700 transition-colors hover:border-primary-300 hover:bg-primary-50"
+          className="inline-flex items-center justify-center gap-1 rounded-full border border-cream-300 bg-white px-3 py-1.5 text-sm font-bold text-primary-700 transition-colors hover:border-primary-300 hover:bg-primary-50"
         >
           Vai al negozio <ArrowRight size={14} strokeWidth={2.4} aria-hidden />
         </Link>

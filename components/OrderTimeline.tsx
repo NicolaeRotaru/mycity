@@ -67,7 +67,7 @@ export default function OrderTimeline(p: Props) {
                 />
               )}
               <span
-                className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                   done
                     ? 'bg-olive-600 text-white'
                     : active

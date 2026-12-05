@@ -418,7 +418,7 @@ export default function AdminFunnelPage() {
           {segments.map(([label, n, tone]) => (
             <span
               key={label}
-              className={`inline-flex items-center gap-2 rounded-full border bg-white px-3 py-1.5 text-[13px] font-semibold ${chipTone[tone]}`}
+              className={`inline-flex items-center gap-2 rounded-full border bg-white px-3 py-1.5 text-sm font-semibold ${chipTone[tone]}`}
             >
               {label}
               <span className="rounded-full bg-cream-100 px-2 py-0.5 text-xs font-bold text-ink-600">{n}</span>

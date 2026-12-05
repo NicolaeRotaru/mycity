@@ -126,8 +126,8 @@ export default function RiderHistoryPage() {
   return (
     <div className="pb-5">
       <div className="px-5 pb-2 pt-4">
-        <h1 className="font-serif text-[26px] font-extrabold text-ink-900">Storico consegne</h1>
-        <p className="mt-0.5 text-[13px] text-ink-500">
+        <h1 className="font-serif text-2xl font-extrabold text-ink-900">Storico consegne</h1>
+        <p className="mt-0.5 text-sm text-ink-500">
           {orders.length} consegne completate · {formatPrice(totalEarned)} guadagnati
         </p>
         {lettura?.troncato && (
@@ -146,8 +146,8 @@ export default function RiderHistoryPage() {
           groups.map((g) => (
             <div key={g.key} className="mb-[18px]">
               <div className="mb-2 flex items-baseline justify-between">
-                <span className="text-[13px] font-bold uppercase tracking-label text-ink-700">{g.label}</span>
-                <span className="text-[13px] font-bold text-olive-700">{formatPrice(g.total)}</span>
+                <span className="text-sm font-bold uppercase tracking-label text-ink-700">{g.label}</span>
+                <span className="text-sm font-bold text-olive-700">{formatPrice(g.total)}</span>
               </div>
               <div className="flex flex-col gap-2">
                 {g.items.map((o) => {
@@ -157,10 +157,10 @@ export default function RiderHistoryPage() {
                         <Check size={16} strokeWidth={2.4} aria-hidden />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-semibold text-ink-900">
+                        <p className="truncate text-sm font-semibold text-ink-900">
                           {o.delivery_city ?? 'Piacenza'}
                         </p>
-                        <p className="text-[11px] text-ink-400">
+                        <p className="text-xs text-ink-400">
                           #{o.id.slice(0, 6).toUpperCase()} · {o.payment_method === 'cod' ? 'Contanti' : 'Carta'}
                         </p>
                       </div>

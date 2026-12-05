@@ -66,13 +66,13 @@ export function IdentitaAccount() {
       ) : (
         <span
           aria-hidden
-          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-500 to-primary-700 text-[17px] font-bold text-white"
+          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-500 to-primary-700 text-lg font-bold text-white"
         >
           {initials}
         </span>
       )}
       <div className="min-w-0">
-        <p className="truncate font-serif text-[15px] font-bold text-ink-900">{name}</p>
+        <p className="truncate font-serif text-base font-bold text-ink-900">{name}</p>
         <p className="truncate text-xs text-ink-500">
           {since ? `Cliente dal ${since}` : email}
         </p>
@@ -140,7 +140,7 @@ export default function AccountSidebar() {
                       {n.label}
                       {count > 0 && (
                         <span
-                          className="ml-auto inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-secondary-600 px-1.5 text-[11px] font-bold leading-none text-white"
+                          className="ml-auto inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-secondary-600 px-1.5 text-xs font-bold leading-none text-white"
                           aria-label={`${count} non lett${count === 1 ? 'a' : 'e'}`}
                         >
                           {count > 99 ? '99+' : count}

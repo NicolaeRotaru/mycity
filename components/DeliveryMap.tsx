@@ -216,7 +216,7 @@ const DeliveryMap = ({ points, className = 'w-full h-72 rounded-lg border z-0', 
     <div className="relative">
       <div ref={divRef} className={className} role="img" aria-label={nomeMappa} />
       {conIlDitoFerma && (
-        <p className="pointer-events-none absolute bottom-2 left-1/2 z-[400] -translate-x-1/2 rounded-full bg-ink-900/75 px-3 py-1 text-[11px] font-semibold text-white" aria-hidden>
+        <p className="pointer-events-none absolute bottom-2 left-1/2 z-[400] -translate-x-1/2 rounded-full bg-ink-900/75 px-3 py-1 text-xs font-semibold text-white" aria-hidden>
           Tocca la mappa per spostarla
         </p>
       )}

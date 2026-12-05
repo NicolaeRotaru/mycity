@@ -217,7 +217,7 @@ export default function HeroSection({ config, ctx }: { config: SectionConfig<'he
               <StoreStoryRing sellerId={store.id} logoUrl={store.store_logo} storeName={store.store_name} />
             ) : (
               <span
-                className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl font-serif text-[28px] font-extrabold text-white"
+                className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl font-serif text-3xl font-extrabold text-white"
                 aria-hidden
               >
                 {initials(store.store_name)}

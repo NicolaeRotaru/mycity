@@ -310,7 +310,7 @@ export default function SearchBar({ className = '', placeholder = 'Cerca prodott
 
       {open && debounced.length < 2 && (
         <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl bg-white p-3 shadow-warm-lg ring-1 ring-ink-100">
-          <p className="px-1 pb-2 text-[11px] font-bold uppercase tracking-wide text-ink-400">Ricerche popolari</p>
+          <p className="px-1 pb-2 text-xs font-bold uppercase tracking-wide text-ink-400">Ricerche popolari</p>
           <div className="flex flex-wrap gap-2">
             {POPULAR.map((term) => (
               <button
@@ -325,7 +325,7 @@ export default function SearchBar({ className = '', placeholder = 'Cerca prodott
           </div>
           {catPiene.length > 0 && (
             <>
-              <p className="px-1 pb-2 pt-3 text-[11px] font-bold uppercase tracking-wide text-ink-400">Sfoglia per categoria</p>
+              <p className="px-1 pb-2 pt-3 text-xs font-bold uppercase tracking-wide text-ink-400">Sfoglia per categoria</p>
               <div className="flex flex-wrap gap-2">
                 {catPiene.slice(0, 8).map((c) => (
                   <Link

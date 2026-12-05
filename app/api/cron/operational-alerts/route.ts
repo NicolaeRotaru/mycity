@@ -450,12 +450,15 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   }
 
   // 6) Consegne in-flight stallate: ASSIGNED ma non ritirato da >30min (consegna orfana)
+  //    I più recenti per primi: gli assegnati fermi da giorni non tengono i dieci posti.
+  //    (Si conta ancora da `ready_at`: l'ora della presa del fattorino nella tabella non c'è.)
   const thirtyMinAgo = new Date(Date.now() - 30 * 60_000).toISOString();
   const { data: stalledAssigned, error: err_stalledAssigned } = await admin
     .from('orders')
     .select('id, ready_at, profiles!orders_rider_id_fkey(full_name)')
     .eq('delivery_status', 'ASSIGNED')
     .lt('ready_at', thirtyMinAgo)
+    .order('ready_at', { ascending: false })
     .limit(10);
   if (err_stalledAssigned) controlliSaltati.push('ordini assegnati e fermi');
   for (const o of stalledAssigned ?? []) {

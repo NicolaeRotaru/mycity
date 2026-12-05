@@ -346,7 +346,7 @@ export default function SellerEarningsPage() {
           <h2 className="flex items-center gap-2 font-serif text-[17px] font-bold text-olive-900">
             <Banknote size={19} className="text-olive-700" aria-hidden /> Contanti alla consegna
           </h2>
-          <p className="mb-3 mt-1 text-[13px] leading-relaxed text-olive-800">
+          <p className="mb-3 mt-1 text-sm leading-relaxed text-olive-800">
             {quandoArrivanoIContanti}
           </p>
           <p className="font-serif text-3xl font-extrabold text-olive-900">
@@ -433,14 +433,14 @@ export default function SellerEarningsPage() {
                   return (
                     <tr key={o.id} className="border-t border-cream-200">
                       {/* R11-013 — sul telefono la data va sotto il numero: la colonna Stato non esce più dallo schermo. */}
-                      <td className="px-3 py-3 font-mono text-[13px] text-ink-700 sm:px-5">
+                      <td className="px-3 py-3 font-mono text-sm text-ink-700 sm:px-5">
                         #{o.id.slice(0, 8)}
-                        <span className="block font-sans text-[11px] text-ink-500">{o.payment_method === 'cod' ? 'Contanti' : 'Carta'}</span>
-                        <span className="block font-sans text-[11px] text-ink-500 sm:hidden">{fmtDate(o.created_at)}</span>
+                        <span className="block font-sans text-xs text-ink-500">{o.payment_method === 'cod' ? 'Contanti' : 'Carta'}</span>
+                        <span className="block font-sans text-xs text-ink-500 sm:hidden">{fmtDate(o.created_at)}</span>
                       </td>
-                      <td className="hidden px-5 py-3 text-[13px] text-ink-500 sm:table-cell">{fmtDate(o.created_at)}</td>
+                      <td className="hidden px-5 py-3 text-sm text-ink-500 sm:table-cell">{fmtDate(o.created_at)}</td>
                       {/* Onda 3 R05-007 — lo stesso netto della torre e del riquadro: meno gli storni (rimborsi, contestazioni). */}
-                      <td className="px-3 py-3 text-right font-serif text-[15px] font-bold text-olive-700 sm:px-5">{formatPrice(nettoDopoStorni(o) / 100)}</td>
+                      <td className="px-3 py-3 text-right font-serif text-base font-bold text-olive-700 sm:px-5">{formatPrice(nettoDopoStorni(o) / 100)}</td>
                       <td className="px-3 py-3 text-right sm:px-5">
                         <span className={`${badge.cls} inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold`}>{badge.label}</span>
                       </td>

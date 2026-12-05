@@ -226,7 +226,7 @@ export default function NotificationsPage() {
   const intestazione = (
     <div>
       <p className="text-xs font-bold uppercase tracking-label text-primary-700">Attività</p>
-      <h1 className="mt-0.5 font-serif text-3xl font-extrabold leading-tight text-ink-900 sm:text-[32px]">
+      <h1 className="mt-0.5 font-serif text-3xl font-extrabold leading-tight text-ink-900 sm:text-3xl">
         Notifiche
       </h1>
       <p className="mt-1 text-sm text-ink-500">Aggiornamenti su ordini, prodotti e novità</p>
@@ -273,7 +273,7 @@ export default function NotificationsPage() {
             type="button"
             onClick={() => markAllRead.mutate(userId)}
             disabled={markAllRead.isPending}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-cream-300 bg-white px-3.5 py-2 text-[13px] font-semibold text-ink-700 transition-colors hover:bg-cream-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-60"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-cream-300 bg-white px-3.5 py-2 text-sm font-semibold text-ink-700 transition-colors hover:bg-cream-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-60"
           >
             <CheckCheck size={15} strokeWidth={2.2} className="text-primary-600" aria-hidden />
             Segna tutte come lette
@@ -356,7 +356,7 @@ export default function NotificationsPage() {
             type="button"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="inline-flex items-center gap-1.5 rounded-full border border-cream-300 bg-white px-4 py-2 text-[13px] font-semibold text-ink-700 transition-colors hover:bg-cream-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-full border border-cream-300 bg-white px-4 py-2 text-sm font-semibold text-ink-700 transition-colors hover:bg-cream-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-60"
           >
             Riprova
           </button>
@@ -368,7 +368,7 @@ export default function NotificationsPage() {
             onClick={() => setElenco((prima) => ({ quante: prima.quante + PER_VOLTA }))}
             disabled={isFetching}
             aria-busy={caricaAltre}
-            className="inline-flex items-center gap-1.5 rounded-full border border-cream-300 bg-white px-4 py-2 text-[13px] font-semibold text-ink-700 transition-colors hover:bg-cream-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-full border border-cream-300 bg-white px-4 py-2 text-sm font-semibold text-ink-700 transition-colors hover:bg-cream-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-60"
           >
             {caricaAltre ? 'Caricamento…' : 'Carica altre'}
           </button>

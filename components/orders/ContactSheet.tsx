@@ -112,7 +112,7 @@ export function ContactSheet({ target, onClose }: { target: ContactTarget; onClo
         {tel ? (
           <a
             href={`tel:${tel}`}
-            className="flex items-center justify-center gap-2 rounded-full bg-primary-700 px-4 py-3.5 text-[15px] font-bold text-white transition-colors hover:bg-primary-800"
+            className="flex items-center justify-center gap-2 rounded-full bg-primary-700 px-4 py-3.5 text-base font-bold text-white transition-colors hover:bg-primary-800"
           >
             <Phone size={17} strokeWidth={2.4} aria-hidden /> Chiama {target.phone}
           </a>

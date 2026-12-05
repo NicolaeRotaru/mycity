@@ -160,7 +160,7 @@ export function Segnala({
         onClick={() => setAperto(true)}
         aria-haspopup="dialog"
         aria-expanded={aperto}
-        className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-500 underline-offset-2 hover:text-ink-800 hover:underline"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-500 underline-offset-2 hover:text-ink-800 hover:underline"
       >
         <Flag size={14} strokeWidth={2.2} aria-hidden /> Segnala questo contenuto
       </button>

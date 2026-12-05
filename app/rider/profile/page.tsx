@@ -264,19 +264,19 @@ export default function RiderProfilePage() {
     <div className="pb-5">
       {/* Hero avatar con gradiente brand */}
       <div className="bg-gradient-to-br from-primary-700 to-secondary-700 px-5 py-6 text-center text-white">
-        <span className="inline-flex h-[72px] w-[72px] items-center justify-center rounded-full border-[3px] border-white/30 bg-white/[0.18] text-[26px] font-extrabold">
+        <span className="inline-flex h-[72px] w-[72px] items-center justify-center rounded-full border-[3px] border-white/30 bg-white/[0.18] text-2xl font-extrabold">
           {initials}
         </span>
-        <p className="mt-3 font-serif text-[22px] font-extrabold">{fullNameStr}</p>
+        <p className="mt-3 font-serif text-2xl font-extrabold">{fullNameStr}</p>
         {heroStats && (heroStats.ratingCount > 0 || heroStats.deliveries > 0) ? (
-          <p className="mt-0.5 inline-flex items-center gap-1.5 text-[13px] text-white/85">
+          <p className="mt-0.5 inline-flex items-center gap-1.5 text-sm text-white/85">
             <Star size={14} className="text-accent-300" fill="currentColor" aria-hidden />
             {heroStats.ratingCount > 0 ? heroStats.avg.toFixed(1).replace('.', ',') : '—'}
             {' · '}
             {heroStats.deliveries} {heroStats.deliveries === 1 ? 'consegna' : 'consegne'}
           </p>
         ) : (
-          <p className="mt-0.5 text-[13px] text-white/85">{profile?.email}</p>
+          <p className="mt-0.5 text-sm text-white/85">{profile?.email}</p>
         )}
       </div>
 
@@ -284,13 +284,13 @@ export default function RiderProfilePage() {
       <div className="grid grid-cols-2 gap-2.5 p-4">
         <div className="rounded-lg border border-cream-300 bg-surface-0 p-3.5">
           <VehicleIcon size={18} className="text-primary-600" aria-hidden />
-          <p className="mt-2 text-[11px] font-bold uppercase tracking-label text-ink-400">Veicolo</p>
+          <p className="mt-2 text-xs font-bold uppercase tracking-label text-ink-400">Veicolo</p>
           <p className="mt-0.5 text-sm font-semibold text-ink-900">{vehicleLabel}</p>
-          {vehiclePlate && <p className="text-[11px] text-ink-500">Targa {vehiclePlate}</p>}
+          {vehiclePlate && <p className="text-xs text-ink-500">Targa {vehiclePlate}</p>}
         </div>
         <div className="rounded-lg border border-cream-300 bg-surface-0 p-3.5">
           <MapPin size={18} className="text-primary-600" aria-hidden />
-          <p className="mt-2 text-[11px] font-bold uppercase tracking-label text-ink-400">Zone base</p>
+          <p className="mt-2 text-xs font-bold uppercase tracking-label text-ink-400">Zone base</p>
           <p className="mt-0.5 text-sm font-semibold text-ink-900">{riderZones.length > 0 ? riderZones.join(' · ') : 'Tutta la città'}</p>
         </div>
       </div>
@@ -309,7 +309,7 @@ export default function RiderProfilePage() {
 
       {/* Dati personali (form esistente) */}
       <div className="px-4 pb-4">
-        <p className="mb-2.5 text-[13px] font-bold uppercase tracking-label text-ink-700">Dati personali</p>
+        <p className="mb-2.5 text-sm font-bold uppercase tracking-label text-ink-700">Dati personali</p>
         <div className="space-y-4 rounded-xl border border-cream-300 bg-surface-0 p-4">
           <Input
             label="Nome e cognome"
@@ -338,7 +338,7 @@ export default function RiderProfilePage() {
 
       {/* Documenti & compliance */}
       <div className="px-4 pb-4">
-        <p className="mb-2.5 text-[13px] font-bold uppercase tracking-label text-ink-700">Documenti & compliance</p>
+        <p className="mb-2.5 text-sm font-bold uppercase tracking-label text-ink-700">Documenti & compliance</p>
         <div className="flex flex-col gap-2">
           {docs.map((d) => {
             const meta = STATUS_META[d.status];
@@ -377,7 +377,7 @@ export default function RiderProfilePage() {
             <Link
               key={href}
               href={href}
-              className="flex items-center gap-3 border-b border-cream-200 px-1 py-3.5 text-[15px] text-ink-800 hover:bg-cream-50"
+              className="flex items-center gap-3 border-b border-cream-200 px-1 py-3.5 text-base text-ink-800 hover:bg-cream-50"
             >
               <Icon size={19} className="shrink-0 text-ink-500" aria-hidden />
               <span className="flex-1">{label}</span>
@@ -391,7 +391,7 @@ export default function RiderProfilePage() {
           <button
             type="button"
             onClick={handleSignOut}
-            className="flex items-center gap-3 px-1 py-3.5 text-left text-[15px] font-medium text-secondary-600 hover:bg-secondary-50"
+            className="flex items-center gap-3 px-1 py-3.5 text-left text-base font-medium text-secondary-600 hover:bg-secondary-50"
           >
             <LogOut size={19} className="shrink-0" aria-hidden />
             <span className="flex-1">Esci</span>

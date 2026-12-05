@@ -68,7 +68,7 @@ export default function OffertaSuMisura({ offerta, fascia, servizi, titolo, comp
               {corta && comprese.filter((x) => x.servizio === s).map((x) => (
                 <li key={x.id} data-proposta={x.id} className="flex items-start gap-1.5 text-sm text-ink-900">
                   <Check size={16} className="mt-0.5 shrink-0 text-olive-700" aria-hidden />
-                  <span>{cosaInFascia(x, fascia)} <span className="text-[11px] text-ink-500">· {x.fonte}</span></span>
+                  <span>{cosaInFascia(x, fascia)} <span className="text-xs text-ink-500">· {x.fonte}</span></span>
                 </li>
               ))}
               {!corta && comprese.filter((x) => x.servizio === s).map((x) => (
@@ -78,7 +78,7 @@ export default function OffertaSuMisura({ offerta, fascia, servizi, titolo, comp
                     <span>{cosaInFascia(x, fascia)}</span>
                   </p>
                   <p className="mt-0.5 pl-[22px] text-xs text-ink-600">{x.perche}</p>
-                  <p className="mt-1 pl-[22px] text-[11px] text-ink-500">fonte: {x.fonte}</p>
+                  <p className="mt-1 pl-[22px] text-xs text-ink-500">fonte: {x.fonte}</p>
                 </li>
               ))}
             </ul>

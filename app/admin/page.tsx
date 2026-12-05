@@ -56,7 +56,7 @@ function HealthTile({
       */}
       <p className="text-2xl font-extrabold leading-none text-ink-900" aria-hidden={value === NON_LETTO || undefined}>{value}</p>
       <p className="mt-1.5 text-xs text-ink-500">{label}</p>
-      {hint && <p className="mt-0.5 text-[11px] text-ink-400">{hint}</p>}
+      {hint && <p className="mt-0.5 text-xs text-ink-400">{hint}</p>}
     </div>
   );
 }
@@ -282,14 +282,14 @@ export default function AdminDashboard() {
           />
         </div>
         {pagamentiNonLetti && !pagamenti && (
-          <div role="alert" className="mt-2.5 flex items-center gap-2 rounded-md border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-[13px] text-accent-900">
+          <div role="alert" className="mt-2.5 flex items-center gap-2 rounded-md border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm text-accent-900">
             <Info size={15} className="shrink-0 text-accent-700" aria-hidden />
             <span>Non riesco a leggere i tentativi di pagamento con carta.</span>
             <button type="button" onClick={() => { void rileggiPagamenti(); }} className="ml-auto font-semibold underline">Riprova</button>
           </div>
         )}
         {pagamentiDaGuardare && (
-          <div className="mt-2.5 flex items-center gap-2 rounded-md border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-[13px] text-accent-900">
+          <div className="mt-2.5 flex items-center gap-2 rounded-md border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm text-accent-900">
             <Info size={15} className="shrink-0 text-accent-700" aria-hidden />
             <span>
               Piu di un pagamento su dieci viene rifiutato
@@ -299,7 +299,7 @@ export default function AdminDashboard() {
           </div>
         )}
         {consegne.avviso && (
-          <div role="status" className="mt-2.5 flex items-center gap-2 rounded-md border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-[13px] text-accent-900">
+          <div role="status" className="mt-2.5 flex items-center gap-2 rounded-md border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm text-accent-900">
             <Info size={15} className="shrink-0 text-accent-700" aria-hidden />
             <span>
               {consegne.avviso}:{' '}
@@ -352,7 +352,7 @@ export default function AdminDashboard() {
         </div>
 
         <div className="bg-white border-2 border-cream-300 rounded-xl p-5 mt-4">
-          <h3 className="font-serif text-[17px] font-bold text-ink-900 mb-3.5">Stato degli ordini</h3>
+          <h3 className="font-serif text-lg font-bold text-ink-900 mb-3.5">Stato degli ordini</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
             {(['NEW','ACCEPTED','READY','ASSIGNED','PICKED_UP','OUT_FOR_DELIVERY','DELIVERED','CANCELED'] as OrderStatus[]).map((s) => {
               const Icon = ORDER_STATUS_ICON[s];

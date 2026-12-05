@@ -52,10 +52,10 @@ export default function BozzeDelSito() {
       <ul className="mt-3 space-y-3">
         {data?.map((r) => (
           <li key={r.id_attivita} className="rounded-xl border border-cream-200 bg-surface-0 p-4">
-            <p className="font-semibold text-ink-900">{r.nome}{r.in_revisione && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">in verifica</span>}</p>
+            <p className="font-semibold text-ink-900">{r.nome}{r.in_revisione && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">in verifica</span>}</p>
             <p className="text-xs text-ink-600">{PERCHE[r.perche]}{r.tipo ? ` · ${r.tipo}` : ''}</p>
             <p className="text-xs text-ink-600">Scheda di n8n: {r.scheda_il ? quando(r.scheda_il) : 'non ancora arrivata'} · ultima bozza: {quando(r.bozza_il)}</p>
-            <p className="mt-1 font-mono text-[11px] text-ink-500">{r.id_attivita}</p>
+            <p className="mt-1 font-mono text-xs text-ink-500">{r.id_attivita}</p>
           </li>
         ))}
       </ul>

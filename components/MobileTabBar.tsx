@@ -139,7 +139,7 @@ export default function MobileTabBar() {
               si sentiva «3 Carrello». Adesso la pallina è muta e accanto c'è il
               pezzo che dice di cosa sono quei tre. */}
           {tab.badge && tab.badge > 0 ? (
-            <span aria-hidden className="absolute -top-1.5 -right-2 bg-primary-600 text-white text-[9px] font-bold rounded-full min-w-[16px] h-[16px] px-1 flex items-center justify-center">
+            <span aria-hidden className="absolute -top-1.5 -right-2 bg-primary-600 text-white text-2xs font-bold rounded-full min-w-[16px] h-[16px] px-1 flex items-center justify-center">
               {tab.badge > 99 ? '99+' : tab.badge}
             </span>
           ) : null}

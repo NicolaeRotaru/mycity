@@ -257,7 +257,7 @@ export default function PaginaAbbonamento() {
                     className="sr-only"
                   />
                   {id === p.consigliato && (
-                    <span className="mb-1 self-start rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">Consigliato</span>
+                    <span className="mb-1 self-start rounded-full bg-olive-700 px-2 py-0.5 text-xs font-bold text-white">Consigliato</span>
                   )}
                   <span id={`fascia-${id}-nome`} className="font-serif text-xl font-bold text-ink-900">{f.nome}</span>
                   <span id={`fascia-${id}-prezzo`} className="text-lg font-semibold text-ink-900">{scriviCanone(p.prezzi[id])}</span>

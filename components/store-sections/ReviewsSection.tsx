@@ -155,7 +155,7 @@ function ReviewItem({ r, accent, userId, giaVotata }: { r: SectionReview; accent
             <strong className="text-sm text-ink-900">{author ?? 'Cliente'}</strong>
             <RatingStars rating={r.rating} size={14} />
             {verified && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-olive-50 px-2 py-0.5 text-[11px] font-bold text-olive-700">
+              <span className="inline-flex items-center gap-1 rounded-full bg-olive-50 px-2 py-0.5 text-xs font-bold text-olive-700">
                 <BadgeCheck size={11} aria-hidden /> Acquisto verificato
               </span>
             )}

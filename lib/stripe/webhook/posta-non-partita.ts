@@ -55,8 +55,8 @@ export async function avvisaSeLaPostaNonParte(
         (dati.orderId ? ` (ordine #${String(dati.orderId).slice(0, 8)})` : '') +
         `: il servizio di posta ha risposto «${errore.slice(0, 120)}». ` +
         // 2/12/2026 (ondata 2) — Se l'esito dice che è in coda, non si chiede un avviso a mano: il
-        // negozio lo riceverebbe due volte. Senza `inCoda` (oggi lib/email/client.ts non lo dice
-        // ancora sui rifiuti di Resend) resta la richiesta di avvisare: meglio due avvisi che nessuno.
+        // negozio lo riceverebbe due volte. Sui rifiuti di Resend lib/email/client.ts mette `inCoda`
+        // solo dopo aver scritto davvero la riga in email_queue; senza, resta la richiesta di avvisare.
         (e.inCoda === true ? IN_CODA : 'Avvisa tu il destinatario.'),
       dati.orderId ? `/admin/orders` : '/admin',
       { unaVoltaPer: `posta-non-partita:${cosa}:${riferimento}` },
@@ -86,10 +86,14 @@ const IN_CODA_FINCHE_LA_POSTA_TORNA =
  * la legge solo sul sito vero e con RESEND_API_KEY o RESEND_FROM nel motivo, cioè proprio quando
  * quella funzione mette il messaggio in coda. Sui rifiuti di Resend non si dice niente: lì la
  * coda dipende dall'esito del timeout, che conosce solo lib/email/client.ts.
+ *
+ * Quando l'esito porta già `inCoda` (vero o falso) lo scrive lib/email/client.ts dopo aver provato
+ * a scrivere la riga in email_queue: comanda quello, e una scrittura fallita non diventa «È in coda».
  */
 export function segnaLaCodaSeLaPostaESpenta<T>(esito: T, rimandaA: string | null | undefined): T {
-  const e = esito as { ok?: unknown; skipped?: unknown } | null | undefined;
+  const e = esito as { ok?: unknown; skipped?: unknown; inCoda?: unknown } | null | undefined;
   if (!rimandaA || !e || typeof e !== 'object' || e.ok !== false || e.skipped !== true) return esito;
+  if (typeof e.inCoda === 'boolean') return esito;
   return { ...e, inCoda: true } as T;
 }
 

@@ -13,7 +13,7 @@ import { cn } from '@/lib/cn';
  * `tracking-label`. L'utility `tracking-wide` sembra la stessa cosa — il token CSS
  * si chiama proprio `--tracking-wide` — ma vale il default di Tailwind, 0,025em:
  * chi la scriveva credeva di usare il token e ne usava un altro. Stessa storia per
- * `text-[10px]`, che è `text-2xs` scritto a mano.
+ * `text-2xs`, che è `text-2xs` scritto a mano.
  */
 
 export type BadgeVariant =

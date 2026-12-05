@@ -72,7 +72,7 @@ function Contenuto() {
     // punti di riferimento della pagina.
     <div className="mx-auto flex min-h-[70vh] max-w-lg flex-col justify-center px-4 py-10">
       <h1 className="font-serif text-2xl font-extrabold text-ink-900">Ancora una cosa</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-700">
+      <p className="mt-3 text-base leading-relaxed text-ink-700">
         Per usare MyCity devi accettare i Termini e l&apos;Informativa privacy. Ci vuole un secondo, e
         ci serve per poterti dire con esattezza, un domani, che cosa avevi accettato e quando.
       </p>
@@ -114,7 +114,7 @@ function Contenuto() {
         </span>
       </label>
       {manca && (
-        <p id="termini-manca-la-spunta" role="alert" className="mt-2 text-[13px] font-semibold text-secondary-600">
+        <p id="termini-manca-la-spunta" role="alert" className="mt-2 text-sm font-semibold text-secondary-600">
           Spunta la casella per continuare.
         </p>
       )}

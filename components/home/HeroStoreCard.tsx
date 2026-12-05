@@ -180,7 +180,7 @@ export default function HeroStoreCard() {
                 </span>
               </div>
             )}
-            <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold bg-ink-900/75 text-white backdrop-blur-sm">
+            <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold bg-ink-900/75 text-white backdrop-blur-sm">
               <span className={`w-1.5 h-1.5 rounded-full ${openNow ? 'bg-olive-400 animate-pulse-soft' : 'bg-ink-300'}`} />
               {scrittaApertura(openNow, Array.isArray(todayIntervals) ? todayIntervals : undefined)}
             </span>
@@ -215,11 +215,11 @@ export default function HeroStoreCard() {
             {/* Badge "Negozio locale" (sempre) + "Consegna oggi" (solo se la cassa
                 può consegnare oggi: consegnaDellaVetrina). */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-primary-50 text-primary-700 px-2 py-0.5 rounded-full ring-1 ring-primary-200">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold bg-primary-50 text-primary-700 px-2 py-0.5 rounded-full ring-1 ring-primary-200">
                 <HomeIcon size={11} strokeWidth={2.4} aria-hidden /> Negozio locale
               </span>
               {deliveryToday && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-olive-50 text-olive-700 px-2 py-0.5 rounded-full ring-1 ring-olive-200">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold bg-olive-50 text-olive-700 px-2 py-0.5 rounded-full ring-1 ring-olive-200">
                   <Truck size={11} strokeWidth={2.4} aria-hidden /> Consegna oggi
                 </span>
               )}
