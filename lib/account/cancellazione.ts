@@ -1291,11 +1291,56 @@ async function avvisaDelContoDaChiudere(admin: Admin, userId: string, conto: str
   }
 }
 
+/**
+ * 5/12/2026 (R15-002) — L'ORDINE ANCORA DA CONSEGNARE TRATTIENE LA CANCELLAZIONE DEL CLIENTE.
+ *
+ * Il passo ② azzera nome, telefono, indirizzo, note e coordinate di consegna su TUTTI gli ordini della
+ * persona (la voce `orders` di TABELLE_CON_DATI_PERSONALI), senza guardare lo stato. Maria chiede di
+ * cancellarsi, nei sette giorni d'attesa ordina il pane per domattina, e alle 5 il giro notturno
+ * svuotava anche quell'ordine e chiudeva l'account: il fattorino aveva il pane e non sapeva più dove
+ * portarlo né chi chiamare. La rotta dell'amministratore faceva lo stesso, subito.
+ *
+ * La regola è quella con cui la migrazione 572 trattiene il negozio: aperto = né consegnato né annullato
+ * (uno stato vuoto vale NEW) e pagato (PAID, PARTIALLY_REFUNDED) o in contanti, che si pagano alla
+ * consegna. Un carrello mai pagato non ferma niente. Finché c'è un ordine così la cancellazione non
+ * comincia nessun passo: è un rinvio, come la cassa del fattorino, e la prima notte dopo la consegna
+ * (o l'annullo) riparte da sola. Se gli ordini non si leggono ci si ferma lo stesso, ma come guasto:
+ * andare avanti alla cieca toglierebbe l'indirizzo proprio all'ordine in strada.
+ */
+const CONSEGNE_CHIUSE: readonly string[] = ['DELIVERED', 'CANCELED'];
+const PAGAMENTI_DI_UN_ORDINE_APERTO: readonly string[] = ['PAID', 'PARTIALLY_REFUNDED'];
+
+type OrdineDelCliente = {
+  delivery_status?: string | null;
+  payment_method?: string | null;
+  payment_status?: string | null;
+};
+
+function ordineDaConsegnare(o: OrdineDelCliente): boolean {
+  return (
+    !CONSEGNE_CHIUSE.includes(o.delivery_status ?? 'NEW') &&
+    (o.payment_method === 'cod' || PAGAMENTI_DI_UN_ORDINE_APERTO.includes(String(o.payment_status ?? '')))
+  );
+}
+
+async function ordiniAncoraDaConsegnare(admin: Admin, userId: string): Promise<{ aperti: number } | { errore: string }> {
+  try {
+    const { data, error } = await admin
+      .from('orders')
+      .select('id, delivery_status, payment_method, payment_status')
+      .eq('user_id', userId);
+    if (error) return { errore: error.message };
+    return { aperti: ((data ?? []) as unknown as OrdineDelCliente[]).filter(ordineDaConsegnare).length };
+  } catch (e) {
+    return { errore: e instanceof Error ? e.message : 'errore' };
+  }
+}
+
 export type EsitoCancellazione = {
   ok: boolean;
   errore?: string;
   /** Perché non si è fatto, quando la ragione non è un guasto ma una regola. */
-  motivo?: 'cassa_da_versare';
+  motivo?: 'cassa_da_versare' | 'ordini_aperti_del_cliente';
   /**
    * 13/11/2026 (R14-007, R14-015) — L'account l'aveva già chiuso un'altra
    * cancellazione partita insieme a questa: la promessa è mantenuta, ma il passo
@@ -1401,6 +1446,32 @@ export async function cancellaAccount(
       });
     }
     return { ok: false, motivo, errore: cassa.motivo, fileRimossi: 0, erroriFile: [] };
+  }
+
+  // ①bis R15-002 — L'ordine ancora da consegnare: anche lui prima di toccare qualsiasi cosa (vedi sopra
+  // `ordiniAncoraDaConsegnare`). Vale per tutte e due le strade, il giro notturno e l'amministratore.
+  const ordini = await ordiniAncoraDaConsegnare(admin, userId);
+  if ('errore' in ordini) {
+    logger.error('[cancellazione] fermata: gli ordini del cliente non si sono potuti controllare', { userId, err: ordini.errore });
+    return {
+      ok: false,
+      errore: `Non siamo riusciti a controllare gli ordini ancora da consegnare, quindi la cancellazione è rinviata: ${ordini.errore}`,
+      fileRimossi: 0,
+      erroriFile: [],
+    };
+  }
+  if (ordini.aperti > 0) {
+    logger.warn('[cancellazione] rinviata: ordini del cliente ancora da consegnare', { userId, aperti: ordini.aperti });
+    return {
+      ok: false,
+      motivo: 'ordini_aperti_del_cliente',
+      errore:
+        `Cancellazione rinviata: ${ordini.aperti === 1 ? 'c’è ancora un ordine' : `ci sono ancora ${ordini.aperti} ordini`} ` +
+        `da consegnare, e senza indirizzo e telefono il fattorino non saprebbe dove ${ordini.aperti === 1 ? 'portarlo' : 'portarli'}. ` +
+        `Appena ${ordini.aperti === 1 ? 'è consegnato o annullato' : 'sono consegnati o annullati'} la cancellazione riparte da sola.`,
+      fileRimossi: 0,
+      erroriFile: [],
+    };
   }
 
   // ② I documenti d'identità e l'IBAN non aspettano: non si vedono a video,

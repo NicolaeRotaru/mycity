@@ -339,7 +339,10 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     tentativi.push({
       userId,
       ok: esito.ok,
-      motivo: esito.motivo,
+      // R15-002 — L'ordine del cliente ancora da consegnare è un rinvio deciso da noi, lo stesso caso
+      // degli ordini aperti del negozio per il verdetto della notte (lib/cron-cancellazioni.ts): si conta
+      // fra i rinvii, non sveglia nessuno, e la persona riceve il perché (la frase di `errore`).
+      motivo: esito.motivo === 'ordini_aperti_del_cliente' ? 'ordini_aperti_del_negozio' : esito.motivo,
       errore: esito.errore,
       // La RPC restituisce anche il giorno in cui la persona ha chiesto di
       // sparire: e' l'unica cosa che dice da quanto sta aspettando, e quindi

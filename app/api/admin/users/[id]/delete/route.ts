@@ -93,6 +93,12 @@ async function handler(_req: NextRequest, caller: { id: string }, { params }: { 
       logger.warn('admin delete: cancellazione rinviata, cassa contanti aperta', { targetId });
       return ApiErrors.conflict(esito.errore ?? 'Cancellazione rinviata: cassa contanti ancora aperta.');
     }
+    // R15-002 — Lo stesso per l'ordine del cliente ancora da consegnare: la cancellazione aspetta la
+    // consegna (o l'annullo), e la risposta dice perché invece di un «errore interno».
+    if (esito.motivo === 'ordini_aperti_del_cliente') {
+      logger.warn('admin delete: cancellazione rinviata, ordini del cliente da consegnare', { targetId });
+      return ApiErrors.conflict(esito.errore ?? 'Cancellazione rinviata: ordini ancora da consegnare.');
+    }
     logger.error('admin delete: cancellazione fallita', { targetId, errore: esito.errore });
     // 27/8/2026 (R016) — Era `{ error: 'stringa' }`, l'altra forma: il pannello
     // legge `error.message` e mostrava «Operazione non riuscita» al posto del

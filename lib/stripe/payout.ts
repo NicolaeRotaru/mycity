@@ -2458,6 +2458,8 @@ async function registraIlDebitoDelNegozio(
   orderId: string,
   importoCents: number,
   chiave: string,
+  /** R15-003 — il motivo scritto sul debito (il ritiro pagato al banco ne ha uno suo). */
+  motivoDelDebito = 'Rimborso al cliente dopo il bonifico a mano',
 ): Promise<EsitoDelDebito> {
   const nonScritto = (motivo: string): EsitoDelDebito => {
     logger.error('[refundOrder] debito del negozio dopo il bonifico a mano non scritto', { orderId, importoCents, chiave, motivo });
@@ -2476,7 +2478,7 @@ async function registraIlDebitoDelNegozio(
       order_id: orderId,
       chiave,
       importo_cents: importoCents,
-      motivo: 'Rimborso al cliente dopo il bonifico a mano',
+      motivo: motivoDelDebito,
     });
     // Due tentativi insieme: il secondo trova il vincolo unico (order_id, chiave), il debito c'è già.
     if (error) return (error as { code?: string }).code === '23505' ? { esito: 'gia_scritto' } : nonScritto(error.message);
@@ -2520,6 +2522,8 @@ async function avvisaDellaQuotaDaTrattenere(
   bonificoSegnatoFatto = false,
   /** Ondata 2 — com'è andata la scrittura del debito del negozio (solo sul bonifico segnato fatto). */
   debito?: EsitoDelDebito,
+  /** R15-003 — un ritiro pagato in contanti al banco: i soldi sono già in cassa al negozio, nessun bonifico. */
+  ritiroAlBanco = false,
 ): Promise<void> {
   let negozio = 'il negozio';
   try {
@@ -2548,10 +2552,20 @@ async function avvisaDellaQuotaDaTrattenere(
    * dice com'è: già tolta, si versa quello che c'è scritto. Resta la frase per il caso che il sito non
    * può vedere: l'ordine pagato a mano senza segnarlo «Bonifico fatto».
    */
-  const titolo = bonificoSegnatoFatto
+  const titolo = ritiroAlBanco
+    ? `Riprendi ${cifra} da ${negozio}: il ritiro rimborsato era pagato in contanti al banco`
+    : bonificoSegnatoFatto
     ? `Riprendi ${cifra} da ${negozio}: il bonifico a mano era già partito`
     : `Rimborso su un contante da versare a ${negozio}: ${cifra} già tolti da «Da versare»`;
-  const testo = bonificoSegnatoFatto
+  const testo = ritiroAlBanco
+    ? `Sull'ordine #${orderId.slice(0, 8)}, ritirato in negozio e pagato in contanti al banco, è partito un rimborso: il cliente lo riceve ` +
+      `da MyCity, ma i suoi contanti sono in cassa a ${negozio}. Vanno ripresi dal negozio ${cifra}.` +
+      (debito && debito.esito !== 'non_scritto'
+        ? ` Sono scritti fra i debiti di ${negozio}. Per ora nessuna pagina li mostra, né al negozio né nella pagina dei bonifici: diglielo tu. Il prossimo bonifico non li toglie da solo: toglili tu, o chiedili al negozio.`
+        : debito
+          ? ` Attenzione: il debito di ${negozio} NON è stato scritto (${debito.motivo ?? 'errore sconosciuto'}). Tienine conto tu al prossimo bonifico.`
+          : '')
+    : bonificoSegnatoFatto
     ? `Sull'ordine in contanti #${orderId.slice(0, 8)} il bonifico a ${negozio} è già segnato «Bonifico fatto», e adesso è partito un ` +
       `rimborso: la parte del negozio è ${cifra}. Va ripresa dal negozio: la trovi anche in «Da recuperare dal negozio» nella pagina dei bonifici.` +
       (debito && debito.esito !== 'non_scritto'
@@ -3379,6 +3393,30 @@ export async function refundOrder(opts: RefundOrderOpts): Promise<EsitoRimborso>
     // niente, è un debito del negozio. Si scrive fra i suoi debiti (999zl) e l'avviso dice se è scritto.
     const debito = await registraIlDebitoDelNegozio(admin, order.id, quotaTolta.cents > 0 ? quotaTolta.cents : sellerShare, chiave);
     await avvisaDellaQuotaDaTrattenere(admin, order.id, sellerShare, chiave, true, debito);
+  }
+  // R15-003 — IL RITIRO PAGATO IN CONTANTI AL BANCO E POI RIMBORSATO: I SOLDI SONO IN CASSA AL NEGOZIO.
+  // Sul ritiro (CASH_IN_STORE) il negozio ha incassato tutto al banco, e il bonifico al cliente lo fa MyCity.
+  // La quota si scriveva solo sull'ordine, nessun avviso partiva, e la 916 toglie dal conto del lunedì il
+  // ritiro rimborsato, anche in parte: il negozio teneva tutto. Come per il bonifico a mano già fatto (qui
+  // sopra) non c'è un bonifico da cui toglierli: si scrive il debito del negozio e si avvisa.
+  // Quanto: con la commissione ancora da regolare (payout_at vuoto) il negozio ha in cassa proprio i contanti
+  // che tornano al cliente (la merce e la commissione di quella parte); con la commissione già regolata dal
+  // «Bonifico fatto» MyCity l'ha già presa, e si riprende la quota del negozio. payout_at si rilegge qui:
+  // con il rimborso scritto sull'ordine `segna_bonifico_manuale` (916) il ritiro non lo regola più.
+  if (tipo === 'contanti' && bonificoDellaQuota === 'CASH_IN_STORE') {
+    let commissioneRegolata = true;
+    try {
+      const { data: ritiro, error: errRitiro } = await admin.from('orders').select('payout_at').eq('id', order.id).maybeSingle();
+      if (errRitiro) throw new Error(errRitiro.message);
+      commissioneRegolata = Boolean((ritiro as { payout_at?: string | null } | null)?.payout_at);
+    } catch (e) {
+      logger.error('[refundOrder] ritiro al banco: commissione regolata o no non letta, si riprende la sola quota', { orderId: order.id, e });
+    }
+    const daRiprendere = commissioneRegolata ? (quotaTolta.cents > 0 ? quotaTolta.cents : sellerShare) : ripartoVero.bonificoCents;
+    if (daRiprendere > 0) {
+      const debito = await registraIlDebitoDelNegozio(admin, order.id, daRiprendere, chiave, 'Rimborso al cliente di un ritiro pagato in contanti al banco');
+      await avvisaDellaQuotaDaTrattenere(admin, order.id, daRiprendere, chiave, true, debito, true);
+    }
   }
   // R03-005 — il segno del rimborso in credito finito (vedi sopra, `wallet:<chiave>`): si scrive
   // dopo la quota del negozio, cosi' una ripresa che lo trova sa che non manca niente. Qui solo quando

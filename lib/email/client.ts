@@ -83,8 +83,8 @@ export type SendEmailInput = {
 
 export type SendEmailResult =
   | { ok: true; id: string }
-  | { ok: false; skipped: true; reason: string }
-  | { ok: false; error: string };
+  | { ok: false; skipped: true; reason: string; inCoda?: boolean }
+  | { ok: false; error: string; inCoda?: boolean };
 
 /**
  * Wrapper Resend tollerante: se RESEND_API_KEY non e' configurata, NON
@@ -111,8 +111,8 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     } else {
       logger.warn('[email] skipped: RESEND_API_KEY non configurata', { subject: input.subject });
     }
-    await rimandaQuandoLaPostaTorna(input, 'RESEND_API_KEY non configurata');
-    return { ok: false, skipped: true, reason: 'RESEND_API_KEY non configurata' };
+    const inCoda = await rimandaQuandoLaPostaTorna(input, 'RESEND_API_KEY non configurata');
+    return { ok: false, skipped: true, reason: 'RESEND_API_KEY non configurata', ...(inCoda === undefined ? {} : { inCoda }) };
   }
 
   // 6/9/2026 — SENZA MITTENTE NON SI SPEDISCE, E LO SI SA SUBITO.
@@ -135,8 +135,8 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     logger.error('[email] mittente non configurato: nessuna email parte. Impostare RESEND_FROM', {
       subject: input.subject,
     });
-    await rimandaQuandoLaPostaTorna(input, 'RESEND_FROM non configurata');
-    return { ok: false, skipped: true, reason: 'RESEND_FROM non configurata' };
+    const inCoda = await rimandaQuandoLaPostaTorna(input, 'RESEND_FROM non configurata');
+    return { ok: false, skipped: true, reason: 'RESEND_FROM non configurata', ...(inCoda === undefined ? {} : { inCoda }) };
   }
 
   // 🟠-9: un retry su errore transitorio (rete/5xx/429) riduce la perdita di
@@ -266,9 +266,12 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   logger.error('[email] invio fallito dopo retry', { message: lastErr });
   // R03-002 (giro 2) — In coda solo un rifiuto certo o una rete caduta prima dell'invio. Dopo un
   // timeout no: il giro la rispedirebbe con una chiave nuova, e la stessa email arriverebbe due volte.
-  if (input.rimandaA && tipo === 'transazionale' && !esitoIgnoto) await rimettiInCoda(input, input.rimandaA, lastErr);
+  // Chi legge l'esito (l'avviso agli amministratori) deve sapere se il messaggio è davvero in coda:
+  // `inCoda` vale solo quando la riga in email_queue è stata scritta.
+  let inCoda = false;
+  if (input.rimandaA && tipo === 'transazionale' && !esitoIgnoto) inCoda = await rimettiInCoda(input, input.rimandaA, lastErr);
   else if (input.rimandaA && esitoIgnoto) logger.warn('[email] esito ignoto dopo il timeout: non si rimette in coda', { subject: input.subject });
-  return { ok: false, error: lastErr };
+  return inCoda ? { ok: false, error: lastErr, inCoda: true } : { ok: false, error: lastErr };
 }
 
 const TIMEOUT_INVIO = 'invio email oltre i 10 secondi';
@@ -284,11 +287,14 @@ const TIMEOUT_INVIO = 'invio email oltre i 10 secondi';
  * tentativi (`rilasciaRiga`), e lo spedisce appena la variabile torna. Doppio invio impossibile:
  * Resend qui non è mai stato chiamato. Solo sul sito vero: in anteprima e in locale la posta può
  * mancare apposta, e nessuno deve trovarsi in coda le email delle prove.
+ *
+ * Risponde se la riga è entrata (vero o falso), o niente quando non c'era niente da mettere in coda:
+ * l'esito `skipped` porta `inCoda` solo così, e un `false` dice che la scrittura è fallita.
  */
-async function rimandaQuandoLaPostaTorna(input: SendEmailInput, motivo: string): Promise<void> {
-  if (!input.rimandaA || (input.tipo ?? 'transazionale') !== 'transazionale') return;
-  if (process.env.VERCEL_ENV !== 'production') return;
-  await rimettiInCoda(input, input.rimandaA, `posta spenta: ${motivo}`);
+async function rimandaQuandoLaPostaTorna(input: SendEmailInput, motivo: string): Promise<boolean | undefined> {
+  if (!input.rimandaA || (input.tipo ?? 'transazionale') !== 'transazionale') return undefined;
+  if (process.env.VERCEL_ENV !== 'production') return undefined;
+  return rimettiInCoda(input, input.rimandaA, `posta spenta: ${motivo}`);
 }
 
 /** Il modello della coda per un messaggio già pronto: lo stesso nome lo legge app/api/cron/send-emails/route.ts. */
@@ -298,10 +304,18 @@ const POSTA_RIMANDATA = 'posta_rimandata';
  * 27/11/2026 (R03-002) — Mette in `email_queue` un messaggio di servizio che non è partito (vedi
  * `rimandaA`). Il destinatario è l'account: la coda legge l'indirizzo al momento di spedire, come per
  * le altre righe. Non lancia mai: chi spedisce è il webhook di Stripe o la creazione di un ordine.
+ * Risponde se la riga è entrata davvero.
  */
-async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: string): Promise<void> {
+async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: string): Promise<boolean> {
   try {
     const { getAdminSupabase } = await import('@/lib/supabase/server');
+    // 5/12/2026 — LO STESSO AVVISO ENTRA IN CODA UNA VOLTA. La riga porta la chiave di idempotenza
+    // dell'invio; un secondo invio con la stessa chiave (la ripresa di un rimborso interrotto, con la
+    // posta spenta) trova la riga di prima, ancora da spedire o già spedita, e non ne scrive un'altra.
+    if (input.idempotencyKey && (await giaInCoda(userId, input.idempotencyKey))) {
+      logger.info('[email] messaggio con la stessa chiave già in coda: non si rimette', { subject: input.subject });
+      return true;
+    }
     const { error } = await getAdminSupabase().from('email_queue').insert({
       user_id: userId,
       template: POSTA_RIMANDATA,
@@ -311,13 +325,72 @@ async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: stri
         html: input.html,
         ...(input.text ? { text: input.text } : {}),
         ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+        ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
         motivo: motivo.slice(0, 500),
       },
     });
+    // Un indice unico sulla chiave (se c'è) ferma il secondo invio arrivato nello stesso istante: è già in coda.
+    if (error && input.idempotencyKey && (error as { code?: string }).code === '23505') return true;
     if (error) throw new Error(error.message);
     logger.warn('[email] invio fallito: messaggio rimesso in coda, lo riprova il giro send-emails', { subject: input.subject });
+    return true;
   } catch (err) {
     logger.error('[email] invio fallito e messaggio NON rimesso in coda', {
+      subject: input.subject,
+      message: err instanceof Error ? err.message : String(err),
+    });
+    await avvisaCheLaCodaNonLHaPreso(input, userId, motivo, err instanceof Error ? err.message : String(err));
+    return false;
+  }
+}
+
+/**
+ * C'è già in `email_queue` una riga rimandata con questa chiave, non annullata (da spedire o spedita)?
+ * Se la lettura non riesce risponde no: meglio una riga in più (che il giro manda con una chiave per riga)
+ * che un messaggio perso. Non lancia mai.
+ */
+async function giaInCoda(userId: string, chiave: string): Promise<boolean> {
+  try {
+    const { getAdminSupabase } = await import('@/lib/supabase/server');
+    const { data, error } = await getAdminSupabase()
+      .from('email_queue')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('template', POSTA_RIMANDATA)
+      .eq('metadata->>idempotencyKey', chiave)
+      .is('cancelled_at', null)
+      .limit(1);
+    if (error) throw new Error(error.message);
+    return (data ?? []).length > 0;
+  } catch (err) {
+    logger.warn('[email] coda non letta prima di rimettere il messaggio: si scrive la riga', {
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return false;
+  }
+}
+
+/**
+ * 5/12/2026 — SE LA CODA NON PRENDE LA RIGA, LO SA UN AMMINISTRATORE.
+ *
+ * Un messaggio di servizio non partito e rifiutato anche da `email_queue` è perso: nessun giro lo
+ * rimanda, e lo diceva solo una riga nel log. Chi chiama `sendEmail` da un rimborso o da un reso non
+ * avvisa nessuno da sé. Qui parte l'avviso agli amministratori, nella campanella del pannello
+ * (`notifyAdmins`, tabella notifications): non per email, che con la posta che non parte tornerebbe
+ * qui. Non lancia mai.
+ */
+async function avvisaCheLaCodaNonLHaPreso(input: SendEmailInput, userId: string, motivo: string, errore: string): Promise<void> {
+  try {
+    const { notifyAdmins } = await import('@/lib/stripe/webhook/comune');
+    await notifyAdmins(
+      'Email persa: la coda della posta non l\'ha presa',
+      `L'email «${input.subject.slice(0, 120)}» per l'account ${userId} non è partita (${motivo.slice(0, 160)}) ` +
+        `e la coda della posta non l'ha accettata («${errore.slice(0, 120)}»): nessuno la rimanda. Avvisa tu il destinatario.`,
+      '/admin/users',
+      input.idempotencyKey ? { unaVoltaPer: `coda-della-posta:${input.idempotencyKey}` } : {},
+    );
+  } catch (err) {
+    logger.error('[email] avviso agli amministratori della coda rifiutata non partito', {
       subject: input.subject,
       message: err instanceof Error ? err.message : String(err),
     });
