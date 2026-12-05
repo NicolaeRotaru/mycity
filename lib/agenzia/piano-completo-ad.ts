@@ -175,6 +175,128 @@ export type EsitoRisposta = { ok: true; piano: PianoDelMese } | { ok: false; mot
  */
 const VIETATI = /\b(sisal|scommess\w*|gratta e vinci|superenalotto|tabacc\w*|sigarett\w*|sigar[oi])\b/i;
 
+/**
+ * 5/12/2026 — «CANALI E TONO» SI CONFRONTA COL LISTINO.
+ *
+ * L'intestazione del piano la legge anche il titolare. La regola «nessuna frequenza per la scheda Google, niente oltre
+ * l'abbonamento» stava solo nel compito dell'AD: «un post a settimana sulla scheda Google» arrivava anche a un cliente
+ * Base. Adesso ogni frase di «canali e tono» si legge parola per parola (parole intere: «per Messina», «per messaggio»,
+ * «a Mestre», «il quotidiano locale» non sono frequenze). Si toglie la frase che promette più post, video o storie
+ * della fascia (a cifre o a parole; a settimana vale ×4, come nel listino «12 post al mese, 3 a settimana»; al giorno
+ * ×28) o che lega una frequenza alla scheda Google (nel Premium, «curata ogni mese», al massimo una volta al mese).
+ * Se non resta nessuna frase, vale «canali e tono» del piano di partenza.
+ */
+type GenereDelContenuto = 'post' | 'video' | 'storie';
+const A_PAROLE: Record<string, number> = {
+  zero: 0, un: 1, uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, undici: 11,
+  dodici: 12, tredici: 13, quattordici: 14, quindici: 15, sedici: 16, diciassette: 17, diciotto: 18, diciannove: 19, venti: 20,
+  venticinque: 25, trenta: 30, quaranta: 40, cinquanta: 50, sessanta: 60, cento: 100,
+};
+const quanti = (w: string | undefined): number | undefined => (w === undefined ? undefined : /^\d+$/.test(w) ? Number(w) : A_PAROLE[w]);
+const GENERI: Record<string, GenereDelContenuto> = {
+  post: 'post', contenuto: 'post', contenuti: 'post', pubblicazione: 'post', pubblicazioni: 'post', carosello: 'post', caroselli: 'post',
+  volta: 'post', volte: 'post', video: 'video', videoclip: 'video', reel: 'video', reels: 'video', storia: 'storie', storie: 'storie', stories: 'storie', story: 'storie',
+};
+const NEGAZIONI = new Set(['senza', 'niente', 'non', 'nessun', 'nessuno', 'nessuna', 'né']);
+const DI = new Set(['di', 'del', 'della', 'dello', 'dei', 'degli', 'delle']);
+const CANALI = new Set(['instagram', 'facebook', 'tiktok', 'social', 'google', 'pubblichiamo', 'pubblicheremo', 'pubblicare', 'pubblicati', 'pubblicate']);
+const VERSO = new Set(['su', 'sul', 'sulla', 'sullo', 'nel', 'nella', 'in', 'per', 'al', 'alla']);
+const PRIMA_DI_GOOGLE = new Set(['il', 'lo', 'la', 'scheda', 'profilo', 'pagina', 'account', 'vostra', 'vostro', 'tua', 'tuo', 'sua', 'suo', 'business']);
+// «chi vi cerca su Google»: parla di chi cerca, non di cosa si pubblica.
+const CERCARE = /^(?:cerca|cercano|cercate|cerchi|cercare|trova|trovano|trovate|trovi|trovare|trovarvi|trovarti)$/;
+
+/** La frequenza che finisce alla parola `i`: quante volte al mese, e da che parola comincia. */
+function frequenzaA(w: string[], i: number): { volte: number; da: number } | null {
+  const [x, p, pp] = [w[i], w[i - 1], w[i - 2]];
+  const ogniN = (unita: number) => { const n = quanti(p); return n !== undefined && n > 0 && pp === 'ogni' ? { volte: unita / n, da: i - 2 } : null; };
+  const dopoUnaQuantita = (u: string | undefined) => !!u && (GENERI[u] !== undefined || quanti(u) !== undefined);
+  switch (x) {
+    case 'giorno': return p === 'al' || p === 'ogni' || p === 'per' ? { volte: 28, da: i - 1 } : null;
+    case 'giorni': return p === 'i' && pp === 'tutti' ? { volte: 28, da: i - 2 } : ogniN(28);
+    case 'alterni': return p === 'giorni' && pp === 'a' ? { volte: 14, da: i - 2 } : null;
+    case 'settimana': return ['a', 'alla', 'per', 'ogni'].includes(p ?? '') || (p === 'la' && dopoUnaQuantita(pp)) ? { volte: 4, da: i - 1 } : null;
+    case 'settimane': return ogniN(4);
+    case 'mese': return ['al', 'a', 'per', 'ogni'].includes(p ?? '') || (p === 'il' && dopoUnaQuantita(pp)) ? { volte: 1, da: i - 1 } : null;
+    case 'mesi': return ogniN(1);
+    case 'quotidiano': case 'quotidiana': return p && GENERI[p] ? { volte: 28, da: i } : null;
+    default:
+      if (/^(?:settimanal[ei]|settimanalmente)$/.test(x)) return { volte: 4, da: i };
+      if (/^quindicinal[ei]$/.test(x)) return { volte: 2, da: i };
+      if (/^(?:mensil[ei]|mensilmente)$/.test(x)) return { volte: 1, da: i };
+      if (/^(?:giornalier[oaie]|giornalmente|quotidianamente|quotidian[ie])$/.test(x)) return { volte: 28, da: i };
+      return null;
+  }
+}
+
+/** Vero se la frase promette più di quello che la fascia dà: una quantità oltre il listino o una frequenza per la scheda Google. */
+function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
+  const f = FASCE[fascia];
+  const w = frase.toLowerCase().match(/[\p{L}\p{N}]+|,/gu) ?? [];
+  const virgolaFra = (a: number, b: number) => w.slice(Math.min(a, b), Math.max(a, b) + 1).includes(',');
+  type Frequenza = { volte: number; da: number; a: number; usata: boolean };
+  const frequenze: Frequenza[] = [];
+  w.forEach((_, i) => { const q = frequenzaA(w, i); if (q) frequenze.push({ ...q, a: i, usata: false }); });
+  const cose: Array<{ genere: GenereDelContenuto; i: number; n: number | undefined; q: Frequenza | null; soloConFrequenza: boolean }> = [];
+  w.forEach((x, i) => {
+    const genere = GENERI[x];
+    if (!genere || w.slice(Math.max(0, i - 3), i).some((y) => NEGAZIONI.has(y))) return;
+    if (genere === 'storie' && DI.has(w[i + 1] ?? '') && !/^(?:instagram|facebook|tiktok)$/.test(w[i + 2] ?? '')) return; // «le storie del quartiere»: un racconto
+    const n = quanti(w[i - 1]);
+    if ((x === 'volta' || x === 'volte' || x === 'storia') && n === undefined) return; // «a volte», «la storia»
+    cose.push({ genere, i, n, q: null, soloConFrequenza: x === 'storia' }); // «una storia» conta solo con «al giorno», «a settimana»…
+  });
+  // Ogni quantità prende la frequenza che la segue (o, se non c'è, quella che la precede), nella stessa parte di frase.
+  cose.forEach((c, k) => {
+    const prima = cose[k - 1], dopo = cose[k + 1];
+    const q = frequenze.find((q) => !q.usata && q.da > c.i && q.da - c.i <= 6 && !virgolaFra(c.i, q.da) && (!dopo || q.da < dopo.i))
+      ?? frequenze.find((q) => !q.usata && q.a < c.i && c.i - q.a <= 6 && !virgolaFra(q.a, c.i) && (!prima || q.da > prima.i));
+    if (q) { q.usata = true; c.q = q; }
+  });
+  // «8 post e 5 video al mese»: il «al mese» vale per tutte e due.
+  for (let k = cose.length - 2; k >= 0; k--) {
+    const c = cose[k], dopo = cose[k + 1];
+    const fra = w.slice(c.i + 1, dopo.n === undefined ? dopo.i : dopo.i - 1);
+    if (!c.q && dopo.q && fra.every((x) => ['e', 'ed', 'più', 'di', 'cui'].includes(x))) c.q = dopo.q;
+  }
+  const oltre = (genere: GenereDelContenuto, alMese: number) => (genere === 'post' ? alMese > f.post : genere === 'video' ? alMese > f.video : fascia !== 'premium' && alMese > 0);
+  if (cose.some((c) => (c.n !== undefined || c.q) && (c.q || !c.soloConFrequenza) && oltre(c.genere, (c.n ?? 1) * (c.q?.volte ?? 1)))) return true;
+  // Una frequenza senza un contenuto davanti: «3 a settimana», «Instagram tutti i giorni».
+  for (const q of frequenze.filter((x) => !x.usata)) {
+    const n = quanti(w[q.da - 1]);
+    const canale = w.some((x, j) => CANALI.has(x) && j >= q.da - 4 && j <= q.a + 3 && !virgolaFra(j, q.da));
+    if ((n !== undefined || canale) && oltre('post', (n ?? 1) * q.volte)) return true;
+  }
+  // La scheda Google: nessuna frequenza (nel Premium, al massimo una volta al mese).
+  for (let k = 0; k < w.length; k++) {
+    if (w[k] !== 'google') continue;
+    let j = k - 1;
+    while (j >= 0 && k - j <= 3 && PRIMA_DI_GOOGLE.has(w[j])) j--;
+    const verso = j >= 0 && VERSO.has(w[j]) && !CERCARE.test(w[j - 1] ?? '') && !CERCARE.test(w[j - 2] ?? '');
+    let s = k; while (s > 0 && w[s - 1] !== ',') s--;
+    let e = k; while (e < w.length - 1 && w[e + 1] !== ',') e++;
+    const legate = [
+      ...(verso ? frequenze.filter((q) => q.da >= s && q.a <= e) : []),
+      ...frequenze.filter((q) => q.da > k && q.da - k <= 5 && !virgolaFra(k, q.da)),
+    ];
+    const conUnNumero = verso && cose.some((c) => c.i >= s && c.i <= e && c.n !== undefined);
+    if (fascia === 'premium' ? legate.some((q) => q.volte > 1) : legate.length > 0 || conUnNumero) return true;
+  }
+  return false;
+}
+
+/** «Canali e tono» senza le frasi fuori listino (vuoto se non ne resta nessuna). */
+function canaliNelListino(t: string, fascia: Abbonamento): string {
+  const frasi: string[] = [];
+  let da = 0;
+  for (const m of t.matchAll(/[.;!?]+(?=\s|$)/g)) {
+    const fine = (m.index ?? 0) + m[0].length;
+    frasi.push(t.slice(da, fine));
+    da = fine;
+  }
+  frasi.push(t.slice(da));
+  return frasi.map((x) => x.trim()).filter((x) => x && !fraseFuoriListino(x, fascia)).join(' ').replace(/[;,]\s*$/, '').trim();
+}
+
 export function pianoDallaRisposta(grezza: unknown, partenza: PianoDelMese, fascia: Abbonamento): EsitoRisposta {
   const letta = RispostaDellAd.safeParse(grezza);
   if (!letta.success) return { ok: false, motivo: `il piano dell’AD non ha la forma giusta (${letta.error.issues[0]?.path.join('.') || 'risposta'})` };
@@ -227,7 +349,7 @@ export function pianoDallaRisposta(grezza: unknown, partenza: PianoDelMese, fasc
       intestazione: {
         cliente: partenza.intestazione.cliente,
         abbonamento: partenza.intestazione.abbonamento,
-        canaliETono: r.intestazione.canali_e_tono,
+        canaliETono: canaliNelListino(r.intestazione.canali_e_tono, fascia) || partenza.intestazione.canaliETono,
         hashtag: r.intestazione.hashtag,
         primaDiPubblicare: r.intestazione.prima_di_pubblicare,
       },
