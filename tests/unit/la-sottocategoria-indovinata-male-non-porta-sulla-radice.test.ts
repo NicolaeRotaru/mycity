@@ -72,6 +72,16 @@ describe('la chat e il lotto: la categoria proposta', () => {
     expect(esito.rifiutati).toEqual([]);
   });
 
+  it('«lasciala in Panificio»: la categoria di adesso, nominata giusta, si salva come prima (non «nessuna modifica valida»)', () => {
+    const esito = resolveAiPatch({
+      patch: { category_slug: 'alimentari', subcategory_name: 'Panificio' },
+      current: focaccia,
+      categories: categorie,
+    });
+    expect(esito.update.category_id).toBe('cat-panificio');
+    expect(esito.changed).toContain('categoria');
+  });
+
   it('controprova: una radice senza sottocategorie si scrive come prima', () => {
     const esito = resolveAiPatch({
       patch: { category_slug: 'fiori' },
@@ -89,6 +99,22 @@ describe('il modulo del prodotto: la stessa regola', () => {
       { categorie, categoriaAttuale: 'cat-panificio', modo: 'edit', prezzoAttuale: 3.5 },
     );
     expect(piano.scritture.some((s) => s.campo === 'category_id')).toBe(false);
+    expect(piano.avvisi.join(' ')).toMatch(/Pane/);
+  });
+
+  it('prodotto NUOVO dalla voce o dal codice a barre, «Pane» che non esiste: radice, caratteristiche e avviso (non si perde niente)', () => {
+    const piano = pianoPatchPerIlModulo(
+      {
+        name: 'Pane casereccio',
+        category_slug: 'alimentari',
+        subcategory_name: 'Pane',
+        attributes: { marca: 'Forno Rossi', peso: '500 g' },
+      },
+      { categorie, categoriaAttuale: '', modo: 'create', prezzoAttuale: null },
+    );
+    expect(piano.scritture.find((s) => s.campo === 'category_id')?.valore).toBe('cat-alimentari');
+    const chiavi = piano.scritture.filter((s) => s.campo === 'attributo').map((s) => (s as { chiave: string }).chiave);
+    expect(chiavi).toEqual(expect.arrayContaining(['marca', 'peso']));
     expect(piano.avvisi.join(' ')).toMatch(/Pane/);
   });
 

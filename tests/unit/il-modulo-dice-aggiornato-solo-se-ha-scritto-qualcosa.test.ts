@@ -127,9 +127,7 @@ describe('il modulo del prodotto dice «aggiornato» solo se ha scritto qualcosa
     };
     const piano = pianoPatchPerIlModulo(patch, FOCACCIA);
     expect(piano.cambiati).toEqual(piano.scritture.map((s) => s.etichetta));
-    // 5/12/2026 — «Pane e forno» e' la categoria che la focaccia ha gia': non si scrive e non si
-    // dice «categoria» (categoriaDellaProposta in lib/products/aiPatch.ts).
-    expect(piano.cambiati).toEqual(['nome', 'prezzo', 'disponibilità', 'tag', 'Marca', 'stato']);
+    expect(piano.cambiati).toEqual(['nome', 'prezzo', 'disponibilità', 'categoria', 'tag', 'Marca', 'stato']);
     expect(piano.scritture).toContainEqual({ campo: 'stock', valore: null, etichetta: 'disponibilità' });
     expect(piano.scritture).toContainEqual({ campo: 'tags', valore: ['forno', 'pane'], etichetta: 'tag' });
     expect(piano.proposte.map((p) => [p.chiave, p.valore])).toEqual([['vegano', true]]);

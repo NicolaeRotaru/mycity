@@ -378,7 +378,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
           esiti.push({ productId: r.product_id, esito: 'saltato', motivo: 'prodotto non trovato nel tuo catalogo' });
           continue;
         }
-        const { update } = resolveAiPatch({
+        const { update, rifiutati } = resolveAiPatch({
           // Seconda guardia, e non e' un doppione: la prima sta dove il
           // risultato del lotto viene letto, questa dove viene SCRITTO. Se
           // domani un patch arriva da un'altra strada — un ritentativo, un
@@ -392,8 +392,12 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
           current: { attributes: row.attributes ?? null, category_id: row.category_id, has_variants: row.has_variants, price: row.price },
           categories,
         });
+        // 5/12/2026 — Il perche' di un campo non scritto (es. la sottocategoria che non
+        // c'e') arriva al negoziante: prima il lotto lo buttava, e una categoria
+        // proposta e non spostata spariva senza una parola.
+        const nonScritto = rifiutati.map((x) => x.motivo).join('; ') || undefined;
         if (Object.keys(update).length === 0) {
-          esiti.push({ productId: r.product_id, esito: 'saltato', motivo: 'nessuna modifica valida' });
+          esiti.push({ productId: r.product_id, esito: 'saltato', motivo: nonScritto ?? 'nessuna modifica valida' });
           continue;
         }
         // R36 — Il lotto non tocca lo stato, ma puo' cambiare categoria: un
@@ -430,7 +434,8 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
           esiti.push({ productId: r.product_id, esito: 'saltato', motivo: 'scrittura non riuscita' });
         } else {
           applied += 1;
-          esiti.push({ productId: r.product_id, esito: 'applicato', ...(notaCategoria ? { motivo: notaCategoria } : {}) });
+          const nota = [notaCategoria, nonScritto].filter(Boolean).join('; ');
+          esiti.push({ productId: r.product_id, esito: 'applicato', ...(nota ? { motivo: nota } : {}) });
           // #196 — Il lavoro massivo tocca decine di prodotti in un colpo: senza
           // traccia, se qualcosa esce storto non si sa neanche da dove partire.
           // 17/11/2026 — La voce la costruisce `tracciaDellaModifica`, come in

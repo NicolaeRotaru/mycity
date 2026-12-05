@@ -534,16 +534,22 @@ function campiDopoLaProposta(
  *
  * Adesso:
  * - sottocategoria proposta e trovata → quella;
- * - sottocategoria proposta e NON trovata → la categoria non si scrive, e si
- *   dice perche' (`motivo`);
- * - nessuna sottocategoria, e il prodotto sta gia' dentro quella radice → resta
- *   dov'e' (la sottocategoria di adesso non si perde);
+ * - sottocategoria proposta e NON trovata, prodotto che ha gia' una categoria →
+ *   la categoria non si scrive, e si dice perche' (`motivo`);
+ * - sottocategoria proposta e NON trovata, prodotto senza categoria (nuovo, da
+ *   voce, codice a barre, «Migliora tutto») → la radice, con una `nota` che
+ *   chiede la sottocategoria: senza radice si perdevano anche le caratteristiche
+ *   (marca, peso), e il modulo blocca gia' il salvataggio sulla sola radice
+ *   degli alimentari;
+ * - nessuna sottocategoria, e il prodotto sta gia' in una sottocategoria di
+ *   quella radice → resta dov'e' (`tenuta`: non si riscrive e non si dice
+ *   «categoria» aggiornata);
  * - nessuna sottocategoria, prodotto in un'altra radice → la radice, come prima:
  *   lo fermano i controlli della pubblicazione (allergeni, ingredienti), e la
  *   scheda della proposta lo dice con le stesse parole del server.
  * `null`: la radice proposta non esiste, non si scrive niente (come prima).
  */
-export type CategoriaDellaProposta = { id: string } | { motivo: string } | null;
+export type CategoriaDellaProposta = { id: string; tenuta?: true; nota?: string } | { motivo: string } | null;
 
 export function categoriaDellaProposta(
   categories: CategoryRow[],
@@ -559,11 +565,15 @@ export function categoriaDellaProposta(
     const norm = nomeSotto.toLowerCase();
     const sub = figlie.find((c) => c.name.trim().toLowerCase() === norm);
     if (sub) return { id: sub.id };
+    const haCategoria = !!attuale && categories.some((c) => c.id === attuale);
+    if (!haCategoria) {
+      return { id: top.id, nota: `In «${top.name}» non c'è la sottocategoria «${nomeSotto}»: scegli tu quella giusta nel campo «Categoria»` };
+    }
     return {
       motivo: `Categoria NON cambiata: in «${top.name}» non c'è la sottocategoria «${nomeSotto}». Se va spostato, scegli tu la sottocategoria nel campo «Categoria»`,
     };
   }
-  if (attuale && (attuale === top.id || figlie.some((c) => c.id === attuale))) return { id: attuale };
+  if (attuale && figlie.some((c) => c.id === attuale)) return { id: attuale, tenuta: true };
   return { id: top.id };
 }
 
@@ -572,22 +582,9 @@ function idDellaProposta(esito: CategoriaDellaProposta): string | null {
   return esito && 'id' in esito ? esito.id : null;
 }
 
-/** Risolve slug categoria (+ nome sottocategoria) → category_id a due livelli. */
-function resolveCategoryId(
-  categories: CategoryRow[],
-  slug: string,
-  subName?: string,
-): string | null {
-  const top = categories.find((c) => !c.parent_id && c.slug === slug);
-  if (!top) return null;
-  if (subName) {
-    const norm = subName.trim().toLowerCase();
-    const sub = categories.find(
-      (c) => c.parent_id === top.id && c.name.toLowerCase() === norm,
-    );
-    if (sub) return sub.id;
-  }
-  return top.id;
+/** Risolve lo slug di una categoria di primo livello → il suo id. */
+function resolveCategoryId(categories: CategoryRow[], slug: string): string | null {
+  return categories.find((c) => !c.parent_id && c.slug === slug)?.id ?? null;
 }
 
 /**
@@ -1012,7 +1009,12 @@ export function pianoPatchPerIlModulo(
   if (patch.category_slug) {
     const esito = categoriaDellaProposta(ctx.categorie, patch.category_slug, patch.subcategory_name, ctx.categoriaAttuale);
     if (esito && 'motivo' in esito) avvisi.push(esito.motivo);
-    else if (esito && esito.id !== ctx.categoriaAttuale) scritture.push({ campo: 'category_id', valore: esito.id, etichetta: 'categoria' });
+    else if (esito) {
+      if (esito.nota) avvisi.push(esito.nota);
+      // Come il server: anche la categoria di adesso, se nominata, si scrive (come
+      // prima); non si riscrive solo quando la sola radice lascia la sottocategoria.
+      if (!esito.tenuta) scritture.push({ campo: 'category_id', valore: esito.id, etichetta: 'categoria' });
+    }
   }
 
   if (Array.isArray(patch.tags)) {
@@ -1336,7 +1338,9 @@ export function resolveAiPatch(opts: {
     if (esito && 'motivo' in esito) {
       changed.push(esito.motivo);
       rifiutati.push({ campo: 'category_id', motivo: esito.motivo });
-    } else if (esito && esito.id !== current.category_id) {
+    } else if (esito && !esito.tenuta) {
+      // Anche se e' la categoria di adesso («lasciala in Panificio»): si scrive come
+      // prima, cosi' la rotta risponde «salvato» e non «nessuna modifica valida».
       update.category_id = esito.id;
       changed.push('categoria');
     }
