@@ -90,6 +90,9 @@ export async function chiudiIlCarrelloPerQuadratura(
       .update({ status })
       .eq('id', pendingCheckoutId)
       .eq('status', 'PENDING')
+      // R14-008 — Non un carrello già preso da un'altra consegna dello stesso pagamento, che sta creando l'ordine:
+      // la sua merce non torna a scaffale (lib/stripe/webhook/ordini.ts, «carrello preso dal pagamento»).
+      .is('processed_at', null)
       .select('id, groups, coupon_code, delivery');
   const primo = await chiudi('MISMATCH');
   const esito = primo.error && mancaLoStatoMismatch(primo.error) ? await chiudi('CANCELED') : primo;
