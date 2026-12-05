@@ -7,7 +7,7 @@ import { ApiErrors } from '@/lib/api/responses';
 import { verificaImmagineBase64 } from '@/lib/immagini-base64';
 import { jsonConTetto } from '@/lib/api/corpo';
 import { getBgRemovalProvider } from '@/lib/bg-removal';
-import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
+import { AI_NEGOZI_ACCESA, SFONDO_BIANCO_ACCESO } from '@/lib/funzioni-al-lancio';
 import {
   BgRemovalConfigError,
   BgRemovalRateLimitError,
@@ -39,7 +39,9 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   //    pagamento (remove.bg / Photoroom) che non tocca lib/ai/client.ts: senza
   //    questo freno, una chiave messa su Vercel la accenderebbe per tutti i
   //    negozi, fuori dal tetto di spesa. Spento = nessuna chiamata.
-  if (!AI_NEGOZI_ACCESA) {
+  //    5/12/2026 — Ha anche un interruttore suo (SFONDO_BIANCO_ACCESO): l'IA dei
+  //    negozi si è riaccesa, il fornitore dello sfondo non c'è ancora.
+  if (!AI_NEGOZI_ACCESA || !SFONDO_BIANCO_ACCESO) {
     return ApiErrors.unavailable('«Sfondo bianco» non è ancora attivo.');
   }
 

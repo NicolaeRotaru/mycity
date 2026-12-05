@@ -46,7 +46,7 @@ import { colonneDelPatchAi } from '@/lib/products/salvataggio-tracciato';
 import { categoriaAlimentare } from '@/lib/ordini/recesso';
 import { SCEGLI_LA_SOTTOCATEGORIA } from '@/lib/ordini/recesso-per-categoria';
 import { useFormAutosave } from '@/lib/hooks/useFormAutosave';
-import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
+import { AI_NEGOZI_ACCESA, SFONDO_BIANCO_ACCESO } from '@/lib/funzioni-al-lancio';
 import {
   createProductSchema,
   buildProductPayload,
@@ -1610,7 +1610,7 @@ export default function ProductForm({
           dropzoneHint="Trascina qui le foto o clicca per selezionarle"
           hint="Luce naturale, sfondo pulito, prodotto centrato — è la prima cosa che convince chi compra."
           showCoverBadge
-          sfondoBiancoAcceso={aiAccesa}
+          sfondoBiancoAcceso={aiAccesa && SFONDO_BIANCO_ACCESO}
         />
 
         {aiAccesa && imageUrls.length >= 2 && (
