@@ -104,7 +104,7 @@ export default async function ServizioDemo({ params }: { params: Promise<{ codic
               >
                 <p className="text-sm font-semibold text-ink-900">
                   {FASCE[f].nome} · {scriviCanone(p.prezzi[f])}
-                  {f === p.consigliato && <span className="ml-2 rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">Consigliato</span>}
+                  {f === p.consigliato && <span className="ml-2 rounded-full bg-olive-700 px-2 py-0.5 text-xs font-bold text-white">Consigliato</span>}
                 </p>
                 <p className="mt-0.5 text-sm text-ink-700">{FASCE[f].servizi[id]}</p>
               </Link>

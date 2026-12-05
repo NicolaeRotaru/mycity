@@ -119,7 +119,7 @@ export default function TrendingNow() {
                 )}
               </div>
               <div className="p-2.5 space-y-0.5">
-                <p className="text-[11px] text-ink-500 truncate">{p.profiles?.store_name}</p>
+                <p className="text-xs text-ink-500 truncate">{p.profiles?.store_name}</p>
                 <p className="text-xs font-semibold text-ink-900 line-clamp-2 min-h-[2rem] leading-snug">{p.name}</p>
                 <p className="text-sm font-bold text-primary-700">{formatPrice(p.price)}</p>
               </div>

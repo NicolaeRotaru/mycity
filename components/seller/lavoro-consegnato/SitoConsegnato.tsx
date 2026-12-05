@@ -20,7 +20,7 @@ export default function SitoConsegnato({ sito, fascia = 'premium' }: { sito: Sit
       <section className="mb-4 rounded-2xl border border-cream-300 bg-white p-5 sm:p-6 shadow-warm" aria-labelledby="sito-stato">
         <h2 id="sito-stato" className="text-xl font-bold text-ink-900">{sito.titolo}</h2>
         <p className="mt-2">
-          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${online ? 'bg-olive-700 text-white' : 'bg-cream-200 text-ink-800'}`}>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${online ? 'bg-olive-700 text-white' : 'bg-cream-200 text-ink-800'}`}>
             {online ? 'Online' : 'Da pubblicare'}
           </span>
         </p>

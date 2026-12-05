@@ -107,7 +107,7 @@ export default function FavoritesPage() {
     <div>
       <header className="mb-6">
         <p className="text-xs font-bold uppercase tracking-label text-primary-700">Attività</p>
-        <h1 className="mt-0.5 font-serif text-3xl font-extrabold leading-tight text-ink-900 sm:text-[32px]">
+        <h1 className="mt-0.5 font-serif text-3xl font-extrabold leading-tight text-ink-900 sm:text-3xl">
           I tuoi preferiti
         </h1>
         <p className="mt-1 text-sm text-ink-500">

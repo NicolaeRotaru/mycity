@@ -19,7 +19,7 @@ export function giornoCorto(giorno: string): string {
 export function IntestazioneConsegnato({ aggiornato }: { aggiornato: string }) {
   return (
     <p className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-      <span className="rounded-full bg-olive-700 px-2.5 py-0.5 text-[11px] font-bold text-white">Premium · lavoro consegnato</span>
+      <span className="rounded-full bg-olive-700 px-2.5 py-0.5 text-xs font-bold text-white">Premium · lavoro consegnato</span>
       <span className="text-ink-600">aggiornato il {aggiornatoIl(aggiornato)}</span>
     </p>
   );

@@ -50,7 +50,7 @@ export default function CanaliAnalizzati({ canali }: { canali: AnalisiCanali | n
               </>
             )}
             {(fonte || a.letto_il) && (
-              <p className="mt-1 text-[11px] text-ink-500">
+              <p className="mt-1 text-xs text-ink-500">
                 {a.letto_il ? `Letto il ${dataItaliana(a.letto_il)}` : `Analisi del ${dataItaliana(canali.fatta_il)}`}
                 {fonte && <> · fonte: <a href={a.fonte!} target="_blank" rel="noopener noreferrer nofollow" className="underline">{fonte}</a></>}
               </p>

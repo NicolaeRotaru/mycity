@@ -424,7 +424,7 @@ function IncassoDichiarato({ ordine, onRegistrato }: { ordine: Row; onRegistrato
 
   return (
     <div className="flex flex-wrap items-end gap-2 rounded-lg bg-cream-50 p-2.5">
-      <span className="font-mono text-[11px] text-ink-500">#{ordine.id.slice(0, 8)}</span>
+      <span className="font-mono text-xs text-ink-500">#{ordine.id.slice(0, 8)}</span>
       <label className="text-xs text-ink-700">
         Contanti (€)
         <input

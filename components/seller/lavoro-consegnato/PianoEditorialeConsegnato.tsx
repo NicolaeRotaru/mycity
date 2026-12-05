@@ -71,7 +71,7 @@ export default function PianoEditorialeConsegnato({ social, intestazione, avviso
               <li key={c.nome} className="rounded-xl border border-cream-200 p-3">
                 <p className="font-semibold text-ink-900">
                   {c.nome} {c.account && <span className="font-normal text-ink-600">{c.account}</span>}
-                  {c.da_aprire && <span className="ml-2 rounded-full bg-cream-200 px-2 py-0.5 text-[11px] font-bold text-ink-800">da aprire</span>}
+                  {c.da_aprire && <span className="ml-2 rounded-full bg-cream-200 px-2 py-0.5 text-xs font-bold text-ink-800">da aprire</span>}
                 </p>
                 <p className="mt-0.5">{c.ruolo}</p>
               </li>
@@ -118,7 +118,7 @@ export default function PianoEditorialeConsegnato({ social, intestazione, avviso
                 <li key={`${c.giorno}-${c.ora}-${c.canale}-${c.titolo}`} className="rounded-xl border border-cream-200 p-3 text-sm">
                   <p className="font-semibold text-ink-900">{giornoCorto(c.giorno)} · {c.ora} · {c.canale}</p>
                   <p className="mt-1 text-ink-800">{c.titolo}</p>
-                  <p className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-bold">
+                  <p className="mt-1 flex flex-wrap gap-1.5 text-xs font-bold">
                     <span className="rounded-full bg-cream-100 px-2 py-0.5 text-ink-800">{c.formato}</span>
                     <span className="rounded-full bg-cream-100 px-2 py-0.5 text-ink-800">{c.pilastro}</span>
                     {piuStrati && <span className="rounded-full bg-primary-50 px-2 py-0.5 text-primary-800">Strato {STRATO[c.strato]}</span>}

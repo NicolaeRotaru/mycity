@@ -217,7 +217,7 @@ export default function LocationPill({ compact = false }: { compact?: boolean })
                 già col confine a 10 km: la provincia arriva a Fiorenzuola e a Castel San Giovanni.
                 Col confine a 5 km restano fuori anche Podenzano, Rottofreno e Gossolengo. Il limite
                 vero è la distanza dal negozio, letta da dove la decide la cassa. */}
-            <p className="text-[11px] text-ink-400 mt-2 text-center">
+            <p className="text-xs text-ink-400 mt-2 text-center">
               {`${FRASE_DELLA_ZONA}.`}
             </p>
           </div>

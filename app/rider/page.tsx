@@ -84,7 +84,7 @@ function RigaFascia({ ordine }: { ordine: { delivery_slot?: string | null; creat
   const fascia = fasciaLeggibile(ordine);
   if (!fascia) return null;
   return (
-    <p className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold text-ink-800">
+    <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-ink-800">
       <Clock size={14} aria-hidden className="shrink-0 text-primary-600" /> Consegna: {fascia}
     </p>
   );
@@ -104,7 +104,7 @@ function DeliveryRoute({ store, cust, small }: { store: string; cust: string; sm
         <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-olive-100 text-olive-700">
           <MapPin size={13} strokeWidth={2.2} aria-hidden />
         </span>
-        <span className="text-[13px] text-ink-600">{cust}</span>
+        <span className="text-sm text-ink-600">{cust}</span>
       </div>
     </div>
   );
@@ -121,7 +121,7 @@ function RiquadroOnline({ online, children }: { online: boolean; children: React
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-2.5 text-[13px] font-bold uppercase tracking-label text-ink-700">{children}</p>
+    <p className="mb-2.5 text-sm font-bold uppercase tracking-label text-ink-700">{children}</p>
   );
 }
 
@@ -512,7 +512,7 @@ export default function RiderDashboardPage() {
           {initials}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-bold text-ink-900">Ciao, {firstName}</p>
+          <p className="truncate text-base font-bold text-ink-900">Ciao, {firstName}</p>
           {rating && rating.count > 0 ? (
             <Link href="/rider/reviews" className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-700">
               <Star size={12} className="text-accent-500" fill="currentColor" aria-hidden />
@@ -594,7 +594,7 @@ export default function RiderDashboardPage() {
           ['Voto', rating && rating.count > 0 ? rating.avg.toFixed(1).replace('.', ',') : '—'],
         ].map(([label, value]) => (
           <Card key={label} variant="surface" radius="lg" padding="none" className="px-3 py-2.5 text-center">
-            <p className="font-serif text-[17px] font-extrabold text-ink-900">{value}</p>
+            <p className="font-serif text-lg font-extrabold text-ink-900">{value}</p>
             <p className="text-2xs font-bold uppercase tracking-label text-ink-400">{label}</p>
           </Card>
         ))}
@@ -635,7 +635,7 @@ export default function RiderDashboardPage() {
               <div key={x.id} className="rounded-xl border-2 border-accent-300 bg-accent-50 p-3.5">
                 <div className="mb-2 flex items-center justify-between">
                   <Badge variant="cod" icon={Banknote}>Contanti</Badge>
-                  <span className="font-mono text-[11px] text-ink-400">#{x.id.slice(0, 6).toUpperCase()}</span>
+                  <span className="font-mono text-xs text-ink-400">#{x.id.slice(0, 6).toUpperCase()}</span>
                 </div>
                 <p className="text-sm font-semibold text-ink-900">{x.storeName ?? 'Negozio'}</p>
                 <p className="mb-2.5 text-[12.5px] text-ink-600">
@@ -669,7 +669,7 @@ export default function RiderDashboardPage() {
           >
             <div className="mb-2.5 flex items-center justify-between">
               <OrderStatusBadge status={activeOne.delivery_status} size="sm" />
-              <span className="font-mono text-[11px] text-ink-400">#{activeOne.id.slice(0, 6).toUpperCase()}</span>
+              <span className="font-mono text-xs text-ink-400">#{activeOne.id.slice(0, 6).toUpperCase()}</span>
             </div>
             <DeliveryRoute
               store={activeOne.seller?.store_name ?? 'Negozio'}
@@ -735,7 +735,7 @@ export default function RiderDashboardPage() {
                             <Badge variant="cod" icon={Banknote}>Contanti</Badge>
                           )}
                         </div>
-                        <span className="text-[11px] font-semibold text-ink-600">Un giro · {giro.length} negozi</span>
+                        <span className="text-xs font-semibold text-ink-600">Un giro · {giro.length} negozi</span>
                       </div>
                       <div className="flex flex-col gap-1.5">
                         {giro.map((g) => (
@@ -744,19 +744,19 @@ export default function RiderDashboardPage() {
                               <Store size={13} strokeWidth={2.2} aria-hidden />
                             </span>
                             <span className="text-sm font-semibold text-ink-900">{g.store_name ?? 'Negozio'}</span>
-                            <span className="font-mono text-[11px] text-ink-400">#{g.id.slice(0, 6).toUpperCase()}</span>
+                            <span className="font-mono text-xs text-ink-400">#{g.id.slice(0, 6).toUpperCase()}</span>
                           </div>
                         ))}
                         <div className="flex items-center gap-2.5">
                           <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-olive-100 text-olive-700">
                             <MapPin size={13} strokeWidth={2.2} aria-hidden />
                           </span>
-                          <span className="text-[13px] text-ink-600">{`${o.delivery_city ?? 'Piacenza'}${o.delivery_zip ? ' · ' + o.delivery_zip : ''}`}</span>
+                          <span className="text-sm text-ink-600">{`${o.delivery_city ?? 'Piacenza'}${o.delivery_zip ? ' · ' + o.delivery_zip : ''}`}</span>
                         </div>
                       </div>
                       <RigaFascia ordine={o} />
                       {ancoraInPreparazione > 0 && (
-                        <p className="mt-2 text-[13px] text-ink-600">
+                        <p className="mt-2 text-sm text-ink-600">
                           {ancoraInPreparazione === 1
                             ? 'Un altro negozio dello stesso cliente sta ancora preparando: quell’ordine resta in bacheca finché non è pronto.'
                             : `Altri ${ancoraInPreparazione} negozi dello stesso cliente stanno ancora preparando: quegli ordini restano in bacheca finché non sono pronti.`}
@@ -764,7 +764,7 @@ export default function RiderDashboardPage() {
                       )}
                       <div className="mt-3 flex items-center justify-between">
                         <div>
-                          <p className="text-[11px] text-ink-400">Compenso del giro</p>
+                          <p className="text-xs text-ink-400">Compenso del giro</p>
                           <p className="font-serif text-lg font-extrabold text-olive-700">{formatPrice(compensoDelGiro)}</p>
                         </div>
                         <Button
@@ -788,7 +788,7 @@ export default function RiderDashboardPage() {
                         <Badge variant="cod" icon={Banknote}>Contanti</Badge>
                       )}
                     </div>
-                    <span className="font-mono text-[11px] text-ink-400">#{o.id.slice(0, 6).toUpperCase()}</span>
+                    <span className="font-mono text-xs text-ink-400">#{o.id.slice(0, 6).toUpperCase()}</span>
                   </div>
                   {/* #18 — Zona e CAP, non l'indirizzo di casa: quello compare
                       appena l'ordine e' suo. */}
@@ -800,7 +800,7 @@ export default function RiderDashboardPage() {
                   <RigaFascia ordine={o} />
                   <div className="mt-3 flex items-center justify-between">
                     <div>
-                      <p className="text-[11px] text-ink-400">Compenso</p>
+                      <p className="text-xs text-ink-400">Compenso</p>
                       <p className="font-serif text-lg font-extrabold text-olive-700">{formatPrice(compensoConsegnaEuro(o))}</p>
                     </div>
                     {/* R04-007 — Gira solo il pulsante dell'ordine che si sta prendendo; gli altri
@@ -851,7 +851,7 @@ export default function RiderDashboardPage() {
               <Power size={26} className="text-olive-600" aria-hidden />
             </span>
             <p className="font-bold text-ink-900">Sei offline</p>
-            <p className="mt-1 text-[13px] text-ink-500">Vai online per vedere gli ordini disponibili nella tua zona.</p>
+            <p className="mt-1 text-sm text-ink-500">Vai online per vedere gli ordini disponibili nella tua zona.</p>
             <p className="mt-3 text-xs text-ink-500">
               Gestisci orari e zone nella pagina{' '}
               <Link href="/rider/availability" className="text-olive-700 underline">Turni</Link>.

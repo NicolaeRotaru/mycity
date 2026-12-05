@@ -85,8 +85,8 @@ export default function RiderReviewsPage() {
     <div className="pb-5">
       {/* Header con back */}
       <div className="px-5 pb-2 pt-4">
-        <h1 className="font-serif text-[26px] font-extrabold text-ink-900">Le mie recensioni</h1>
-        <p className="mt-0.5 text-[13px] text-ink-500">Cosa pensano i clienti delle tue consegne</p>
+        <h1 className="font-serif text-2xl font-extrabold text-ink-900">Le mie recensioni</h1>
+        <p className="mt-0.5 text-sm text-ink-500">Cosa pensano i clienti delle tue consegne</p>
       </div>
 
       <div className="px-4">
@@ -112,12 +112,12 @@ export default function RiderReviewsPage() {
             <div className="mb-3.5 rounded-xl border border-accent-200 bg-accent-100 p-4">
               <div className="flex items-center gap-4">
                 <div className="text-center">
-                  <p className="font-serif text-[34px] font-extrabold leading-none text-ink-900">{stats.avg.toFixed(1).replace('.', ',')}</p>
+                  <p className="font-serif text-4xl font-extrabold leading-none text-ink-900">{stats.avg.toFixed(1).replace('.', ',')}</p>
                   <div className="mt-1"><Stars rating={stats.avg} size={14} /></div>
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-bold text-ink-900">{stats.avg >= 4.5 ? 'Ottimo lavoro!' : 'Continua così'}</p>
-                  <p className="mt-0.5 text-[13px] text-ink-600">Su {stats.count} {stats.count === 1 ? 'recensione' : 'recensioni'}.</p>
+                  <p className="mt-0.5 text-sm text-ink-600">Su {stats.count} {stats.count === 1 ? 'recensione' : 'recensioni'}.</p>
                   {lettura?.troncato && (
                     <p role="status" className="mt-0.5 text-xs font-semibold text-accent-800">Sono le tue ultime {stats.count} recensioni: le più vecchie non sono contate.</p>
                   )}
@@ -159,11 +159,11 @@ export default function RiderReviewsPage() {
               {filtered.map((r) => (
                 <article key={r.id} className="rounded-lg border border-cream-300 bg-surface-0 px-3.5 py-3">
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <strong className="min-w-0 break-words text-[13px] text-ink-900">{r.autore_nome ?? 'Cliente'}</strong>
+                    <strong className="min-w-0 break-words text-sm text-ink-900">{r.autore_nome ?? 'Cliente'}</strong>
                     <Stars rating={r.rating} size={12} />
                   </div>
-                  {r.comment && <p className="break-words [overflow-wrap:anywhere] text-[13px] leading-relaxed text-ink-600">{r.comment}</p>}
-                  <p className="mt-1 text-[11px] text-ink-400">{formatDate(r.created_at)}</p>
+                  {r.comment && <p className="break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-ink-600">{r.comment}</p>}
+                  <p className="mt-1 text-xs text-ink-400">{formatDate(r.created_at)}</p>
                 </article>
               ))}
             </div>
@@ -175,7 +175,7 @@ export default function RiderReviewsPage() {
           <h3 className="mb-2 flex items-center gap-1.5 font-bold">
             <Lightbulb size={16} strokeWidth={2.2} aria-hidden /> Come migliorare il voto
           </h3>
-          <ul className="space-y-1 text-[13px]">
+          <ul className="space-y-1 text-sm">
             <li>• Saluta sempre con un sorriso e mostra il volto</li>
             <li>• Avvisa via app quando sei a 2 minuti dalla consegna</li>
             <li>• Maneggia con cura prodotti fragili o caldi</li>

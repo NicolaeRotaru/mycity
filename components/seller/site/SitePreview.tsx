@@ -74,7 +74,7 @@ export default function SitePreview({
           <span className="h-2.5 w-2.5 rounded-full bg-accent-400" />
           <span className="h-2.5 w-2.5 rounded-full bg-olive-400" />
         </span>
-        <span className="min-w-0 flex-1 truncate text-center font-mono text-[11px] text-ink-400">
+        <span className="min-w-0 flex-1 truncate text-center font-mono text-xs text-ink-400">
           {/* 363 — Niente indirizzo inventato: quello vero è /store/<id>, sul dominio del sito. */}
           Anteprima · la tua vetrina
         </span>
@@ -187,7 +187,7 @@ function BlockBody({ section, accent, storeName }: { section: SiteSection; accen
             {section.config.showBadges !== false && (
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {['Produzione propria', 'Consegna rapida'].map((b) => (
-                  <span key={b} className="rounded-full bg-cream-100 px-2.5 py-1 text-[11px] font-semibold text-ink-600">{b}</span>
+                  <span key={b} className="rounded-full bg-cream-100 px-2.5 py-1 text-xs font-semibold text-ink-600">{b}</span>
                 ))}
               </div>
             )}

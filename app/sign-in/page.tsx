@@ -403,10 +403,10 @@ const SignInForm = () => {
 
   return (
     <>
-      <h1 className="font-serif text-[34px] font-extrabold leading-tight text-ink-900">
+      <h1 className="font-serif text-4xl font-extrabold leading-tight text-ink-900">
         Bentornato su MyCity
       </h1>
-      <p className="mt-1.5 mb-7 text-[15px] leading-relaxed text-ink-600">
+      <p className="mt-1.5 mb-7 text-base leading-relaxed text-ink-600">
         Accedi per seguire i tuoi ordini e i negozi preferiti.
       </p>
       {/* 25/11/2026 — Più account (lib/account/piu-account.ts): chi aggiunge un account lo sa. */}

@@ -313,7 +313,7 @@ export default function ConfermaAbbonamento({
           <div data-mycity={venditore.mycity ? 'si' : 'no'} className="mt-3 flex flex-col rounded-2xl border-2 border-primary-700 bg-primary-50 p-4">
             <span className="flex flex-wrap items-center gap-2">
               <span className="font-serif text-xl font-bold text-ink-900">{venditore.mycity ? 'Il tuo negozio su MyCity' : 'Solo i servizi, senza MyCity'}</span>
-              <span className="rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">{SCELTO_COL_VENDITORE}</span>
+              <span className="rounded-full bg-olive-700 px-2 py-0.5 text-xs font-bold text-white">{SCELTO_COL_VENDITORE}</span>
             </span>
             {venditore.mycity && <span className="mt-1 block text-lg font-extrabold text-ink-900">Gratis</span>}
             <span className="mt-2 block text-sm text-ink-700">{venditore.mycity
@@ -340,8 +340,8 @@ export default function ConfermaAbbonamento({
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-serif text-xl font-bold text-ink-900">{f.nome}</span>
                   {!puo.fascia
-                    ? <span className="rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">{SCELTO_COL_VENDITORE}</span>
-                    : f.id === consigliata && <span className="rounded-full bg-olive-700 px-2 py-0.5 text-[11px] font-bold text-white">Consigliato</span>}
+                    ? <span className="rounded-full bg-olive-700 px-2 py-0.5 text-xs font-bold text-white">{SCELTO_COL_VENDITORE}</span>
+                    : f.id === consigliata && <span className="rounded-full bg-olive-700 px-2 py-0.5 text-xs font-bold text-white">Consigliato</span>}
                   {attiva && <Check size={18} className="ml-auto text-primary-700" aria-hidden />}
                 </span>
                 <span className="mt-1 block text-lg font-extrabold text-ink-900">{f.canone}</span>

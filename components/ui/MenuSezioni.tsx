@@ -41,7 +41,7 @@ export type VoceDelMenu = {
 };
 export type GruppoDelMenu = { titolo: string; voci: VoceDelMenu[] };
 
-const NUMERO = 'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-secondary-600 px-1.5 text-[11px] font-bold leading-none text-white';
+const NUMERO = 'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-secondary-600 px-1.5 text-xs font-bold leading-none text-white';
 
 function numero(n: number): string {
   return n > 99 ? '99+' : String(n);
@@ -123,11 +123,11 @@ export default function MenuSezioni({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-2xs font-bold uppercase tracking-label text-ink-400">{sopratitolo}</span>
-          <span className="block truncate font-serif text-[17px] font-bold leading-tight text-ink-900">
+          <span className="block truncate font-serif text-lg font-bold leading-tight text-ink-900">
             {attuale?.label ?? 'Scegli una sezione'}
           </span>
         </span>
-        <span className="relative inline-flex shrink-0 items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1.5 text-[13px] font-semibold text-ink-700 transition-colors duration-[222ms] ease-armonia group-hover:bg-primary-50 group-hover:text-primary-800">
+        <span className="relative inline-flex shrink-0 items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1.5 text-sm font-semibold text-ink-700 transition-colors duration-[222ms] ease-armonia group-hover:bg-primary-50 group-hover:text-primary-800">
           <LayoutGrid size={15} strokeWidth={2.2} aria-hidden />
           Menu
           {daLeggere > 0 && (
@@ -180,7 +180,7 @@ export default function MenuSezioni({
                           >
                             <Icona size={18} strokeWidth={2.2} />
                           </span>
-                          <span className={`min-w-0 flex-1 truncate text-[15px] ${eQui ? 'font-bold text-primary-800' : 'font-medium text-ink-800'}`}>
+                          <span className={`min-w-0 flex-1 truncate text-base ${eQui ? 'font-bold text-primary-800' : 'font-medium text-ink-800'}`}>
                             {v.label}
                           </span>
                           {conto > 0 && <span aria-hidden className={NUMERO}>{numero(conto)}</span>}

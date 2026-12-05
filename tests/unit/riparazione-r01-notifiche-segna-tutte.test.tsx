@@ -280,6 +280,7 @@ describe('R01-001 · le scritture in memoria di «Segna tutte come lette» resta
     mondo.righe = [...righeDi('u1', 60, false), ...righeDi('u2', 2, false), ...righeDi('u2', 1, true, 2)];
     const { s, avviso, client } = await apriComeNelSito();
     await avviso('INITIAL_SESSION', 'u1');
+    await passa(1);
     expect(numeroSulChip(s.radice), 'controprova: u1 ha 60 non lette sul chip').toBe('60');
 
     s.agisci(() => clicca(pulsante(s.radice, /^Carica altre$/)!));

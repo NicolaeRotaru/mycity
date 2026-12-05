@@ -188,8 +188,8 @@ export default function RiderAvailabilityPage() {
     <div className="pb-5">
       {/* ScreenHead */}
       <div className="px-5 pb-2 pt-4">
-        <h1 className="font-serif text-[26px] font-extrabold text-ink-900">Turni & zone</h1>
-        <p className="mt-0.5 text-[13px] text-ink-500">Quando e dove vuoi consegnare</p>
+        <h1 className="font-serif text-2xl font-extrabold text-ink-900">Turni & zone</h1>
+        <p className="mt-0.5 text-sm text-ink-500">Quando e dove vuoi consegnare</p>
       </div>
 
       {/* Stato online — switch iOS */}
@@ -198,7 +198,7 @@ export default function RiderAvailabilityPage() {
           <div className="flex items-center justify-between">
             <div>
               <p className="font-bold text-ink-900">Stato</p>
-              <p className="text-[13px] text-ink-500">{avail.online ? 'Online · ricevi consegne' : 'Offline'}</p>
+              <p className="text-sm text-ink-500">{avail.online ? 'Online · ricevi consegne' : 'Offline'}</p>
             </div>
             <button
               type="button"
@@ -221,7 +221,7 @@ export default function RiderAvailabilityPage() {
 
       {/* Zone preferite */}
       <div className="px-4 pb-4">
-        <p className="mb-1 text-[13px] font-bold uppercase tracking-label text-ink-700">Zone preferite</p>
+        <p className="mb-1 text-sm font-bold uppercase tracking-label text-ink-700">Zone preferite</p>
         <p className="mb-3 text-xs text-ink-500">Ricevi prima le consegne in queste zone. Max 6.</p>
         <div className="flex flex-col gap-2">
           {SUGGESTED_ZONES.map((z) => {
@@ -275,7 +275,7 @@ export default function RiderAvailabilityPage() {
 
       {/* Orari preferiti (promemoria personale) */}
       <div className="px-4 pb-4">
-        <p className="mb-2.5 flex items-center gap-1.5 text-[13px] font-bold uppercase tracking-label text-ink-700">
+        <p className="mb-2.5 flex items-center gap-1.5 text-sm font-bold uppercase tracking-label text-ink-700">
           <Calendar size={15} aria-hidden /> Orari preferiti
         </p>
         <Card variant="bordered" padding="md">
@@ -302,7 +302,7 @@ export default function RiderAvailabilityPage() {
                       }, true)}
                       className="h-4 w-4 rounded text-primary-600 focus:ring-primary-500"
                     />
-                    <span className="text-[13px] font-semibold">{d.label}</span>
+                    <span className="text-sm font-semibold">{d.label}</span>
                   </label>
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     <input
@@ -338,11 +338,11 @@ export default function RiderAvailabilityPage() {
 
       {/* Orari di punta */}
       <div className="px-4 pb-4">
-        <p className="mb-2.5 text-[13px] font-bold uppercase tracking-label text-ink-700">Orari di punta</p>
+        <p className="mb-2.5 text-sm font-bold uppercase tracking-label text-ink-700">Orari di punta</p>
         <Card variant="flat" padding="md" className="border border-primary-100 bg-primary-50">
           <div className="flex items-start gap-2.5">
             <TrendingUp size={18} className="shrink-0 text-primary-700" aria-hidden />
-            <p className="text-[13px] leading-relaxed text-primary-900">
+            <p className="text-sm leading-relaxed text-primary-900">
               Più consegne tra le <strong>12–14</strong> e le <strong>19–21</strong>. Tieni la disponibilità ON nei picchi per guadagnare di più.
             </p>
           </div>
@@ -350,7 +350,7 @@ export default function RiderAvailabilityPage() {
       </div>
 
       <div className="px-4">
-        <div className="flex items-center gap-1.5 rounded-lg border border-olive-200 bg-olive-50 p-3.5 text-[13px] text-olive-900">
+        <div className="flex items-center gap-1.5 rounded-lg border border-olive-200 bg-olive-50 p-3.5 text-sm text-olive-900">
           <Save size={16} strokeWidth={2.2} className="shrink-0" aria-hidden />{' '}
           {nonSalvato
             ? 'Non è stato salvato: controlla il collegamento e riprova.'

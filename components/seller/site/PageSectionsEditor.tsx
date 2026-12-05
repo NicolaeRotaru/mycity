@@ -68,7 +68,7 @@ function AddSectionPanel({ onAdd, disabled }: { onAdd: (t: SectionType) => void;
                         setOpen(false);
                       }}
                       title={it.description}
-                      className="flex items-center gap-2 rounded-lg border border-cream-300 bg-white px-2.5 py-2 text-left text-[13px] text-ink-800 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+                      className="flex items-center gap-2 rounded-lg border border-cream-300 bg-white px-2.5 py-2 text-left text-sm text-ink-800 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
                     >
                       <Icon size={15} className="shrink-0 text-primary-600" aria-hidden />
                       <span className="truncate font-medium">{it.label}</span>

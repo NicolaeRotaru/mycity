@@ -188,7 +188,7 @@ export default function DemoShell({
                     {iniziali}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate font-serif text-[15px] font-bold text-ink-900">{nome}</span>
+                    <span className="block truncate font-serif text-base font-bold text-ink-900">{nome}</span>
                     <span className="block text-xs text-ink-500">
                       {consigliato ? `Demo · consigliato ${FASCE[consigliato].nome}` : 'Demo'}
                     </span>

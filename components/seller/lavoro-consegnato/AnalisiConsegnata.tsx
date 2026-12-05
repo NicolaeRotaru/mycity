@@ -34,7 +34,7 @@ export default function AnalisiConsegnata({ analisi, intestazione, avviso }: Pro
             {analisi.numeri_chiave.map((n, i) => (
               <li key={`${i}-${n.voce}`} className="rounded-xl border border-cream-200 p-3">
                 <p className="text-lg font-bold text-ink-900">{n.valore}</p>
-                <p>{n.voce}{n.da_confermare && <span className="ml-2 rounded-full bg-cream-200 px-2 py-0.5 text-[11px] font-bold text-ink-800">da confermare</span>}</p>
+                <p>{n.voce}{n.da_confermare && <span className="ml-2 rounded-full bg-cream-200 px-2 py-0.5 text-xs font-bold text-ink-800">da confermare</span>}</p>
                 {n.fonte && <p className="mt-1 text-xs"><LinkEsterno href={n.fonte}>Fonte</LinkEsterno></p>}
               </li>
             ))}
@@ -92,7 +92,7 @@ export default function AnalisiConsegnata({ analisi, intestazione, avviso }: Pro
           <ul className="space-y-2">
             {analisi.clienti_tipo.map((c, i) => (
               <li key={`${i}-${c.nome}`} className="rounded-xl border border-cream-200 p-3">
-                <p className="font-semibold text-ink-900">{c.nome}{c.abbonamento_adatto && <span className="ml-2 rounded-full bg-cream-100 px-2 py-0.5 text-[11px] font-bold">{NOME_FASCIA[c.abbonamento_adatto]}</span>}</p>
+                <p className="font-semibold text-ink-900">{c.nome}{c.abbonamento_adatto && <span className="ml-2 rounded-full bg-cream-100 px-2 py-0.5 text-xs font-bold">{NOME_FASCIA[c.abbonamento_adatto]}</span>}</p>
                 <p className="mt-1">{c.bisogno}</p>
                 {c.perche && <p className="mt-1 text-ink-600">{c.perche}</p>}
               </li>

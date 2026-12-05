@@ -162,7 +162,7 @@ export default function MessagesListPage() {
     <div>
       <header className="mb-6">
         <p className="text-xs font-bold uppercase tracking-label text-primary-700">Attività</p>
-        <h1 className="mt-0.5 font-serif text-3xl font-extrabold leading-tight text-ink-900 sm:text-[32px]">
+        <h1 className="mt-0.5 font-serif text-3xl font-extrabold leading-tight text-ink-900 sm:text-3xl">
           Messaggi
         </h1>
         <p className="mt-1 text-sm text-ink-500">Conversazioni con i negozi e con l'Assistenza</p>
@@ -225,7 +225,7 @@ export default function MessagesListPage() {
                           ) : counterpartName}
                         </h3>
                         {conLAssistenza && (
-                          <span className="shrink-0 rounded bg-primary-50 px-1.5 text-[11px] font-bold text-primary-800">Ufficiale</span>
+                          <span className="shrink-0 rounded bg-primary-50 px-1.5 text-xs font-bold text-primary-800">Ufficiale</span>
                         )}
                       </div>
                       <span className="text-xs text-ink-400 shrink-0">

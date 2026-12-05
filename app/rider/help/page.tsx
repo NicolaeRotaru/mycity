@@ -109,7 +109,7 @@ export default function RiderHelpPage() {
         >
           <ArrowLeft size={20} aria-hidden />
         </Link>
-        <h1 className="font-serif text-[22px] font-extrabold text-ink-900">Aiuto</h1>
+        <h1 className="font-serif text-2xl font-extrabold text-ink-900">Aiuto</h1>
       </div>
 
       <div className="space-y-3.5 px-4">
@@ -129,7 +129,7 @@ export default function RiderHelpPage() {
                     <span>{it.q}</span>
                     <span className="text-xl leading-none text-ink-400 transition-transform group-open:rotate-45">+</span>
                   </summary>
-                  <p className="mt-2 text-[13px] leading-relaxed text-ink-600">{it.a}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-ink-600">{it.a}</p>
                 </details>
               ))}
             </div>
