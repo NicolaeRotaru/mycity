@@ -4,6 +4,7 @@ import type { NextResponse } from 'next/server';
 import { ApiErrors } from '@/lib/api/responses';
 import { logger } from '@/lib/logger';
 import { getAnthropic, estimateCostEur, segnalaModelloRitirato, type ModelId } from '@/lib/ai/client';
+import type { STRUMENTO_SCHEDA_DALLA_FOTO } from '@/lib/scheda-dalla-foto';
 import {
   aggiungiSpesaCents,
   prenotaSpesaNelContoCondiviso,
@@ -67,6 +68,20 @@ export type RunMessageArgs = {
    * per rifarsi, e ogni tentativo è una generazione intera da pagare.
    */
   senzaRitentativi?: boolean;
+  /**
+   * 5/12/2026 — Lo strumento che chiama, quando ha un interruttore suo
+   * (lib/scheda-dalla-foto.ts). Passa a getAnthropic: senza, vale solo
+   * l'interruttore di tutti gli strumenti AI.
+   */
+  strumento?: typeof STRUMENTO_SCHEDA_DALLA_FOTO;
+  /**
+   * 5/12/2026 — Il negozio che spende. Con questo campo la chiamata entra nel
+   * tetto del negozio per la giornata (controllaTettoNegozio, qui sotto):
+   * un venditore solo non puo' consumare il budget di tutti.
+   */
+  negozioId?: string;
+  /** Quanto pensa il modello (output_config.effort). Assente = il predefinito del modello. */
+  effort?: 'low' | 'medium' | 'high';
 };
 
 export type RunMessageResult<TInput = unknown> = {
@@ -353,6 +368,108 @@ export async function controllaTettoSpesaAi(feature: string, stimaCents: number 
 }
 
 /**
+ * 5/12/2026 — IL TETTO DEL NEGOZIO PER LA GIORNATA.
+ *
+ * L'unico tetto era quello di tutto il sito (AI_GLOBAL_DAILY_BUDGET_EUR, qui
+ * sopra): un venditore solo, con dieci letture ogni cinque minuti, poteva
+ * consumarlo tutto e lasciare gli altri negozi a «riprova domani».
+ *
+ * Adesso ogni chiamata che dichiara il negozio (`negozioId`) PRENOTA la sua
+ * stima nel conto del negozio di oggi prima di partire, e a risposta arrivata
+ * la stima si corregge con la spesa vera. Se la prenotazione sfora il tetto,
+ * la chiamata non parte. Il conto sta nel contatore condiviso (Upstash, lo
+ * stesso del freno qui sopra) a micro-euro interi; se Upstash non c'e' o non
+ * risponde, vale il conto di questa copia (piu' largo, mai assente).
+ *
+ * Il tetto: AI_TETTO_NEGOZIO_GIORNO_EUR. Assente vale 0,50 €. Un valore rotto
+ * (zero, negativo, testo) NON toglie il tetto: si torna al predefinito.
+ */
+export const TETTO_NEGOZIO_GIORNO_PREDEFINITO_EUR = 0.5;
+const MICRO_PER_EURO = 1_000_000;
+const VITA_CHIAVE_NEGOZIO_S = 2 * 24 * 60 * 60;
+
+export function tettoNegozioGiornoMicro(grezzo: string | undefined = process.env.AI_TETTO_NEGOZIO_GIORNO_EUR): number {
+  const valore = grezzo === undefined || grezzo.trim() === '' ? NaN : Number(grezzo);
+  const eur = Number.isFinite(valore) && valore > 0 ? valore : TETTO_NEGOZIO_GIORNO_PREDEFINITO_EUR;
+  return Math.round(eur * MICRO_PER_EURO);
+}
+
+/** Il giorno di calendario di Piacenza (AAAA-MM-GG): il conto riparte a mezzanotte italiana. */
+export function giornoDiPiacenza(adesso: Date = new Date()): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(adesso);
+}
+
+const _contoNegozioDellaCopia = new Map<string, number>();
+
+/** Solo per le prove. */
+export function __azzeraContoNegozi(): void {
+  _contoNegozioDellaCopia.clear();
+}
+
+export type PrenotazioneNegozio = {
+  /** Corregge la stima con la spesa vera (in euro). Zero se la chiamata non e' arrivata al fornitore. */
+  chiudi: (spesaVeraEur: number) => Promise<void>;
+};
+
+export async function controllaTettoNegozio(
+  feature: string,
+  negozioId: string,
+  stimaEur: number,
+  adesso: Date = new Date(),
+): Promise<PrenotazioneNegozio> {
+  const tetto = tettoNegozioGiornoMicro();
+  // Un negozio senza nome non e' «nessun tetto»: la chiamata non parte.
+  if (typeof negozioId !== 'string' || negozioId.trim() === '') {
+    logger.warn('ai_tetto_negozio', { feature, motivo: 'negozio_senza_id' });
+    throw AiCallError.perTettoNegozio(feature);
+  }
+  // Una stima che non e' un numero vale quanto il tetto intero: non si parte alla cieca.
+  const stima = Number.isFinite(stimaEur) && stimaEur > 0 ? Math.ceil(stimaEur * MICRO_PER_EURO) : tetto;
+  const chiave = `ai:negozio:${negozioId}:${giornoDiPiacenza(adesso)}`;
+
+  // Un comando solo, l'INCRBY: e' quello che conta. La scadenza si mette a parte e un suo
+  // errore non conta (con l'EXPIRE ... NX nello stesso giro un errore faceva rispondere null
+  // dopo che l'INCRBY era gia' scritto, e la prenotazione restava appesa per tutto il giorno).
+  const condiviso = await contatoreCondiviso([['INCRBY', chiave, stima]]);
+  if (condiviso) await contatoreCondiviso([['EXPIRE', chiave, VITA_CHIAVE_NEGOZIO_S]]);
+  if (condiviso) {
+    const totale = Number(condiviso[0]);
+    if (!Number.isFinite(totale) || totale > tetto) {
+      await contatoreCondiviso([['DECRBY', chiave, stima]]);
+      logger.warn('ai_tetto_negozio', { feature, negozioId, tettoEur: tetto / MICRO_PER_EURO, contoCondiviso: true });
+      throw AiCallError.perTettoNegozio(feature);
+    }
+    let chiusa = false;
+    return {
+      chiudi: async (spesaVeraEur: number) => {
+        if (chiusa) return;
+        chiusa = true;
+        const vera = Number.isFinite(spesaVeraEur) && spesaVeraEur > 0 ? Math.ceil(spesaVeraEur * MICRO_PER_EURO) : 0;
+        const differenza = vera - stima;
+        if (differenza !== 0) await contatoreCondiviso([['INCRBY', chiave, differenza]]);
+      },
+    };
+  }
+
+  // Ripiego: il conto di questa copia. Nessun await fra lettura e scrittura.
+  const gia = _contoNegozioDellaCopia.get(chiave) ?? 0;
+  if (gia + stima > tetto) {
+    logger.warn('ai_tetto_negozio', { feature, negozioId, tettoEur: tetto / MICRO_PER_EURO, contoCondiviso: false });
+    throw AiCallError.perTettoNegozio(feature);
+  }
+  _contoNegozioDellaCopia.set(chiave, gia + stima);
+  let chiusa = false;
+  return {
+    chiudi: async (spesaVeraEur: number) => {
+      if (chiusa) return;
+      chiusa = true;
+      const vera = Number.isFinite(spesaVeraEur) && spesaVeraEur > 0 ? Math.ceil(spesaVeraEur * MICRO_PER_EURO) : 0;
+      _contoNegozioDellaCopia.set(chiave, Math.max(0, (_contoNegozioDellaCopia.get(chiave) ?? 0) - stima + vera));
+    },
+  };
+}
+
+/**
  * Quanto puo' costare al massimo una chiamata, prima di farla: l'ingresso
  * stimato dal testo (circa 4 caratteri a token; un'immagine conta 1600 token,
  * non i byte del suo base64) e l'uscita al massimo concesso (`max_tokens`).
@@ -374,11 +491,22 @@ export function stimaCostoChiamataCents(args: Pick<RunMessageArgs, 'model' | 'ma
   conta(args.system ?? '');
   conta(args.messages);
   if (args.tools) caratteri += JSON.stringify(args.tools).length;
+  // 5/12/2026 — Le ricerche sul web si pagano a richiesta (circa un centesimo l'una): nella
+  // verifica della foto valgono quaranta volte la scheda. Prima la stima non le contava, e il
+  // tetto prenotava meno di quanto la chiamata poteva costare. Si conta il massimo dichiarato.
+  let ricercheWeb = 0;
+  for (const t of args.tools ?? []) {
+    if ((t as { type?: string }).type?.startsWith('web_search')) {
+      const max = Number((t as { max_uses?: number }).max_uses);
+      ricercheWeb += Number.isFinite(max) && max > 0 ? max : 5;
+    }
+  }
   const eur = estimateCostEur(args.model, {
     inputTokens: Math.ceil(caratteri / 4) + immagini * 1600,
     outputTokens: Math.max(0, args.max_tokens),
     cacheWriteTokens: 0,
     cacheReadTokens: 0,
+    webSearchRequests: ricercheWeb,
   });
   return Number.isFinite(eur) && eur > 0 ? Math.ceil(eur * 100) : 0;
 }
@@ -432,7 +560,7 @@ export class AiCallError extends Error {
      * 26/11/2026 (R20-008) — `spesa_sconosciuta`: il conto della spesa di oggi
      * non si e' potuto leggere. Non e' il tetto: e' un guasto di minuti.
      */
-    readonly motivo?: 'tetto_spesa' | 'spesa_sconosciuta',
+    readonly motivo?: 'tetto_spesa' | 'spesa_sconosciuta' | 'tetto_negozio',
   ) {
     super(`AI call failed (${feature}, status=${status ?? 'n/a'})`);
     this.name = 'AiCallError';
@@ -441,6 +569,11 @@ export class AiCallError extends Error {
   /** Il freno di spesa giornaliero: nostro, non del fornitore. */
   static perTettoSpesa(feature: string): AiCallError {
     return new AiCallError(feature, 503, undefined, undefined, 'tetto_spesa');
+  }
+
+  /** 5/12/2026 — Il negozio ha finito la sua parte di oggi: gli altri negozi continuano. */
+  static perTettoNegozio(feature: string): AiCallError {
+    return new AiCallError(feature, 503, undefined, undefined, 'tetto_negozio');
   }
 
   /** Il conto della spesa di oggi non risponde: non sappiamo se si puo' spendere. Temporaneo. */
@@ -478,6 +611,23 @@ export class AiRispostaTagliataError extends AiCallError {
   }
 }
 
+/**
+ * 5/12/2026 — IL MODELLO PUO' DIRE DI NO.
+ *
+ * I modelli nuovi hanno dei filtri di sicurezza: quando rifiutano rispondono
+ * 200 con stop_reason «refusal» e senza strumento chiamato. Le rotte leggevano
+ * «nessun tool_use» e dicevano «Risposta AI inattesa. Riprova.»: il negoziante
+ * riprovava la stessa foto, e la pagavamo ogni volta. Adesso il rifiuto e' un
+ * errore suo, che dice di cambiare foto invece di riprovare. Il costo resta
+ * contato (la chiamata si paga lo stesso).
+ */
+export class AiRifiutoError extends AiCallError {
+  constructor(feature: string) {
+    super(feature, 422);
+    this.name = 'AiRifiutoError';
+  }
+}
+
 function extractStatus(err: unknown): number | undefined {
   return typeof err === 'object' && err !== null && 'status' in err
     ? (err as { status?: number }).status
@@ -510,17 +660,45 @@ export function extractRetryAfter(err: unknown): number | undefined {
   return Math.ceil(secondi);
 }
 
+/**
+ * 5/12/2026 — Al negoziante, sulla scheda dalla foto, non si parla di «AI»
+ * (CONTESTO_BUSINESS §2.1): si dice cosa non e' andato, non con che cosa.
+ * Le altre rotte tengono i messaggi di prima.
+ */
+export function senzaParolaAi(messaggio: string): string {
+  const frasi: Array<[string, string]> = [
+    ['Budget AI giornaliero esaurito. Riprova domani.', 'Le letture di oggi sono finite. Domani si riparte; intanto puoi compilare la scheda a mano.'],
+    ['Risposta AI inattesa. Riprova.', 'Non sono riuscito a leggere la foto. Riprova.'],
+    ['Servizio AI non configurato sul server.', 'La scheda dalla foto non è ancora attiva.'],
+    ['Servizio AI momentaneamente non disponibile. Riprova fra qualche minuto.', 'La lettura della foto non è disponibile in questo momento. Riprova fra qualche minuto.'],
+    ['Servizio AI non disponibile in questo momento. Riprova fra qualche minuto.', 'La lettura della foto non è disponibile in questo momento. Riprova fra qualche minuto.'],
+    ['Servizio AI non disponibile.', 'La lettura della foto non è disponibile.'],
+    ['Funzione AI momentaneamente non disponibile.', 'La lettura della foto non è disponibile in questo momento.'],
+    ['Errore nel servizio AI. Riprova.', 'La lettura della foto non è riuscita. Riprova.'],
+  ];
+  for (const [prima, dopo] of frasi) if (messaggio === prima) return dopo;
+  return messaggio.replace(/\s*\bAI\b/g, '');
+}
+
 /** Mappa errori SDK → ApiErrors. Non logga MAI l'errore raw. */
-export function mapAiError(err: unknown, feature: string): NextResponse {
+export function mapAiError(err: unknown, feature: string, opzioni: { perLaFoto?: boolean } = {}): NextResponse {
+  const t = (m: string): string => (opzioni.perLaFoto ? senzaParolaAi(m) : m);
   const status = err instanceof AiCallError ? err.status : extractStatus(err);
   logger.error('AI call failed', { feature, status }); // solo status, mai raw
   // La risposta c'era, ma finiva a meta': non e' un guasto del servizio, ed e'
   // giusto dirlo con parole diverse — chi legge deve capire che riprovando (o
   // chiedendo meno roba in una volta) la cosa puo' andare a buon fine.
   if (err instanceof AiRispostaTagliataError) {
-    return ApiErrors.badGateway('La risposta si e interrotta prima della fine. Riprova.');
+    return ApiErrors.badGateway(t('La risposta si e interrotta prima della fine. Riprova.'));
   }
-  if (status === 401) return ApiErrors.unavailable('Servizio AI non disponibile.');
+  if (err instanceof AiRifiutoError) {
+    return ApiErrors.invalidRequest(
+      opzioni.perLaFoto
+        ? 'Non riesco a leggere questa foto. Prova con un\'altra foto del prodotto, oppure compila la scheda a mano.'
+        : 'Non riesco a rispondere a questa richiesta. Prova a scriverla in un altro modo.',
+    );
+  }
+  if (status === 401) return ApiErrors.unavailable(t('Servizio AI non disponibile.'));
   if (status === 429) {
     // L'attesa la dichiara Anthropic; 60 secondi solo se non la dichiara.
     // Il margine casuale evita che tutti i venditori fermati insieme
@@ -533,22 +711,25 @@ export function mapAiError(err: unknown, feature: string): NextResponse {
   // «domani». Un 503 che arriva da Anthropic dura tipicamente qualche minuto, e
   // mandare a casa il venditore per un guasto di due minuti gli costa la
   // giornata di lavoro.
+  if (err instanceof AiCallError && err.motivo === 'tetto_negozio') {
+    return ApiErrors.unavailable(t('Per oggi il tuo negozio ha usato tutte le letture a disposizione. Domani si riparte; intanto puoi compilare la scheda a mano.'));
+  }
   if (err instanceof AiCallError && err.motivo === 'tetto_spesa') {
-    return ApiErrors.unavailable('Budget AI giornaliero esaurito. Riprova domani.');
+    return ApiErrors.unavailable(t('Budget AI giornaliero esaurito. Riprova domani.'));
   }
   // R20-008 — Il conto della spesa non risponde: il budget non e' finito, e'
   // il conto che per qualche minuto non si legge.
   if (err instanceof AiCallError && err.motivo === 'spesa_sconosciuta') {
-    return ApiErrors.unavailable('Servizio AI momentaneamente non disponibile. Riprova fra qualche minuto.');
+    return ApiErrors.unavailable(t('Servizio AI momentaneamente non disponibile. Riprova fra qualche minuto.'));
   }
-  if (status === 503) return ApiErrors.unavailable('Servizio AI non disponibile in questo momento. Riprova fra qualche minuto.');
+  if (status === 503) return ApiErrors.unavailable(t('Servizio AI non disponibile in questo momento. Riprova fra qualche minuto.'));
   // 12/11/2026 (R04-002) — Un 404 dal fornitore vuol dire «questo modello non
   // c'e' (piu')»: riprovare non serve. Si dice onestamente e si alza un allarme.
   if (status === 404) {
     logger.error('[ai] il fornitore non trova il modello: controllare AI_MODELLO_VISION / AI_MODELLO_SMART', { feature });
-    return ApiErrors.unavailable('Funzione AI momentaneamente non disponibile.');
+    return ApiErrors.unavailable(t('Funzione AI momentaneamente non disponibile.'));
   }
-  return ApiErrors.badGateway('Errore nel servizio AI. Riprova.');
+  return ApiErrors.badGateway(t('Errore nel servizio AI. Riprova.'));
 }
 
 /**
@@ -562,11 +743,20 @@ export async function runMessage<TInput = unknown>(
 ): Promise<RunMessageResult<TInput>> {
   // Circuit breaker: blocca se si è già superato il budget giornaliero, e
   // prenota la stima di questa chiamata (R04-017) finche' non e' finita.
-  const liberaPrenotazione = await controllaTettoSpesaAi(args.feature, stimaCostoChiamataCents(args));
+  const stimaCents = stimaCostoChiamataCents(args);
+  // 5/12/2026 — Prima il tetto del negozio: se lui ha finito, il conto del sito non si tocca.
+  const delNegozio = args.negozioId !== undefined
+    ? await controllaTettoNegozio(args.feature, args.negozioId, stimaCents / 100)
+    : null;
+  let spesaVeraEur = 0;
+  let liberaPrenotazione: (() => Promise<void>) | null = null;
   try {
-    return await eseguiMessaggio<TInput>(args);
+    liberaPrenotazione = await controllaTettoSpesaAi(args.feature, stimaCents);
+    const esito = await eseguiMessaggio<TInput>(args, (eur) => { spesaVeraEur = eur; });
+    return esito;
   } finally {
-    await liberaPrenotazione();
+    if (liberaPrenotazione) await liberaPrenotazione();
+    await delNegozio?.chiudi(spesaVeraEur);
   }
 }
 
@@ -582,8 +772,12 @@ function opzioniDellaChiamata(args: Pick<RunMessageArgs, 'timeoutMs' | 'senzaRit
   };
 }
 
-async function eseguiMessaggio<TInput>(args: RunMessageArgs): Promise<RunMessageResult<TInput>> {
-  const client = getAnthropic(); // può lanciare AiConfigError (gestito a monte)
+async function eseguiMessaggio<TInput>(
+  args: RunMessageArgs,
+  /** Riceve la spesa vera appena e' nota, anche se poi la risposta si rifiuta (tagliata, rifiuto). */
+  spesaNota: (eur: number) => void = () => undefined,
+): Promise<RunMessageResult<TInput>> {
+  const client = getAnthropic(args.strumento); // può lanciare AiConfigError (gestito a monte)
   // Dal 30/11/2026 un modello ritirato ancora in uso si vede nei log d.errore.
   segnalaModelloRitirato(args.model);
 
@@ -596,6 +790,7 @@ async function eseguiMessaggio<TInput>(args: RunMessageArgs): Promise<RunMessage
       messages: args.messages,
       ...(args.tools ? { tools: withToolCache(args.tools) } : {}),
       ...(args.tool_choice ? { tool_choice: args.tool_choice } : {}),
+      ...(args.effort ? { output_config: { effort: args.effort } } : {}),
     }, opzioniDellaChiamata(args));
   } catch (err) {
     throw new AiCallError(args.feature, extractStatus(err), err, extractRetryAfter(err));
@@ -627,6 +822,7 @@ async function eseguiMessaggio<TInput>(args: RunMessageArgs): Promise<RunMessage
   const estCostEur = estimateCostEur(args.model, usageTokens);
 
   // Accumula il costo reale nel conto condiviso dopo la chiamata riuscita.
+  spesaNota(estCostEur);
   await registraSpesaAi(estCostEur);
 
   // Telemetria aggregabile (feature, model, token, € stimati). Esce sempre:
@@ -656,6 +852,12 @@ async function eseguiMessaggio<TInput>(args: RunMessageArgs): Promise<RunMessage
   // chiamate tagliate gratuite nel registro della spesa — e sono proprio quelle
   // che si tende a rilanciare, quindi il tetto giornaliero smetterebbe di
   // vedere la spesa che cresce di piu'.
+  // 5/12/2026 — Il rifiuto del modello, dopo aver contato il costo come il taglio.
+  if (response.stop_reason === 'refusal') {
+    logger.warn('ai_rifiuto', { feature: args.feature, model: args.model });
+    throw new AiRifiutoError(args.feature);
+  }
+
   const tagliata = response.stop_reason === 'max_tokens';
   if (tagliata && args.seTagliata !== 'accetta') {
     // R01-004 — Anche qui chiavi senza «token»: il logger le oscurerebbe.

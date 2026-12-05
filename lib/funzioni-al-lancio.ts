@@ -74,6 +74,22 @@ export const NEWSLETTER_ACCESA: boolean = false;
  *  passa ogni chiamata al modello: spento, la chiave da sola non riaccende niente. */
 export const AI_NEGOZI_ACCESA: boolean = false;
 
+/** «Scrivi la scheda dalla foto»: il negoziante fotografa il prodotto (e
+ *  l'etichetta) e il modulo si compila. Interruttore SOLO suo, separato dagli
+ *  altri strumenti qui sopra (Nicola, 5/12/2026: «Preparala, interruttore
+ *  tuo»): acceso, parte solo la lettura da foto di UN prodotto
+ *  (app/api/vision/extract-product, il pulsante «Scrivi la scheda dalla foto»
+ *  nel modulo prodotto e la voce 9 delle dodici voci); Copilot, chat,
+ *  revisione, catalogo in blocco e la creazione di più prodotti da foto (che
+ *  passa dal filtro e da catalog-create-bulk) restano spenti finché resta
+ *  spento AI_NEGOZI_ACCESA.
+ *  Il server lo legge in lib/ai/client.ts (il collegamento col nome dello strumento
+ *  «scheda-dalla-foto»), le pagine da lib/scheda-dalla-foto.ts.
+ *  Per riaccendere: ANTHROPIC_API_KEY su Vercel, AI_GLOBAL_DAILY_BUDGET_EUR
+ *  impostato, e qui `true`. Il tetto per negozio al giorno vale da solo
+ *  (AI_TETTO_NEGOZIO_GIORNO_EUR, predefinito in lib/ai/run.ts). */
+export const SCHEDA_DALLA_FOTO_ACCESA: boolean = false;
+
 /** «Traduci» un prodotto o il catalogo. Per riaccendere: le traduzioni devono
  *  stare ACCANTO all'italiano (campi o tabella per lingua). Oggi il prodotto ha
  *  un nome solo, e tradurre vuol dire cancellare l'italiano. */

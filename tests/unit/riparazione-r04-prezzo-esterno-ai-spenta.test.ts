@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
  * aggiornamento fallito non tocca external_synced_at.
  */
 
-const stato = { accesa: false };
+const stato = vi.hoisted(() => ({ accesa: false }));
 vi.mock('@/lib/funzioni-al-lancio', async (originale) => {
   const vero = (await originale()) as Record<string, unknown>;
   return { ...vero, get AI_NEGOZI_ACCESA() { return stato.accesa; } };

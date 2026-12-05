@@ -119,6 +119,8 @@ export default function BulkPhotoCreate({ onCreated }: Props) {
       const data = await res.json();
       if (!res.ok) throw new Error(apiErrorMessage(data, 'Estrazione fallita'));
       const detected = (data.products ?? []) as DetectedProduct[];
+      // 5/12/2026 — Le categorie non lette: lo dice il server, lo si dice al negozio.
+      if (typeof data.avviso === 'string' && data.avviso) toast.warning(data.avviso, { duration: 15_000 });
       if (detected.length === 0) {
         toast('Non ho riconosciuto prodotti distinti. Riprova con foto più nitide.');
         reset();

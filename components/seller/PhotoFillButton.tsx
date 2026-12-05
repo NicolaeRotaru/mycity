@@ -101,14 +101,15 @@ const PhotoFillButton = ({ onFilled, onImages }: Props) => {
   const busy = state === 'analyzing';
 
   return (
-    <div className="bg-gradient-to-r from-primary-600 to-secondary-600 text-white rounded-lg p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
+    <div className="bg-gradient-to-r from-primary-600 to-secondary-600 text-white rounded-lg p-f3 flex flex-col sm:flex-row items-start sm:items-center gap-f2">
       <div className="flex-1">
         <p className="font-bold text-base sm:text-lg flex items-center gap-2">
           <Camera size={20} aria-hidden />
-          <span>Compila con una foto</span>
+          <span>Scrivi la scheda dalla foto</span>
         </p>
+        {/* 5/12/2026 — Al negoziante si dice cosa fa, non con che cosa (CONTESTO_BUSINESS §2.1). */}
         <p className="text-sm text-primary-100">
-          Scatta o carica 2–4 foto (fronte + etichetta) e l&apos;AI compila nome, descrizione, categoria, prezzo e caratteristiche per te.
+          Fotografa il prodotto e la sua etichetta (da 2 a 4 foto): nome, descrizione, categoria, prezzo e caratteristiche si compilano da soli. Allergeni e ingredienti li controlli tu prima di pubblicare.
         </p>
       </div>
 
@@ -118,12 +119,13 @@ const PhotoFillButton = ({ onFilled, onImages }: Props) => {
           type="button"
           onClick={() => setCameraOpen(true)}
           disabled={busy}
+          aria-label="Scatta le foto per scrivere la scheda (da 2 a 4)"
           className="flex-1 sm:flex-none bg-white text-primary-800 hover:bg-primary-50 disabled:opacity-60 px-4 py-2.5 rounded-md font-semibold whitespace-nowrap shadow-warm flex items-center justify-center gap-2"
         >
           {busy ? (
             <>
-              <span className="inline-block w-4 h-4 border-2 border-primary-700/30 border-t-primary-700 rounded-full animate-spin" />
-              <span>Analizzo...</span>
+              <span aria-hidden className="inline-block w-4 h-4 border-2 border-primary-700/30 border-t-primary-700 rounded-full animate-spin" />
+              <span>Leggo la foto…</span>
             </>
           ) : (
             <>
@@ -138,12 +140,18 @@ const PhotoFillButton = ({ onFilled, onImages }: Props) => {
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={busy}
+          aria-label="Scegli dalla galleria le foto per scrivere la scheda"
           className="bg-white/15 hover:bg-white/25 text-white disabled:opacity-60 px-4 py-2.5 rounded-md font-semibold whitespace-nowrap flex items-center justify-center gap-2 ring-1 ring-white/40"
         >
           <ImagePlus size={18} strokeWidth={2.2} aria-hidden />
           <span>Galleria</span>
         </button>
       </div>
+
+      {/* 5/12/2026 — Lo stato si annuncia: il pulsante che cambia testo diventa disabilitato e il lettore di schermo non lo legge. */}
+      <p role="status" aria-live="polite" className="sr-only">
+        {busy ? 'Leggo la foto…' : ''}
+      </p>
 
       <input
         ref={inputRef}

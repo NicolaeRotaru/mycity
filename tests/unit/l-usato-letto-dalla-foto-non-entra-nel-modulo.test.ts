@@ -10,7 +10,7 @@ import { accendi } from './aiuti/schermo';
  * 30/10/2026 — «USATO» LETTO DALLA FOTO NON ENTRA NEMMENO NEL MODULO MONTATO.
  *
  * MyCity non vende l'usato (CONTESTO_BUSINESS.md). `l-usato-non-entra-da-nessuna-porta.test.ts`
- * prova le regole in `lib/`, ma la porta «Compila con una foto» del modulo del prodotto
+ * prova le regole in `lib/`, ma la porta «Scrivi la scheda dalla foto» del modulo del prodotto
  * (`handleExtracted` in ProductForm) scriveva la condizione per conto suo: con
  * `normalizeCondition` al posto di `condizioneDalSuggerimento`, la foto di una bici con
  * «condizione: usato» metteva «Usato» nel menu della condizione, e il negoziante salvava un
@@ -98,13 +98,13 @@ type Schermo = Awaited<ReturnType<typeof apri>>;
 const menuCondizione = (s: Schermo) =>
   Array.from(s.radice.querySelectorAll('select')).find((x) => nomeAccessibile(x) === 'Condizione');
 
-/** Passa una foto dal pulsante «Compila con una foto» e aspetta che il modulo l'abbia letta. */
+/** Passa una foto dal pulsante «Scrivi la scheda dalla foto» e aspetta che il modulo l'abbia letta. */
 async function fotografa(s: Schermo, condizione: string) {
   lettaDallaFoto = { name: 'Bicicletta da città', attributes: { condizione } };
   const input = Array.from(s.radice.querySelectorAll<HTMLInputElement>('input[type="file"]')).find((i) =>
-    (i.parentElement?.textContent ?? '').includes('Compila con una foto'),
+    (i.parentElement?.textContent ?? '').includes('Scrivi la scheda dalla foto'),
   );
-  expect(input, 'il pulsante «Compila con una foto» non è a video: la prova girerebbe a vuoto').toBeTruthy();
+  expect(input, 'il pulsante «Scrivi la scheda dalla foto» non è a video: la prova girerebbe a vuoto').toBeTruthy();
   Object.defineProperty(input!, 'files', {
     configurable: true,
     value: [new File(['x'], 'bici.jpg', { type: 'image/jpeg' })],
@@ -126,7 +126,7 @@ async function fotografa(s: Schermo, condizione: string) {
   ).toBe(true);
 }
 
-describe('«Compila con una foto» nel modulo del prodotto', () => {
+describe('«Scrivi la scheda dalla foto» nel modulo del prodotto', () => {
   it.each(['usato', 'Usato, come nuovo', 'Ricondizionato garantito'])(
     'la foto dice «%s»: il menu della condizione resta vuoto e non offre l’usato',
     async (condizione) => {

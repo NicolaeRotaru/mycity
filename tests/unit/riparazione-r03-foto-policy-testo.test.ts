@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+// 5/12/2026 — La rotta ha l'interruttore della scheda dalla foto (spento al lancio): qui si prova com'è accesa.
+vi.mock('@/lib/scheda-dalla-foto', () => ({ SCHEDA_DALLA_FOTO_ATTIVA: true, STRUMENTO_SCHEDA_DALLA_FOTO: 'scheda-dalla-foto' }));
+
 /**
  * R03-008 — La lettura da foto bloccava un prodotto vietato solo con policy_ok === false (il
  * booleano): se il modello scriveva «"false"» come testo, il prodotto passava. Adesso passa solo

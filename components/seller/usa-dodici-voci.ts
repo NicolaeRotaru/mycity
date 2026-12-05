@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { CHIAVE_CANALI, CHIAVE_LAVORO_CONSEGNATO, CHIAVE_PREVENTIVO, leggiCanali, leggiLavoroConsegnato, leggiPreventivoAgenzia } from '@/components/seller/preventivo-agenzia';
 import { CHIAVE_DODICI_VOCI, leggiFondamentaDelNegozio } from '@/components/seller/dodici-voci-client';
-import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
+import { SCHEDA_DALLA_FOTO_ATTIVA } from '@/lib/scheda-dalla-foto';
 import { dodiciVoci, type DodiciVoci } from '@/lib/digitalizzazione/dodici-voci';
 import type { LetturaFondamenta } from '@/lib/digitalizzazione/leggi-fondamenta';
 
@@ -53,7 +53,7 @@ export function useDodiciVoci(opzioni: { haVenduto?: boolean | null; moduloSotto
     // si invita a sceglierne uno chi ce l'ha già.
     abbonamento: attivo === null ? 'nessuno' : attivo.incluso === true ? 'regalato' : 'pagato',
     haVenduto: opzioni.haVenduto !== undefined ? opzioni.haVenduto : (lettura?.haVenduto ?? null),
-    schedaDallaFotoAccesa: AI_NEGOZI_ACCESA,
+    schedaDallaFotoAccesa: SCHEDA_DALLA_FOTO_ATTIVA,
     sitoFattoDaNoi: lavoro.data?.ordine?.sito?.indirizzo ?? null,
     fondamenta: lettura?.fondamenta ?? null,
     // «Scrivi qui sotto» solo se qui sotto il modulo c'è davvero.

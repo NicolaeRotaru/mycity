@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+// 5/12/2026 — La rotta ha l'interruttore della scheda dalla foto (spento al lancio): qui si prova com'è accesa.
+vi.mock('@/lib/scheda-dalla-foto', () => ({ SCHEDA_DALLA_FOTO_ATTIVA: true, STRUMENTO_SCHEDA_DALLA_FOTO: 'scheda-dalla-foto' }));
+
 /**
  * S10 (5/11/2026) — la lettura di un prodotto dalla foto: messaggio con l'AI
  * spenta, tetto della risposta, categoria Giocattoli, dichiarazioni dal web.
@@ -65,7 +68,8 @@ describe('lettura dalla foto (S10)', () => {
     const res = await POST(makeReq({ image_base64: JPEG_VERO, media_type: 'image/jpeg' }));
     expect(res.status).toBe(503);
     const testo = JSON.stringify(await res.json());
-    expect(testo).toContain('non sono ancora attivi');
+    // 5/12/2026 — Sulla foto si dice senza «AI»: «La scheda dalla foto non è ancora attiva».
+    expect(testo).toContain('non è ancora attiva');
     expect(testo).not.toMatch(/non valida/);
   });
 

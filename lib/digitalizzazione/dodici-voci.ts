@@ -88,7 +88,7 @@ export type SegnaliNegozio = {
   abbonamento: 'nessuno' | 'pagato' | 'regalato';
   /** Ha già venduto dal marketplace (ordini pagati e non annullati)? `null` = non si sa. */
   haVenduto: boolean | null;
-  /** Gli strumenti spenti al lancio (lib/funzioni-al-lancio.ts, AI_NEGOZI_ACCESA). */
+  /** L'interruttore della scheda dalla foto (lib/scheda-dalla-foto.ts, SCHEDA_DALLA_FOTO_ATTIVA). */
   schedaDallaFotoAccesa: boolean;
   /**
    * L'indirizzo del sito fatto da noi, già online (lib/agenzia/lavoro-dell-ordine.ts, `sito.indirizzo`).

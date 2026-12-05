@@ -1,4 +1,4 @@
-import { jsonRichiesta, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
+import { jsonRichiesta, TETTO_JSON_CON_FOTO, CorpoTroppoGrande } from '@/lib/api/corpo';
 import { NextResponse } from 'next/server';
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
@@ -202,7 +202,11 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   let json: unknown;
   try {
     json = await jsonRichiesta(req, TETTO_JSON_CON_FOTO);
-  } catch {
+  } catch (err) {
+    // 5/12/2026 — Una foto troppo pesante non e' «JSON non valido»: si dice cosa fare.
+    if (err instanceof CorpoTroppoGrande) {
+      return ApiErrors.payloadTooLarge('Le foto sono troppo pesanti: mandane meno, o più piccole.');
+    }
     return ApiErrors.invalidRequest('Body JSON non valido.');
   }
   const parsed = BodySchema.safeParse(json);
@@ -239,10 +243,17 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   try {
     const result = await runMessage<ExtractInput>({
       feature: 'vision-extract-multi',
-      model: MODELS.vision,
+      // 5/12/2026 — Il modello della scheda dalla foto e il tetto del negozio. L'interruttore
+      // resta quello di tutti gli strumenti (nessuno `strumento`): dopo questa lettura le bozze
+      // passano da catalog-create-bulk e dal filtro, che con la sola scheda dalla foto accesa
+      // restano spenti, quindi accenderla qui darebbe un flusso che si ferma a meta'.
+      model: MODELS.scheda,
+      negozioId: user.id,
       // S10 (5/11/2026) — Con piu' prodotti e le etichette complete 4096 token si
       // finivano a meta' risposta. Si paga solo quello che il modello scrive.
-      max_tokens: 6000,
+      // 5/12/2026 — 6400: il modello nuovo conta circa il 30% di token in piu'; 6400 e' il massimo
+      // che sta nel tempo della rotta anche con un fornitore lento (60 token al secondo, R09-002).
+      max_tokens: 6400,
       // R09-002 — Il tempo che resta della rotta (circa 108 s), non i 60 s del client.
       timeoutMs: Math.max(1_000, TEMPO_ROTTA_MS - MARGINE_RISPOSTA_MS - (Date.now() - inizio)),
       senzaRitentativi: true,
@@ -266,10 +277,15 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   }
 
   // Categorie caricate una volta: risoluzione in memoria per ogni prodotto.
-  const { data: categoriesData } = await getAdminSupabase()
+  // 5/12/2026 — Se la lettura cade, i prodotti escono senza categoria: prima
+  // in silenzio, adesso lo si scrive nel registro e lo si dice al negozio.
+  const { data: categoriesData, error: erroreCategorie } = await getAdminSupabase()
     .from('categories')
     .select('id, name, slug, parent_id')
     .order('name');
+  if (erroreCategorie) {
+    logger.warn('vision-multi: categorie non lette, prodotti senza categoria', { feature: 'vision-extract-multi', code: erroreCategorie.code });
+  }
   const categories = (categoriesData ?? []) as CategoryRow[];
 
   const out = products
@@ -331,5 +347,8 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   // 4/12/2026 — Le dodici voci europee: la scheda dalla foto conta quando si usa (lib/digitalizzazione/strumenti-usati.ts).
   if (out.length > 0) await segnaSchedaDallaFoto(user.id);
 
-  return NextResponse.json({ products: out });
+  return NextResponse.json({
+    products: out,
+    ...(erroreCategorie ? { avviso: 'Non sono riuscito a leggere le categorie: scegli tu la categoria di ogni prodotto.' } : {}),
+  });
 });

@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
  * dal filtro vale per tutta la richiesta.
  */
 
-const stato = { accesa: false };
+const stato = vi.hoisted(() => ({ accesa: false }));
 vi.mock('@/lib/funzioni-al-lancio', async (originale) => {
   const vero = (await originale()) as Record<string, unknown>;
   return {

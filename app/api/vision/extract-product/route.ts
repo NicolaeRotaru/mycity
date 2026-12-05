@@ -11,12 +11,13 @@ import { verificaImmagineBase64, TIPI_IMMAGINE, type TipoImmagine } from '@/lib/
 import { env } from '@/lib/env';
 import { MODELS, AiConfigError, TEMPO_TENTATIVO_AI_MS } from '@/lib/ai/client';
 import { CATEGORY_SLUGS as CATEGORY_SLUGS_CONDIVISE } from '@/lib/products/visionShared';
-import { runMessage, AiCallError, mapAiError } from '@/lib/ai/run';
+import { runMessage, AiCallError, mapAiError, senzaParolaAi } from '@/lib/ai/run';
 import { sanitizeImageUrls } from '@/lib/ai/productContext';
 import { REGOLA_TESTO_DI_TERZI, recinta } from '@/lib/ai/recinto';
 import { CATEGORY_ATTRIBUTES } from '@/lib/category-attributes';
 import { CAMPI_DICHIARATIVI, eCampoDichiarativo } from '@/lib/products/aiPatch';
-import { jsonRichiesta, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
+import { jsonRichiesta, TETTO_JSON_CON_FOTO, CorpoTroppoGrande } from '@/lib/api/corpo';
+import { SCHEDA_DALLA_FOTO_ATTIVA, STRUMENTO_SCHEDA_DALLA_FOTO } from '@/lib/scheda-dalla-foto';
 
 /**
  * Estrazione prodotto da foto (vision).
@@ -223,7 +224,10 @@ const TEMPO_MINIMO_VERIFICA_MS = 15_000;
 
 export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> => {
   const inizio = Date.now();
-  if (!env.anthropicKey()) return ApiErrors.unavailable('Servizio AI non configurato sul server.');
+  // 5/12/2026 — L'interruttore della scheda dalla foto (lib/scheda-dalla-foto.ts):
+  // la pagina e' vetrina, il freno vero e' qui. Spento, nessuna chiamata parte.
+  if (!SCHEDA_DALLA_FOTO_ATTIVA) return ApiErrors.unavailable('La scheda dalla foto non è ancora attiva.');
+  if (!env.anthropicKey()) return ApiErrors.unavailable(senzaParolaAi('Servizio AI non configurato sul server.'));
 
   // Rate limit: 10 chiamate / 5 min per utente (Anthropic costa)
   const rl = await rateLimitAsync({
@@ -237,13 +241,18 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   let json: unknown;
   try {
     json = await jsonRichiesta(req, TETTO_JSON_CON_FOTO);
-  } catch {
+  } catch (err) {
+    // 5/12/2026 — Una foto troppo pesante non e' «JSON non valido»: si dice cosa fare.
+    if (err instanceof CorpoTroppoGrande) {
+      return ApiErrors.payloadTooLarge('Le foto sono troppo pesanti: mandane meno, o più piccole.');
+    }
     return ApiErrors.invalidRequest('Body JSON non valido.');
   }
   const parsed = BodySchema.safeParse(json);
   if (!parsed.success) {
-    // media_type non valido o struttura images[] errata
-    return ApiErrors.invalidRequest('media_type deve essere image/jpeg, image/png o image/webp.');
+    // 5/12/2026 — Prima ogni errore diceva «formato sbagliato», anche con troppe
+    // foto o un campo mancante: si dice quello che e' sbagliato davvero.
+    return ApiErrors.invalidRequest(motivoCorpoNonValido(parsed.error));
   }
 
   // Blocchi immagine riusati sia per l'estrazione che per l'eventuale verifica.
@@ -298,11 +307,17 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   try {
     const result = await runMessage<ExtractInput>({
       feature: 'vision-extract',
-      model: MODELS.vision,
+      // 5/12/2026 — Il modello della scheda dalla foto (lib/ai/client.ts), con il
+      // suo interruttore e il tetto del negozio per la giornata.
+      model: MODELS.scheda,
+      strumento: STRUMENTO_SCHEDA_DALLA_FOTO,
+      negozioId: user.id,
       // S10 (5/11/2026) — 512 token non bastano a un'etichetta alimentare completa
       // (ingredienti, valori nutrizionali, allergeni...): la risposta si tagliava
-      // e il negoziante leggeva «Riprova» all'infinito.
-      max_tokens: 1500,
+      // e il negoziante leggeva «Riprova» all'infinito. 5/12/2026: 3000, perche'
+      // il modello nuovo conta circa il 30% di token in piu' per lo stesso testo
+      // (un'etichetta lunga ne scrive circa 1200-1600). Si paga solo quello che scrive.
+      max_tokens: 3000,
       tools: [EXTRACT_TOOL],
       tool_choice: { type: 'tool', name: 'extract_product' },
       messages: [
@@ -315,19 +330,19 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
     if (!result.toolInput) {
       logger.error('Anthropic non ha restituito un tool_use', { feature: 'vision-extract' });
-      return ApiErrors.badGateway('Risposta AI inattesa. Riprova.');
+      return ApiErrors.badGateway(senzaParolaAi('Risposta AI inattesa. Riprova.'));
     }
     toolInput = result.toolInput;
   } catch (err) {
     // Log solo lo status, mai il messaggio raw (potrebbe contenere
     // frammenti della API key o dell'input).
-    if (err instanceof AiConfigError) return ApiErrors.unavailable(err.message);
+    if (err instanceof AiConfigError) return ApiErrors.unavailable('La scheda dalla foto non è ancora attiva.');
     // 6/9/2026 — QUESTA MAPPA SCRITTA A MANO NON CONOSCEVA IL FRENO DI SPESA.
     //
     // A budget del giorno finito rispondeva «Errore nel servizio AI. Riprova.»:
     // invitava a ritentare una cosa che non poteva riuscire fino a domani.
     // mapAiError e' l'unico posto dove i casi si distinguono davvero.
-    return mapAiError(err, 'vision-extract');
+    return mapAiError(err, 'vision-extract', { perLaFoto: true });
   }
 
   // Secondo passaggio (solo quando serve): se il modello è poco sicuro
@@ -386,8 +401,14 @@ Usa lo strumento web_search per IDENTIFICARE con certezza il prodotto reale most
     try {
       const verify = await runMessage<ExtractInput>({
         feature: 'vision-extract-verify',
-        model: MODELS.vision,
-        max_tokens: 1024,
+        model: MODELS.scheda,
+        strumento: STRUMENTO_SCHEDA_DALLA_FOTO,
+        negozioId: user.id,
+        // 5/12/2026 — Con tool_choice 'auto' il modello nuovo pensa prima di
+        // rispondere, e il pensiero conta nei max_tokens: 1024 si finivano prima
+        // dello strumento. Pensiero basso e piu' spazio.
+        effort: 'low',
+        max_tokens: 4000,
         timeoutMs: Math.min(restaMs, TEMPO_TENTATIVO_AI_MS),
         senzaRitentativi: true,
         system: verifySystem,
@@ -409,11 +430,14 @@ Usa lo strumento web_search per IDENTIFICARE con certezza il prodotto reale most
         // ingredienti e le altre dichiarazioni si tengono SOLO dal primo giro,
         // quello che legge l'etichetta. Quelle presi da internet si buttano.
         const attributi: Record<string, string> = {};
+        // 5/12/2026 — Anche la conservazione (frigorifero o no) e' sicurezza alimentare e si
+        // legge solo sull'etichetta: dal web «temperatura ambiente» sostituiva «frigorifero».
+        const soloDallEtichetta = (k: string) => eCampoDichiarativo(k) || CAMPI_SOLO_DALL_ETICHETTA.has(chiaveNormalizzata(k));
         for (const [k, v] of Object.entries(verify.toolInput.attributes ?? {})) {
-          if (!eCampoDichiarativo(k)) attributi[k] = v;
+          if (!soloDallEtichetta(k)) attributi[k] = v;
         }
         for (const [k, v] of Object.entries(toolInput.attributes ?? {})) {
-          if (eCampoDichiarativo(k)) attributi[k] = v;
+          if (soloDallEtichetta(k)) attributi[k] = v;
         }
         toolInput = { ...verify.toolInput, attributes: attributi };
       }
@@ -531,4 +555,19 @@ function normalizeLabel(s: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+}
+
+/** 5/12/2026 — Il motivo vero di un corpo che non passa lo schema, in parole del negoziante. */
+function motivoCorpoNonValido(errore: z.ZodError): string {
+  const primo = errore.issues[0];
+  const campo = primo?.path?.[0];
+  if (primo?.code === 'too_big' && (campo === 'images' || campo === 'image_urls')) return 'Al massimo 4 foto per volta.';
+  if (primo?.path?.includes('media_type')) return 'media_type deve essere image/jpeg, image/png o image/webp.';
+  return 'Mancano le foto, o non sono nel formato giusto.';
+}
+
+/** 5/12/2026 — Campi che non sono dichiarazioni del catalogo ma vengono solo dall'etichetta. */
+const CAMPI_SOLO_DALL_ETICHETTA = new Set(['conservazione', 'modalita conservazione', 'temperatura conservazione']);
+function chiaveNormalizzata(k: string): string {
+  return normalizeLabel(k);
 }

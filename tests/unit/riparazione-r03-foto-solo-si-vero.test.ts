@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+// 5/12/2026 — La rotta ha l'interruttore della scheda dalla foto (spento al lancio): qui si prova com'è accesa.
+vi.mock('@/lib/scheda-dalla-foto', () => ({ SCHEDA_DALLA_FOTO_ATTIVA: true, STRUMENTO_SCHEDA_DALLA_FOTO: 'scheda-dalla-foto' }));
+
 /**
  * R03-003 — LA LETTURA DA FOTO AMMETTE UN PRODOTTO SOLO CON UN SÌ SCRITTO BENE.
  *

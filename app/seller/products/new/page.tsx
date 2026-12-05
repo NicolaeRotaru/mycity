@@ -16,6 +16,7 @@ import { friendlyError } from '@/lib/errors';
 import { DOVE_SI_FA, MESSAGGIO_SERVIZI_NON_ANCORA_ATTIVI, mancanoLeColonneDelServizio, type DoveSiFa } from '@/lib/products/servizio';
 import { queryKeys } from '@/lib/queries/keys';
 import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
+import { SCHEDA_DALLA_FOTO_ATTIVA } from '@/lib/scheda-dalla-foto';
 import { colonnaDelRecessoPresente } from '@/lib/ordini/recesso';
 import { useConsegnaVeloceDelNegozio } from '@/lib/queries/consegna-veloce-del-negozio';
 import { trackProductPublished } from '@/lib/analytics/events';
@@ -345,7 +346,9 @@ function NewProductInner() {
           ? 'Parti da una copia e modifica quello che serve.'
           : AI_NEGOZI_ACCESA
             ? 'Compila la scheda — o lascia che l\'AI la prepari per te da foto, voce o link.'
-            : 'Compila la scheda: nome, foto, prezzo e descrizione.'}
+            : SCHEDA_DALLA_FOTO_ATTIVA
+              ? 'Compila la scheda a mano, oppure scrivila dalla foto del prodotto.'
+              : 'Compila la scheda: nome, foto, prezzo e descrizione.'}
         className="mb-0"
       />
 

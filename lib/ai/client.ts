@@ -1,7 +1,8 @@
 // lib/ai/client.ts
 import Anthropic from '@anthropic-ai/sdk';
 import { env } from '@/lib/env';
-import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
+import { AI_NEGOZI_ACCESA, SCHEDA_DALLA_FOTO_ACCESA } from '@/lib/funzioni-al-lancio';
+import type { STRUMENTO_SCHEDA_DALLA_FOTO } from '@/lib/scheda-dalla-foto';
 
 /**
  * Client Anthropic centralizzato — server-only.
@@ -30,6 +31,11 @@ export const PRICE_PER_MTOK = {
   // le nostre rotte. Si accende solo con AI_MODELLO_VISION / AI_MODELLO_SMART.
   // claude-sonnet-5-5 NON sta qui di proposito: rifiuta tool_choice {type:'tool'}.
   'claude-sonnet-4-6': { input: 3, output: 15 },
+  // 5/12/2026 — Il modello della «scheda dalla foto» (MODELLO_SCHEDA_DALLA_FOTO,
+  // qui sotto). Tariffa per richieste fino a 100.000 token d'ingresso; sopra
+  // costa cinque volte tanto (0,50 / 2,50), ma una lettura da foto ne usa
+  // poche migliaia. Fonte: guida ufficiale Anthropic dei modelli, 3/11/2026.
+  'claude-haiku-5-5': { input: 0.1, output: 0.5 },
 } as const;
 
 export type ModelId = keyof typeof PRICE_PER_MTOK;
@@ -90,11 +96,31 @@ export function segnalaModelloRitirato(model: ModelId, adesso: Date = new Date()
   return true;
 }
 
+/**
+ * 5/12/2026 — IL MODELLO DELLA SCHEDA DALLA FOTO.
+ *
+ * La lettura da foto andava sul modello «vision» (claude-sonnet-4-6, 3 $ e
+ * 15 $ per milione di token). Leggere una foto e un'etichetta e riempire un
+ * modulo e' un'estrazione: il compito per cui e' fatto il modello piccolo.
+ * claude-haiku-5-5 costa trenta volte meno, legge le immagini, ha la finestra
+ * da un milione di token e accetta lo strumento forzato (tool_choice
+ * {type:'tool'}) che le due rotte usano. Il resto degli strumenti resta sul
+ * modello di prima. Si puo' cambiare con AI_MODELLO_SCHEDA_DALLA_FOTO (solo
+ * modelli con una riga prezzi).
+ *
+ * Differenze di cui le rotte tengono conto: pensa da solo se non gli si dice
+ * niente (il pensiero conta nei max_tokens; con lo strumento forzato salta il
+ * pensiero), e puo' rifiutare una richiesta con stop_reason «refusal» (gestito
+ * in lib/ai/run.ts: AiRifiutoError).
+ */
+export const MODELLO_SCHEDA_DALLA_FOTO: ModelId = modelloDaAmbiente('AI_MODELLO_SCHEDA_DALLA_FOTO', 'claude-haiku-5-5');
+
 /** Modelli usati dal marketplace. */
-export const MODELS: { readonly fast: ModelId; readonly vision: ModelId; readonly smart: ModelId } = {
+export const MODELS: { readonly fast: ModelId; readonly vision: ModelId; readonly smart: ModelId; readonly scheda: ModelId } = {
   fast: 'claude-haiku-4-5-20251001',
   vision: modelloDaAmbiente('AI_MODELLO_VISION'),
   smart: modelloDaAmbiente('AI_MODELLO_SMART'),
+  scheda: MODELLO_SCHEDA_DALLA_FOTO,
 };
 
 export type ModelRole = keyof typeof MODELS;
@@ -206,7 +232,7 @@ export const RITENTATIVI_AI = 0;
  * (code = AI_NOT_CONFIGURED) se la chiave non è presente.
  * Server-only: non importare da componenti client.
  */
-export function getAnthropic(): Anthropic {
+export function getAnthropic(strumento?: typeof STRUMENTO_SCHEDA_DALLA_FOTO): Anthropic {
   // 31/10/2026 — L'interruttore «AI per i negozi» lo legge il server, qui.
   // Prima lo leggevano solo le pagine: il freno vero era la chiave mancante, e
   // chi l'avesse messa su Vercel per un altro motivo riaccendeva tutte le rotte
@@ -214,7 +240,13 @@ export function getAnthropic(): Anthropic {
   // chiamata al modello passa da qui, quindi spento vuol dire nessuna chiamata,
   // come senza chiave. Va prima del singleton: un client già costruito non
   // deve scavalcare lo spegnimento.
-  if (!AI_NEGOZI_ACCESA) {
+  //
+  // 5/12/2026 — La «scheda dalla foto» ha un interruttore suo
+  // (lib/scheda-dalla-foto.ts): passa solo chi dichiara di essere quello
+  // strumento. Le altre chiamate restano ferme finche' AI_NEGOZI_ACCESA e' spento.
+  // Gli interruttori si leggono qui, a ogni chiamata (non una copia presa all'avvio).
+  const permessa = AI_NEGOZI_ACCESA || (strumento === 'scheda-dalla-foto' && SCHEDA_DALLA_FOTO_ACCESA);
+  if (!permessa) {
     throw new AiConfigError('Gli strumenti AI per i negozi non sono ancora attivi.');
   }
   if (_client) return _client;

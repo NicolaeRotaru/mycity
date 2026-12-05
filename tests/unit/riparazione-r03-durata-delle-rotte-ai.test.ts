@@ -52,7 +52,8 @@ function rotteCheChiamanoIlModello(): string[] {
   const semi: string[] = [];
   for (const f of tutti) {
     const testo = readFileSync(join(ROOT, f), 'utf8');
-    if (/\bgetAnthropic\(\)/.test(testo)) semi.push(f);
+    // 5/12/2026 — getAnthropic ora riceve il nome dello strumento (lib/ai/run.ts): conta ogni chiamata.
+    if (/\bgetAnthropic\(/.test(testo)) semi.push(f);
     for (const m of testo.matchAll(/(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)) {
       const dip = risolvi(m[1] ?? m[2], f);
       if (dip) chiPortaA.set(dip, [...(chiPortaA.get(dip) ?? []), f]);

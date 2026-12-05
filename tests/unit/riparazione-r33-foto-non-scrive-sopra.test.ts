@@ -7,7 +7,7 @@ import { monta, nomeAccessibile } from './aiuti/monta-componente';
 import { accendi } from './aiuti/schermo';
 
 /**
- * R33-025 — «Compila con una foto» non scrive sopra quello che il negoziante ha scritto a mano, e
+ * R33-025 — «Scrivi la scheda dalla foto» non scrive sopra quello che il negoziante ha scritto a mano, e
  * allergeni e ingredienti letti dall'etichetta restano una proposta da confermare.
  *
  * Il fornaio apre la sua focaccia (allergeni scritti a mano: «Glutine, sesamo») e la rifotografa
@@ -89,12 +89,12 @@ async function apriLaFocaccia(attributi: Record<string, unknown>, nome = 'Focacc
 }
 type Schermo = Awaited<ReturnType<typeof apriLaFocaccia>>;
 
-/** Passa una foto dal pulsante «Compila con una foto» e aspetta che il modulo l'abbia letta. */
+/** Passa una foto dal pulsante «Scrivi la scheda dalla foto» e aspetta che il modulo l'abbia letta. */
 async function fotografa(s: Schermo) {
   const input = Array.from(s.radice.querySelectorAll<HTMLInputElement>('input[type="file"]')).find((i) =>
-    (i.parentElement?.textContent ?? '').includes('Compila con una foto'),
+    (i.parentElement?.textContent ?? '').includes('Scrivi la scheda dalla foto'),
   );
-  expect(input, 'il pulsante «Compila con una foto» non è a video: la prova girerebbe a vuoto').toBeTruthy();
+  expect(input, 'il pulsante «Scrivi la scheda dalla foto» non è a video: la prova girerebbe a vuoto').toBeTruthy();
   Object.defineProperty(input!, 'files', {
     configurable: true,
     value: [new File(['x'], 'focaccia.jpg', { type: 'image/jpeg' })],
@@ -125,7 +125,7 @@ const nomiDeiCampi = (s: Schermo) =>
 const daControllare = (s: Schermo) =>
   Array.from(s.radice.querySelectorAll('section')).find((x) => (x.textContent ?? '').includes('Da controllare'));
 
-describe('R33-025 — «Compila con una foto» nel modulo del prodotto', () => {
+describe('R33-025 — «Scrivi la scheda dalla foto» nel modulo del prodotto', () => {
   it('allergeni e ingredienti letti dalla foto non entrano nei campi: restano in «Da controllare»', async () => {
     lettaDallaFoto = {
       name: 'Focaccia',

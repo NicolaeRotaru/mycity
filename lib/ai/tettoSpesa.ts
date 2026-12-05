@@ -1,7 +1,7 @@
 // lib/ai/tettoSpesa.ts
 import { logger } from '@/lib/logger';
 import { getAdminSupabase } from '@/lib/supabase/server';
-import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
+import { AI_NEGOZI_ACCESA, SCHEDA_DALLA_FOTO_ACCESA } from '@/lib/funzioni-al-lancio';
 import {
   RIPIEGO_TOLLERATO_MINUTI as TOLLERANZA_RIPIEGO_MINUTI,
   allarmiTettoSpesaAi as allarmiDelTetto,
@@ -672,7 +672,8 @@ export async function allarmiTettoSpesaAiPerIlCron(opzioni: {
   // R08-002: un giro che non guarda il conto non ne ricorda il guasto. Se la riga dell'inizio di
   // un guasto vecchio restasse, al primo guasto nuovo l'allarme direbbe «non risponde da tre
   // giorni». Si toglie (best-effort); nessun limite d'eta': un guasto vero lungo conta tutti i suoi minuti.
-  if (!(tettoEur > 0) || !AI_NEGOZI_ACCESA) {
+  // 5/12/2026 — Con la sola scheda dalla foto accesa si spende: l'allarme serve anche li'.
+  if (!(tettoEur > 0) || !(AI_NEGOZI_ACCESA || SCHEDA_DALLA_FOTO_ACCESA)) {
     try {
       await getAdminSupabase().from('operational_alert_log').delete().eq('alert_key', CHIAVE_RIPIEGO_DA);
     } catch {

@@ -47,6 +47,7 @@ import { categoriaAlimentare } from '@/lib/ordini/recesso';
 import { SCEGLI_LA_SOTTOCATEGORIA } from '@/lib/ordini/recesso-per-categoria';
 import { useFormAutosave } from '@/lib/hooks/useFormAutosave';
 import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
+import { SCHEDA_DALLA_FOTO_ATTIVA } from '@/lib/scheda-dalla-foto';
 import {
   createProductSchema,
   buildProductPayload,
@@ -281,6 +282,11 @@ interface ProductFormProps {
    */
   aiAccesa?: boolean;
   /**
+   * 5/12/2026 — Il pulsante «Scrivi la scheda dalla foto» ha l'interruttore suo
+   * (lib/scheda-dalla-foto.ts). Le pagine non lo passano; le prove sì.
+   */
+  schedaDallaFotoAccesa?: boolean;
+  /**
    * 31/10/2026 — LA SPUNTA «ESCLUSO DAL RECESSO» SI MOSTRA SOLO SE ARRIVA IN BANCA DATI.
    * La passa a true la pagina che sa due cose: la colonna c'e' (migrazione 180)
    * e la sua strada di salvataggio la porta. Senza, la spunta non compare:
@@ -307,6 +313,7 @@ export default function ProductForm({
   consegnaDelNegozioNonLetta = false,
   autosaveKey,
   aiAccesa = AI_NEGOZI_ACCESA,
+  schedaDallaFotoAccesa = aiAccesa || SCHEDA_DALLA_FOTO_ATTIVA,
 }: ProductFormProps) {
   const schema = useMemo(
     () => createProductSchema({ minDescription: mode === 'create' ? 30 : 10 }),
@@ -1151,8 +1158,11 @@ export default function ProductForm({
     <div className="space-y-6">
       {/* AI per i negozi spenta al lancio (carta #209): questi strumenti chiamano
           /api/ai/* e /api/vision/* e risponderebbero «servizio non configurato». */}
+      {/* 5/12/2026 — La scheda dalla foto ha l'interruttore suo: si vede anche con gli altri strumenti spenti. */}
+      {schedaDallaFotoAccesa && (
+        <PhotoFillButton onFilled={handleExtracted} onImages={(files) => void handlePhotoImages(files)} />
+      )}
       {aiAccesa && (<>
-      <PhotoFillButton onFilled={handleExtracted} onImages={(files) => void handlePhotoImages(files)} />
 
       <VoiceProductButton
         attributeSchema={attrFields}
