@@ -75,6 +75,12 @@ import { prezzoCambiato } from '@/lib/ordini/prezzo-cambiato';
 const MOTIVO_VELOCE_IN_ATTESA = 'Aspetto la risposta sulla consegna veloce: se non vuoi aspettare, scegli Oggi o Domani.';
 /** R18-018 — Il motivo del blocco mentre la cassa cerca dove sta l'indirizzo scritto a mano. */
 const MOTIVO_ZONA_IN_RICERCA = 'Sto controllando che l’indirizzo sia nella zona di consegna: un attimo.';
+/**
+ * R21-001 — I dati dell'ospite salvati dal link «Ho già un account» (nella memoria della scheda) valgono
+ * un'ora dall'ora del salvataggio, che viaggia con loro (`sceltaIl`, messa da `bozzaDaSalvare`). Dopo
+ * non tornano nel modulo e si tolgono; prima tornano, e si tolgono appena ripresi.
+ */
+const DATI_DEL_LINK_VALGONO_MS = 60 * 60_000;
 
 type AddressForm = {
   fullName: string;
@@ -531,14 +537,22 @@ export default function CheckoutPage() {
       // doveva riscrivere indirizzo, telefono e note. Ora sta nella memoria del
       // browser (localStorage) e sopravvive alla scheda nuova. Si cancella
       // comunque appena viene ripresa, come prima.
-      const raw = localStorage.getItem('mc_checkout_draft') ?? sessionStorage.getItem('mc_checkout_draft');
+      const dalBrowser = localStorage.getItem('mc_checkout_draft');
+      const raw = dalBrowser ?? sessionStorage.getItem('mc_checkout_draft');
       if (!raw) return;
       // Si toglie dal browser appena letta, PRIMA di capirla: una bozza illeggibile (JSON rotto o
       // di forma sbagliata) usciva prima della cancellazione e restava lì coi dati dell'ospite.
       localStorage.removeItem('mc_checkout_draft');
       sessionStorage.removeItem('mc_checkout_draft');
+      const grezza: unknown = JSON.parse(raw);
+      const adesso = new Date();
+      // R21-001 — Quella del link «Ho già un account» (nella scheda) torna solo entro un'ora dal salvataggio.
+      if (dalBrowser === null) {
+        const salvataIl = (grezza as { sceltaIl?: unknown } | null)?.sceltaIl;
+        if (typeof salvataIl !== 'number' || adesso.getTime() - salvataIl > DATI_DEL_LINK_VALGONO_MS) return;
+      }
       // R03-025 — con l'orologio: «Domani» salvato ieri sera è «Oggi», una fascia passata non torna.
-      const bozza = bozzaLetta(JSON.parse(raw), new Date());
+      const bozza = bozzaLetta(grezza, adesso);
       if (!bozza) return;
       setForm((prev) => ({ ...prev, ...(bozza.form as Partial<typeof form>) }));
       setIndirizzoDellaBozza(bozza.form as Partial<typeof form>);
@@ -1359,7 +1373,8 @@ export default function CheckoutPage() {
   // con Google torna nella stessa scheda e ritrova il modulo; chi rinuncia e chiude la scheda non lascia
   // nome, indirizzo e telefono sul computer, per chi apre la cassa dopo.
   // R19-004 — Un solo modo di salvare la bozza prima di andare all'accesso: lo usano «Ordina» da ospite
-  // e il link «Ho già un account». Passa da `bozzaDaSalvare`, che segna quando e' stata scelta (`sceltaIl`): la bozza non ha una scadenza.
+  // e il link «Ho già un account». Passa da `bozzaDaSalvare`, che segna quando e' stata scelta (`sceltaIl`): la bozza di «Ordina» non ha una scadenza.
+  // R21-001 — Quella del link vale un'ora da `sceltaIl` (`DATI_DEL_LINK_VALGONO_MS`): la cassa la riprende solo entro l'ora.
   const salvaLaBozzaPerAccesso = (memoria: 'browser' | 'scheda' = 'browser') => {
     try {
       const bozza = JSON.stringify(bozzaDaSalvare({
