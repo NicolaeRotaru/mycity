@@ -5,7 +5,7 @@ import { env } from '@/lib/env';
 import { logger } from '@/lib/logger';
 import { withAuthRateLimit } from '@/lib/api/middleware';
 import { ApiErrors } from '@/lib/api/responses';
-import { ABBONAMENTO_NEGOZI_ACCESO } from '@/lib/funzioni-al-lancio';
+import { SPONSORIZZATE_ACCESE } from '@/lib/funzioni-al-lancio';
 import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 
 export const runtime = 'nodejs';
@@ -29,10 +29,11 @@ const Body = z.object({
 export const POST = withAuthRateLimit(
   { name: 'sponsored-checkout', max: 15, windowMs: 10 * 60_000 },
   async ({ user, req, supaUtente }): Promise<NextResponse> => {
-    // 31/10/2026 — L'abbonamento e le sponsorizzate sono sospesi al lancio
-    // (ABBONAMENTO_NEGOZI_ACCESO): niente pagamenti chiesti al negozio, anche con
-    // le chiavi Stripe presenti.
-    if (!ABBONAMENTO_NEGOZI_ACCESO) return ApiErrors.unavailable('L’abbonamento dei negozi non è attivo al momento.');
+    // 31/10/2026 — Le sponsorizzate sono sospese al lancio: niente pagamenti chiesti al
+    // negozio, anche con le chiavi Stripe presenti. 04/12/2026 — Con un interruttore loro
+    // (SPONSORIZZATE_ACCESE): prima era quello dell'abbonamento da 50 € al mese, e
+    // accenderle apriva anche quella cassa.
+    if (!SPONSORIZZATE_ACCESE) return ApiErrors.unavailable('Le sponsorizzate non sono attive al momento.');
     if (!isStripeConfigured()) return ApiErrors.unavailable('Pagamenti non disponibili al momento.');
 
     let body: z.infer<typeof Body>;

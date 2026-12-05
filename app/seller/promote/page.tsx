@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import SellerPageTitle from '@/components/seller/SellerPageTitle';
 import { apiErrorMessage } from '@/lib/errors';
-import { ABBONAMENTO_NEGOZI_ACCESO } from '@/lib/funzioni-al-lancio';
+import { SPONSORIZZATE_ACCESE } from '@/lib/funzioni-al-lancio';
 // 184 — `json.error` funziona solo se il server risponde `{error:'testo'}`.
 // Le rotte rispondono `{ok:false, error:{code,message}}`: `json.error` era
 // un oggetto, quindi falso-y mai e stringa mai, e finiva sempre nel
@@ -128,9 +128,10 @@ export default function SellerPromotePage() {
     }
   };
 
-  // 31/10/2026 — Sponsorizzate sospese al lancio (ABBONAMENTO_NEGOZI_ACCESO): la
-  // rotta rifiuta il pagamento, quindi la pagina non lo propone. Dopo tutti gli hook.
-  if (!ABBONAMENTO_NEGOZI_ACCESO) {
+  // 31/10/2026 — Sponsorizzate sospese al lancio (SPONSORIZZATE_ACCESE, il loro
+  // interruttore, separato dall'abbonamento da 50 €): la rotta rifiuta il pagamento,
+  // quindi la pagina non lo propone. Dopo tutti gli hook.
+  if (!SPONSORIZZATE_ACCESE) {
     return (
       <div>
         <SellerPageTitle eyebrow="Crescita" title="Sponsorizza" sub="Le campagne sponsorizzate non sono attive al lancio." />
