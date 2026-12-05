@@ -103,118 +103,6 @@ const NUMERO_DI_GOOGLE = /(google|maps|tripadvisor)[^.]*(\d[.,]\d|\d\s*stell|\bv
 /** Nel rapporto nessun voto in stelle, di nessuno («4,6 su 5», «4.6/5»): i voti sono di Google o TripAdvisor. */
 // Una data come «31/5» non è un voto (collaudo finale): «/5» conta solo dopo un decimale («4,6/5»).
 const UN_VOTO = /\d\s*([.,]\s*\d)?\s*su\s*(5|cinque)\b|\d[.,]\d\s*\/\s*5\b/i;
-
-/*
- * Un voto detto senza la parola «Google» (collaudo del 28/11, difetti del 4/12): «una media di 4,5 stelle», «5 stelle»,
- * «★★★★★», «230 opinioni», «duecento recensioni», «9 su 10», «lo votano 4/5». Una frase scartata qui fa cadere TUTTA la
- * bozza del sito, il piano o l'analisi: un falso positivo costa più di un voto che passa. Per questo la scelta di default
- * è lasciar passare: «N stelle» senza un segnale di voto è una categoria («Pensione 2 stelle», «Il nostro 3 stelle»), un
- * nome («Pizzeria Le 5 Stelle») o una decorazione («⭐⭐ Nuovo menù ⭐⭐»). Si scarta solo con un segnale esplicito: un
- * decimale, «su 5», «e mezzo», «piene», «stelline», o nella frase «media», «votato», «recensito», «rating», «dai clienti»…
- * Niente lookbehind (Safari prima della 16.4 non lo legge): il «prima» si guarda in codice. Niente ripetizioni annidate:
- * ogni controllo gira in tempo lineare anche su 10.000 caratteri.
- */
-
-/** Un segnale di voto esplicito, ovunque nella frase. «clienti» e «ospiti» da soli non bastano. */
-const SEGNALE_DI_VOTO = /\b(?:vot(?:o|i|a|ano|at\w*)|valutaz\w*|valutat\w*|punteggi\w*|recensi\w*|rating|feedback|commenti|giudizi\w*|giudicat\w*|premiat\w*|(?:dai|dagli)\s+(?:nostri\s+)?(?:clienti|ospiti|utenti)|secondo\s+(?:i|gli)\s+(?:nostri\s+)?(?:clienti|ospiti|utenti)|(?:ci|gli|le|vi)\s+(?:danno|dà|hanno\s+dato)|media\s+(?:di|del|dei|delle|è|tra|fra|voto)|(?:in|di)\s+media(?!\s+(?:grandezza|dimensione|taglia|stagione|fascia|durata|altezza)))\b/i;
-/** «social media» non è una media di voti. */
-const SOCIAL_MEDIA = /\b(?:social|mass|multi)[\s-]*media\b/gi;
-
-/** Le parti dei numeri a parole, dalla più lunga: si leggono in fila senza mai tornare indietro («duecentotrenta»). */
-const PARTI_DI_NUMERO = ['diciassette', 'diciannove', 'quattordici', 'cinquanta', 'quaranta', 'sessanta', 'settanta', 'novanta', 'ottanta', 'diciotto', 'cinquant', 'quarant', 'sessant', 'settant', 'novant', 'ottant', 'quattro', 'quindici', 'tredici', 'cinque', 'undici', 'dodici', 'sedici', 'trenta', 'dieci', 'venti', 'cento', 'mille', 'sette', 'trent', 'mila', 'nove', 'otto', 'vent', 'due', 'tre', 'tré', 'sei', 'uno'].sort((a, b) => b.length - a.length);
-function eUnNumeroAParole(w: string): boolean {
-  let i = 0;
-  while (i < w.length) {
-    const parte = PARTI_DI_NUMERO.find((p) => w.startsWith(p, i));
-    if (!parte) return false;
-    i += parte.length;
-  }
-  return i > 0;
-}
-/** «230», «200+», «1k», «1.200», «duecento». */
-const eUnNumero = (w: string) => /^\+?\d[\d.,]*k?\+?$/i.test(w) || eUnNumeroAParole(w);
-const NOME_DI_CONTEGGIO = /^(?:recensioni|opinioni|voti|valutazioni|giudizi)$/;
-/** Prima del numero, un obiettivo e non un conto: «Raccogliere 10 opinioni», «Fare 2 valutazioni», «Arrivare a 50». */
-const VERBO_DI_AZIONE = /\b(?:raccogli(?:ere|erne|amo|ete|eremo)?|chied(?:ere|erne|iamo|ete)|chiedi|fare|farne|facciamo|organizz(?:are|iamo|ate|a)|programm(?:are|iamo|ate|a)|otten(?:ere|erne|iamo)|arriv(?:are|iamo|ate)\s+ad?|rispond(?:ere|iamo|ete|i)\s+(?:a|ad|alle)|legg(?:ere|iamo|ete|i)|scriv(?:ere|iamo|ete|i))(?:\s+(?:almeno|altre|altri|circa|nuove|nuovi|prime|primi|le|i|una|un|più\s+di|oltre))*$/i;
-/** Dopo il nome, un tema e non un conto: «valutazioni dei risultati», «opinioni sul parcheggio». */
-const DOPO_UN_TEMA = /^(?:dei\s+risultati\b|su(?:l|lla|llo|i|gli|lle)\b|sull['’])/i;
-/** «Recensioni: 230», «Recensioni totali: 230», «Le recensioni sono 230, quasi tutte positive». */
-const RECENSIONI_E_NUMERO = /\brecensioni(?:\s+\p{L}+)?\s*(?::|=|sono)\s*(?:oltre\s+|più\s+di\s+|circa\s+)?\+?\d[\d.,]*k?\+?(?=\s*(?:$|[.,;:!?)]|positiv|negativ|total|ricevut|verificat|quasi\b|in\s+(?:un|tutto|\d)))/iu;
-
-function unContoDiVoti(t: string): boolean {
-  if (RECENSIONI_E_NUMERO.test(t)) return true;
-  const parole = t.split(' ');
-  for (let i = 0; i + 1 < parole.length; i++) {
-    if (!NOME_DI_CONTEGGIO.test(parole[i + 1].toLowerCase().replace(/[^\p{L}]+$/u, ''))) continue;
-    if (!eUnNumero(parole[i].toLowerCase().replace(/^[(«"“]+/, ''))) continue;
-    if (VERBO_DI_AZIONE.test(parole.slice(Math.max(0, i - 4), i).join(' '))) continue;
-    if (DOPO_UN_TEMA.test(parole.slice(i + 2, i + 4).join(' '))) continue;
-    return true;
-  }
-  return false;
-}
-
-/** Dopo un punteggio («9 su 10», «4/5»), un voto: la frase finisce, o segue «per», «da», «dai», «in media»… */
-const DOPO_UN_PUNTEGGIO = /^\s*(?:$|[.,;:!?)\]—–-]|(?:per|a|al|alla|ai|da|dai|dagli|secondo|di\s+media|in\s+media)\b)/i;
-/** «8,5 su 10», «8,5/10»: come «su 5» in UN_VOTO. */
-const SU_DIECI_DECIMALE = /\d[.,]\d\s*(?:su\s*(?:10|dieci)|\/\s*10)\b/i;
-/** «9 su 10»: un voto se finisce lì o con un segnale; «9 su 10 cercano online» è una statistica. */
-const SU_DIECI = /\b(\d{1,2})\s*su\s*(?:10|dieci)\b/gi;
-/** Una fila di simboli di stella, anche con uno spazio fra l'uno e l'altro. */
-const FILA_DI_SIMBOLI = /[★☆⭐🌟✩-✰]️?(?:\s?[★☆⭐🌟✩-✰]️?)*/gu;
-/** «4 stelle», «quattro stelle», «5 stelline»: ogni volta si guarda cosa c'è intorno. */
-const NUMERO_E_STELLE = /\b(\d{1,2}(?:[.,]\d{1,2})?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)\s*(stell(?:a|e|ine|ette))\b/gi;
-/** Dopo le stelle, un voto: «su 5», «e mezzo», «piene», «di media», «fra i clienti». */
-const DOPO_LE_STELLE = /^\s*(?:su\s*(?:5|10|cinque|dieci)\b|\/\s*(?:5|10)\b|e\s+mezz[oa]\b|pien[ei]\b|(?:di|in)\s+media\b(?!\s+(?:grandezza|dimensione|taglia|stagione|fascia|durata|altezza))|(?:fra|tra|dai|dagli|secondo)\s+(?:i\s+|gli\s+|le\s+)?(?:nostri\s+)?(?:clienti|ospiti|utenti|recension))/i;
-/** Le stelle che non sono un voto: Michelin, di Natale, comete, filanti… */
-const ALTRE_STELLE = /^\s*(?:michelin|di\s+natale|di\s+carta|comet[ae]|cadent[ei]|marin[ae]|filant[ei]|luminos[ae])\b/i;
-/** «4/5», «9/10» senza decimali: è un voto solo con un segnale nella frase e se non è una data («il 4/5», «3/5 e 17/5»). */
-const FRAZIONE = /\b(\d{1,2})\s*\/\s*(10|5)\b/g;
-const PRIMA_UNA_DATA = /(?:\b(?:il|lo|del|dal|al|nel|sul|entro|fino|giorno|dopo|prima|e|ed|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica|lun|mar|mer|gio|ven|sab|dom)|\bl['’]|\d\s*[-–])\s*$/i;
-const DOPO_UNA_DATA = /^\s*(?:[/.-]\s*\d|(?:e|ed|o|,|-|–|al|fino\s+al)\s*\d{1,2}\s*\/\s*\d)/i;
-/** «Servizio: 5/5», «Cucina: 10/10»: il punteggio pieno dopo il nome di una cosa che si giudica. */
-const ASPETTO_E_PUNTEGGIO = /(?:^|[\s,;(])(?:servizio|cucina|pulizia|qualità|accoglienza|personale|ambiente|location|posizione|colazione|cibo|staff|cortesia|gentilezza|prezzi?|esperienza|voto|giudizio|punteggio|valutazione)\s*:\s*(?:5\s*\/\s*5|10\s*\/\s*10)\b/i;
-
-function unVotoSenzaGoogle(t: string): boolean {
-  if (unContoDiVoti(t) || SU_DIECI_DECIMALE.test(t) || ASPETTO_E_PUNTEGGIO.test(t)) return true;
-  const segnale = SEGNALE_DI_VOTO.test(t.replace(SOCIAL_MEDIA, ' '));
-  for (const m of t.matchAll(SU_DIECI)) {
-    const fine = (m.index ?? 0) + m[0].length;
-    if (Number(m[1]) <= 10 && (segnale || DOPO_UN_PUNTEGGIO.test(t.slice(fine, fine + 20)))) return true;
-  }
-  // Simboli: una fila di 5, una fila con ☆ (voto parziale), una fila con un segnale, o un simbolo attaccato a un voto.
-  for (const m of t.matchAll(FILA_DI_SIMBOLI)) {
-    const inizio = m.index ?? 0;
-    const fine = inizio + m[0].length;
-    const quante = [...m[0].replace(/[\s️]/gu, '')].length;
-    if (quante >= 5 || (quante >= 2 && (segnale || /[☆✩]/u.test(m[0])))) return true;
-    const prima = t.slice(Math.max(0, inizio - 12), inizio);
-    if (/\d[.,]\d\s?$/.test(prima) || /^\s?\d(?:[.,]\d|\s*\/\s*(?:5|10)\b)/.test(t.slice(fine, fine + 12))) return true;
-    if (/(?:^|[^\d.,])(?:[1-5]|10)$/.test(prima) || (segnale && /(?:^|[^\d.,])(?:[1-5]|10)\s$/.test(prima))) return true;
-  }
-  for (const m of t.matchAll(NUMERO_E_STELLE)) {
-    const [tutto, numero, nome] = m;
-    const inizio = m.index ?? 0;
-    const fine = inizio + tutto.length;
-    const dopo = t.slice(fine, fine + 40);
-    if (/^stell(?:ine|ette)$/i.test(nome) || /[.,]/.test(numero) || DOPO_LE_STELLE.test(dopo)) return true;
-    if (ALTRE_STELLE.test(dopo) || (/^\d/.test(numero) && Number(numero) > 10)) continue;
-    // Senza un segnale è una categoria, un nome o un decoro; resta scartato solo il voto da solo («5 stelle!»).
-    if (segnale || (t.length - tutto.length <= 10 && !/[\p{L}\d]/u.test(t.slice(0, inizio) + t.slice(fine)))) return true;
-  }
-  if (!segnale) return false;
-  for (const m of t.matchAll(FRAZIONE)) {
-    const [tutto, numero, base] = m;
-    const inizio = m.index ?? 0;
-    const dopo = t.slice(inizio + tutto.length, inizio + tutto.length + 20);
-    if (/^0\d/.test(numero) || Number(numero) > Number(base) || DOPO_UNA_DATA.test(dopo)) continue;
-    // Una data a inizio frase («1/10 Festa del patrono») o dopo «il», «dal», «sabato»…
-    if (!/[\p{L}\d]/u.test(t.slice(0, inizio)) || PRIMA_UNA_DATA.test(t.slice(Math.max(0, inizio - 40), inizio))) continue;
-    if (DOPO_UN_PUNTEGGIO.test(dopo)) return true;
-  }
-  return false;
-}
-
 const PREZZO_SENZA_MONETA = /\d+\s*(a persona|a testa|cad\.?|al pezzo|al chilo|al kg)\b|\bcoperto\s*\d/i;
 
 /**
@@ -231,7 +119,7 @@ export function fraseMostrabile(v: unknown, min = 10, max = 300): string | null 
   const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
   if (t.length < min || t.length > max) return null;
   if (!senzaPrezzo(t.replace(VOTO, 'voto'))) return null;
-  if (CONTATTO.test(t) || INDIRIZZO_WEB.test(t) || MENZIONE.test(t) || EMAIL_A_PAROLE.test(t) || NUMERO_DI_GOOGLE.test(t) || UN_VOTO.test(t) || PREZZO_SENZA_MONETA.test(t) || unVotoSenzaGoogle(t)) return null;
+  if (CONTATTO.test(t) || INDIRIZZO_WEB.test(t) || MENZIONE.test(t) || EMAIL_A_PAROLE.test(t) || NUMERO_DI_GOOGLE.test(t) || UN_VOTO.test(t) || PREZZO_SENZA_MONETA.test(t)) return null;
   return t;
 }
 
