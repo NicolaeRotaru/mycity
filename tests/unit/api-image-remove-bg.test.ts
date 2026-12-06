@@ -17,6 +17,7 @@ vi.mock('@/lib/api/middleware', () => ({
 vi.mock('@/lib/funzioni-al-lancio', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   AI_NEGOZI_ACCESA: true,
+  SFONDO_BIANCO_ACCESO: true,
 }));
 
 vi.mock('@/lib/logger', () => ({

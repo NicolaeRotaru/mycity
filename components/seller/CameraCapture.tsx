@@ -1,6 +1,6 @@
 'use client';
 
-import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
+import { AI_NEGOZI_ACCESA, SFONDO_BIANCO_ACCESO } from '@/lib/funzioni-al-lancio';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, RefreshCw, ImageOff } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
@@ -174,7 +174,7 @@ export default function CameraCapture({ open, onClose, onCapture }: Props) {
             )}
           </div>
           <p className="text-center text-xs text-ink-500">
-            Buona luce, prodotto centrato.{AI_NEGOZI_ACCESA ? ' Lo sfondo lo puoi pulire dopo con “Sfondo bianco”.' : ' Meglio uno sfondo chiaro e pulito.'}
+            Buona luce, prodotto centrato.{AI_NEGOZI_ACCESA && SFONDO_BIANCO_ACCESO ? ' Lo sfondo lo puoi pulire dopo con “Sfondo bianco”.' : ' Meglio uno sfondo chiaro e pulito.'}
           </p>
           <div className="flex items-center justify-center gap-3">
             <button
