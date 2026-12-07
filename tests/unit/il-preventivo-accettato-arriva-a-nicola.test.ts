@@ -23,7 +23,14 @@ const stato = vi.hoisted(() => ({
   esitoAvviso: 'scritto' as 'scritto' | 'gia-mandato' | Error,
   abbonamenti: [] as { fascia: string; stato: string; rinnovo_il: string | null }[],
   erroreAbbonamenti: null as null | { code: string; message: string },
+  /** 07/12/2026 — La scelta della fascia: chiusa fino al listino nuovo del 9/12. Le prove di com'era la riaprono. */
+  sceltaChiusa: true,
 }));
+
+vi.mock('@/lib/agenzia/abbonamento-unico', async (originale) => {
+  const vero = await originale<typeof import('@/lib/agenzia/abbonamento-unico')>();
+  return { ...vero, sceltaDellaFasciaChiusa: () => (stato.sceltaChiusa ? vero.sceltaDellaFasciaChiusa() : false) };
+});
 
 vi.mock('@/lib/api/middleware', () => ({
   withSellerAnchePendingRateLimit: (_o: unknown, gestore: (ctx: Record<string, unknown>) => unknown) =>
@@ -82,6 +89,7 @@ beforeEach(() => {
   stato.esitoAvviso = 'scritto';
   stato.abbonamenti = [];
   stato.erroreAbbonamenti = null;
+  stato.sceltaChiusa = true;
   delete process.env.N8N_PREVENTIVO_WEBHOOK_URL;
   delete process.env.N8N_PREVENTIVO_SEGRETO;
 });
@@ -129,7 +137,29 @@ describe('GET /api/seller/preventivo', () => {
   });
 });
 
-describe('POST /api/seller/preventivo', () => {
+describe('POST /api/seller/preventivo, fino al listino nuovo del 9/12', () => {
+  // 07/12/2026 (collaudo) — Un abbonamento solo: la rotta rispondeva 200 a «business» e mandava a Nicola un avviso
+  // coi prezzi vecchi (200 € al mese, il primo mese 100 €) più il flusso n8n «preventivo accettato».
+  it('scegliere una fascia risponde 409, dice di scrivere a Nicola, e non parte né avviso né flusso n8n', async () => {
+    process.env.N8N_PREVENTIVO_WEBHOOK_URL = 'https://n8n.esempio.it/webhook/preventivo';
+    process.env.N8N_PREVENTIVO_SEGRETO = 'segreto-di-prova';
+    const spia = vi.fn(async () => new Response('{}', { status: 200 }));
+    globalThis.fetch = spia as unknown as typeof fetch;
+    for (const abbonamento of ['base', 'business', 'premium']) {
+      const r = await chiama('POST', { abbonamento });
+      expect(r.status, abbonamento).toBe(409);
+      const corpo = (await r.json()) as { error?: { message?: string } };
+      expect(corpo.error?.message).toMatch(/scrivi a Nicola/);
+      expect(corpo.error?.message).toContain('100 € al mese col primo mese gratis');
+    }
+    expect(stato.avvisi).toHaveLength(0);
+    expect(spia).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/seller/preventivo, come funziona quando la scelta si riapre', () => {
+  beforeEach(() => { stato.sceltaChiusa = false; });
+
   it('l avviso arriva a Nicola una volta sola, con la fascia scelta, il canone e il telefono', async () => {
     const r = await chiama('POST', { abbonamento: 'business' });
     expect(r.status).toBe(200);

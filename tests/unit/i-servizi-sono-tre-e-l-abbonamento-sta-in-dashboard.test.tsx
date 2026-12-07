@@ -200,6 +200,24 @@ describe('ogni pagina di servizio è il suo preventivo', () => {
     expect(r.querySelectorAll('[data-testid="abbonamento-unico"]')).toHaveLength(1);
     const pulsanti = [...r.querySelectorAll('a, button')].filter((n) => /per attivarlo/.test(n.textContent ?? ''));
     expect(pulsanti).toHaveLength(1);
+    // 07/12/2026 (collaudo) — Dove porta: senza numero WhatsApp (oggi in produzione) ai Contatti pubblici, che il negozio
+    // in attesa apre davvero; col numero, a WhatsApp col messaggio pronto.
+    expect(pulsanti[0].getAttribute('href')).toMatch(/^(\/contact$|https:\/\/wa\.me\/)/);
+  });
+
+  it('il pulsante per attivarlo porta a WhatsApp col numero, ai Contatti senza', async () => {
+    const prima = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
+    try {
+      delete process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
+      const senza = await monta(PaginaDelServizio);
+      expect([...senza.querySelectorAll('a')].find((a) => /per attivarlo/.test(a.textContent ?? ''))?.getAttribute('href')).toBe('/contact');
+      process.env.NEXT_PUBLIC_WHATSAPP_NUMBER = '393401234567';
+      const con = await monta(PaginaDelServizio);
+      expect([...con.querySelectorAll('a')].find((a) => /per attivarlo/.test(a.textContent ?? ''))?.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/393401234567\?text=/);
+    } finally {
+      if (prima === undefined) delete process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
+      else process.env.NEXT_PUBLIC_WHATSAPP_NUMBER = prima;
+    }
   });
 
   it('se la lettura non riesce, il pulsante verso l abbonamento resta (collaudo del 24/11)', async () => {

@@ -114,7 +114,7 @@ function DaScegliere({ stato, p, servizi }: {
       {nascosta && <LinkAiuto />}
       {/* 07/12/2026 — Un abbonamento solo (Nicola, listino del 06/12): al posto delle tre fasce coi prezzi e del
           «Scegli l'abbonamento», la riga del prezzo e WhatsApp. Fino al 9/12 lo attiva Nicola a mano. */}
-      <AbbonamentoUnico attivita={p.attivita} />
+      <AbbonamentoUnico attivita={p.attivita} email={p.email} />
       {servizi}
     </Cornice>
   );

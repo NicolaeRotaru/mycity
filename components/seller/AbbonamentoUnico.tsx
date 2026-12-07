@@ -14,8 +14,8 @@ import { FRASE_CONTANTI } from '@/lib/agenzia/pagamento-servizi';
  * senza «il primo mese costa la metà»: col listino nuovo il primo mese è gratis.
  * Niente hook: si disegna uguale dentro un componente del browser o del server.
  */
-export default function AbbonamentoUnico({ attivita }: { attivita?: string | null }) {
-  const bottone = bottonePerAttivare(process.env.NEXT_PUBLIC_WHATSAPP_NUMBER, attivita);
+export default function AbbonamentoUnico({ attivita, email }: { attivita?: string | null; email?: string | null }) {
+  const bottone = bottonePerAttivare(process.env.NEXT_PUBLIC_WHATSAPP_NUMBER, attivita, email);
   const classe = 'mt-f2 inline-flex items-center gap-2 rounded-lg bg-primary-700 px-5 py-2.5 font-semibold text-white hover:bg-primary-800';
   return (
     <div data-testid="abbonamento-unico" className="mt-f2 rounded-xl border-2 border-primary-700 bg-white p-f2">

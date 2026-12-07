@@ -128,7 +128,7 @@ export default function PaginaAbbonamento() {
           <section className="mt-6" aria-labelledby="l-abbonamento">
             <h2 id="l-abbonamento" className="font-serif text-lg font-bold text-ink-900">Quanto costa e come si attiva</h2>
             {/* Disdetta e commissione stanno dentro, prima del bottone (R07). */}
-            <AbbonamentoUnico attivita={p.attivita} />
+            <AbbonamentoUnico attivita={p.attivita} email={p.email} />
             <p className="mt-4 flex gap-2 text-sm text-ink-800"><Check size={16} className="mt-0.5 shrink-0 text-olive-700" aria-hidden /> {RESOCONTO_MENSILE}</p>
           </section>
         )}

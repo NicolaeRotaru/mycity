@@ -136,6 +136,15 @@ describe('la pagina dell analisi è un anteprima già pronta', () => {
     expect(t).toContain('È compreso nell’abbonamento');
     expect(t).not.toContain(FASCE.premium.servizi.analisi);
     expect(r.querySelector('[data-testid="abbonamento-unico"]')).not.toBeNull();
+    // 07/12/2026 (collaudo) — Dentro l'assaggio del rapporto c'erano ancora le tre colonne Base, Business e Premium
+    // e «Scegli l'abbonamento» (components/seller/RapportoImprenditore → CosaCeNellAnalisi).
+    expect(r.querySelector('[data-testid="cosa-ce-nell-analisi"]'), 'un venditore non abbonato vede ancora Base, Business e Premium').toBeNull();
+    for (const fascia of ['Base', 'Business', 'Premium']) {
+      const t = r.textContent ?? '';
+      const i = t.indexOf(fascia);
+      expect(i, `${fascia}: «${t.slice(Math.max(0, i - 120), i + 60)}»`).toBe(-1);
+    }
+    expect(r.textContent).not.toMatch(/Scegli l.abbonamento/);
   });
 
   it('con la scheda di n8n, l analisi dei canali e quella del sito mostra tutto, con fonte e data, senza prezzi', async () => {

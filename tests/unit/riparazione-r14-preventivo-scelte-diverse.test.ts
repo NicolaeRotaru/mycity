@@ -43,6 +43,12 @@ vi.mock('@/lib/agenzia/preventivo', () => ({
 }));
 vi.mock('@/lib/agenzia/offerta-su-misura', () => ({ testoOffertaPerAvviso: () => '' }));
 vi.mock('@/lib/agenzia/flusso-n8n', () => ({ inviaAlFlusso: async () => 'spento' }));
+// 07/12/2026 — La scelta della fascia è chiusa fino al listino nuovo del 9/12 (lib/agenzia/abbonamento-unico.ts):
+// qui si prova come si comportano gli avvisi quando si riapre.
+vi.mock('@/lib/agenzia/abbonamento-unico', async (originale) => ({
+  ...(await originale<Record<string, unknown>>()),
+  sceltaDellaFasciaChiusa: () => false,
+}));
 
 const { POST } = await import('@/app/api/seller/preventivo/route');
 

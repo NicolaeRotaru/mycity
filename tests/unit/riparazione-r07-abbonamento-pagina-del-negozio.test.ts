@@ -91,7 +91,7 @@ describe('la pagina dove il negozio chiede l abbonamento', () => {
     expect(fasce!.textContent).toMatch(COMMISSIONE);
     expect(fasce!.textContent).toContain(DISDETTA);
 
-    const pulsante = [...r.querySelectorAll('a, button')].find((b) => /WhatsApp|dall’Aiuto per attivarlo/.test(b.textContent ?? ''));
+    const pulsante = [...r.querySelectorAll('a, button')].find((b) => /WhatsApp|dai Contatti per attivarlo/.test(b.textContent ?? ''));
     expect(pulsante).toBeTruthy();
     const commissione = [...fasce!.querySelectorAll('li')].find((e) => COMMISSIONE.test(e.textContent ?? ''));
     expect(commissione, 'la commissione è fra le condizioni, accanto alla disdetta').toBeTruthy();

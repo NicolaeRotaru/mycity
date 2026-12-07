@@ -147,7 +147,7 @@ export default function PaginaDelServizio() {
           {/* 07/12/2026 — Un abbonamento solo (lib/agenzia/abbonamento-unico.ts): via le tre fasce coi prezzi e
               «Scegli l'abbonamento». Fino al 9/12 si attiva su WhatsApp, a mano. */}
           <h2 id="compreso-nei-piani" className="text-sm font-bold text-ink-900">È compreso nell’abbonamento</h2>
-          <AbbonamentoUnico attivita={p.attivita} />
+          <AbbonamentoUnico attivita={p.attivita} email={p.email} />
         </section>
       )}
         </>

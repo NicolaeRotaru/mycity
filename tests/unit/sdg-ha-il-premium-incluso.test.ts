@@ -88,13 +88,15 @@ describe('SDG ha il Premium incluso', () => {
 });
 
 describe('per ogni altro negozio non cambia niente', () => {
-  it('senza abbonamento pagato resta «nessuno», e può scegliere', async () => {
+  // 07/12/2026 (collaudo) — Fino al listino nuovo del 9/12 una fascia non si sceglie da qui: si scrive a Nicola
+  // (lib/agenzia/abbonamento-unico.ts). Prima: 200 e un avviso coi prezzi vecchi.
+  it('senza abbonamento pagato resta «nessuno»; la fascia per ora non si sceglie da qui', async () => {
     stato.idUtente = 'a1b2c3d4-0000-0000-0000-000000000000';
     const { data } = (await (await chiama('GET')).json()) as { data: { attivo: unknown } };
     expect(data.attivo).toBeNull();
     expect(abbonamentoIncluso(stato.idUtente)).toBeNull();
     const r = await chiama('POST', { abbonamento: 'base' });
-    expect(r.status).toBe(200);
-    expect(stato.avvisi.length).toBe(1);
+    expect(r.status).toBe(409);
+    expect(stato.avvisi.length).toBe(0);
   });
 });

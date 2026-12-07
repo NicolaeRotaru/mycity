@@ -25,7 +25,14 @@ export const RIGA_VERSIONE_GRATIS = 'C’è anche la versione gratis, per sempre
 export const COME_SI_ATTIVA = 'Per attivarlo scrivici su WhatsApp: lo attiviamo noi.';
 
 export const TESTO_BOTTONE_WHATSAPP = 'Scrivici su WhatsApp per attivarlo';
-export const TESTO_BOTTONE_AIUTO = 'Scrivici dall’Aiuto per attivarlo';
+export const TESTO_BOTTONE_CONTATTI = 'Scrivici dai Contatti per attivarlo';
+
+/**
+ * 07/12/2026 (collaudo) — Senza numero WhatsApp il bottone portava a /seller/help, e il portiere rimanda il negozio
+ * in attesa alla dashboard: un vicolo cieco proprio per chi deve ancora attivare. /contact è pubblica (email e
+ * modulo), si apre da qualunque account.
+ */
+export const PAGINA_CONTATTI = '/contact';
 
 /**
  * Il nome che il preventivo mette quando il negozio non l'ha ancora scritto (lib/agenzia/preventivo.ts,
@@ -33,25 +40,55 @@ export const TESTO_BOTTONE_AIUTO = 'Scrivici dall’Aiuto per attivarlo';
  */
 const NOME_DI_RIPIEGO = 'La tua attività';
 
-/** Il messaggio già scritto che parte su WhatsApp: col nome dell'attività, se c'è davvero. */
-export function messaggioPerAttivare(attivita?: string | null): string {
+/** Un'email che si può scrivere nel messaggio: una riga sola, con la chiocciola, non lunghissima. */
+function emailDaScrivere(email?: string | null): string {
+  const e = (email ?? '').trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 254 ? e : '';
+}
+
+/**
+ * Il messaggio già scritto che parte su WhatsApp: col nome dell'attività, se c'è davvero.
+ * 07/12/2026 (collaudo) — Senza nome Nicola non sapeva chi gli scriveva: allora c'è l'email dell'account, che
+ * basta a trovarlo in Admin → Utenti. Col nome l'email non serve e non si scrive. Nient'altro di personale.
+ */
+export function messaggioPerAttivare(attivita?: string | null, email?: string | null): string {
   const scritto = (attivita ?? '').trim();
   const nome = scritto === NOME_DI_RIPIEGO ? '' : scritto;
-  return nome
-    ? `Ciao, sono ${nome}: vorrei attivare l’abbonamento MyCity da 100 € al mese.`
+  if (nome) return `Ciao, sono ${nome}: vorrei attivare l’abbonamento MyCity da 100 € al mese.`;
+  const conEmail = emailDaScrivere(email);
+  return conEmail
+    ? `Ciao, vorrei attivare l’abbonamento MyCity da 100 € al mese. Mi sono iscritto con l’email ${conEmail}.`
     : 'Ciao, vorrei attivare l’abbonamento MyCity da 100 € al mese.';
 }
 
 /**
  * Dove porta il bottone. Col numero WhatsApp vero, a WhatsApp col messaggio pronto; senza numero
- * (variabile vuota o segnaposto), alla pagina Aiuto del pannello: mai un link che porta nel vuoto.
+ * (variabile vuota o segnaposto), alla pagina pubblica dei Contatti: mai un link che porta nel vuoto.
  */
 export function bottonePerAttivare(
   numero: string | null | undefined,
   attivita?: string | null,
+  email?: string | null,
 ): { href: string; testo: string; esterno: boolean } {
-  const wa = linkWhatsApp(numero, messaggioPerAttivare(attivita));
+  const wa = linkWhatsApp(numero, messaggioPerAttivare(attivita, email));
   return wa
     ? { href: wa, testo: TESTO_BOTTONE_WHATSAPP, esterno: true }
-    : { href: '/seller/help', testo: TESTO_BOTTONE_AIUTO, esterno: false };
+    : { href: PAGINA_CONTATTI, testo: TESTO_BOTTONE_CONTATTI, esterno: false };
 }
+
+/**
+ * 07/12/2026 (collaudo) — LA SCELTA DI UNA FASCIA È CHIUSA FINO AL LISTINO NUOVO DEL 9/12.
+ *
+ * Dal pannello il bottone «Scegli» non c'è più, ma la rotta POST /api/seller/preventivo accettava ancora
+ * `{"abbonamento":"business"}`: rispondeva 200 e mandava a Nicola un avviso coi prezzi vecchi (Business 200 €, il
+ * primo mese 100 €) e il flusso n8n «preventivo accettato». Fino al 9/12 risponde 409 e dice dove scrivere.
+ * Il 9/12 si riapre col listino nuovo: allora questa funzione cambia, e con lei la prova
+ * tests/unit/il-preventivo-accettato-arriva-a-nicola.test.ts.
+ */
+export function sceltaDellaFasciaChiusa(): boolean {
+  return true;
+}
+
+export const MESSAGGIO_SCELTA_CHIUSA =
+  'Base, Business e Premium non si scelgono più: c’è un abbonamento solo, da 100 € al mese col primo mese gratis. ' +
+  'Per attivarlo scrivi a Nicola su WhatsApp, o dalla pagina Contatti: lo attiviamo noi.';
