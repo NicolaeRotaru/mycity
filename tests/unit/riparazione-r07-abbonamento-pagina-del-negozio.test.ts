@@ -79,16 +79,19 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('la pagina dove il negozio sceglie Base, Business o Premium', () => {
+// 07/12/2026 — Dal listino del 06/12 la pagina non fa più scegliere fra Base, Business e Premium: un abbonamento solo,
+// che si chiede su WhatsApp (components/seller/AbbonamentoUnico.tsx). La regola di qui resta: prima del bottone
+// si leggono disdetta e commissione sul venduto.
+describe('la pagina dove il negozio chiede l abbonamento', () => {
   it('non dice più che la vetrina è compresa, e prima del pulsante dice disdetta e commissione', async () => {
     const r = await monta();
-    const fasce = r.querySelector('section[aria-labelledby="le-tre-fasce"]');
+    const fasce = r.querySelector('section[aria-labelledby="l-abbonamento"]');
     expect(fasce).not.toBeNull();
     expect(r.textContent).not.toMatch(/comprendono tutti i servizi e la vetrina su MyCity/);
     expect(fasce!.textContent).toMatch(COMMISSIONE);
     expect(fasce!.textContent).toContain(DISDETTA);
 
-    const pulsante = [...r.querySelectorAll('button')].find((b) => /contattatemi|richiamato/.test(b.textContent ?? ''));
+    const pulsante = [...r.querySelectorAll('a, button')].find((b) => /WhatsApp|dall’Aiuto per attivarlo/.test(b.textContent ?? ''));
     expect(pulsante).toBeTruthy();
     const commissione = [...fasce!.querySelectorAll('li')].find((e) => COMMISSIONE.test(e.textContent ?? ''));
     expect(commissione, 'la commissione è fra le condizioni, accanto alla disdetta').toBeTruthy();
@@ -99,7 +102,7 @@ describe('la pagina dove il negozio sceglie Base, Business o Premium', () => {
   it('col primo mese non scontato la commissione resta, il primo mese a metà no', async () => {
     stato.preventivo = bar(false);
     const r = await monta();
-    const fasce = r.querySelector('section[aria-labelledby="le-tre-fasce"]')!;
+    const fasce = r.querySelector('section[aria-labelledby="l-abbonamento"]')!;
     expect(fasce.textContent).toMatch(COMMISSIONE);
     expect(fasce.textContent).toContain(DISDETTA);
     expect(fasce.textContent).not.toContain('Il primo mese costa la metà.');

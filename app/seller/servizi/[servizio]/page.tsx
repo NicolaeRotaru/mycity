@@ -8,7 +8,8 @@ import SellerPageTitle from '@/components/seller/SellerPageTitle';
 import SchedeDellAnalisi from '@/components/seller/SchedeDellAnalisi';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Button } from '@/components/ui/Button';
-import { ABBONAMENTI, FASCE, FRASE_PARTNER, LISTINO, servizioDaSlug } from '@/lib/agenzia/preventivo';
+import { FASCE, FRASE_PARTNER, LISTINO, servizioDaSlug } from '@/lib/agenzia/preventivo';
+import AbbonamentoUnico from '@/components/seller/AbbonamentoUnico';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
 import AnteprimaServizio from '@/components/seller/AnteprimaServizio';
 import AnalisiDelBusiness from '@/components/seller/AnalisiDelBusiness';
@@ -27,7 +28,6 @@ import {
   leggiBozzaDellAd,
   leggiPreventivoAgenzia,
   leggiSchedaEAperta,
-  scriviCanone,
 } from '@/components/seller/preventivo-agenzia';
 
 /**
@@ -38,8 +38,8 @@ import {
  * pagina dove si sceglie quell'abbonamento». La pagina di un servizio dice:
  *  · perché te lo proponiamo, coi dati veri della vetrina;
  *  · cosa ricevi, già pronto (la bozza del sito, il piano dei post con la scheda Google, i formati);
- *  · com'è compreso in Base, Business e Premium, solo da leggere;
- *  · un solo pulsante, «Scegli l'abbonamento», che porta alla pagina Abbonamento.
+ *  · com'è compreso nell'abbonamento: dal 07/12/2026 uno solo, 100 € al mese col primo mese gratis, che
+ *    si attiva su WhatsApp (components/seller/AbbonamentoUnico.tsx). Prima: Base, Business e Premium coi canoni.
  * L'analisi del business (24/11/2026) al posto di «cosa ricevi» mostra la sua analisi già pronta e
  * il modulo «I tuoi canali»; la pagina «Sito web» mostra la bozza scritta dall'AD, quando c'è.
  *
@@ -116,8 +116,10 @@ export default function PaginaDelServizio() {
         </section>
       )}
 
-      {/* Le cose precise che facciamo per lui in questo servizio, coi suoi dati (24/11). */}
-      {p && <div className="mb-4"><OffertaSuMisura offerta={p.offerta} fascia={p.attivo?.fascia ?? p.consigliato} servizi={[id]} titolo={`Cosa facciamo per te, col ${FASCE[p.attivo?.fascia ?? p.consigliato].nome}`} completa={false} /></div>}
+      {/* Le cose precise che facciamo per lui in questo servizio, coi suoi dati (24/11).
+          07/12/2026 — Solo a chi è già abbonato, con la sua fascia: le quantità delle fasce vecchie non valgono più
+          per chi si abbona adesso, e cosa comprende l'abbonamento unico si decide il 9/12. */}
+      {p?.attivo && <div className="mb-4"><OffertaSuMisura offerta={p.offerta} fascia={p.attivo.fascia} servizi={[id]} titolo={`Cosa facciamo per te, col ${FASCE[p.attivo.fascia].nome}`} completa={false} /></div>}
 
       {giaAPosto && (
         <section className="mb-4 rounded-2xl border border-cream-300 bg-cream-50 p-5">
@@ -142,23 +144,10 @@ export default function PaginaDelServizio() {
           iscritto?». Chi ha già un abbonamento (attivo o col pagamento in ritardo) non vede più le tre fasce né il pulsante. */}
       {p && !p.attivo && (
         <section className="mt-4 rounded-2xl border border-cream-300 bg-white p-5 sm:p-6 shadow-warm" aria-labelledby="compreso-nei-piani">
-          <h2 id="compreso-nei-piani" className="text-sm font-bold text-ink-900">È compreso in tutti e tre gli abbonamenti</h2>
-          <ul className="mt-3 space-y-3">
-            {ABBONAMENTI.map((f) => (
-              <li key={f} className={`rounded-xl border p-3 ${f === p.consigliato ? 'border-primary-700 bg-cream-50' : 'border-cream-200'}`}>
-                <p className="text-sm font-semibold text-ink-900">
-                  {FASCE[f].nome} · {scriviCanone(p.prezzi[f])}
-                  {f === p.consigliato && <span className="ml-2 rounded-full bg-olive-700 px-2 py-0.5 text-xs font-bold text-white">Consigliato</span>}
-                </p>
-                <p className="mt-0.5 text-sm text-ink-700">{FASCE[f].servizi[id]}</p>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-5">
-            <Button href={PERCORSO_ABBONAMENTO} iconRight={ArrowRight}>
-              Scegli l&apos;abbonamento
-            </Button>
-          </div>
+          {/* 07/12/2026 — Un abbonamento solo (lib/agenzia/abbonamento-unico.ts): via le tre fasce coi prezzi e
+              «Scegli l'abbonamento». Fino al 9/12 si attiva su WhatsApp, a mano. */}
+          <h2 id="compreso-nei-piani" className="text-sm font-bold text-ink-900">È compreso nell’abbonamento</h2>
+          <AbbonamentoUnico attivita={p.attivita} />
         </section>
       )}
         </>

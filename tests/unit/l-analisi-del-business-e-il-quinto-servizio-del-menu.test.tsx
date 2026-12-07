@@ -132,9 +132,10 @@ describe('la pagina dell analisi è un anteprima già pronta', () => {
     for (const id of ['canale-instagram', 'canale-facebook', 'canale-tiktok', 'canale-google_maps', 'canale-website']) {
       expect(r.querySelector(`#${id}`), id).not.toBeNull();
     }
-    expect(t).toContain('È compreso in tutti e tre gli abbonamenti');
-    expect(t).toContain(FASCE.premium.servizi.analisi);
-    expect(r.querySelector('a[href="/seller/abbonamento"]')?.textContent).toMatch(/Scegli l.abbonamento/);
+    // 07/12/2026 — Un abbonamento solo: niente più la riga di ogni fascia, l'abbonamento unico col suo pulsante.
+    expect(t).toContain('È compreso nell’abbonamento');
+    expect(t).not.toContain(FASCE.premium.servizi.analisi);
+    expect(r.querySelector('[data-testid="abbonamento-unico"]')).not.toBeNull();
   });
 
   it('con la scheda di n8n, l analisi dei canali e quella del sito mostra tutto, con fonte e data, senza prezzi', async () => {

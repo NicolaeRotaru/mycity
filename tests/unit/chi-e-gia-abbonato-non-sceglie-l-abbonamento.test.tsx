@@ -120,13 +120,15 @@ describe('la pagina di un servizio', () => {
     }
   });
 
-  it('a chi non è abbonato le mostra come prima', async () => {
+  // 07/12/2026 — Un abbonamento solo (listino del 06/12): a chi non è abbonato si mostra quello, che si attiva su
+  // WhatsApp; le tre fasce e «Scegli l'abbonamento» non ci sono più (tests/unit/un-abbonamento-solo-nel-pannello.test.tsx).
+  it('a chi non è abbonato mostra l abbonamento unico', async () => {
     for (const id of SERVIZI_AGENZIA) {
       stato.slug = SLUG_SERVIZIO[id];
       stato.preventivo = vetrina(null);
       const r = await monta(PaginaDelServizio);
       expect(r.querySelector('[id="compreso-nei-piani"]'), id).not.toBeNull();
-      expect(pulsanteScegli(r).length, id).toBeGreaterThan(0);
+      expect(r.querySelector('[data-testid="abbonamento-unico"]'), id).not.toBeNull();
     }
   });
 });
@@ -142,10 +144,12 @@ describe('la pagina Abbonamento', () => {
     }
   });
 
-  it('a chi non è abbonato fa scegliere come prima', async () => {
+  // 07/12/2026 — Non si sceglie più tra tre fasce: un abbonamento solo, attivato a mano su WhatsApp.
+  it('a chi non è abbonato mostra l abbonamento unico, senza fasce da spuntare', async () => {
     const r = await monta(PaginaAbbonamento);
-    expect(r.querySelector('[id="le-tre-fasce"]')).not.toBeNull();
-    expect(r.querySelectorAll('input[name="abbonamento"]')).toHaveLength(3);
+    expect(r.querySelector('[id="le-tre-fasce"]')).toBeNull();
+    expect(r.querySelectorAll('input[name="abbonamento"]')).toHaveLength(0);
+    expect(r.querySelector('[data-testid="abbonamento-unico"]')).not.toBeNull();
   });
 });
 

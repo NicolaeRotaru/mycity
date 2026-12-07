@@ -54,7 +54,8 @@ async function monta() {
   await act(async () => { root.render(createElement(QueryClientProvider, { client: qc }, createElement(PaginaDelServizio))); });
   return d;
 }
-const vediPreventivo = (d: HTMLElement) => d.querySelector('a[href="/seller/abbonamento"]') !== null && (d.textContent ?? '').includes('È compreso in tutti e tre gli abbonamenti');
+// 07/12/2026 — La pagina di sempre mostra l'abbonamento unico (prima: le tre fasce e «Scegli l'abbonamento»).
+const vediPreventivo = (d: HTMLElement) => d.querySelector('[data-testid="abbonamento-unico"]') !== null && (d.textContent ?? '').includes('È compreso nell’abbonamento');
 
 beforeEach(() => { rete(); stato.slug = 'social'; });
 afterEach(() => { for (const r of accesi.splice(0)) act(() => r.unmount()); document.body.innerHTML = ''; });
