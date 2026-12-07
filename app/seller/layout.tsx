@@ -258,7 +258,7 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
           <p className="text-ink-600 mb-4 max-w-md mx-auto">
             {statoIllegibile
               ? 'Non siamo riusciti a leggere lo stato della tua richiesta. Nella pagina della richiesta vedi se è già in valutazione o se manca ancora qualcosa.'
-              : 'Il tuo account negozio è creato, ma la richiesta di attivazione non ci è ancora arrivata. Inviala con i dati della tua attività: da quel momento la verifichiamo entro 48 ore lavorative.'}
+              : 'Il tuo account negozio è creato: manca solo un passo, le spunte di Termini, Privacy e dati veri. Bastano quelle, e da lì entri nel tuo pannello. Gli altri dati li scrivi quando vuoi.'}
           </p>
           <div className="flex flex-wrap gap-2 justify-center text-sm mt-4">
             <Button href="/sell" icon={Pencil}>{statoIllegibile ? 'Vedi la tua richiesta' : 'Invia la richiesta'}</Button>
@@ -309,11 +309,18 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
           <div className="w-20 h-20 mx-auto rounded-2xl bg-accent-100 flex items-center justify-center mb-4">
             <Clock size={32} className="text-accent-500" aria-hidden />
           </div>
-          <h1 className="text-2xl font-extrabold text-ink-900 mb-2">Negozio in attesa di approvazione</h1>
+          {/* 07/12/2026 — Nicola: «ed è già attivo». Chi ha mandato la richiesta prepara subito negozio e prodotti;
+              ai clienti si mostra dopo l'approvazione. Prima diceva «La dashboard sarà disponibile non appena…». */}
+          <h1 className="text-2xl font-extrabold text-ink-900 mb-2">
+            {isPending && richiestaInviata ? 'Il tuo negozio è attivo: i clienti lo vedono dopo l’approvazione' : 'Negozio in attesa di approvazione'}
+          </h1>
           {/* 2/12/2026 (collaudo) — «Stiamo verificando, entro 48 ore» non sta sopra «ci manca»: la verifica parte da lì. */}
           <p className="text-ink-600 mb-4 max-w-md mx-auto">
+            {isPending && richiestaInviata && 'Intanto prepari i dati del negozio e i tuoi prodotti. '}
             {manca
               ? 'La verifica parte appena hai scritto quello che manca: da lì ti rispondiamo entro 48 ore lavorative.'
+              : isPending && richiestaInviata
+              ? 'Stiamo verificando i dati della tua attività: ti rispondiamo entro 48 ore lavorative.'
               : 'Stiamo verificando i dati della tua attività. La dashboard sarà disponibile non appena il nostro team avrà approvato la richiesta (entro 48 ore lavorative).'}
           </p>
           {/* 2/12/2026 — Prima: «se non l'hai fatto, scrivi i dati di chi firma». Al titolare entrato dal link

@@ -102,10 +102,14 @@ export default function SellPage() {
         throw new Error(corpo?.error?.message ?? 'Non è stato possibile inviare la richiesta. Riprova fra un momento.');
       }
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setModifica(false);
-      invalidaProfiloDiChiEntrato(qc);
-      toast.success(`Richiesta inviata! Ti contatteremo entro ${TEMPO_RISPOSTA_NEGOZI}.`);
+      // 07/12/2026 — Nicola: «ed è già attivo». Dopo l'invio si entra nel pannello a preparare negozio e prodotti;
+      // ai clienti il negozio si mostra dopo l'approvazione, come prima.
+      toast.success('Fatto: il tuo negozio è attivo. Preparalo dal pannello: i clienti lo vedono quando lo approviamo.');
+      // Si entra col profilo già riletto: chi era cliente non vede per un attimo «questo account è di un altro tipo».
+      await qc.invalidateQueries({ queryKey: queryKeys.profile.all });
+      router.push('/seller/dashboard');
     },
     onError: (err: unknown) => toast.error(friendlyError(err)),
   });
@@ -198,7 +202,8 @@ export default function SellPage() {
       <SellerApplicationForm
         defaultValues={{
           // 22/11/2026 — Il tipo di attività: chi corregge la richiesta ritrova quello scelto.
-          businessType:       tipoDelProfilo(profile?.business_type),
+          // 07/12/2026 — Solo se l'aveva scelto: un tipo mai detto non diventa «negozio».
+          businessType:       profile?.business_type ? tipoDelProfilo(profile.business_type) : undefined,
           businessTypeDetail: profile?.business_type_detail ?? '',
           // 25/11/2026 — Solo i cinque dati che restano nel modulo corto: il resto si scrive dal Profilo.
           storeName:         profile?.store_name ?? '',

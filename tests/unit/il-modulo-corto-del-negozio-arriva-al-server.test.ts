@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * quella attività facilmente». /sell adesso manda solo tipo, nome, indirizzo, partita IVA,
  * telefono e le spunte. Qui si prova che:
  *  · la richiesta corta entra (prima il server la respingeva: pretendeva titolare, ditta, sede);
- *  · senza partita IVA non entra: è l'unico dato che lo staff deve avere per approvare;
+ *  · senza partita IVA non entrava: dal 07/12/2026 entra (Nicola), e la pretende solo l'approvazione;
  *  · chi corregge la richiesta col modulo corto non perde logo, foto, IBAN, ditta e titolare
  *    già salvati: un campo che non arriva non si scrive;
  *  · un modulo vecchio con una data di nascita da minorenne è respinto come prima;
@@ -155,10 +155,14 @@ describe('il modulo corto arriva al server', () => {
     });
   });
 
-  it('senza partita IVA non entra: lo staff non potrebbe approvarla', async () => {
+  // 07/12/2026 — Nicola: «Togli anche l'obbligo di inserire la partita IVA». Senza entra, e non si scrive; resta
+  // l'approvazione a pretenderla (lib/admin/regole-approvazione.ts). Una partita IVA scritta male resta fuori.
+  it('senza partita IVA entra, senza scriverla; scritta male resta fuori', async () => {
     const senza: Record<string, unknown> = { ...corto };
     delete senza.businessVatNumber;
-    expect((await chiama(POST, senza)).status).toBe(400);
+    expect((await chiama(POST, senza)).status).toBe(200);
+    expect('business_vat_number' in scrittureDelProfilo()[0]).toBe(false);
+    stato.scritture = [];
     expect((await chiama(POST, { ...corto, businessVatNumber: '01234567890' })).status).toBe(400);
     expect(stato.scritture).toHaveLength(0);
   });

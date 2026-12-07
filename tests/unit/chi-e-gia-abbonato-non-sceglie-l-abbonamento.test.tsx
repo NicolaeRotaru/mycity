@@ -165,7 +165,8 @@ describe('la schermata «in attesa di approvazione»', () => {
     for (const preventivo of [vetrina(ABBONATI[0]), vetrina(ABBONATI[1]), undefined]) {
       stato.preventivo = preventivo;
       const r = await monta(SellerLayout, null, createElement('p', null, 'figli'));
-      expect(r.textContent).toContain('Negozio in attesa di approvazione');
+      // 07/12/2026 — «ed è già attivo» (Nicola): la schermata dice che è attivo e che i clienti lo vedono dopo l'approvazione.
+      expect(r.textContent).toContain('i clienti lo vedono dopo l’approvazione');
       expect(pulsanteScegli(r)).toHaveLength(0);
     }
   });

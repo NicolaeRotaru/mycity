@@ -115,12 +115,15 @@ describe('POST /api/seller/apply', () => {
     expect(stato.scritture[0].business_vat_number).toBe('01234567897');
   });
 
-  it('senza partita IVA, o con la cifra di controllo sbagliata, non si scrive niente', async () => {
-    const senza: Record<string, unknown> = { ...modulo };
-    delete senza.businessVatNumber;
-    expect((await invia(senza)).status).toBe(400);
+  // 07/12/2026 — Nicola: «Togli anche l'obbligo di inserire la partita IVA». Senza, la richiesta entra e la partita
+  // IVA non si scrive (la pretende l'approvazione); con la cifra di controllo sbagliata non si scrive niente, come prima.
+  it('senza partita IVA entra senza scriverla; con la cifra di controllo sbagliata non si scrive niente', async () => {
     expect((await invia({ ...modulo, businessVatNumber: '01234567890' })).status).toBe(400);
     expect(stato.scritture).toHaveLength(0);
+    const senza: Record<string, unknown> = { ...modulo };
+    delete senza.businessVatNumber;
+    expect((await invia(senza)).status).toBe(200);
+    expect('business_vat_number' in scrittureDelProfilo()[0]).toBe(false);
   });
 
   it('un negozio sospeso non torna in attesa', async () => {

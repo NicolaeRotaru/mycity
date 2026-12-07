@@ -127,10 +127,25 @@ const CampiRichiesta = z.object({
  * nome, indirizzo, partita IVA, telefono e le spunte. Titolare, ditta, IBAN,
  * PEC, SDI, logo, foto e descrizione si scrivono dopo, dal Profilo del negozio.
  * Qui restano accettati se arrivano (una pagina rimasta aperta col modulo vecchio
- * li manda ancora), con gli stessi controlli di prima. La partita IVA resta
- * obbligatoria: senza, lo staff non può approvare (lib/admin/regole-approvazione.ts).
+ * li manda ancora), con gli stessi controlli di prima.
+ *
+ * 07/12/2026 — SOLO LE SPUNTE. Nicola: «Togli anche l'obbligo di inserire la partita IVA, così il
+ * venditore può iscriversi solo con email e password, in modo semplice e veloce, ed è già attivo».
+ * Restano obbligatorie solo le spunte di legge (Termini, Privacy, dati veri e maggiore età): senza,
+ * non c'è contratto. Tipo, nome, posizione, partita IVA e telefono diventano facoltativi: se
+ * arrivano si controllano come prima (una partita IVA scritta male resta fuori), se mancano non si
+ * scrivono e restano come sono sul profilo. Si completano dopo, dal pannello.
+ * L'approvazione NON cambia: senza partita IVA e dati di chi firma lo staff non approva
+ * (lib/admin/regole-approvazione.ts), e finché non approva il negozio non si vede ai clienti
+ * (public.negozio_in_vetrina, migrazione 999zm; prova tests/sql/rls/iscritto-con-le-sole-spunte-non-si-vede.test.sql).
  */
 const RichiestaNegozio = CampiRichiesta.partial({
+  contactPhone: true,
+  businessVatNumber: true,
+  storeName: true,
+  storeAddress: true,
+  storeLat: true,
+  storeLng: true,
   legalFirstName: true,
   legalLastName: true,
   legalFiscalCode: true,
@@ -146,7 +161,26 @@ const RichiestaNegozio = CampiRichiesta.partial({
   if (f.businessType === 'altro' && (f.businessTypeDetail ?? '').trim().length < 2) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['businessTypeDetail'], message: 'Scrivi in poche parole che attività hai' });
   }
+  // 07/12/2026 — La posizione è facoltativa, ma o c'è tutta o non c'è: un indirizzo senza il punto sulla mappa
+  // salverebbe il negozio dove non è, e un punto senza indirizzo non si legge.
+  const pezzi = [f.storeAddress, f.storeLat, f.storeLng].filter((v) => v !== undefined).length;
+  if (pezzi > 0 && pezzi < 3) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['storeAddress'], message: "Metti il negozio sulla mappa: premi «Cerca» accanto all'indirizzo. Oppure lascia vuoto e lo fai dopo." });
+  }
 });
+
+/** I campi diventati facoltativi il 07/12/2026: scritti vuoti valgono come non scritti. */
+const FACOLTATIVI_SE_VUOTI = ['businessVatNumber', 'contactPhone', 'storeName', 'storeAddress'] as const;
+
+function togliIVuoti(corpo: unknown): unknown {
+  if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return corpo;
+  const copia: Record<string, unknown> = { ...(corpo as Record<string, unknown>) };
+  for (const chiave of FACOLTATIVI_SE_VUOTI) {
+    const v = copia[chiave];
+    if (v === null || (typeof v === 'string' && v.trim() === '')) delete copia[chiave];
+  }
+  return copia;
+}
 
 /**
  * La migrazione 703 aggiunge le colonne del tipo di attività. Se il codice arriva online prima
@@ -241,7 +275,7 @@ export const POST = withAuthRateLimit(
       if (errore instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(errore.message);
       return ApiErrors.invalidRequest('Richiesta non leggibile');
     }
-    const esito = RichiestaNegozio.safeParse(corpo);
+    const esito = RichiestaNegozio.safeParse(togliIVuoti(corpo));
     if (!esito.success) {
       return ApiErrors.invalidRequest(esito.error.issues[0]?.message ?? 'Dati non validi');
     }
@@ -250,7 +284,10 @@ export const POST = withAuthRateLimit(
     // 26/11/2026 — Qui passava qualunque numero finito: un negozio salvato nella Via Roma di un'altra
     // città (il «Cerca» del selettore prendeva il primo risultato d'Italia) veniva approvato e poi
     // ogni consegna ai clienti di Piacenza era «fuori zona». Fuori da Piacenza e dintorni non si scrive.
-    if (!dentroLAreaServita(f.storeLat, f.storeLng)) return ApiErrors.invalidRequest(FRASE_NEGOZIO_FUORI_AREA);
+    // 07/12/2026 — Solo se la posizione arriva: dal 7/12 si può iscriversi senza e metterla dopo.
+    if (f.storeLat !== undefined && f.storeLng !== undefined && !dentroLAreaServita(f.storeLat, f.storeLng)) {
+      return ApiErrors.invalidRequest(FRASE_NEGOZIO_FUORI_AREA);
+    }
 
     // 25/11/2026 — La data di nascita arriva solo dal modulo vecchio: se c'è, si controlla come prima.
     if (f.legalBirthDate !== undefined) {
@@ -261,7 +298,7 @@ export const POST = withAuthRateLimit(
     const admin = getAdminSupabase();
     const { data: attuale, error: errLettura } = await admin
       .from('profiles')
-      .select('role, approval_status, approval_requested_at')
+      .select('role, approval_status, approval_requested_at, store_name')
       .eq('id', user.id)
       .maybeSingle();
     if (errLettura) {
@@ -302,15 +339,17 @@ export const POST = withAuthRateLimit(
     const se = <T,>(v: T | undefined, colonna: string, valore: (x: T) => unknown) =>
       v === undefined ? {} : { [colonna]: valore(v) };
     const daScrivere = {
-      phone: f.contactPhone,
-      store_phone: f.contactPhone,
-      store_name: f.storeName,
-      store_address: f.storeAddress,
-      store_lat: f.storeLat,
-      store_lng: f.storeLng,
+      // 07/12/2026 — Facoltativi anche questi: chi si iscrive con le sole spunte non li manda, e un dato
+      // già scritto sul profilo non si cancella.
+      ...se(f.contactPhone, 'phone', (x) => x),
+      ...se(f.contactPhone, 'store_phone', (x) => x),
+      ...se(f.storeName, 'store_name', (x) => x),
+      ...se(f.storeAddress, 'store_address', (x) => x),
+      ...se(f.storeLat, 'store_lat', (x) => x),
+      ...se(f.storeLng, 'store_lng', (x) => x),
       // I dati dell'impresa: sono quelli che «Venduto da» mostra al cliente
       // e che l'amministratore controlla prima di approvare.
-      business_vat_number: f.businessVatNumber,
+      ...se(f.businessVatNumber, 'business_vat_number', (x) => x),
       ...se(f.legalFirstName, 'legal_first_name', (x) => x),
       ...se(f.legalLastName, 'legal_last_name', (x) => x),
       ...se(f.legalFiscalCode, 'legal_fiscal_code', (x) => x.toUpperCase()),
@@ -416,10 +455,14 @@ export const POST = withAuthRateLimit(
     // Una richiesta già in attesa che il negozio corregge non è un negozio nuovo: niente secondo avviso.
     const eraGiaInAttesa = attuale.approval_status === 'pending' && attuale.role === 'seller' && !!(attuale as { approval_requested_at?: string | null }).approval_requested_at;
     if (!eraGiaInAttesa) try {
+      // 07/12/2026 — Chi si iscrive con le sole spunte non ha ancora un nome: lo si dice, non si inventa.
+      const nome = f.storeName ?? (attuale as { store_name?: string | null }).store_name?.trim() ?? '';
       await notifyAdmins(
         'Nuovo negozio da approvare',
         // 22/11/2026 — Con il tipo: «Bar Roma (bar o caffetteria)», non più solo il nome.
-        `${f.storeName}${f.businessType ? ` (${descriviAttivita(f.businessType, f.businessTypeDetail)})` : ''} ha chiesto di entrare su MyCity: approva da Utenti.`,
+        nome
+          ? `${nome}${f.businessType ? ` (${descriviAttivita(f.businessType, f.businessTypeDetail)})` : ''} ha chiesto di entrare su MyCity: approva da Utenti.`
+          : `Un negozio senza nome ancora${user.email ? ` (${user.email})` : ''} si è iscritto su MyCity: lo trovi in Utenti. Per approvarlo servono partita IVA e dati di chi firma.`,
         '/admin/users',
       );
     } catch (errore) {
@@ -431,13 +474,17 @@ export const POST = withAuthRateLimit(
     // cliente da MyCity», che prepara la sua scheda nel foglio Clienti come fa il modulo 12.
     // Stessa regola dell'avviso: una richiesta già in attesa che il negozio corregge non è un cliente
     // nuovo. Spento finché Nicola non scrive indirizzo e segreto; non blocca mai l'iscrizione.
-    if (!eraGiaInAttesa) {
+    // 07/12/2026 — Una scheda senza nome nel foglio Clienti non serve a nessuno: chi si iscrive con le sole
+    // spunte parte la prima volta che scrive il nome qui (la sua «Modifica la richiesta»).
+    const nomePrima = ((attuale as { store_name?: string | null }).store_name ?? '').trim();
+    const primoNome = !!f.storeName && !nomePrima;
+    if (f.storeName && (!eraGiaInAttesa || primoNome)) {
       await inviaNuovaAttivitaAlFlusso({
         idAttivita: user.id,
         nome: f.storeName,
         tipo: f.businessType ?? null,
         tipoDescritto: f.businessType ? descriviAttivita(f.businessType, f.businessTypeDetail) : null,
-        indirizzo: f.storeAddress,
+        indirizzo: f.storeAddress ?? null,
         // 25/11/2026 — Il modulo corto non chiede la sede legale: la città si ricava dall'indirizzo del negozio.
         citta: f.businessCity ?? cittaDallIndirizzo(f.storeAddress),
         descrizione: f.storeDescription ?? null,

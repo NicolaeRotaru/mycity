@@ -43,21 +43,31 @@ import { instagramDelTitolare, schedaGoogleDelTitolare } from '@/lib/agenzia/ind
  *    è acceso (`ABBONAMENTO_NEGOZI_ACCESO`): far accettare un addebito che non
  *    faremo è una promessa falsa scritta in un contratto;
  *  - non chiede un'«email operativa»: avvisi e risposte vanno all'email di accesso;
- *  - dopo l'invio NON attiva il negozio: parte l'approvazione dello staff.
+ *  - dopo l'invio NON approva il negozio: parte l'approvazione dello staff.
+ *
+ * 07/12/2026 — SOLO LE SPUNTE SONO OBBLIGATORIE. Nicola: «Togli anche l'obbligo di inserire la partita
+ * IVA, così il venditore può iscriversi solo con email e password, in modo semplice e veloce, ed è già
+ * attivo». Si firma con le spunte di legge e si entra nel pannello; tipo, nome, posizione, partita IVA,
+ * telefono, Instagram e Google sono facoltativi, chiusi in un riquadro che si apre a richiesta. Se
+ * scritti, si controllano come prima; se vuoti, non partono. Un tipo non scelto non diventa «negozio».
+ * Il negozio si vede ai clienti solo dopo l'approvazione, che chiede ancora partita IVA e chi firma.
  */
 
 const SellerSchema = z.object({
   // 22/11/2026 — Non serve più essere una bottega (Nicola): bar, ristoranti, artigiani, servizi.
-  businessType: z.enum(TIPI_ATTIVITA, { errorMap: () => ({ message: 'Scegli che attività hai' }) }),
+  // 07/12/2026 — Facoltativo: chi non sceglie non manda niente (non si inventa «negozio»).
+  businessType: z.enum(TIPI_ATTIVITA, { errorMap: () => ({ message: 'Scegli che attività hai' }) }).optional().nullable(),
   businessTypeDetail: z.string().trim().max(MAX_DETTAGLIO_ATTIVITA, `Al massimo ${MAX_DETTAGLIO_ATTIVITA} caratteri`).optional().or(z.literal('')),
 
   // R28-011 — Come la rotta (app/api/seller/apply): senza spazi ai lati, da 3 a 80 caratteri, e l'avviso dice cosa correggere.
-  storeName: z.string().trim().min(3, 'Il nome del negozio deve avere almeno 3 caratteri').max(80, 'Il nome del negozio può avere al massimo 80 caratteri: accorcialo'),
+  // 07/12/2026 — Nome, partita IVA e telefono sono facoltativi: vuoti non partono, scritti si controllano come prima.
+  storeName: z.string().trim().max(80, 'Il nome del negozio può avere al massimo 80 caratteri: accorcialo')
+    .refine((v) => v === '' || v.length >= 3, 'Il nome del negozio deve avere almeno 3 caratteri'),
 
   // Il controllo completo della partita IVA (la cifra finale) lo fa il server.
-  businessVatNumber: z.string().regex(/^\s*(IT)?\s*[0-9]{11}\s*$/i, 'Partita IVA non valida (11 cifre)'),
+  businessVatNumber: z.string().refine((v) => v.trim() === '' || /^\s*(IT)?\s*[0-9]{11}\s*$/i.test(v), 'Partita IVA non valida (11 cifre)'),
 
-  contactPhone: z.string().regex(/^[0-9 +]{8,16}$/, 'Numero di telefono non valido'),
+  contactPhone: z.string().refine((v) => v.trim() === '' || /^[0-9 +]{8,16}$/.test(v), 'Numero di telefono non valido'),
 
   // 26/11/2026 — Facoltativi (Nicola): due indizi per l'analisi, che vanno a n8n. Lo stesso controllo dei canali.
   instagram: z.string().max(400).optional().or(z.literal('')),
@@ -88,10 +98,18 @@ const SellerSchema = z.object({
 
 type SchemaData = z.infer<typeof SellerSchema>;
 
-export type SellerApplicationData = SchemaData & {
-  storeAddress: string;
-  storeLat: number;
-  storeLng: number;
+/** Quello che parte verso il server: i campi facoltativi lasciati vuoti non ci sono. */
+export type SellerApplicationData = Pick<SchemaData, 'acceptTos' | 'acceptPrivacy' | 'acceptAccuracy' | 'acceptBilling'> & {
+  businessType?: NonNullable<SchemaData['businessType']>;
+  businessTypeDetail?: string;
+  storeName?: string;
+  businessVatNumber?: string;
+  contactPhone?: string;
+  instagram?: string;
+  googleMaps?: string;
+  storeAddress?: string;
+  storeLat?: number;
+  storeLng?: number;
 };
 
 interface Props {
@@ -120,12 +138,15 @@ const Section = ({
 );
 
 export default function SellerApplicationForm({ defaultValues, onSubmit, isLoading = false, emailAccesso = null }: Props) {
+  // 07/12/2026 — I dati dell'attività sono facoltativi e stanno chiusi; si aprono da soli per chi li ha già scritti.
+  const giaScritti = !!(defaultValues?.storeName || defaultValues?.businessVatNumber || defaultValues?.contactPhone || defaultValues?.storeAddress || defaultValues?.businessType);
+  const [datiAperti, setDatiAperti] = useState(giaScritti);
   const { register, handleSubmit, watch, formState: { errors } } = useForm<SchemaData>({
     resolver: zodResolver(SellerSchema),
     defaultValues: {
-      // Chi si iscrive per la prima volta parte da «negozio», il caso più frequente: una scelta in
-      // meno da fare. Chi corregge una richiesta ritrova quella che aveva mandato.
-      businessType:       tipoDelProfilo(defaultValues?.businessType),
+      // 07/12/2026 — Nessun tipo scelto in partenza: un campo facoltativo non si riempie da solo.
+      // Chi corregge una richiesta ritrova quello che aveva mandato.
+      businessType:       defaultValues?.businessType ? tipoDelProfilo(defaultValues.businessType) : undefined,
       businessTypeDetail: defaultValues?.businessTypeDetail ?? '',
       storeName:         defaultValues?.storeName         ?? '',
       businessVatNumber: defaultValues?.businessVatNumber ?? '',
@@ -152,30 +173,35 @@ export default function SellerApplicationForm({ defaultValues, onSubmit, isLoadi
   const scheda = SCHEDE_ATTIVITA[tipoScelto];
 
   const submit = (data: SchemaData) => {
-    if (!location.address.trim()) {
-      setLocationError(`Inserisci l'indirizzo ${scheda.del}`);
+    // 07/12/2026 — La posizione è facoltativa: senza indirizzo non parte. Con l'indirizzo scritto vale la regola
+    // di prima: senza «Cerca», GPS o un tocco sulla mappa le coordinate sono il punto in cui si apre la
+    // mappa, e il negozio verrebbe salvato dove non è.
+    const conPosizione = !!location.address.trim();
+    if (conPosizione && !location.confermata) {
+      setDatiAperti(true);
+      setLocationError(`Metti ${scheda.il} sulla mappa: premi «Cerca» accanto all'indirizzo, oppure tocca la mappa nel punto giusto. Oppure cancella l'indirizzo e lo metti dopo, dal pannello.`);
       return;
     }
-    // L'indirizzo scritto non basta: senza «Cerca», GPS o un tocco sulla mappa le coordinate sono
-    // il punto in cui si apre la mappa, e il negozio verrebbe salvato dove non è.
-    if (!location.confermata) {
-      setLocationError(`Metti ${scheda.il} sulla mappa: premi «Cerca» accanto all'indirizzo, oppure tocca la mappa nel punto giusto. Senza la posizione, i clienti vicini non possono ordinarti la consegna.`);
-      return;
-    }
-    // 26/11/2026 — Gli indizi facoltativi partono solo se scritti: un campo vuoto non manda niente.
-    const { instagram, googleMaps, ...resto } = data;
+    // 26/11/2026 — I campi facoltativi partono solo se scritti: un campo vuoto non manda niente.
+    const { instagram, googleMaps, businessType, businessTypeDetail, storeName, businessVatNumber, contactPhone, ...spunte } = data;
+    const scritto = (v: string | undefined | null) => (v ?? '').trim();
     onSubmit({
-      ...resto,
-      ...(instagram?.trim() ? { instagram: instagram.trim() } : {}),
-      ...(googleMaps?.trim() ? { googleMaps: googleMaps.trim() } : {}),
-      storeAddress: location.address,
-      storeLat: location.lat,
-      storeLng: location.lng,
+      ...spunte,
+      ...(businessType ? { businessType } : {}),
+      ...(businessType === 'altro' ? { businessTypeDetail: scritto(businessTypeDetail) } : {}),
+      ...(scritto(storeName) ? { storeName: scritto(storeName) } : {}),
+      ...(scritto(businessVatNumber) ? { businessVatNumber: scritto(businessVatNumber) } : {}),
+      ...(scritto(contactPhone) ? { contactPhone: scritto(contactPhone) } : {}),
+      ...(scritto(instagram) ? { instagram: scritto(instagram) } : {}),
+      ...(scritto(googleMaps) ? { googleMaps: scritto(googleMaps) } : {}),
+      ...(conPosizione ? { storeAddress: location.address, storeLat: location.lat, storeLng: location.lng } : {}),
     });
   };
 
   return (
-    <form onSubmit={handleSubmit(submit)} className="space-y-4">
+    // noValidate: i controlli li fa lo schema, che apre il riquadro chiuso e mostra l'errore. Il controllo del browser
+    // su un campo dentro il riquadro chiuso fermerebbe l'invio senza dire niente.
+    <form noValidate onSubmit={handleSubmit(submit, () => setDatiAperti(true))} className="space-y-4">
       {/* INFO HEADER: il prezzo resta qui, è dove il negozio lo legge prima di firmare (R037). */}
       <div className="bg-gradient-to-r from-primary-600 via-primary-700 to-secondary-600 text-white rounded-2xl p-5">
         <h1 className="text-2xl md:text-3xl font-extrabold mb-1 flex items-center gap-2">
@@ -194,117 +220,8 @@ export default function SellerApplicationForm({ defaultValues, onSubmit, isLoadi
         </p>
       </div>
 
-      {/* STEP 1: Che attività hai (22/11/2026) */}
-      <Section step={1} title="Che attività hai?">
-        <fieldset>
-          <legend className="sr-only">Che attività hai?</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {TIPI_ATTIVITA.map((t) => (
-              <label
-                key={t}
-                title={SCHEDE_ATTIVITA[t].esempi}
-                className={`flex items-center gap-2 rounded-xl border-2 px-3 py-2 cursor-pointer transition-colors ${
-                  tipoScelto === t ? 'border-primary-600 bg-primary-50' : 'border-cream-300 hover:border-cream-400'
-                }`}
-              >
-                <input type="radio" value={t} {...register('businessType')} className="accent-primary-700" />
-                <span className="font-semibold text-ink-900 text-sm">{SCHEDE_ATTIVITA[t].etichetta}</span>
-              </label>
-            ))}
-          </div>
-          {errors.businessType?.message && (
-            <p role="alert" className="text-xs font-medium text-secondary-600 mt-1">{errors.businessType.message}</p>
-          )}
-        </fieldset>
-        {tipoScelto === 'altro' && (
-          <Input
-            label="Scrivi che attività hai"
-            required
-            maxLength={MAX_DETTAGLIO_ATTIVITA}
-            placeholder="Es. fotografo, enoteca con degustazioni, palestra…"
-            {...register('businessTypeDetail')}
-            error={errors.businessTypeDetail?.message}
-          />
-        )}
-      </Section>
-
-      {/* STEP 2: chi è e dove sta — il minimo per riconoscerla */}
-      <Section step={2} title="La tua attività" subtitle="Bastano questi dati per riconoscerla">
-        <Input
-          label={`Nome ${scheda.del}`}
-          required
-          placeholder="Es. Salumeria del Borgo"
-          {...register('storeName')}
-          error={errors.storeName?.message}
-          hint="Come lo chiamano i clienti"
-        />
-
-        {/* L'etichetta la scrive il selettore (associata al campo): qui c'era una seconda etichetta uguale sopra. */}
-        <div>
-          <StoreLocationPicker
-            etichetta={`Indirizzo ${scheda.del}`}
-            defaultValue={{
-              address: defaultValues?.storeAddress,
-              lat:     defaultValues?.storeLat,
-              lng:     defaultValues?.storeLng,
-            }}
-            onChange={(loc) => {
-              setLocation(loc);
-              if (loc.address.trim()) setLocationError(null);
-            }}
-          />
-          {locationError
-            ? <p role="alert" className="text-xs font-medium text-secondary-600 mt-1">{locationError}</p>
-            : <p className="text-xs text-ink-400 mt-1">Si vede sulla mappa del marketplace.</p>}
-        </div>
-
-        <div className="grid sm:grid-cols-2 gap-4">
-          <Input
-            label="Partita IVA"
-            required
-            inputMode="numeric"
-            maxLength={13}
-            placeholder="01234567890"
-            {...register('businessVatNumber')}
-            error={errors.businessVatNumber?.message}
-            hint="11 cifre"
-          />
-          <Input
-            label="Telefono"
-            required
-            type="tel"
-            inputMode="tel"
-            placeholder="3331234567"
-            {...register('contactPhone')}
-            error={errors.contactPhone?.message}
-            hint={emailAccesso ? `Gli avvisi arrivano anche a ${emailAccesso}` : undefined}
-          />
-        </div>
-
-        {/* 26/11/2026 — Due indizi facoltativi per l'analisi (Nicola): nessuno dei due è obbligatorio. */}
-        <div className="grid sm:grid-cols-2 gap-4">
-          <Input
-            label="Instagram (facoltativo)"
-            placeholder="@iltuonegozio"
-            maxLength={400}
-            {...register('instagram')}
-            error={errors.instagram?.message}
-            hint="Il nome del profilo dell’attività: ci aiuta a preparare la tua analisi"
-          />
-          <Input
-            label="Scheda Google Maps (facoltativo)"
-            placeholder="https://maps.app.goo.gl/…"
-            maxLength={400}
-            inputMode="url"
-            {...register('googleMaps')}
-            error={errors.googleMaps?.message}
-            hint="Il link della scheda del locale su Google Maps"
-          />
-        </div>
-      </Section>
-
-      {/* STEP 3: Consensi */}
-      <Section step={3} title="Consensi">
+      {/* 07/12/2026 — Le spunte sono l'unica cosa obbligatoria: vengono prima. */}
+      <Section step={1} title="Le spunte per iscriverti" subtitle="Bastano queste: il resto lo scrivi quando vuoi, dal pannello">
         <Consent
           label={<>Ho letto e accetto i <Link href="/terms" target="_blank" className="text-primary-700 underline">Termini di servizio</Link> per venditori</>}
           register={register('acceptTos')}
@@ -329,6 +246,124 @@ export default function SellerApplicationForm({ defaultValues, onSubmit, isLoadi
         )}
       </Section>
 
+      {/* 07/12/2026 — I dati dell'attività: facoltativi, chiusi finché non li apri (o li avevi già scritti). */}
+      <details
+        open={datiAperti}
+        onToggle={(e) => setDatiAperti((e.currentTarget as HTMLDetailsElement).open)}
+        className="rounded-2xl border border-cream-300 bg-white"
+      >
+        <summary className="cursor-pointer p-f2 font-semibold text-ink-900">
+          Vuoi scrivere già adesso i dati della tua attività? <span className="font-normal text-ink-600">Facoltativo: li puoi scrivere anche dopo, dal pannello.</span>
+        </summary>
+        <div className="space-y-4 p-f1">
+          {/* STEP 1: Che attività hai (22/11/2026) */}
+          <Section step={2} title="Che attività hai?">
+            <fieldset>
+              <legend className="sr-only">Che attività hai?</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {TIPI_ATTIVITA.map((t) => (
+                  <label
+                    key={t}
+                    title={SCHEDE_ATTIVITA[t].esempi}
+                    className={`flex items-center gap-2 rounded-xl border-2 px-3 py-2 cursor-pointer transition-colors ${
+                      tipoScelto === t ? 'border-primary-600 bg-primary-50' : 'border-cream-300 hover:border-cream-400'
+                    }`}
+                  >
+                    <input type="radio" value={t} {...register('businessType')} className="accent-primary-700" />
+                    <span className="font-semibold text-ink-900 text-sm">{SCHEDE_ATTIVITA[t].etichetta}</span>
+                  </label>
+                ))}
+              </div>
+              {errors.businessType?.message && (
+                <p role="alert" className="text-xs font-medium text-secondary-600 mt-1">{errors.businessType.message}</p>
+              )}
+            </fieldset>
+            {tipoScelto === 'altro' && (
+              <Input
+                label="Scrivi che attività hai"
+                required
+                maxLength={MAX_DETTAGLIO_ATTIVITA}
+                placeholder="Es. fotografo, enoteca con degustazioni, palestra…"
+                {...register('businessTypeDetail')}
+                error={errors.businessTypeDetail?.message}
+              />
+            )}
+          </Section>
+
+          {/* STEP 3: chi è e dove sta — facoltativo dal 07/12/2026 */}
+          <Section step={3} title="La tua attività">
+            <Input
+              label={`Nome ${scheda.del} (facoltativo)`}
+              placeholder="Es. Salumeria del Borgo"
+              {...register('storeName')}
+              error={errors.storeName?.message}
+              hint="Come lo chiamano i clienti"
+            />
+
+            {/* L'etichetta la scrive il selettore (associata al campo): qui c'era una seconda etichetta uguale sopra. */}
+            <div>
+              <StoreLocationPicker
+                etichetta={`Indirizzo ${scheda.del}`}
+                defaultValue={{
+                  address: defaultValues?.storeAddress,
+                  lat:     defaultValues?.storeLat,
+                  lng:     defaultValues?.storeLng,
+                }}
+                onChange={(loc) => {
+                  setLocation(loc);
+                  if (loc.address.trim()) setLocationError(null);
+                }}
+              />
+              {locationError
+                ? <p role="alert" className="text-xs font-medium text-secondary-600 mt-1">{locationError}</p>
+                : <p className="text-xs text-ink-400 mt-1">Si vede sulla mappa del marketplace.</p>}
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Input
+                label="Partita IVA (facoltativa)"
+                inputMode="numeric"
+                maxLength={13}
+                placeholder="01234567890"
+                {...register('businessVatNumber')}
+                error={errors.businessVatNumber?.message}
+                hint="11 cifre. Serve per farti vedere dai clienti: se non ce l'hai sotto mano, la scrivi dopo"
+              />
+              <Input
+                label="Telefono (facoltativo)"
+                type="tel"
+                inputMode="tel"
+                placeholder="3331234567"
+                {...register('contactPhone')}
+                error={errors.contactPhone?.message}
+                hint={emailAccesso ? `Gli avvisi arrivano anche a ${emailAccesso}` : undefined}
+              />
+            </div>
+
+            {/* 26/11/2026 — Due indizi facoltativi per l'analisi (Nicola): nessuno dei due è obbligatorio. */}
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Input
+                label="Instagram (facoltativo)"
+                placeholder="@iltuonegozio"
+                maxLength={400}
+                {...register('instagram')}
+                error={errors.instagram?.message}
+                hint="Il nome del profilo dell’attività: ci aiuta a preparare la tua analisi"
+              />
+              <Input
+                label="Scheda Google Maps (facoltativo)"
+                placeholder="https://maps.app.goo.gl/…"
+                maxLength={400}
+                inputMode="url"
+                {...register('googleMaps')}
+                error={errors.googleMaps?.message}
+                hint="Il link della scheda del locale su Google Maps"
+              />
+            </div>
+          </Section>
+        </div>
+      </details>
+
       <button
         type="submit"
         disabled={isLoading}
@@ -339,13 +374,13 @@ export default function SellerApplicationForm({ defaultValues, onSubmit, isLoadi
         ) : (
           <span className="inline-flex items-center justify-center gap-2">
             <Send size={18} aria-hidden />
-            Invia richiesta
+            Iscrivi il mio negozio
           </span>
         )}
       </button>
       <p className="text-center text-xs text-ink-500">
-        Risposta entro 48 ore lavorative. Dopo l&apos;invio ti chiediamo i dati di chi firma.
-        Logo, foto, IBAN e dati per la fattura li aggiungi dal tuo pannello, a negozio approvato.
+        Dopo l&apos;invio entri subito nel tuo pannello e prepari negozio e prodotti. I clienti li vedono quando
+        approviamo il negozio: per approvarlo servono la partita IVA e i dati di chi firma, che scrivi dal tuo pannello.
       </p>
     </form>
   );

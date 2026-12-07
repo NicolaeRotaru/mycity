@@ -64,11 +64,12 @@ describe('il modulo corto manda solo il minimo', () => {
       await new Promise((r) => setTimeout(r, 30));
     });
     expect(inviati, 'il modulo compilato non è partito').toHaveLength(1);
+    // 07/12/2026 — Il tipo è facoltativo e non parte più da «negozio»: chi non lo sceglie non lo manda.
     expect(Object.keys(inviati[0]).sort()).toEqual([
       'acceptBilling', 'acceptPrivacy', 'acceptAccuracy', 'acceptTos',
-      'businessType', 'businessTypeDetail', 'businessVatNumber', 'contactPhone',
+      'businessVatNumber', 'contactPhone',
       'storeAddress', 'storeLat', 'storeLng', 'storeName',
     ].sort());
-    expect(inviati[0]).toMatchObject({ businessType: 'negozio', storeName: 'Bar Roma', storeAddress: 'Via Roma 1, 29121 Piacenza' });
+    expect(inviati[0]).toMatchObject({ storeName: 'Bar Roma', storeAddress: 'Via Roma 1, 29121 Piacenza' });
   });
 });

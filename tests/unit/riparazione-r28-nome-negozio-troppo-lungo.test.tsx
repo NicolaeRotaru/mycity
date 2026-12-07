@@ -62,8 +62,15 @@ describe('R28-011 — nome del negozio troppo lungo', () => {
     expect(testo).not.toContain('al massimo 80 caratteri');
   });
 
-  it('di soli spazi vale come vuoto, come per la rotta', async () => {
+  // 07/12/2026 — Il nome è facoltativo (Nicola: ci si iscrive con email e password): vuoto, o di soli spazi, vuol
+  // dire «non scritto», come per la rotta. Due lettere scritte restano troppo poche.
+  it('di soli spazi vale come vuoto, come per la rotta: non scritto, niente errore', async () => {
     const testo = await inviaConNome('      ');
+    expect(testo).not.toContain('almeno 3 caratteri');
+  });
+
+  it('con 2 caratteri scritti dice che ne servono almeno 3', async () => {
+    const testo = await inviaConNome('Ab');
     expect(testo).toContain('almeno 3 caratteri');
   });
 
