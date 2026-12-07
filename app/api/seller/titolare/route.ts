@@ -68,7 +68,7 @@ export const PATCH = withAuthRateLimit(
     const admin = getAdminSupabase();
     const { data: attuale, error: errLettura } = await admin
       .from('profiles')
-      .select(`role, approval_status, store_name, business_vat_number, ${Object.values(COLONNE).join(', ')}`)
+      .select(`role, approval_status, store_name, store_address, store_lat, store_lng, business_vat_number, ${Object.values(COLONNE).join(', ')}`)
       .eq('id', user.id)
       .maybeSingle();
     if (errLettura) {

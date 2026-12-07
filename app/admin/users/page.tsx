@@ -29,7 +29,7 @@ import { leggiInBlocchi } from '@/lib/supabase/blocchi';
 import {
   TETTO_UTENTI, TETTO_RISULTATI_RICERCA,
   etichetteElenco, filtroRicercaProfili, idsDaContattiAuth, unisciPerId,
-  risultatiRicerca, ambitoDellaRicerca,
+  risultatiRicerca, ambitoDellaRicerca, nomeDaMostrare, nuovoNomeDiUnNegozio,
 } from '@/lib/admin/elenco-utenti';
 import {
   raccogliUtentiDaEsportare, raccoltaDallaRicerca, contenutoCsvUtenti, nomeFileUtenti,
@@ -78,15 +78,8 @@ function emailDaMostrare(p: Profile): string {
   return p.email_non_letta ? 'non arrivata: ricarica la pagina' : '—';
 }
 
-function displayName(p: Profile): string {
-  return (
-    p.store_name ||
-    p.business_legal_name ||
-    p.full_name ||
-    p.email ||
-    `Utente ${p.id.slice(0, 6)}`
-  );
-}
+// 07/12/2026 — Un negozio senza nome si chiama «Negozio senza nome», non col nome della persona (lib/admin/elenco-utenti.ts).
+const displayName = (p: Profile): string => nomeDaMostrare(p);
 
 const ROLE_LABELS: Record<string, { label: string; color: string; icon: LucideIcon }> = {
   buyer:  { label: 'Acquirente', color: 'bg-primary-100 text-primary-800', icon: ShoppingCart },
@@ -561,7 +554,7 @@ function AdminUsersPageInner() {
    * 999zc), anche per un cambio fatto fuori da questa pagina.
    */
   const saveUser = useMutation({
-    mutationFn: async (vars: { id: string; ruoloDiPartenza: string; patch: Partial<Profile> }) => {
+    mutationFn: async (vars: { id: string; ruoloDiPartenza: string; patch: Partial<Profile>; nomePrima?: string | null }) => {
       const { data, error } = await supabase
         .from('profiles')
         .update(vars.patch)
@@ -577,11 +570,18 @@ function AdminUsersPageInner() {
         );
       }
     },
-    onSuccess: () => {
+    onSuccess: (_dati, vars) => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.users() });
       qc.invalidateQueries({ queryKey: queryKeys.admin.stats });
       setEditUser(null);
       toast.success('Utente aggiornato');
+      // 07/12/2026 — Il primo nome di un negozio, scritto da qui, fa partire la scheda nel foglio Clienti (flusso
+      // n8n 16). Il server la manda una volta sola: se è già partita da un'altra strada, non succede niente.
+      if (nuovoNomeDiUnNegozio(vars)) {
+        fetch(`/api/admin/users/${vars.id}/nuovo-cliente`, { method: 'POST' })
+          .then((r) => { if (!r.ok) logger.warn('[admin-utenti] scheda clienti non partita', { id: vars.id, status: r.status }); })
+          .catch((e: unknown) => logger.warn('[admin-utenti] scheda clienti non partita', { id: vars.id, errore: String(e) }));
+      }
     },
     onError: (err: unknown) => toast.error(friendlyError(err)),
   });
@@ -1259,7 +1259,7 @@ function AdminUsersPageInner() {
               });
               if (!ok) return;
             }
-            saveUser.mutate({ id: editUser.id, ruoloDiPartenza: editUser.role, patch });
+            saveUser.mutate({ id: editUser.id, ruoloDiPartenza: editUser.role, patch, nomePrima: editUser.store_name ?? null });
           }}
         />
       )}

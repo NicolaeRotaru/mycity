@@ -30,6 +30,11 @@ type StatoRichiesta = {
   legal_last_name?: string | null;
   legal_fiscal_code?: string | null;
   legal_birth_date?: string | null;
+  // 07/12/2026 — Nome e posizione: senza, l'approvazione non passa.
+  store_name?: string | null;
+  store_address?: string | null;
+  store_lat?: number | null;
+  store_lng?: number | null;
 } | null;
 
 let profilo: Profilo = null;
@@ -98,6 +103,8 @@ describe('la dashboard del negozio non approvato dice la verità sulla richiesta
         // 2/12/2026 — Partita IVA e chi firma scritti: è il negozio che si può approvare.
         business_vat_number: '01234567897', legal_first_name: 'Anna', legal_last_name: 'Rossi',
         legal_fiscal_code: 'RSSNNA80A41G535X', legal_birth_date: '1980-01-01',
+        // 07/12/2026 — E nome e posizione: senza, l'approvazione non passa.
+        store_name: 'Bar Roma', store_address: 'Via Roma 1, 29121 Piacenza', store_lat: 45.0526, store_lng: 9.693,
       },
       isLoading: false,
       isError: false,
@@ -115,9 +122,29 @@ describe('la dashboard del negozio non approvato dice la verità sulla richiesta
     lettura = { data: { approval_status: 'pending', approval_requested_at: '2026-11-30T13:35:00Z' }, isLoading: false, isError: false };
     const html = disegna();
     expect(html).not.toContain('Stiamo verificando i dati');
-    expect(html).toContain('ci manca la partita IVA e i dati di chi firma');
-    expect(html).toContain('Trovi tutto in «Dati del negozio»');
+    expect(html).toContain('ci manca la partita IVA, i dati di chi firma');
+    expect(html).toContain('La partita IVA e i dati di chi firma li scrivi in');
     expect(html).toContain('href="/seller/profile"');
+  });
+
+  // 07/12/2026 (collaudo) — Iscritto con le sole spunte, ha scritto partita IVA e chi firma come gli chiedeva la
+  // pagina, ed è stato approvato senza nome: i prodotti in vetrina e nessuna pagina del negozio.
+  it('partita IVA e chi firma ci sono, nome e posizione no: lo dice, e manda a «Modifica richiesta»', () => {
+    profilo = { id: 'u-1', role: 'seller', is_approved: false };
+    lettura = {
+      data: {
+        approval_status: 'pending', approval_requested_at: '2026-12-07T12:00:00Z',
+        business_vat_number: '01234567897', legal_first_name: 'Anna', legal_last_name: 'Rossi',
+        legal_fiscal_code: 'RSSNNA80A41G535X', legal_birth_date: '1980-01-01',
+      },
+      isLoading: false,
+      isError: false,
+    };
+    const html = disegna();
+    expect(html).not.toContain('Stiamo verificando i dati');
+    expect(html).toContain('ci manca il nome del negozio e la posizione del negozio');
+    expect(html).toMatch(/Il nome e la posizione li scrivi con <a[^>]*href="\/sell"[^>]*>«Modifica richiesta»<\/a>/);
+    expect(html).not.toContain('li scrivi in');
   });
 
   it('richiesta rifiutata, useProfile senza approval_status: vede il rifiuto col motivo, non l attesa', () => {

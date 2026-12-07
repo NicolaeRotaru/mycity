@@ -26,6 +26,11 @@ const stato = vi.hoisted(() => ({
    */
   rigaAllaScrittura: null as Record<string, unknown> | null,
   flusso: [] as Record<string, unknown>[],
+  /** 07/12/2026 — Cosa risponde il flusso n8n 16 (spento finché Nicola non lo collega). */
+  esitoFlusso: 'inviato' as 'inviato' | 'spento' | 'fallito',
+  /** Il registro delle azioni (audit_logs): è la memoria di «la scheda è già partita». */
+  registro: [] as Record<string, unknown>[],
+  registroIllegibile: false,
 }));
 
 /** Come Postgres valuta i filtri di una scrittura su una riga: un confronto con NULL non è mai vero. */
@@ -53,6 +58,9 @@ function passaIFiltri(riga: Record<string, unknown>, filtri: Array<[string, unkn
 vi.mock('@/lib/api/middleware', () => ({
   withAuthRateLimit: (_o: unknown, gestore: (ctx: Record<string, unknown>) => unknown) =>
     (req: Request) => gestore({ user: { id: 'utente-1', email: 'forno@esempio.it' }, profile: {}, req, params: {} }),
+  // 07/12/2026 — La rotta di Admin → Utenti che fa partire la scheda quando Nicola scrive il primo nome.
+  withAdminAuthRateLimit: (_o: unknown, gestore: (ctx: Record<string, unknown>) => unknown) =>
+    (req: Request) => gestore({ user: { id: 'admin-1' }, profile: {}, req, params: { id: 'utente-1' } }),
 }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 vi.mock('@/lib/stripe/webhook/comune', () => ({
@@ -60,11 +68,25 @@ vi.mock('@/lib/stripe/webhook/comune', () => ({
 }));
 vi.mock('@/lib/agenzia/nuovo-cliente-n8n', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  inviaNuovaAttivitaAlFlusso: async (a: Record<string, unknown>) => { stato.flusso.push(a); },
+  inviaNuovaAttivitaAlFlusso: async (a: Record<string, unknown>) => { stato.flusso.push(a); return stato.esitoFlusso; },
 }));
+/** Il registro delle azioni: legge le righe coi filtri `eq`, ne aggiunge una con `insert`. */
+function registroDelleAzioni() {
+  const filtri: Array<[string, unknown]> = [];
+  const r: Record<string, unknown> = {};
+  r.select = () => r;
+  r.eq = (colonna: string, valore: unknown) => { filtri.push([colonna, valore]); return r; };
+  r.insert = async (riga: Record<string, unknown>) => { stato.registro.push(riga); return { error: null }; };
+  (r as { then: unknown }).then = (ok: (v: unknown) => void) =>
+    ok(stato.registroIllegibile
+      ? { data: null, error: { message: 'timeout' } }
+      : { data: stato.registro.filter((riga) => filtri.every(([c, v]) => riga[c] === v)), error: null });
+  return r;
+}
 vi.mock('@/lib/supabase/server', () => ({
   getAdminSupabase: () => ({
-    from: () => {
+    from: (tabella: string) => {
+      if (tabella === 'audit_logs') return registroDelleAzioni();
       let valori: Record<string, unknown> | null = null;
       let chiedeRighe = false;
       const filtri: Array<[string, unknown[]]> = [];
@@ -97,6 +119,11 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 const { POST } = await import('@/app/api/seller/apply/route');
+const { POST: NOME_DA_ADMIN } = await import('@/app/api/admin/users/[id]/nuovo-cliente/route');
+const { avviaDopoLIscrizione } = await import('@/lib/agenzia/dopo-iscrizione');
+const { AZIONE_FLUSSO_16 } = await import('@/lib/agenzia/nuovo-cliente-una-volta');
+const nicolaScriveIlNome = () =>
+  (NOME_DA_ADMIN as unknown as (r: Request) => Promise<Response>)(new Request('http://localhost/api/admin/users/utente-1/nuovo-cliente', { method: 'POST' }));
 
 const chiama = (corpo: unknown) =>
   (POST as unknown as (r: Request) => Promise<Response>)(
@@ -121,6 +148,9 @@ beforeEach(() => {
   stato.filtriScrittura = [];
   stato.rigaAllaScrittura = null;
   stato.flusso = [];
+  stato.esitoFlusso = 'inviato';
+  stato.registro = [];
+  stato.registroIllegibile = false;
 });
 
 describe('iscrizione con le sole spunte', () => {
@@ -133,6 +163,14 @@ describe('iscrizione con le sole spunte', () => {
     expect(typeof scritto.approval_requested_at).toBe('string');
     expect(typeof scritto.tos_accepted_at).toBe('string');
     for (const colonna of FACOLTATIVI) expect(colonna in scritto, `scriverebbe ${colonna}`).toBe(false);
+  });
+
+  // 07/12/2026 (collaudo, sonda S1 e mutazione M8) — Ruolo e approvazione li decide il server, mai il corpo.
+  it('ruolo e approvazione mandati dal browser non contano', async () => {
+    const r = await chiama({ ...soloSpunte, role: 'admin', is_approved: true, approval_status: 'approved', approved_by: 'x' });
+    expect(r.status).toBe(200);
+    expect(richiesta()[0]).toMatchObject({ role: 'seller', is_approved: false, approval_status: 'pending' });
+    expect('approved_by' in richiesta()[0]).toBe(false);
   });
 
   it('si iscrive anche chi era entrato come cliente: il ruolo lo dà il server, mai approvato', async () => {
@@ -207,6 +245,92 @@ describe('chi legge i campi diventati facoltativi', () => {
     // Il nome c'era già: una correzione non manda una seconda scheda.
     stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-12-07T12:05:00Z', store_name: 'Bar Roma' };
     await chiama({ ...soloSpunte, storeName: 'Bar Roma Centro' });
+    expect(stato.flusso).toHaveLength(1);
+    expect(stato.registro).toEqual([{ action: AZIONE_FLUSSO_16, target_table: 'profiles', target_id: 'utente-1', metadata: { flusso: 'n8n-16' } }]);
+  });
+});
+
+/**
+ * 07/12/2026 (collaudo, sonde S6 e S7) — La scheda partiva solo se il nome arrivava nel corpo di /sell. Con 0 chiamate:
+ * ① il nome scritto da un'altra strada (Nicola da Admin → Utenti); ② il negozio rifiutato che rimanda le sole spunte.
+ */
+describe('la scheda nel foglio Clienti parte una volta, qualunque sia la strada del nome', () => {
+  it('S6 — nome scritto da un altra strada: parte al primo invio dopo, una volta sola', async () => {
+    stato.profilo = { role: 'buyer', approval_status: 'pending', approval_requested_at: null, store_name: null };
+    await chiama(soloSpunte);
+    expect(stato.flusso).toHaveLength(0);
+    stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-12-07T12:00:00Z', store_name: 'Bar Roma' };
+    await chiama({ ...soloSpunte, storeName: 'Bar Roma' });
+    expect(stato.flusso).toHaveLength(1);
+    expect(stato.flusso[0]).toMatchObject({ idAttivita: 'utente-1', nome: 'Bar Roma' });
+    await chiama(soloSpunte);
+    expect(stato.flusso).toHaveLength(1);
+  });
+
+  it('S7 — il rifiutato che rimanda le sole spunte: il nome è quello già scritto, e parte', async () => {
+    stato.profilo = { role: 'seller', approval_status: 'rejected', approval_requested_at: '2026-11-20T10:00:00Z', store_name: 'Bar Roma', store_address: 'Via Roma 1, 29121 Piacenza', business_type: 'bar' };
+    expect((await chiama(soloSpunte)).status).toBe(200);
+    expect(stato.flusso).toHaveLength(1);
+    expect(stato.flusso[0]).toMatchObject({ nome: 'Bar Roma', indirizzo: 'Via Roma 1, 29121 Piacenza', citta: 'Piacenza', tipo: 'bar', tipoDescritto: 'bar o caffetteria' });
+  });
+
+  it('se era già partita (per esempio alla prima richiesta), il rifiutato che rimanda non la rimanda', async () => {
+    stato.registro = [{ action: AZIONE_FLUSSO_16, target_table: 'profiles', target_id: 'utente-1' }];
+    stato.profilo = { role: 'seller', approval_status: 'rejected', approval_requested_at: '2026-11-20T10:00:00Z', store_name: 'Bar Roma' };
+    await chiama(soloSpunte);
+    expect(stato.flusso).toHaveLength(0);
+  });
+
+  it('il nome scritto da Nicola in Admin → Utenti la fa partire, e chiamarla due volte non manda due schede', async () => {
+    stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-12-07T12:00:00Z', store_name: 'Bar Roma', store_address: 'Via Roma 1, 29121 Piacenza' };
+    expect((await nicolaScriveIlNome()).status).toBe(200);
+    expect((await nicolaScriveIlNome()).status).toBe(200);
+    expect(stato.flusso).toHaveLength(1);
+    expect(stato.flusso[0]).toMatchObject({ idAttivita: 'utente-1', nome: 'Bar Roma', citta: 'Piacenza' });
+    // E poi il negozio passa da /sell: niente seconda scheda.
+    await chiama({ ...soloSpunte, storeName: 'Bar Roma' });
+    expect(stato.flusso).toHaveLength(1);
+  });
+
+  it('dalla rotta di Admin → Utenti non parte niente per un negozio senza nome o per chi non è un negozio', async () => {
+    stato.profilo = { role: 'seller', store_name: '  ' };
+    await nicolaScriveIlNome();
+    stato.profilo = { role: 'buyer', store_name: 'Bar Roma' };
+    await nicolaScriveIlNome();
+    expect(stato.flusso).toHaveLength(0);
+  });
+
+  it('spento o fallito non si ricorda: la strada dopo ci riprova', async () => {
+    stato.esitoFlusso = 'spento';
+    await chiama({ ...soloSpunte, storeName: 'Bar Roma' });
+    expect(stato.registro).toHaveLength(0);
+    stato.esitoFlusso = 'inviato';
+    stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-12-07T12:00:00Z', store_name: 'Bar Roma' };
+    await chiama(soloSpunte);
+    expect(stato.flusso).toHaveLength(2);
+    expect(stato.registro).toHaveLength(1);
+  });
+
+  it('se la memoria non si legge non la manda (meglio la strada dopo che una scheda doppia)', async () => {
+    stato.registroIllegibile = true;
+    expect((await chiama({ ...soloSpunte, storeName: 'Bar Roma' })).status).toBe(200);
+    expect(stato.flusso).toHaveLength(0);
+  });
+
+  it('l attività iscritta dal modulo 12 o dall agente si ricorda: se poi il titolare passa da /sell, niente seconda scheda', async () => {
+    const lavori: Array<() => Promise<void>> = [];
+    const { getAdminSupabase } = await import('@/lib/supabase/server');
+    avviaDopoLIscrizione(
+      getAdminSupabase() as never,
+      { id: 'utente-1', nuova: true, sito: null },
+      { nome: 'Bar Roma', tipo_attivita: 'bar', indirizzo: 'Via Roma 1', citta: 'Piacenza' } as never,
+      { dalModulo12: true, dopo: (fn) => { lavori.push(fn); } },
+    );
+    for (const fn of lavori) await fn();
+    expect(stato.flusso).toHaveLength(1);
+    expect(stato.registro).toMatchObject([{ action: AZIONE_FLUSSO_16, target_id: 'utente-1' }]);
+    stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: null, store_name: 'Bar Roma' };
+    await chiama(soloSpunte);
     expect(stato.flusso).toHaveLength(1);
   });
 });

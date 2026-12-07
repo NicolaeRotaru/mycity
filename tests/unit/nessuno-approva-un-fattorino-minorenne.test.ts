@@ -177,6 +177,8 @@ describe('la riparazione non blocca chi ha l età; il negozio senza data aspetta
       legal_first_name: 'Mario', legal_last_name: 'Rossi', legal_fiscal_code: 'RSSMRA80E05G535X',
       legal_birth_date: nataAnniFa(40),
       business_vat_number: '01234567897',
+      // 07/12/2026 — Anche la posizione: dal 7/12 l'approvazione pretende nome e posizione (regole-approvazione).
+      store_address: 'Via Roma 1, 29121 Piacenza', store_lat: 45.0526, store_lng: 9.693,
     };
 
     const r = await MODERA(richiesta('approve'));

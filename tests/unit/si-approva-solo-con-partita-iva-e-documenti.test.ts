@@ -74,6 +74,8 @@ const PIVA_BUONA = '01234567897';
 const NEGOZIO = {
   id: 'seller-1', role: 'seller', store_name: 'Pane', full_name: null, business_vat_number: PIVA_BUONA,
   legal_first_name: 'Mario', legal_last_name: 'Rossi', legal_fiscal_code: 'RSSMRA80E05G535X', legal_birth_date: '1980-05-05',
+  // 07/12/2026 — Anche la posizione: dal 7/12 l'approvazione pretende nome e posizione (regole-approvazione).
+  store_address: 'Via Roma 1, 29121 Piacenza', store_lat: 45.0526, store_lng: 9.693,
 };
 const FATTORINO = {
   id: 'rider-1', role: 'rider', store_name: null, full_name: 'Luca', legal_birth_date: null,

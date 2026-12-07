@@ -17,6 +17,7 @@
 /** Le colonne che la rotta deve leggere per poter decidere. */
 export const COLONNE_PER_APPROVARE =
   'approval_status, approved_by, business_vat_number, legal_first_name, legal_last_name, legal_fiscal_code, ' +
+  'store_name, store_address, store_lat, store_lng, ' +
   'kyc_id_doc_front_url, kyc_selfie_url, rider_license_url, rider_insurance_url, ' +
   'rider_license_expires_on, rider_insurance_expires_on, rider_vehicle_type';
 
@@ -83,6 +84,11 @@ export type ProfiloDaApprovare = {
   legal_birth_date?: string | null;
   rider_license_expires_on?: string | null;
   rider_insurance_expires_on?: string | null;
+  /** 07/12/2026 — Nome e posizione: quello che il cliente vede del negozio (vedi `cosaMancaInDettaglio`). */
+  store_name?: string | null;
+  store_address?: string | null;
+  store_lat?: number | string | null;
+  store_lng?: number | string | null;
 } & Partial<Record<ColonnaDocumento, string | null>>;
 
 /**
@@ -160,6 +166,15 @@ const DATI_DI_CHI_FIRMA: ReadonlyArray<[ColonnaDiChiFirma, string]> = [
   ['legal_birth_date', 'data di nascita'],
 ];
 
+/** Nome e posizione del negozio: le colonne che l'approvazione pretende perché il cliente lo trovi. */
+type ColonnaDellaScheda = 'store_name' | 'store_address' | 'store_lat' | 'store_lng';
+
+const coordinata = (v: unknown) =>
+  (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)));
+
+/** Il profilo che leggono le regole per il negozio: partita IVA, chi firma, nome e posizione. */
+export type NegozioDaControllare = Pick<ProfiloDaApprovare, 'business_vat_number' | ColonnaDiChiFirma | ColonnaDellaScheda>;
+
 /**
  * 2/12/2026 — COSA MANCA AL NEGOZIO PER ESSERE APPROVATO, DETTO AL NEGOZIANTE.
  *
@@ -173,12 +188,14 @@ const DATI_DI_CHI_FIRMA: ReadonlyArray<[ColonnaDiChiFirma, string]> = [
  * dire che per quel lato Nicola può approvare. Le due funzioni leggono le stesse colonne (una prova le tiene
  * d'accordo), così la pagina del negozio non può più promettere «ultimo passo» quando ne manca un altro.
  */
-export function cosaMancaAlNegozioPerLApprovazione(p: Pick<ProfiloDaApprovare, 'business_vat_number' | ColonnaDiChiFirma>): string[] {
+export function cosaMancaAlNegozioPerLApprovazione(p: NegozioDaControllare): string[] {
   const d = cosaMancaInDettaglio(p);
   const manca: string[] = [];
   if (d.partitaIva === 'manca') manca.push('la partita IVA');
   else if (d.partitaIva === 'non-valida') manca.push('una partita IVA valida (11 cifre: quella scritta non torna)');
   if (d.chiFirma.length > 0) manca.push(`i dati di chi firma (${d.chiFirma.join(', ')})`);
+  if (d.nome) manca.push('il nome del negozio');
+  if (d.posizione) manca.push('la posizione del negozio (indirizzo e punto sulla mappa)');
   return manca;
 }
 
@@ -187,12 +204,29 @@ export function cosaMancaAlNegozioPerLApprovazione(p: Pick<ProfiloDaApprovare, '
  * volta sola); quella scritta ma che non torna si corregge con «Modifica la richiesta» su /sell, perché la rotta
  * della partita IVA non la riscrive; chi firma si scrive in tutte e due le pagine (collaudo del 2/12).
  */
-export function cosaMancaInDettaglio(p: Pick<ProfiloDaApprovare, 'business_vat_number' | ColonnaDiChiFirma>): {
+export function cosaMancaInDettaglio(p: NegozioDaControllare): {
   partitaIva: 'manca' | 'non-valida' | null;
   chiFirma: string[];
+  /** 07/12/2026 — Manca il nome: si scrive con «Modifica la richiesta» su /sell. */
+  nome: boolean;
+  /** 07/12/2026 — Manca la posizione (indirizzo e punto sulla mappa): «Modifica la richiesta», o «Contatti e orari». */
+  posizione: boolean;
 } {
   const partitaIva = !presente(p.business_vat_number) ? 'manca' : !partitaIvaValida(p.business_vat_number) ? 'non-valida' : null;
-  return { partitaIva, chiFirma: DATI_DI_CHI_FIRMA.filter(([c]) => !presente(p[c])).map(([, nome]) => nome) };
+  return {
+    partitaIva,
+    chiFirma: DATI_DI_CHI_FIRMA.filter(([c]) => !presente(p[c])).map(([, nome]) => nome),
+    nome: !presente(p.store_name),
+    posizione: !presente(p.store_address) || !coordinata(p.store_lat) || !coordinata(p.store_lng),
+  };
+}
+
+/** 07/12/2026 — Il soggetto della frase che dice dove si scrivono, solo per quello che manca davvero. */
+export function nomeEPosizioneDaScrivere(d: { nome: boolean; posizione: boolean }): string | null {
+  if (d.nome && d.posizione) return 'Il nome e la posizione li scrivi';
+  if (d.nome) return 'Il nome lo scrivi';
+  if (d.posizione) return 'La posizione la scrivi';
+  return null;
 }
 
 /** L'elenco detto in una frase: «la partita IVA e i dati di chi firma (nome, cognome)». */
@@ -261,6 +295,21 @@ export function motivoPerNonApprovare(
       return azione === 'reactivate'
         ? `${verbo}: mancano i dati del titolare (${mancaDelTitolare.join(', ')}). Da sospeso il negozio non li può scrivere: chiedili al negoziante e falli inserire ${prima}.`
         : `${verbo}: mancano i dati del titolare (${mancaDelTitolare.join(', ')}). Il negoziante li scrive su /sell, sotto «Richiesta in valutazione», ${prima}.`;
+    }
+    /**
+     * 07/12/2026 — NOME E POSIZIONE, PRIMA DI APPROVARE. Dal 7/12 il negozio si iscrive con le sole spunte
+     * (Nicola: «solo con email e password»), quindi può arrivare qui senza nome e senza posizione. Il collaudo
+     * l'ha approvato così: i suoi prodotti andavano in vetrina e nessuna pagina del negozio (la vista pubblica
+     * dei negozi vuole il nome, migrazione 709), e senza posizione la cassa non misura la distanza.
+     */
+    const scheda = cosaMancaInDettaglio(p);
+    const mancaScheda = [scheda.nome && 'il nome del negozio', scheda.posizione && 'la posizione (indirizzo e punto sulla mappa)'].filter(
+      (v): v is string => !!v,
+    );
+    if (mancaScheda.length > 0) {
+      return azione === 'reactivate'
+        ? `${verbo}: manca ${inUnaFrase(mancaScheda)}. Da sospeso il negozio non li può scrivere: chiedili al negoziante e falli inserire ${prima}.`
+        : `${verbo}: manca ${inUnaFrase(mancaScheda)}. Senza, i clienti vedrebbero i prodotti ma non il negozio. Il negoziante li scrive su /sell con «Modifica la richiesta», ${prima}.`;
     }
   }
 

@@ -16,7 +16,7 @@ import { Store, Mail, Home, Pencil, X, PauseCircle, Clock, ArrowLeft } from 'luc
 // tratteniamo davvero, cosi' il giorno che cambia questa pagina non resta indietro.
 import { FRASE_PREZZO_NEGOZI } from '@/app/seller/earnings/commissione';
 import { percorsoInRevisione } from '@/lib/auth/decisione-portiere';
-import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase } from '@/lib/admin/regole-approvazione';
+import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase, nomeEPosizioneDaScrivere } from '@/lib/admin/regole-approvazione';
 import { PERCORSO_ABBONAMENTO, hrefServizio } from '@/lib/agenzia/indirizzi-servizi';
 import { SERVIZI_AGENZIA } from '@/lib/agenzia/preventivo';
 import { ETICHETTE_SERVIZI } from '@/components/seller/servizi-nel-menu';
@@ -43,6 +43,11 @@ type StatoRichiestaNegozio = {
   legal_last_name?: string | null;
   legal_fiscal_code?: string | null;
   legal_birth_date?: string | null;
+  // 07/12/2026 — Nome e posizione: senza, l'approvazione non passa (iscritto con le sole spunte).
+  store_name?: string | null;
+  store_address?: string | null;
+  store_lat?: number | null;
+  store_lng?: number | null;
 };
 
 export default function SellerLayout({ children }: { children: React.ReactNode }) {
@@ -61,7 +66,7 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
     queryFn: async (): Promise<StatoRichiestaNegozio> => {
       const { data, error } = await supabase
         .from('profiles')
-        .select('approval_status, approval_requested_at, rejection_reason, business_vat_number, legal_first_name, legal_last_name, legal_fiscal_code, legal_birth_date')
+        .select('approval_status, approval_requested_at, rejection_reason, business_vat_number, legal_first_name, legal_last_name, legal_fiscal_code, legal_birth_date, store_name, store_address, store_lat, store_lng')
         .eq('id', profileId)
         .single();
       if (error) throw error;
@@ -79,7 +84,18 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
   const statoIllegibile = daLeggereLaRichiesta && richiesta.status !== 'success' && !statoRichiesta;
   // 2/12/2026 — Cosa manca per approvarlo, letto davvero; se la lettura non riesce non si dice niente (lato prudente).
   const mancaPerApprovare = statoRichiesta ? cosaMancaAlNegozioPerLApprovazione(statoRichiesta) : null;
-  const partitaIvaDaCorreggere = statoRichiesta ? cosaMancaInDettaglio(statoRichiesta).partitaIva === 'non-valida' : false;
+  const dettaglioMancante = statoRichiesta ? cosaMancaInDettaglio(statoRichiesta) : null;
+  const partitaIvaDaCorreggere = dettaglioMancante?.partitaIva === 'non-valida';
+  // 07/12/2026 — Nome e posizione si scrivono con «Modifica richiesta» (/sell): «Dati del negozio» non ha il nome.
+  const nomeOPosizione = dettaglioMancante ? nomeEPosizioneDaScrivere(dettaglioMancante) : null;
+  const restoInDatiDelNegozio = !!dettaglioMancante && (dettaglioMancante.partitaIva === 'manca' || dettaglioMancante.chiFirma.length > 0);
+  const restoDaScrivere = !dettaglioMancante
+    ? ''
+    : dettaglioMancante.partitaIva === 'manca' && dettaglioMancante.chiFirma.length > 0
+      ? 'La partita IVA e i dati di chi firma li scrivi'
+      : dettaglioMancante.partitaIva === 'manca'
+        ? 'La partita IVA la scrivi'
+        : 'I dati di chi firma li scrivi';
   // 28/11/2026 — Chi ha accettato il preventivo ha già l'abbonamento mentre aspetta l'approvazione: il pulsante
   // «Scegli l'abbonamento» si mostra solo a chi risulta senza. Se la lettura non riesce non si mostra (lato prudente).
   const { data: preventivoInAttesa } = useQuery({
@@ -327,10 +343,14 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
               manca anche la partita IVA, che l'approvazione pretende: adesso l'elenco vero, dalla regola di chi approva. */}
           {manca && mancaPerApprovare && (
             <p className="text-sm font-semibold text-ink-900 mb-f3 max-w-md mx-auto rounded-lg bg-accent-50 border border-accent-200 px-f2 py-f1">
-              Per approvare il tuo negozio ci manca {inUnaFrase(mancaPerApprovare)}.{' '}
-              {partitaIvaDaCorreggere
-                ? 'La partita IVA la correggi con «Modifica richiesta»; il resto lo trovi in «Dati del negozio».'
-                : 'Trovi tutto in «Dati del negozio».'}
+              Per approvare il tuo negozio ci manca {inUnaFrase(mancaPerApprovare)}.
+              {nomeOPosizione && (
+                <> {nomeOPosizione} con <Link href="/sell" className="underline">«Modifica richiesta»</Link>.</>
+              )}
+              {partitaIvaDaCorreggere && ' La partita IVA la correggi con «Modifica richiesta».'}
+              {restoInDatiDelNegozio && (
+                <> {restoDaScrivere} in <Link href="/seller/profile" className="underline">«Dati del negozio»</Link>.</>
+              )}
             </p>
           )}
           <div className="flex flex-wrap gap-2 justify-center text-sm mt-4">

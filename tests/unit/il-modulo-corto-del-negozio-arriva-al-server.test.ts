@@ -258,7 +258,8 @@ describe('i buchi trovati dal collaudo del 25/11', () => {
 describe('il secondo collaudo del 25/11', () => {
   it('un negozio in attesa che scrive chi firma la prima volta: lo staff lo sa e può riprovare', async () => {
     // Il negozio del modulo /sell ha già la partita IVA (il modulo la chiede).
-    stato.profilo = { role: 'seller', approval_status: 'pending', store_name: 'Bar Roma', business_vat_number: '01234567897' };
+    // 07/12/2026 — E nome e posizione, che dal 7/12 l'approvazione pretende.
+    stato.profilo = { role: 'seller', approval_status: 'pending', store_name: 'Bar Roma', business_vat_number: '01234567897', store_address: 'Via Roma 1, 29121 Piacenza', store_lat: 45.0526, store_lng: 9.693 };
     expect((await chiama(salvaTitolare, {
       legalFirstName: 'Mario', legalLastName: 'Rossi', legalFiscalCode: 'RSSMRA80E05G535X', legalBirthDate: '1980-05-05',
       legalResidenceAddr: 'Via Roma 1', legalResidenceCity: 'Piacenza', legalResidenceZip: '29121',
@@ -329,7 +330,8 @@ describe('un negozio con lo stato di approvazione vuoto salva i dati del titolar
 
 describe('lo staff non approva un negozio senza sapere chi firma', async () => {
   const { motivoPerNonApprovare } = await import('@/lib/admin/regole-approvazione');
-  const negozio = { role: 'seller', approval_status: 'pending', business_vat_number: '01234567897' };
+  // 07/12/2026 — Con nome e posizione, che l'approvazione pretende da quando ci si iscrive con le sole spunte.
+  const negozio = { role: 'seller', approval_status: 'pending', business_vat_number: '01234567897', store_name: 'Bar Roma', store_address: 'Via Roma 1, 29121 Piacenza', store_lat: 45.0526, store_lng: 9.693 };
   const titolare = { legal_first_name: 'Mario', legal_last_name: 'Rossi', legal_fiscal_code: 'RSSMRA80E05G535X', legal_birth_date: '1980-05-05' };
 
   it('con la sola partita IVA del modulo corto non si approva, e il motivo dice dove scriverli', () => {

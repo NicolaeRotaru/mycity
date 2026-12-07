@@ -62,7 +62,7 @@ export const POST = withAuthRateLimit(
     const admin = getAdminSupabase();
     const { data: profilo, error: errLettura } = await admin
       .from('profiles')
-      .select('role, approval_status, approval_requested_at, business_vat_number, store_name, legal_first_name, legal_last_name, legal_fiscal_code, legal_birth_date')
+      .select('role, approval_status, approval_requested_at, business_vat_number, store_name, store_address, store_lat, store_lng, legal_first_name, legal_last_name, legal_fiscal_code, legal_birth_date')
       .eq('id', user.id)
       .maybeSingle();
     if (errLettura) {

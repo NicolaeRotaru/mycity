@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/Button';
 import { queryKeys, invalidaProfiloDiChiEntrato } from '@/lib/queries/keys';
 import { X, Hourglass, Home, Mail, Pencil } from 'lucide-react';
 import { tipoDelProfilo } from '@/lib/agenzia/tipi-attivita';
-import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase, puoChiedereUnNegozio } from '@/lib/admin/regole-approvazione';
+import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase, nomeEPosizioneDaScrivere, puoChiedereUnNegozio } from '@/lib/admin/regole-approvazione';
 import { esciEVaiAllAccesso } from '@/lib/auth/uscita';
 import { indirizzoAccessoPerVendere, portatoreDallIndirizzo } from '@/lib/portatori';
 
@@ -214,6 +214,8 @@ export default function SellPage() {
           storeLng:          profile?.store_lng ?? undefined,
         }}
         emailAccesso={profile?.email ?? null}
+        // 07/12/2026 — Chi corregge la richiesta viene a scrivere i dati: la parte facoltativa si apre già.
+        datiApertiAllInizio={modifica}
         onSubmit={(data) => submit.mutate(data)}
         isLoading={submit.isPending}
       />
@@ -303,6 +305,8 @@ function PendingNotice({ requestedAt, onModifica, manca, dettaglio }: { requeste
             <> La partita IVA la scrivi in <Link href="/seller/profile" className="underline">Dati del negozio</Link>.</>
           )}
           {partitaIvaDaCorreggere && ' La partita IVA la correggi con «Modifica la richiesta», qui sotto.'}
+          {/* 07/12/2026 — Iscritto con le sole spunte: nome e posizione si scrivono nel modulo della richiesta. */}
+          {nomeEPosizioneDaScrivere(dettaglio) && ` ${nomeEPosizioneDaScrivere(dettaglio)} con «Modifica la richiesta», qui sotto.`}
         </p>
       )}
       <div className="flex flex-wrap gap-2 justify-center text-sm">

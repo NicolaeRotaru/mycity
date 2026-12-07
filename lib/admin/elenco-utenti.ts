@@ -307,3 +307,41 @@ export function risultatiRicerca<T extends { id: string }>(dato: unknown): Risul
   if (!Array.isArray(d.righe)) return null;
   return { righe: d.righe as T[], troncato: d.troncato === true };
 }
+
+/**
+ * 07/12/2026 — UN NEGOZIO SENZA NOME SI CHIAMA «NEGOZIO SENZA NOME».
+ *
+ * Dal 7/12 un negozio si iscrive con le sole spunte, e può non avere ancora un nome. L'elenco degli utenti
+ * prendeva allora la ragione sociale, il nome della persona o l'email: Nicola leggeva «Mario Rossi» come se
+ * fosse il nome del negozio, e approvava un negozio che ai clienti non avrebbe avuto una pagina (il collaudo
+ * del 7/12). Per un negozio senza nome si scrive che il nome non c'è; per gli altri account resta com'era.
+ */
+export const NEGOZIO_SENZA_NOME = 'Negozio senza nome';
+
+export function nomeDaMostrare(p: {
+  id: string;
+  role?: string | null;
+  store_name?: string | null;
+  business_legal_name?: string | null;
+  full_name?: string | null;
+  email?: string | null;
+}): string {
+  const negozio = (p.store_name ?? '').trim();
+  if (negozio) return negozio;
+  if (p.role === 'seller' || p.role === 'pending_approval') return NEGOZIO_SENZA_NOME;
+  return p.business_legal_name || p.full_name || p.email || `Utente ${p.id.slice(0, 6)}`;
+}
+
+/**
+ * 07/12/2026 — Il salvataggio di Admin → Utenti ha dato il PRIMO nome a un negozio? Allora la pagina chiede al
+ * server di far partire la scheda nel foglio Clienti (app/api/admin/users/[id]/nuovo-cliente). Il ruolo è
+ * quello dopo il salvataggio: un cliente promosso a negozio col suo nome conta.
+ */
+export function nuovoNomeDiUnNegozio(v: {
+  ruoloDiPartenza: string;
+  patch: { role?: string | null; store_name?: string | null };
+  nomePrima?: string | null;
+}): boolean {
+  const ruolo = v.patch.role ?? v.ruoloDiPartenza;
+  return ruolo === 'seller' && !!v.patch.store_name?.trim() && !(v.nomePrima ?? '').trim();
+}

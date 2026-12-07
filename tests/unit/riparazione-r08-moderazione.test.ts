@@ -105,6 +105,8 @@ const NEGOZIO = {
   approval_status: 'pending', approved_by: null, approved_at: null, business_vat_number: '01234567897',
   // 25/11/2026 — Per approvare un negozio servono anche i dati di chi firma (regole-approvazione).
   legal_first_name: 'Mario', legal_last_name: 'Rossi', legal_fiscal_code: 'RSSMRA80E05G535X', legal_birth_date: '1980-05-05',
+  // 07/12/2026 — Anche la posizione: dal 7/12 l'approvazione pretende nome e posizione (regole-approvazione).
+  store_address: 'Via Roma 1, 29121 Piacenza', store_lat: 45.0526, store_lng: 9.693,
 };
 const FATTORINO = {
   id: 'bersaglio-1', role: 'rider', store_name: null, full_name: 'Luca', legal_birth_date: '1990-01-01',

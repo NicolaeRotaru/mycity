@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { descriviAttivita } from '@/lib/agenzia/tipi-attivita';
 import { inviaNuovaAttivitaAlFlusso } from '@/lib/agenzia/nuovo-cliente-n8n';
+import { ricordaCheEPartito } from '@/lib/agenzia/nuovo-cliente-una-volta';
 import { analizzaSitoDopoLaRisposta } from '@/lib/agenzia/sito-pagespeed';
 import type { NuovaAttivita } from '@/lib/agenzia/nuova-attivita';
 import type { IndiziDelTitolare } from '@/lib/agenzia/indizi-del-titolare';
@@ -27,7 +28,7 @@ export function avviaDopoLIscrizione(
   if (fatto.sito) analizzaSitoDopoLaRisposta(admin, fatto.id, fatto.sito, opzioni.dopo);
   if (!fatto.nuova) return;
   const lavoro = async () => {
-    await inviaNuovaAttivitaAlFlusso({
+    const esito = await inviaNuovaAttivitaAlFlusso({
       idAttivita: fatto.id,
       nome: a.nome,
       tipo: a.tipo_attivita ?? null,
@@ -39,6 +40,8 @@ export function avviaDopoLIscrizione(
       dalModulo12: opzioni.dalModulo12,
       indizi: opzioni.indizi ?? null,
     });
+    // 07/12/2026 — Si ricorda che è partita: se poi il titolare passa da /sell, la scheda non parte una seconda volta.
+    if (esito === 'inviato') await ricordaCheEPartito(admin, fatto.id);
   };
   opzioni.dopo(lavoro);
 }

@@ -141,7 +141,8 @@ describe('R16-010 · la residenza non si precompila con l’indirizzo del profil
   });
 
   it('salvati i dati di chi firma, la pagina non li chiede più (con la partita IVA già scritta, non chiede niente)', async () => {
-    stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-11-25T08:00:00Z', business_vat_number: '01234567897' };
+    // 07/12/2026 — Con nome e posizione, che dal 7/12 l'approvazione pretende.
+    stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-11-25T08:00:00Z', business_vat_number: '01234567897', store_name: 'Bar Roma', store_address: 'Via Roma 1, 29121 Piacenza', store_lat: 45.0526, store_lng: 9.693 };
     const radice = await monta('@/app/sell/page');
     expect(radice.textContent).toContain('i dati di chi firma');
     stato.profilo = {
@@ -160,7 +161,8 @@ describe('R16-010 · la residenza non si precompila con l’indirizzo del profil
    * Merenda» è fermo così dal 30/11.
    */
   it('senza partita IVA, salvati i dati di chi firma, la pagina chiede ancora la partita IVA e dove scriverla', async () => {
-    stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-11-30T13:35:00Z' };
+    // 07/12/2026 — Con nome e posizione: qui si prova la partita IVA.
+    stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-11-30T13:35:00Z', store_name: 'Bar Roma', store_address: 'Via Roma 1, 29121 Piacenza', store_lat: 45.0526, store_lng: 9.693 };
     const radice = await monta('@/app/sell/page');
     expect(radice.textContent).toContain('la partita IVA e i dati di chi firma');
     stato.profilo = {
@@ -187,7 +189,11 @@ describe('Dati del negozio, per il negozio in verifica', () => {
     stato.profilo = { ...IN_VERIFICA };
     const radice = await monta('@/app/seller/profile/page');
     expect(radice.textContent).not.toContain('Negozio attivo');
-    expect(radice.textContent).toContain('Per approvarlo ci manca la partita IVA e i dati di chi firma');
+    // 07/12/2026 — E la posizione, che dal 7/12 l'approvazione pretende: si segna sulla mappa, nella stessa pagina.
+    expect(radice.textContent).toContain('Per approvarlo ci manca la partita IVA, i dati di chi firma');
+    expect(radice.textContent).toContain('e la posizione del negozio (indirizzo e punto sulla mappa)');
+    expect(radice.textContent).toContain('La posizione la segni sulla mappa qui sotto, in «Contatti e orari»');
+    expect(radice.textContent).not.toContain('Il nome lo scrivi');
     expect(radice.textContent).toContain('La partita IVA la scrivi nel riquadro qui sotto');
     expect(radice.querySelector('input[name="partitaIva"]'), 'manca il campo della partita IVA').not.toBeNull();
     // Il costruttore della vetrina è chiuso finché non è approvato: niente link che rimanda indietro.

@@ -12,7 +12,8 @@ import { VERSIONE_TESTI_LEGALI } from '@/lib/legal/versione';
 import { notifyAdmins } from '@/lib/stripe/webhook/comune';
 import { ibanValido, normalizzaIban } from '@/app/sell/iban';
 import { MAX_DETTAGLIO_ATTIVITA, TIPI_ATTIVITA, descriviAttivita } from '@/lib/agenzia/tipi-attivita';
-import { cittaDallIndirizzo, indiziDelTitolare, inviaNuovaAttivitaAlFlusso } from '@/lib/agenzia/nuovo-cliente-n8n';
+import { cittaDallIndirizzo, indiziDelTitolare } from '@/lib/agenzia/nuovo-cliente-n8n';
+import { mandaAlFlussoUnaVolta } from '@/lib/agenzia/nuovo-cliente-una-volta';
 import { dentroLAreaServita, FRASE_NEGOZIO_FUORI_AREA } from '@/lib/ordini/zona-di-consegna';
 import { RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO } from '@/lib/admin/regole-approvazione';
 import { portatoreValido } from '@/lib/portatori';
@@ -298,7 +299,7 @@ export const POST = withAuthRateLimit(
     const admin = getAdminSupabase();
     const { data: attuale, error: errLettura } = await admin
       .from('profiles')
-      .select('role, approval_status, approval_requested_at, store_name')
+      .select('role, approval_status, approval_requested_at, store_name, store_address, business_type, business_type_detail')
       .eq('id', user.id)
       .maybeSingle();
     if (errLettura) {
@@ -462,7 +463,7 @@ export const POST = withAuthRateLimit(
         // 22/11/2026 — Con il tipo: «Bar Roma (bar o caffetteria)», non più solo il nome.
         nome
           ? `${nome}${f.businessType ? ` (${descriviAttivita(f.businessType, f.businessTypeDetail)})` : ''} ha chiesto di entrare su MyCity: approva da Utenti.`
-          : `Un negozio senza nome ancora${user.email ? ` (${user.email})` : ''} si è iscritto su MyCity: lo trovi in Utenti. Per approvarlo servono partita IVA e dati di chi firma.`,
+          : `Un negozio senza nome ancora${user.email ? ` (${user.email})` : ''} si è iscritto su MyCity: lo trovi in Utenti. Per approvarlo servono nome, posizione, partita IVA e dati di chi firma.`,
         '/admin/users',
       );
     } catch (errore) {
@@ -472,21 +473,24 @@ export const POST = withAuthRateLimit(
     // 24/11/2026 — Nicola: «un nuovo cliente che si collega a MyCity si inserisce nel database dei
     // clienti, e deve sfruttare il modulo 12». La nuova attività va anche al flusso n8n «16 · Nuovo
     // cliente da MyCity», che prepara la sua scheda nel foglio Clienti come fa il modulo 12.
-    // Stessa regola dell'avviso: una richiesta già in attesa che il negozio corregge non è un cliente
-    // nuovo. Spento finché Nicola non scrive indirizzo e segreto; non blocca mai l'iscrizione.
-    // 07/12/2026 — Una scheda senza nome nel foglio Clienti non serve a nessuno: chi si iscrive con le sole
-    // spunte parte la prima volta che scrive il nome qui (la sua «Modifica la richiesta»).
-    const nomePrima = ((attuale as { store_name?: string | null }).store_name ?? '').trim();
-    const primoNome = !!f.storeName && !nomePrima;
-    if (f.storeName && (!eraGiaInAttesa || primoNome)) {
-      await inviaNuovaAttivitaAlFlusso({
+    // Spento finché Nicola non scrive indirizzo e segreto; non blocca mai l'iscrizione.
+    // 07/12/2026 — Una scheda senza nome nel foglio Clienti non serve a nessuno: parte la prima volta che il
+    // negozio ha un nome, scritto qui o prima da un'altra strada (Admin → Utenti), e una volta sola: la memoria
+    // sta nel registro delle azioni (lib/agenzia/nuovo-cliente-una-volta.ts). Il collaudo del 7/12 l'aveva
+    // trovata muta per chi riceveva il nome da Nicola e per il rifiutato che rimanda con le sole spunte.
+    const giaScritto = attuale as { store_name?: string | null; store_address?: string | null; business_type?: string | null; business_type_detail?: string | null };
+    const nomeDelNegozio = f.storeName ?? (giaScritto.store_name ?? '').trim();
+    const tipoDelNegozio = f.businessType ?? ((TIPI_ATTIVITA as readonly string[]).includes(giaScritto.business_type ?? '') ? (giaScritto.business_type as (typeof TIPI_ATTIVITA)[number]) : undefined);
+    const indirizzo = f.storeAddress ?? (giaScritto.store_address?.trim() || undefined);
+    if (nomeDelNegozio) {
+      await mandaAlFlussoUnaVolta(admin, {
         idAttivita: user.id,
-        nome: f.storeName,
-        tipo: f.businessType ?? null,
-        tipoDescritto: f.businessType ? descriviAttivita(f.businessType, f.businessTypeDetail) : null,
-        indirizzo: f.storeAddress ?? null,
+        nome: nomeDelNegozio,
+        tipo: tipoDelNegozio ?? null,
+        tipoDescritto: tipoDelNegozio ? descriviAttivita(tipoDelNegozio, f.businessType ? f.businessTypeDetail : giaScritto.business_type_detail) : null,
+        indirizzo: indirizzo ?? null,
         // 25/11/2026 — Il modulo corto non chiede la sede legale: la città si ricava dall'indirizzo del negozio.
-        citta: f.businessCity ?? cittaDallIndirizzo(f.storeAddress),
+        citta: f.businessCity ?? cittaDallIndirizzo(indirizzo),
         descrizione: f.storeDescription ?? null,
         // 26/11/2026 — Gli indizi del titolare, ricontrollati qui: uno storto si lascia fuori, non ferma l'iscrizione.
         indizi: indiziDelTitolare(f.instagram, f.googleMaps),

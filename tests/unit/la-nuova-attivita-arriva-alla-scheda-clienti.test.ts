@@ -20,6 +20,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const stato = vi.hoisted(() => ({
   profilo: null as Record<string, unknown> | null,
   avvisi: 0,
+  /** 07/12/2026 — Il registro delle azioni dice se la scheda è già partita (lib/agenzia/nuovo-cliente-una-volta.ts). */
+  giaPartita: false,
 }));
 
 vi.mock('@/lib/api/middleware', () => ({
@@ -35,9 +37,16 @@ vi.mock('@/lib/stripe/webhook/comune', () => ({
 }));
 vi.mock('@/lib/supabase/server', () => ({
   getAdminSupabase: () => ({
-    from: () => {
+    from: (tabella: string) => {
       let valori: Record<string, unknown> | null = null;
       const c: Record<string, unknown> = {};
+      if (tabella === 'audit_logs') {
+        c.select = () => c;
+        c.eq = () => c;
+        c.insert = async () => { stato.giaPartita = true; return { error: null }; };
+        (c as { then: unknown }).then = (ok: (v: unknown) => void) => ok({ data: stato.giaPartita ? [{ id: 'riga-1' }] : [], error: null });
+        return c;
+      }
       c.select = () => c;
       c.eq = () => c;
       c.in = () => c;
@@ -98,6 +107,7 @@ const collega = () => {
 
 beforeEach(() => {
   stato.profilo = { role: 'buyer', approval_status: 'pending', approval_requested_at: null };
+  stato.giaPartita = false;
   stato.avvisi = 0;
   chiamate = [];
   risposta = async () => new Response('{}', { status: 200 });
@@ -169,8 +179,9 @@ describe('la nuova attività arriva alla scheda Clienti (flusso n8n 16, modulo 1
 
   it('una richiesta già in attesa che il negozio corregge non è un cliente nuovo', async () => {
     collega();
-    // 07/12/2026 — Col nome già scritto: chi si era iscritto con le sole spunte, senza nome, parte la prima volta che
-    // lo scrive (tests/unit/il-negozio-si-iscrive-con-le-sole-spunte.test.ts).
+    // 07/12/2026 — Col nome già scritto e la scheda già partita alla prima richiesta (il registro delle azioni lo
+    // ricorda): una correzione non la rimanda (tests/unit/il-negozio-si-iscrive-con-le-sole-spunte.test.ts).
+    stato.giaPartita = true;
     stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-11-20T10:00:00Z', store_name: 'Bar Roma' };
     expect((await invia()).status).toBe(200);
     expect(chiamate).toHaveLength(0);

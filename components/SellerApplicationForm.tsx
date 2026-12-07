@@ -118,6 +118,8 @@ interface Props {
   isLoading?: boolean;
   /** L'email con cui la persona accede: è lì che arrivano avvisi e risposte. */
   emailAccesso?: string | null;
+  /** 07/12/2026 — «Modifica la richiesta»: chi arriva qui per scrivere nome e posizione trova i campi già aperti. */
+  datiApertiAllInizio?: boolean;
 }
 
 const Section = ({
@@ -137,10 +139,10 @@ const Section = ({
   </section>
 );
 
-export default function SellerApplicationForm({ defaultValues, onSubmit, isLoading = false, emailAccesso = null }: Props) {
+export default function SellerApplicationForm({ defaultValues, onSubmit, isLoading = false, emailAccesso = null, datiApertiAllInizio = false }: Props) {
   // 07/12/2026 — I dati dell'attività sono facoltativi e stanno chiusi; si aprono da soli per chi li ha già scritti.
   const giaScritti = !!(defaultValues?.storeName || defaultValues?.businessVatNumber || defaultValues?.contactPhone || defaultValues?.storeAddress || defaultValues?.businessType);
-  const [datiAperti, setDatiAperti] = useState(giaScritti);
+  const [datiAperti, setDatiAperti] = useState(giaScritti || datiApertiAllInizio);
   const { register, handleSubmit, watch, formState: { errors } } = useForm<SchemaData>({
     resolver: zodResolver(SellerSchema),
     defaultValues: {
