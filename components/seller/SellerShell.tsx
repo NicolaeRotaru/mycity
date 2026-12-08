@@ -10,7 +10,7 @@ import {
   Users, Star, Wallet, MessageCircle,
   Store, User, LifeBuoy,
   Sparkles, Search, Plus, Menu, X,
-  PanelLeftClose, PanelLeftOpen, ListChecks, Calculator, Banknote, Contact,
+  PanelLeftClose, PanelLeftOpen, ListChecks, Calculator, Banknote, Contact, Briefcase,
   type LucideIcon,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
@@ -25,6 +25,7 @@ import MenuAccount, { usePianoDelNegozio } from '@/components/seller/MenuAccount
 import CampanellaConTendina from '@/components/account/CampanellaConTendina';
 import { eDiSdg } from '@/lib/products/sdgSeller';
 import { PERCORSO_DODICI_VOCI, PERCORSO_NUMERI, PERCORSO_PERSONE, PERCORSO_VENDITE_AL_BANCO } from '@/lib/digitalizzazione/dove-si-lavora';
+import { PERCORSO_UFFICIO } from '@/lib/seller/ufficio';
 
 type NavItem = { href: string; icon: LucideIcon; label: string; badge?: 'todo' };
 type NavGroup = { group: string; items: NavItem[] };
@@ -41,6 +42,9 @@ export { categorieSpenteDelCampanello } from '@/components/account/CampanellaCon
 const NAV: NavGroup[] = [
   { group: 'Gestione', items: [
     { href: '/seller/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+    // 8/12/2026 — Nicola: «l'ufficio dei dipendenti come quello di MyCity, anche dentro la pagina del venditore».
+    // Chi lavora per il negozio, al lavoro e in arrivo (lib/seller/ufficio.ts). Solo nel menu del negozio approvato.
+    { href: PERCORSO_UFFICIO, icon: Briefcase, label: 'Il tuo ufficio' },
     { href: '/seller/orders', icon: Receipt, label: 'Ordini', badge: 'todo' },
     { href: '/seller/products', icon: Package, label: 'Prodotti' },
     // AI spenta al lancio (carta #209): la voce porterebbe a «Gli strumenti AI non sono attivi».
