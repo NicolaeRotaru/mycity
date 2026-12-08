@@ -22,7 +22,10 @@ describe('il riquadro dell analisi del business', () => {
   it('senza analisi lo dice, senza inventare niente', () => {
     const html = renderToStaticMarkup(<AnalisiAziendale analisi={null} />);
     expect(html).toContain('la stiamo preparando');
-    expect(html).toContain('Cosa comprende l’analisi');
+    // 07/12/2026 — Senza fascia (la pagina «Analisi» del pannello del negozio) l'elenco Base, Business, Premium non c'è
+    // più: dal listino del 06/12 l'abbonamento è uno solo. Nel preventivo dal link, che dice la fascia, resta.
+    expect(html).not.toContain('Cosa comprende l’analisi');
+    expect(renderToStaticMarkup(<AnalisiAziendale analisi={null} fascia="business" />)).toContain('Cosa comprende l’analisi');
   });
 });
 

@@ -392,6 +392,11 @@ export type Preventivo = {
   /** Il primo mese a metà vale una volta per negozio: falso se ha già avuto un abbonamento dei servizi. */
   primoMeseScontato: boolean;
   /**
+   * 07/12/2026 — L'email dell'account, solo nella lettura del negozio stesso (GET /api/seller/preventivo): va nel
+   * messaggio WhatsApp per attivare l'abbonamento quando il nome del negozio non c'è ancora. Mai nel preventivo pubblico.
+   */
+  email?: string | null;
+  /**
    * L'offerta su misura (24/11/2026): le cose precise che facciamo per questo negozio, dai suoi dati
    * (lib/agenzia/offerta-su-misura.ts). La aggiunge chi legge il preventivo dal database.
    */

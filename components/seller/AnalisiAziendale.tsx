@@ -107,16 +107,21 @@ export default function AnalisiAziendale(props: Props) {
         </p>
       )}
 
-      <div className="mt-4">
-        <p className="text-sm font-bold text-ink-900">Cosa comprende l’analisi, in ogni abbonamento</p>
-        <ul className="mt-1 space-y-1">
-          {ABBONAMENTI.map((f) => (
-            <li key={f} className={`text-sm ${f === fascia ? 'font-semibold text-ink-900' : 'text-ink-700'}`}>
-              {FASCE[f].nome}: {FASCE[f].servizi.analisi}
-            </li>
-          ))}
-        </ul>
-      </div>
+      {/* 07/12/2026 — L'elenco per fascia resta solo dove la pagina dice quale fascia guarda: i preventivi dal link,
+          che cambiano col lavoro del 9/12. Nel pannello del negozio (/seller/servizi/analisi, senza fascia) non si
+          mostra più: dal listino del 06/12 l'abbonamento è uno solo. */}
+      {fascia && (
+        <div className="mt-4">
+          <p className="text-sm font-bold text-ink-900">Cosa comprende l’analisi, in ogni abbonamento</p>
+          <ul className="mt-1 space-y-1">
+            {ABBONAMENTI.map((f) => (
+              <li key={f} className={`text-sm ${f === fascia ? 'font-semibold text-ink-900' : 'text-ink-700'}`}>
+                {FASCE[f].nome}: {FASCE[f].servizi.analisi}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

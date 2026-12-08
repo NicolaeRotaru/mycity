@@ -322,10 +322,13 @@ describe('l’assaggio prima di pagare, il rapporto intero dopo', () => {
     expect(analisiPerChiNonHaPagato(undefined)).toBeUndefined();
   });
 
-  it('chi non ha pagato vede l’assaggio e l’elenco per fascia, non le parti', () => {
+  // 07/12/2026 (collaudo) — L'elenco per fascia (Base, Business, Premium) e la nota «è nel Business e nel Premium»
+  // non si mostrano più a chi non ha pagato: c'è un abbonamento solo (lib/agenzia/abbonamento-unico.ts).
+  it('chi non ha pagato vede l’assaggio, senza le fasce e senza le parti', () => {
     const { container } = render(<RapportoImprenditore scheda={intera} canali={null} sito={null} haPagato={false} adesso={ADESSO} />);
     expect(container.querySelector('[data-testid="assaggio"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="cosa-ce-nell-analisi"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="cosa-ce-nell-analisi"]')).toBeNull();
+    for (const fascia of ['Base', 'Business', 'Premium']) expect(container.textContent, fascia).not.toContain(fascia);
     expect(container.querySelector('[data-parte]')).toBeNull();
     expect(container.textContent).not.toContain('Fotografare le brioche');
   });

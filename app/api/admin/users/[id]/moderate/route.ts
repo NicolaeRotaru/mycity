@@ -237,7 +237,7 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
   const admin = getAdminSupabase();
   const { data: target, error: errTarget } = await admin
     .from('profiles')
-    .select(`id, role, store_name, full_name, legal_birth_date, kyc_provider_status, kyc_provider_check_id, ${COLONNE_PER_APPROVARE}`)
+    .select(`id, role, full_name, legal_birth_date, kyc_provider_status, kyc_provider_check_id, ${COLONNE_PER_APPROVARE}`)
     .eq('id', params.id)
     .single();
   // 20/11/2026 (R04-002) — Un guasto del database non è «non trovato»: 500 «riprova». «Non c'è»

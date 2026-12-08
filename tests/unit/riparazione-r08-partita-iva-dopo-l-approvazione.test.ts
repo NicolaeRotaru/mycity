@@ -134,7 +134,9 @@ describe('R08-002 — la partita IVA di chi è già approvato', () => {
  * nel database vero «Te La Do Io La Merenda» è fermo così dal 30/11. Ora la scrive qui, una volta sola.
  */
 describe('la partita IVA del negozio in attesa entrato dal link', () => {
+  // 07/12/2026 — Con la posizione: dal 7/12 l'approvazione pretende anche nome e posizione (regole-approvazione).
   const DAL_LINK = { ...STORICO, store_name: 'Te La Do Io', approval_status: 'pending', approval_requested_at: '2026-11-30T13:35:00Z',
+    store_address: 'Via Roma 1, 29121 Piacenza', store_lat: 45.0526, store_lng: 9.693,
     legal_first_name: null, legal_last_name: null, legal_fiscal_code: null, legal_birth_date: null };
 
   it('la scrive, e Nicola legge che manca ancora chi firma', async () => {

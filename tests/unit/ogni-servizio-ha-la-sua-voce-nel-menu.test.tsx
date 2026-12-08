@@ -118,18 +118,17 @@ describe('il menu del venditore', () => {
 });
 
 describe('la pagina di un servizio', () => {
-  it('foto e video nomina il partner SDG Agenzia, mostra il perché e come è compreso nei tre abbonamenti', async () => {
+  it('foto e video nomina il partner SDG Agenzia, mostra il perché e che è compreso nell abbonamento', async () => {
     stato.slug = 'foto-video';
     const r = await monta(ServizioDelPreventivoPage);
     expect(r.textContent).toContain('I servizi li realizza SDG Agenzia, il partner di MyCity');
     expect(r.textContent).toContain('Nella vetrina non c’è nessun video.');
-    // 24/11/2026: il servizio non si vende più da solo, è dentro le tre fasce
-    expect(r.textContent).toMatch(/Base · 100,00\s€ al mese/);
-    expect(r.textContent).toMatch(/Business · 200,00\s€ al mese/);
-    expect(r.textContent).toMatch(/Premium · 300,00\s€ al mese/);
-    expect(r.textContent).toContain('Una sessione di foto e video ogni mese.');
+    // 24/11/2026: il servizio non si vende più da solo, è dentro l'abbonamento.
+    // 07/12/2026: un abbonamento solo (listino del 06/12), non più le tre fasce coi canoni.
+    expect(r.textContent).toContain('Abbonamento: 100 € al mese, il primo mese gratis');
+    expect(r.textContent).not.toMatch(/(Base|Business|Premium) · \d/);
     expect(r.textContent).not.toMatch(/da 50,00/);
-    expect(r.querySelector('a[href="/seller/abbonamento"]')?.textContent).toContain('Scegli l');
+    expect(r.querySelector('[data-testid="abbonamento-unico"]')).not.toBeNull();
   });
 
   it('ogni servizio nomina il partner SDG Agenzia, e nessuno nomina più scattiDG', async () => {
@@ -208,35 +207,24 @@ describe('cosa ricevi, già pronto dentro il servizio', () => {
     expect(scheda!.textContent).toContain('Bar Roma');
     expect(scheda!.textContent).toContain('Bar · Piacenza');
     expect(scheda!.textContent).toContain('vetrina MyCity');
-    expect(r.textContent).toContain('È compreso in tutti e tre gli abbonamenti');
+    expect(r.textContent).toContain('È compreso nell’abbonamento');
   });
 
-  it('la pagina Abbonamento mostra le tre fasce, parte dal Business consigliato e accetta la fascia scelta', async () => {
+  // 07/12/2026 — Listino del 06/12: la pagina non fa più scegliere fra Base, Business e Premium, né fa i conti del
+  // pareggio per fascia. Un abbonamento solo, chiesto su WhatsApp; restano partner, disdetta e resoconto.
+  it('la pagina Abbonamento mostra un abbonamento solo, con disdetta e resoconto, senza fasce da spuntare', async () => {
     const { default: PaginaAbbonamento } = await import('@/app/seller/abbonamento/page');
     const r = await monta(PaginaAbbonamento);
-    const radio = [...r.querySelectorAll<HTMLInputElement>('input[name="abbonamento"]')];
-    expect(radio.map((x) => x.value)).toEqual(['base', 'business', 'premium']);
-    expect(radio.find((x) => x.checked)?.value).toBe('business'); // vetrina vuota: mancano foto e sito
-    expect(r.textContent).toContain('Ti consigliamo il Business.');
-    await act(async () => { radio[2].click(); });
-    // 26/11/2026: per ora si paga in contanti (lib/agenzia/pagamento-servizi.ts): niente «Paga e attiva»,
-    // si chiede di essere contattati per la fascia scelta. Il primo mese a metà resta scritto sulla fascia.
+    expect(r.querySelectorAll('input[name="abbonamento"]')).toHaveLength(0);
+    expect(r.querySelector('#scontrino-medio')).toBeNull();
+    expect(r.textContent).toContain('Abbonamento: 100 € al mese, il primo mese gratis');
     expect(r.textContent).not.toContain('Paga e attiva');
-    expect(r.textContent).toContain('Voglio il Premium: contattatemi');
-    expect(r.textContent).toMatch(/Il primo mese 150,00\s€/);
+    expect(r.textContent).not.toContain('contattatemi');
+    expect(r.textContent).not.toMatch(/Il primo mese (100|150),00/);
     expect(r.textContent).toContain('I servizi li realizza SDG Agenzia, il partner di MyCity');
-    // «Cosa ci guadagni» tolto il 27/11/2026 (Nicola); sotto ogni piano il primo mese e il pareggio in colazioni
     expect(r.textContent).not.toContain('Cosa ci guadagni');
-    expect(r.textContent).toMatch(/Il primo mese 100,00\s€/);
-    expect(r.textContent).toContain('l’incasso di 3 colazioni in più'); // Business: 200 € / 30 / 3 € = 2,2 → 3
     expect(r.textContent).toContain('disdici quando vuoi, con 30 giorni di preavviso');
     expect(r.textContent).toContain('Ogni mese ti mandiamo il resoconto');
-    // il titolare cambia lo scontrino e i conti si rifanno
-    const casella = r.querySelector<HTMLInputElement>('#scontrino-medio')!;
-    const imposta = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-    await act(async () => { imposta.call(casella, '5'); casella.dispatchEvent(new Event('input', { bubbles: true })); });
-    expect(r.textContent).toContain('l’incasso di 2 colazioni in più'); // Business: 200 € / 30 / 5 € = 1,3 → 2
-    expect(r.textContent).not.toContain('l’incasso di 4 colazioni in più'); // il Premium a 3 € (300 € / 30 / 3 € = 3,3 → 4) si è rifatto
   });
 
 });

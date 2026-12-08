@@ -75,8 +75,9 @@ describe('la pagina del servizio con il lavoro consegnato', () => {
     stato.slug = 'social';
     stato.dati['lavoro-consegnato'] = { lavoro: lavoroConsegnatoDi('0de1905e-7000-4000-8000-000000000001'), ordine: null }; // null
     const r = await monta();
-    expect(r.textContent).toContain('È compreso in tutti e tre gli abbonamenti');
-    expect(r.querySelector('a[href="/seller/abbonamento"]')?.textContent).toMatch(/Scegli l.abbonamento/);
+    // 07/12/2026 — La pagina di oggi mostra l'abbonamento unico e il suo pulsante (prima: tre fasce e «Scegli l'abbonamento»).
+    expect(r.textContent).toContain('È compreso nell’abbonamento');
+    expect(r.querySelector('[data-testid="abbonamento-unico"]')).not.toBeNull();
     expect(r.textContent).not.toContain('Premium · lavoro consegnato');
   });
 
@@ -84,7 +85,8 @@ describe('la pagina del servizio con il lavoro consegnato', () => {
     stato.slug = 'foto-video';
     stato.dati['lavoro-consegnato'] = { lavoro: lavoroConsegnatoDi(SDG_SELLER_ID), ordine: null };
     const r = await monta();
-    expect(r.querySelector('a[href="/seller/abbonamento"]')).not.toBeNull();
+    // 07/12/2026 — La pagina di sempre ha l'abbonamento unico, al posto del pulsante verso la scelta delle fasce.
+    expect(r.querySelector('[data-testid="abbonamento-unico"]')).not.toBeNull();
   });
 
   it('mentre legge il lavoro mostra solo il caricamento, senza lampo di preventivo', async () => {

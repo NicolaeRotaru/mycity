@@ -1,7 +1,4 @@
-import { ArrowRight, FileText, Lock } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
-import CosaCeNellAnalisi from '@/components/seller/CosaCeNellAnalisi';
-import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
+import { FileText, Lock } from 'lucide-react';
 import type { AnalisiCanali, RisultatoSito } from '@/lib/agenzia/analisi';
 import type { SchedaCliente } from '@/lib/agenzia/scheda-cliente';
 import SchedaGoogleUfficiale from '@/components/seller/SchedaGoogleUfficiale';
@@ -87,22 +84,19 @@ function Assaggio({ scheda, canali, sito, sappiamo, adesso }: { scheda: Props['s
             <p className="text-xs text-ink-500">{n.titolo}</p>
             {n.valore ? <p className="text-sm font-bold text-ink-900">{n.valore}</p> : <p className="text-xs text-ink-600">{n.motivo}</p>}
             {n.fonte && <p className="mt-0.5 text-xs text-ink-500">{n.fonte}</p>}
-            {n.nota && <p className="mt-0.5 text-xs font-semibold text-amber-800">{n.nota}</p>}
+            {/* 07/12/2026 (collaudo) — Niente più «Nel rapporto del Base non c’è: è nel Business e nel Premium»: a chi non è
+                abbonato si offre un abbonamento solo (lib/agenzia/abbonamento-unico.ts). La nota resta nei dati del rapporto. */}
           </li>
         ))}
       </ul>
       <div className="mt-3">
         <SchedaGoogleUfficiale placeId={placeIdDi(scheda)} />
       </div>
-      <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink-700">
-        <Lock size={13} aria-hidden /> Cosa c’è nella tua analisi, in ogni abbonamento
+      {/* 07/12/2026 (collaudo) — Via le tre colonne Base, Business e Premium e «Scegli l'abbonamento»: un abbonamento
+          solo, che si attiva su WhatsApp dal riquadro sotto (components/seller/AbbonamentoUnico). */}
+      <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-ink-700">
+        <Lock size={13} aria-hidden /> Il rapporto intero, con tutte le sue parti, arriva con l’abbonamento.
       </p>
-      <div className="mt-2">
-        <CosaCeNellAnalisi />
-      </div>
-      <div className="mt-3">
-        <Button href={PERCORSO_ABBONAMENTO} iconRight={ArrowRight} size="sm">Scegli l&apos;abbonamento</Button>
-      </div>
     </Cornice>
   );
 }

@@ -57,7 +57,9 @@ describe('il negozio in attesa di approvazione', () => {
     const html = disegna();
     // 2/12/2026 — «Stiamo verificando i dati» compare solo a chi ha scritto partita IVA e chi firma: questo
     // negozio finto non li ha, e la pagina d'attesa gli dice cosa manca (prova del titolare entrato dal link).
-    expect(html).toContain('Negozio in attesa di approvazione');
+    // 07/12/2026 — «ed è già attivo» (Nicola): la pagina d'attesa dice che il negozio è attivo e che i clienti lo
+    // vedono dopo l'approvazione.
+    expect(html).toContain('Il tuo negozio è attivo: i clienti lo vedono dopo l’approvazione');
     expect(html).toContain('href="/seller/abbonamento"');
     expect(html).toContain('Scegli l’abbonamento');
     expect(html.toLowerCase()).not.toContain('preventivo');

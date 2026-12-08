@@ -129,7 +129,7 @@ export default function SellerProfilePage() {
   // cima dice il vero, e cosa manca per l'approvazione e per la vetrina, con le stesse regole di chi approva.
   const approvato = Boolean(profile?.is_approved);
   const mancaPerApprovare = approvato || !profile ? [] : cosaMancaAlNegozioPerLApprovazione(profile);
-  const dettaglio = profile ? cosaMancaInDettaglio(profile) : { partitaIva: null, chiFirma: [] };
+  const dettaglio = profile ? cosaMancaInDettaglio(profile) : { partitaIva: null, chiFirma: [], nome: false, posizione: false };
   const mancaAllaVetrina = profile ? cosaMancaAllaVetrina(profile) : [];
   const senzaPartitaIva = !profile?.business_vat_number || String(profile.business_vat_number).trim() === '';
 
@@ -169,6 +169,11 @@ export default function SellerProfilePage() {
                 <> La partita IVA la correggi con «Modifica la richiesta», nella <Link href="/sell" className="underline">pagina della richiesta</Link>.</>
               )}
               {dettaglio.chiFirma.length > 0 && ' I dati di chi firma li scrivi più in basso.'}
+              {/* 07/12/2026 — Il nome qui non si cambia: lo si scrive nel modulo della richiesta, insieme alla posizione. */}
+              {dettaglio.nome && (
+                <> Il nome lo scrivi con «Modifica la richiesta», nella <Link href="/sell" className="underline">pagina della richiesta</Link>.</>
+              )}
+              {dettaglio.posizione && ' La posizione la segni sulla mappa qui sotto, in «Contatti e orari».'}
             </p>
           ) : (
             <p>Per l’approvazione hai scritto tutto: la verifichiamo e ti avvisiamo.</p>

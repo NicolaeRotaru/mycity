@@ -110,43 +110,24 @@ function vaiA(cerca: string) {
 describe('ogni fascia apre il suo preventivo', () => {
   afterEach(() => vaiA(''));
 
-  it('nel riquadro della dashboard le tre fasce sono link al loro preventivo', async () => {
+  // 07/12/2026 — Listino del 06/12: un abbonamento solo. Nel pannello del venditore le fasce non aprono più il loro
+  // preventivo, e ?fascia= nell'indirizzo non sceglie niente: le quattro prove di prima, che lo pretendevano, sono
+  // diventate queste due. I preventivi dal link (/preventivo/<codice>) restano per il lavoro del 9/12.
+  it('nel riquadro della dashboard non ci sono più link a una fascia', async () => {
     const r = await monta(RiquadroAbbonamento, { posizione: 'cima' });
-    for (const f of ABBONAMENTI) {
-      const link = r.querySelector(`a[href="/seller/abbonamento?fascia=${f}"]`);
-      expect(link, f).not.toBeNull();
-      expect(link!.textContent).toContain(FASCE[f].nome);
-      expect(link!.getAttribute('aria-label')).toContain(`Il preventivo col ${FASCE[f].nome}`);
-    }
+    expect(r.querySelector('a[href*="fascia="]')).toBeNull();
+    for (const f of ABBONAMENTI) expect(r.textContent, f).not.toContain(FASCE[f].nome);
   });
 
-  it('con ?fascia=premium la pagina è il preventivo dell attività col Premium', async () => {
-    vaiA('?fascia=premium');
-    const r = await monta(PaginaAbbonamento);
-    expect(r.querySelector('h1')?.textContent).toBe('Il preventivo di Pane Quotidiano col Premium');
-    expect(spuntata(r)).toBe('premium');
-    // 26/11/2026: per ora contanti (lib/agenzia/pagamento-servizi.ts): la fascia scelta è quella che si chiede.
-    expect(r.textContent).toContain('Voglio il Premium: contattatemi');
-  });
-
-  it('senza fascia, o con una sconosciuta, vale quella consigliata', async () => {
-    const consigliato = (stato.preventivo as Preventivo).consigliato;
-    for (const cerca of ['', '?fascia=gold']) {
+  it('con ?fascia= nell indirizzo la pagina mostra lo stesso abbonamento unico, senza fasce da spuntare', async () => {
+    for (const cerca of ['?fascia=premium', '?fascia=base&pagato=0', '?fascia=gold', '']) {
       vaiA(cerca);
       const r = await monta(PaginaAbbonamento);
-      expect(spuntata(r), cerca).toBe(consigliato);
-      expect(r.querySelector('h1')?.textContent).toBe(`Il preventivo di Pane Quotidiano col ${FASCE[consigliato].nome}`);
+      expect(r.querySelector('h1')?.textContent, cerca).toBe('L’abbonamento ai servizi');
+      expect(spuntata(r), cerca).toBeUndefined();
+      expect(r.querySelector('[data-testid="abbonamento-unico"]'), cerca).not.toBeNull();
+      expect(r.textContent, cerca).not.toMatch(/contattatemi|Premium|Business/);
     }
-  });
-
-  it('cambiando fascia cambiano il preventivo e l indirizzo', async () => {
-    vaiA('?fascia=base&pagato=0');
-    const r = await monta(PaginaAbbonamento);
-    const business = r.querySelector<HTMLInputElement>('input[value="business"]')!;
-    await act(async () => { business.click(); });
-    expect(window.location.search).toBe('?fascia=business');
-    expect(spuntata(r)).toBe('business');
-    expect(r.querySelector('h1')?.textContent).toBe('Il preventivo di Pane Quotidiano col Business');
   });
 
   it('ad abbonamento fatto la pagina non si chiama preventivo', async () => {

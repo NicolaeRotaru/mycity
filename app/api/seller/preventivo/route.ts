@@ -12,6 +12,7 @@ import { inviaAlFlusso } from '@/lib/agenzia/flusso-n8n';
 import { leggiPreventivo, type Letti } from '@/lib/agenzia/leggi-preventivo';
 import { testoOffertaPerAvviso } from '@/lib/agenzia/offerta-su-misura';
 import { abbonamentoIncluso, MESSAGGIO_ABBONAMENTO_INCLUSO } from '@/lib/agenzia/abbonamento-di-sdg';
+import { MESSAGGIO_SCELTA_CHIUSA, sceltaDellaFasciaChiusa } from '@/lib/agenzia/abbonamento-unico';
 
 export const runtime = 'nodejs';
 
@@ -39,7 +40,8 @@ export const GET = withSellerAnchePendingRateLimit(
   async ({ user }) => {
     try {
       const { preventivo } = await leggiPreventivo(user.id);
-      return apiSuccess(preventivo, { headers: { 'Cache-Control': 'no-store' } });
+      // 07/12/2026 — L'email dell'account torna solo a chi è entrato: serve al messaggio WhatsApp di un negozio senza nome.
+      return apiSuccess({ ...preventivo, email: user.email ?? null }, { headers: { 'Cache-Control': 'no-store' } });
     } catch (errore) {
       logger.error('[preventivo] non preparato', { userId: user.id, errore: String(errore) });
       return ApiErrors.internal('Non sono riuscito a leggere la tua vetrina per i servizi. Riprova fra un momento.');
@@ -56,6 +58,9 @@ export const POST = withSellerAnchePendingRateLimit(
   async ({ user, req }) => {
     // 28/11/2026 — SDG ha il Premium incluso (Nicola): non sceglie un abbonamento e non manda avvisi di scelta.
     if (abbonamentoIncluso(user.id)) return ApiErrors.conflict(MESSAGGIO_ABBONAMENTO_INCLUSO);
+    // 07/12/2026 (collaudo) — Un abbonamento solo: fino al listino nuovo del 9/12 qui non si sceglie una fascia, né
+    // partono avvisi coi prezzi vecchi (lib/agenzia/abbonamento-unico.ts).
+    if (sceltaDellaFasciaChiusa()) return ApiErrors.conflict(MESSAGGIO_SCELTA_CHIUSA);
     let corpo: unknown;
     try {
       corpo = await jsonRichiesta(req, TETTO_JSON);

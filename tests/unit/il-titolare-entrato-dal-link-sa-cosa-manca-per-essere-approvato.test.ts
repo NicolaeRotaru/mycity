@@ -17,12 +17,18 @@ import { decidiAccessoArea } from '@/lib/auth/decisione-portiere';
 
 const VALIDA = '01234567897';
 const CHI_FIRMA = { legal_first_name: 'Anna', legal_last_name: 'Rossi', legal_fiscal_code: 'RSSNNA80A41G535X', legal_birth_date: '1980-01-01' };
+const POSIZIONE = { store_address: 'Via Roma 1, 29121 Piacenza', store_lat: 45.0526, store_lng: 9.693 };
 
 describe('cosa manca per approvarlo, detto al negozio', () => {
   it('il titolare entrato dal link: partita IVA e dati di chi firma, in una frase', () => {
-    const manca = cosaMancaAlNegozioPerLApprovazione({});
+    // 07/12/2026 — Più nome e posizione, che l'approvazione pretende da quando ci si iscrive con le sole spunte.
+    const manca = cosaMancaAlNegozioPerLApprovazione({ store_name: 'Bar Roma', ...POSIZIONE });
     expect(manca).toEqual(['la partita IVA', 'i dati di chi firma (nome, cognome, codice fiscale, data di nascita)']);
     expect(inUnaFrase(manca)).toBe('la partita IVA e i dati di chi firma (nome, cognome, codice fiscale, data di nascita)');
+    expect(cosaMancaAlNegozioPerLApprovazione({})).toEqual([
+      'la partita IVA', 'i dati di chi firma (nome, cognome, codice fiscale, data di nascita)',
+      'il nome del negozio', 'la posizione del negozio (indirizzo e punto sulla mappa)',
+    ]);
   });
 
   it('una partita IVA che non torna si chiede di nuovo', () => {
@@ -38,6 +44,10 @@ describe('cosa manca per approvarlo, detto al negozio', () => {
       { ...CHI_FIRMA, business_vat_number: VALIDA },
       { ...CHI_FIRMA, legal_birth_date: '  ', business_vat_number: VALIDA },
       { ...CHI_FIRMA, legal_fiscal_code: null, business_vat_number: `IT ${VALIDA}` },
+      // 07/12/2026 — Nome e posizione: tutto scritto si approva, e basta che ne manchi uno.
+      { ...CHI_FIRMA, ...POSIZIONE, store_name: 'Bar Roma', business_vat_number: VALIDA },
+      { ...CHI_FIRMA, ...POSIZIONE, store_name: '  ', business_vat_number: VALIDA },
+      { ...CHI_FIRMA, ...POSIZIONE, store_name: 'Bar Roma', store_lat: null, business_vat_number: VALIDA },
     ];
     for (const c of casi) {
       const perIlNegozio = cosaMancaAlNegozioPerLApprovazione(c).length === 0;

@@ -190,14 +190,34 @@ describe('i vecchi indirizzi del preventivo portano ai nuovi', () => {
 });
 
 describe('ogni pagina di servizio è il suo preventivo', () => {
-  it('perché coi dati veri, cosa ricevi, le tre fasce da leggere e un solo pulsante verso l abbonamento', async () => {
+  // 07/12/2026 — Le tre fasce da leggere e «Scegli l'abbonamento» sono diventate l'abbonamento unico, che si
+  // attiva su WhatsApp (o dall'Aiuto se il numero non c'è): un solo pulsante, come prima.
+  it('perché coi dati veri, cosa ricevi, l abbonamento unico e un solo pulsante per attivarlo', async () => {
     const r = await monta(PaginaDelServizio);
     expect(r.textContent).toContain('La copertina ha 1 foto del locale');
     expect(r.textContent).toContain('I formati che ricevi');
     expect(r.querySelectorAll('input[type="radio"]')).toHaveLength(0);
-    const pulsanti = [...r.querySelectorAll('a, button')].filter((n) => /Scegli l.abbonamento/.test(n.textContent ?? ''));
+    expect(r.querySelectorAll('[data-testid="abbonamento-unico"]')).toHaveLength(1);
+    const pulsanti = [...r.querySelectorAll('a, button')].filter((n) => /per attivarlo/.test(n.textContent ?? ''));
     expect(pulsanti).toHaveLength(1);
-    expect(pulsanti[0].getAttribute('href')).toBe('/seller/abbonamento');
+    // 07/12/2026 (collaudo) — Dove porta: senza numero WhatsApp (oggi in produzione) ai Contatti pubblici, che il negozio
+    // in attesa apre davvero; col numero, a WhatsApp col messaggio pronto.
+    expect(pulsanti[0].getAttribute('href')).toMatch(/^(\/contact$|https:\/\/wa\.me\/)/);
+  });
+
+  it('il pulsante per attivarlo porta a WhatsApp col numero, ai Contatti senza', async () => {
+    const prima = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
+    try {
+      delete process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
+      const senza = await monta(PaginaDelServizio);
+      expect([...senza.querySelectorAll('a')].find((a) => /per attivarlo/.test(a.textContent ?? ''))?.getAttribute('href')).toBe('/contact');
+      process.env.NEXT_PUBLIC_WHATSAPP_NUMBER = '393401234567';
+      const con = await monta(PaginaDelServizio);
+      expect([...con.querySelectorAll('a')].find((a) => /per attivarlo/.test(a.textContent ?? ''))?.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/393401234567\?text=/);
+    } finally {
+      if (prima === undefined) delete process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
+      else process.env.NEXT_PUBLIC_WHATSAPP_NUMBER = prima;
+    }
   });
 
   it('se la lettura non riesce, il pulsante verso l abbonamento resta (collaudo del 24/11)', async () => {
@@ -221,12 +241,13 @@ describe('la pagina Abbonamento serve solo a scegliere e pagare', () => {
     // 27/11/2026 — Nicola: «togli questo pezzo "cosa ci guadagni"»: il riquadro non c’è più.
     expect(r.textContent).not.toContain('Cosa ci guadagni');
     expect(r.querySelector('#cosa-ci-guadagni')).toBeNull();
-    expect(r.querySelectorAll('input[name="abbonamento"]')).toHaveLength(3);
+    // 07/12/2026 — Niente più fasce da spuntare né «contattatemi»: un abbonamento solo, su WhatsApp.
+    expect(r.querySelectorAll('input[name="abbonamento"]')).toHaveLength(0);
+    expect(r.querySelector('[data-testid="abbonamento-unico"]')).not.toBeNull();
     expect(r.textContent).not.toContain('Cosa manca alla tua vetrina');
     expect(r.textContent).not.toContain('I formati che ricevi');
     expect(r.textContent).not.toContain('La bozza del tuo sito');
-    // 26/11/2026 — Per ora si paga in contanti (lib/agenzia/pagamento-servizi.ts): niente «Paga e attiva», resta «contattatemi».
-    expect(r.textContent).toContain('contattatemi');
+    // 26/11/2026 — Per ora si paga in contanti (lib/agenzia/pagamento-servizi.ts): niente «Paga e attiva».
     expect(r.textContent).toContain('si paga in contanti');
     expect(r.textContent).not.toContain('Paga e attiva');
   });
@@ -250,16 +271,16 @@ describe('la pagina Abbonamento serve solo a scegliere e pagare', () => {
 });
 
 describe('il riquadro «Abbonamento» in dashboard', () => {
-  it('in demo è il primo blocco: vetrina non visibile, le tre fasce corte, il pulsante e i tre servizi col perché vero', async () => {
+  // 07/12/2026 — Le tre fasce corte e «Scegli l'abbonamento» sono diventate l'abbonamento unico
+  // (tests/unit/un-abbonamento-solo-nel-pannello.test.tsx).
+  it('in demo è il primo blocco: vetrina non visibile, l abbonamento unico, il pulsante e i tre servizi col perché vero', async () => {
     const r = await monta(RiquadroAbbonamento, { posizione: 'cima' });
     const q = r.querySelector('[data-testid="riquadro-abbonamento"]')!;
     expect(q).not.toBeNull();
     expect(q.textContent).toContain('La tua vetrina non è ancora visibile sul marketplace');
-    for (const nome of ['Base', 'Business', 'Premium']) expect(q.textContent).toContain(nome);
-    expect(q.textContent).toMatch(/100,00\s€ al mese/);
-    expect(q.textContent).toMatch(/Il primo mese 100,00\s€/);
-    expect(q.textContent).toContain('Consigliato');
-    expect(q.querySelector('a[href="/seller/abbonamento"]')?.textContent).toMatch(/Scegli l.abbonamento/);
+    for (const nome of ['Base', 'Business', 'Premium', 'Consigliato']) expect(q.textContent).not.toContain(nome);
+    expect(q.textContent).toContain('Abbonamento: 100 € al mese, il primo mese gratis');
+    expect([...q.querySelectorAll('a')].some((a) => /per attivarlo/.test(a.textContent ?? ''))).toBe(true);
     expect(q.querySelector('a[href="/seller/servizi/foto-video"]')?.textContent).toContain('La copertina ha 1 foto del locale');
     expect(q.querySelector('a[href="/seller/servizi/sito-web"]')?.textContent).toContain('non ha ancora un sito');
     expect(q.querySelector('a[href="/seller/servizi/social"]')?.textContent).toContain('Instagram');
@@ -273,7 +294,8 @@ describe('il riquadro «Abbonamento» in dashboard', () => {
     const r = await monta(RiquadroAbbonamento, { posizione: 'cima' });
     expect(r.textContent).not.toContain('non è ancora visibile');
     expect(r.textContent).toContain('Scegli il tuo abbonamento ai servizi');
-    expect(r.querySelector('a[href="/seller/abbonamento"]')).not.toBeNull();
+    // 07/12/2026 — Il pulsante non porta più alla scelta delle fasce: chiede l'abbonamento unico.
+    expect(r.querySelector('[data-testid="abbonamento-unico"]')).not.toBeNull();
   });
 
   it('con l abbonamento attivo è più piccolo, dopo i numeri, coi tre servizi', async () => {
