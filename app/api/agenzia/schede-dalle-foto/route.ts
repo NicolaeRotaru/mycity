@@ -112,7 +112,8 @@ export async function GET(req: Request): Promise<NextResponse> {
         user_id: riga.seller_id,
         category: 'system',
         title: 'Non siamo riusciti a scrivere la scheda',
-        body: `Le foto di «${nome.slice(0, 60)}» non si leggono. Il prodotto resta in bozza: aggiungi le foto dal modulo, oppure rimandale da «Manda le foto».`,
+        // Niente «rimandale da Manda le foto»: nascerebbe una seconda bozza uguale (revisione del 9/12).
+        body: `Le foto di «${nome.slice(0, 60)}» non si leggono. Il prodotto resta in bozza, e i clienti non lo vedono: aggiungi le foto e completalo dal modulo.`,
         link: `/seller/products/${riga.product_id}/edit`,
       });
       if (erroreAvviso) logger.error('[agenzia-schede-dalle-foto] negozio non avvisato', { id: riga.id, message: erroreAvviso.message });

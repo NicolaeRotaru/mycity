@@ -72,7 +72,8 @@ export const POST = withSellerAnchePendingRateLimit(
       .single();
     if (erroreScheda || !scheda) {
       logger.error('[seller-schede-dalle-foto] scheda non creata', { userId: user.id, productId, message: erroreScheda?.message ?? null });
-      return ApiErrors.internal('Il prodotto è salvato in bozza tra i tuoi prodotti, ma non sono riuscito a mandarlo a scrivere. Riprova fra poco o completalo dal modulo.');
+      // Niente «riprova»: rimandando le foto nascerebbe una seconda bozza uguale (revisione del 9/12).
+      return ApiErrors.internal('Il prodotto è salvato in bozza tra i tuoi prodotti, ma non sono riuscito a mandarlo a scrivere. Non rimandare le foto: lo trovi già tra i tuoi prodotti, completalo dal modulo.');
     }
 
     await writeAudit({
@@ -92,13 +93,13 @@ type RigaScheda = {
   stato: StatoScheda;
   creata_il: string;
   decisa_il: string | null;
-  products: { name: string | null; images: unknown } | null;
+  products: { name: string | null; images: unknown; status: string | null } | null;
 };
 
 export const GET = withSellerAnchePending(async ({ user }): Promise<NextResponse> => {
   const { data, error } = await getAdminSupabase()
     .from('schede_dalle_foto')
-    .select('id, product_id, stato, creata_il, decisa_il, products(name, images)')
+    .select('id, product_id, stato, creata_il, decisa_il, products(name, images, status)')
     .eq('seller_id', user.id)
     .order('creata_il', { ascending: false })
     .limit(30);
@@ -115,6 +116,9 @@ export const GET = withSellerAnchePending(async ({ user }): Promise<NextResponse
     decisaIl: r.decisa_il,
     nome: r.products?.name ?? '',
     copertina: fotoDelProdotto(r.products?.images)[0] ?? null,
+    // Lo stato del prodotto: se il negozio l'ha già pubblicato o nascosto, la pagina dice quello e non lo stato
+    // della scheda (revisione del 9/12: «la stiamo scrivendo» su un prodotto già in vendita confonde).
+    statoProdotto: r.products?.status ?? null,
   }));
   return apiSuccess({ attiva: true, schede });
 });

@@ -116,6 +116,24 @@ function NewProductInner() {
   });
 
   /**
+   * 9/12/2026 — Il riquadro «Hai solo le foto?» si mostra solo quando «Manda le foto» è accesa (la migrazione 999zr
+   * è applicata): prima portava a una pagina che diceva «si accende a breve» (revisione del 9/12). Finché non si sa,
+   * resta nascosto.
+   */
+  const { data: mandaLeFotoAccesa = false } = useQuery({
+    queryKey: ['seller', 'schede-dalle-foto', 'accesa'],
+    queryFn: async (): Promise<boolean> => {
+      const r = await fetch('/api/seller/schede-dalle-foto', { cache: 'no-store' });
+      if (!r.ok) return false;
+      const corpo = (await r.json().catch(() => null)) as { data?: { attiva?: unknown } } | null;
+      return corpo?.data?.attiva === true;
+    },
+    enabled: !fromId,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  /**
    * 6/9/2026 — QUESTA PAGINA E «MODIFICA PRODOTTO» ERANO DUE STRADE PER LA
    * STESSA DOMANDA.
    *
@@ -352,7 +370,7 @@ function NewProductInner() {
       />
 
       {/* 9/12/2026 — Chi ha solo le foto le manda: la scheda la scrive l'AD e la approva Nicola (lib/products/schede-dalle-foto.ts). */}
-      {!fromId && (
+      {!fromId && mandaLeFotoAccesa && (
         <Link
           href={PERCORSO_MANDA_LE_FOTO}
           className="block rounded-xl border border-cream-200 bg-cream-50 p-4 text-sm text-ink-800 hover:border-primary-300"

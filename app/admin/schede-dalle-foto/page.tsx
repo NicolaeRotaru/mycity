@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { formatPrice } from '@/lib/format';
+import { findLabelForKey } from '@/lib/category-attributes';
 import { prezzoPer, type SchedaProposta } from '@/lib/products/schede-dalle-foto';
 
 /**
@@ -78,6 +79,8 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
   const [inCorso, setInCorso] = useState<'approva' | 'scarta' | null>(null);
 
   async function decidi(azione: 'approva' | 'scarta') {
+    // «Scarta» chiude la scheda per sempre e avvisa il negozio: una conferma evita il clic sbagliato accanto ad «Approva».
+    if (azione === 'scarta' && !window.confirm(`Scarti la scheda di «${s.nomeScritto || 'senza nome'}»? Il negozio riceve un avviso e completa la bozza lui.`)) return;
     setInCorso(azione);
     try {
       const r = await fetch('/api/admin/schede-dalle-foto', {
@@ -87,11 +90,17 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
       });
       const corpo = (await r.json().catch(() => null)) as {
         ok?: boolean;
-        data?: { negozioAvvisato?: boolean; rifiutati?: { motivo: string }[]; tenuti?: string[] };
+        data?: { negozioAvvisato?: boolean | null; rifiutati?: { motivo: string }[]; tenuti?: string[] };
         error?: { message?: string };
       } | null;
       if (!r.ok || !corpo?.ok) throw new Error(corpo?.error?.message ?? 'Non sono riuscito a salvare la decisione');
-      const avviso = corpo.data?.negozioAvvisato === false ? ' L\'avviso al negozio non è partito: diglielo tu.' : ' Il negozio ha ricevuto l\'avviso.';
+      const avvisato = corpo.data?.negozioAvvisato;
+      const avviso =
+        avvisato === false
+          ? ' L\'avviso al negozio non è partito: diglielo tu.'
+          : avvisato === null
+            ? ' Il prodotto non era più in bozza: nessun avviso al negozio.'
+            : ' Il negozio ha ricevuto l\'avviso.';
       if (azione === 'scarta') {
         toast.success(`Scheda scartata: la bozza del negozio resta com'è.${avviso}`);
       } else {
@@ -104,16 +113,21 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
         if (dettagli.length > 0) toast.warning(`Scheda approvata.${avviso} ${dettagli.join(' ')}`, { duration: 12_000 });
         else toast.success(`Scheda approvata.${avviso}`);
       }
-      await client.invalidateQueries({ queryKey: CHIAVE });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Non sono riuscito a salvare la decisione');
     } finally {
+      // Anche dopo un errore: se la scheda l'ha già decisa qualcun altro, o il negozio ha pubblicato, la pagina si
+      // riallinea invece di lasciare i pulsanti su una scheda che non c'è più.
+      void client.invalidateQueries({ queryKey: CHIAVE });
+      void client.invalidateQueries({ queryKey: ['admin', 'sidebar-badges'] });
       setInCorso(null);
     }
   }
 
   const p = s.proposta;
-  const a = s.anteprima;
+  const fuoriDallaBozza = !!s.statoProdotto && s.statoProdotto !== 'draft';
+  // Fuori dalla bozza l'approvazione è rifiutata dal server: niente anteprima che prometta quello che non succede.
+  const a = fuoriDallaBozza ? null : s.anteprima;
   const tiene = (campo: string) => Boolean(a?.tenuti.includes(campo));
   const caratteristicheTenute = a?.tenuti.find((t) => t.startsWith('caratteristiche')) ?? null;
   return (
@@ -126,8 +140,10 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
             {s.unita ? ` ${prezzoPer(s.unita)}` : ''}
           </p>
         </div>
-        {s.statoProdotto && s.statoProdotto !== 'draft' && (
-          <p className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">Non è più in bozza: il negozio l&apos;ha pubblicato o nascosto. Scartala</p>
+        {fuoriDallaBozza && (
+          <p className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid="fuori-dalla-bozza">
+            Non è più in bozza: il negozio l&apos;ha già pubblicato. Scartala
+          </p>
         )}
       </div>
 
@@ -150,8 +166,8 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
         </p>
       )}
 
-      {!p ? (
-        <p className="mt-3 text-sm text-rose-800">La proposta salvata non si legge: scartala, l&apos;AD la riscrive.</p>
+      {fuoriDallaBozza ? null : !p ? (
+        <p className="mt-3 text-sm text-rose-800">La proposta salvata non si legge. Scartala: il negozio riceve l&apos;avviso e completa la bozza lui.</p>
       ) : !a ? (
         <p className="mt-3 text-sm text-rose-800">Il prodotto non c&apos;è più, o non è di questo negozio: scartala.</p>
       ) : (
@@ -172,7 +188,7 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
               <Riga titolo="Categoria" entra={a.categoria} resta={tiene('categoria') ? 'resta quella scelta dal negozio' : 'non cambia'} />
               <Riga
                 titolo="Caratteristiche"
-                entra={Object.keys(a.caratteristiche).length > 0 ? Object.entries(a.caratteristiche).map(([k, v]) => `${k}: ${v}`).join(' · ') : null}
+                entra={Object.keys(a.caratteristiche).length > 0 ? Object.entries(a.caratteristiche).map(([k, v]) => `${findLabelForKey(k)}: ${v}`).join(' · ') : null}
                 resta={caratteristicheTenute ? `${caratteristicheTenute} restano del negozio` : 'non cambiano'}
                 ancheResta={caratteristicheTenute ? `${caratteristicheTenute} restano del negozio` : null}
               />
@@ -195,7 +211,7 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={inCorso !== null || !p || !a || a.nienteDaCambiare}
+          disabled={inCorso !== null || fuoriDallaBozza || !p || !a || a.nienteDaCambiare}
           onClick={() => decidi('approva')}
           className="rounded-lg bg-primary-700 px-4 py-2 text-sm font-bold text-white hover:bg-primary-800 disabled:opacity-60"
         >

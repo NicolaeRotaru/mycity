@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CATEGORY_ATTRIBUTES, type AttributeField } from '@/lib/category-attributes';
+import { CATEGORY_ATTRIBUTES, findLabelForKey, type AttributeField } from '@/lib/category-attributes';
 import {
   chiaveCampo,
   eCampoDichiarativo,
@@ -239,7 +239,8 @@ export function propostaSenzaIlLavoroDelNegozio(
     const delNegozio = (k: string) => cambiato.caratteristiche.includes(chiaveCampo(k));
     const restano = Object.fromEntries(Object.entries(fuori.attributes).filter(([k]) => !delNegozio(k)));
     const tolte = Object.keys(fuori.attributes).filter(delNegozio);
-    if (tolte.length > 0) tenuti.push(`caratteristiche (${tolte.join(', ')})`);
+    // Coi nomi che il negozio vede nel modulo («peso / quantità»), non con le chiavi del database.
+    if (tolte.length > 0) tenuti.push(`caratteristiche (${tolte.map((k) => findLabelForKey(chiaveCampo(k)).toLowerCase()).join(', ')})`);
     if (Object.keys(restano).length > 0) fuori.attributes = restano;
     else delete fuori.attributes;
   }
@@ -256,6 +257,27 @@ const PREZZO_PER: Record<string, string> = {
   paio: 'al paio',
   m: 'al metro',
 };
+
+/** Come sta la scheda, detto al negozio nella pagina «Manda le foto». */
+export const COME_STA: Record<StatoScheda, { testo: string; classe: string }> = {
+  da_scrivere: { testo: 'Arrivata: la stiamo scrivendo', classe: 'bg-cream-100 text-ink-700' },
+  in_attesa: { testo: 'Scritta: la stiamo controllando', classe: 'bg-amber-50 text-amber-900' },
+  approvata: { testo: 'Pronta: controllala e pubblicala', classe: 'bg-emerald-50 text-emerald-900' },
+  scartata: { testo: 'Non siamo riusciti a scriverla: completala tu', classe: 'bg-rose-50 text-rose-900' },
+};
+
+/**
+ * Se il negozio ha già pubblicato (o tolto dalla vendita) il prodotto, conta quello: dire «la stiamo scrivendo»
+ * su un prodotto già in vendita confonde (revisione del 9/12). Fuori dalla bozza la scheda non entra più.
+ */
+export function comeStaLaScheda(stato: StatoScheda, statoProdotto: string | null): { testo: string; classe: string } {
+  if (statoProdotto && statoProdotto !== 'draft') {
+    if (statoProdotto === 'available') return { testo: 'Pubblicato da te: i clienti lo vedono', classe: 'bg-emerald-50 text-emerald-900' };
+    if (statoProdotto === 'pending_approval') return { testo: 'Mandato in verifica prima della vendita', classe: 'bg-amber-50 text-amber-900' };
+    return { testo: 'Pubblicato da te: esaurito', classe: 'bg-cream-100 text-ink-700' };
+  }
+  return COME_STA[stato];
+}
 
 /** «al chilo», «ogni 100 g»: l'unità del prezzo detta a parole, per Nicola e per l'AD. */
 export function prezzoPer(unit: string | null | undefined): string | null {

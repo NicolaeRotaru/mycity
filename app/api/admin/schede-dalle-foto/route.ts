@@ -56,8 +56,19 @@ type RigaInAttesa = {
 /** Quante schede mostra la pagina in una volta; il conteggio vero arriva a parte. */
 const SCHEDE_PER_PAGINA = 50;
 
-export const GET = withAdminAuth(async (): Promise<NextResponse> => {
+export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
   const admin = getAdminSupabase();
+  // `?conteggio=1`: solo quante schede aspettano Nicola, per il pallino della voce nel menu. Una lettura leggera:
+  // niente prodotti, foto né anteprime. Se la tabella non c'è ancora il pallino resta spento (0).
+  if (new URL(req.url).searchParams.get('conteggio') === '1') {
+    const { count, error } = await admin.from('schede_dalle_foto').select('id', { count: 'exact', head: true }).eq('stato', 'in_attesa');
+    if (error) {
+      if (tabellaNonAncoraCreata(error)) return apiSuccess({ daApprovare: 0 });
+      logger.error('[admin-schede-dalle-foto] conteggio non letto', { message: error.message });
+      return ApiErrors.unavailable('Non riesco a contare le schede adesso.');
+    }
+    return apiSuccess({ daApprovare: count ?? 0 });
+  }
   const [inAttesa, daScrivere] = await Promise.all([
     admin
       .from('schede_dalle_foto')
@@ -231,11 +242,22 @@ export const POST = withAdminAuthRateLimit(
     const scheda = presa as RigaScheda;
 
     if (azione === 'scarta') {
-      // Il modulo ha promesso «ti avvisiamo»: il negozio lo sa anche quando la scheda non si fa.
-      const { data: bozza } = await admin.from('products').select('name').eq('id', scheda.product_id).maybeSingle();
+      // Il modulo ha promesso «ti avvisiamo»: il negozio lo sa anche quando la scheda non si fa. Ma solo se il
+      // prodotto è ancora una sua bozza: se l'ha già pubblicato (o il prodotto non c'è più) un avviso che parla di
+      // «bozza» lo confonde, e il link porterebbe al vuoto. Niente «rimanda le foto»: nascerebbe una seconda
+      // bozza uguale (revisione del 9/12).
+      const { data: letta } = await admin
+        .from('products')
+        .select('name, status, seller_id')
+        .eq('id', scheda.product_id)
+        .maybeSingle();
+      const bozza = letta as { name?: string | null; status?: string | null; seller_id?: string | null } | null;
+      if (!bozza || bozza.seller_id !== scheda.seller_id || bozza.status !== 'draft') {
+        return apiSuccess({ id, stato: 'scartata' as const, negozioAvvisato: null });
+      }
       const avvisato = await avvisaIlNegozio(admin, scheda, {
         title: 'La scheda dalle foto non cambia la tua bozza',
-        body: `Per «${nomeCorto((bozza as { name?: string | null } | null)?.name)}» non aggiungiamo niente alla tua bozza: resta come l'hai lasciata. Se le manca qualcosa, completala dal modulo, oppure rimanda le foto da «Manda le foto».`,
+        body: `Per «${nomeCorto(bozza.name)}» non aggiungiamo niente alla tua bozza: resta come l'hai lasciata, e i clienti non la vedono. Completala dal modulo e pubblicala quando è pronta.`,
       });
       return apiSuccess({ id, stato: 'scartata' as const, negozioAvvisato: avvisato });
     }
@@ -253,7 +275,7 @@ export const POST = withAdminAuthRateLimit(
     const proposta = SchedaProposta.safeParse(scheda.proposta);
     if (!proposta.success) {
       await rimettiInAttesa('proposta-illeggibile');
-      return ApiErrors.invalidRequest('La proposta salvata non è leggibile: scartala, l\'AD la riscrive al prossimo giro.');
+      return ApiErrors.invalidRequest('La proposta salvata non è leggibile. Scartala: il negozio riceve l\'avviso e completa la bozza lui.');
     }
 
     const [{ data: riga, error: erroreProdotto }, { data: categorieLette, error: erroreCategorie }] = await Promise.all([
