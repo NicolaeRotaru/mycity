@@ -234,8 +234,8 @@ export const POST = withAdminAuthRateLimit(
       // Il modulo ha promesso «ti avvisiamo»: il negozio lo sa anche quando la scheda non si fa.
       const { data: bozza } = await admin.from('products').select('name').eq('id', scheda.product_id).maybeSingle();
       const avvisato = await avvisaIlNegozio(admin, scheda, {
-        title: 'Non siamo riusciti a scrivere la scheda',
-        body: `La scheda di «${nomeCorto((bozza as { name?: string | null } | null)?.name)}» non l'abbiamo scritta. Il prodotto resta in bozza: completalo tu dal modulo, oppure rimanda le foto da «Manda le foto».`,
+        title: 'La scheda dalle foto non cambia la tua bozza',
+        body: `Per «${nomeCorto((bozza as { name?: string | null } | null)?.name)}» non aggiungiamo niente alla tua bozza: resta come l'hai lasciata. Se le manca qualcosa, completala dal modulo, oppure rimanda le foto da «Manda le foto».`,
       });
       return apiSuccess({ id, stato: 'scartata' as const, negozioAvvisato: avvisato });
     }

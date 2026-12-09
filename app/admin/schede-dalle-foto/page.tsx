@@ -55,11 +55,12 @@ type Risposta = { attiva: boolean; daScrivere: number; daApprovare: number; sche
 const CHIAVE = ['admin', 'schede-dalle-foto'] as const;
 
 /** Una riga dell'anteprima: quello che entra, oppure in grigio quello che resta com'è. */
-function Riga({ titolo, entra, resta }: { titolo: string; entra: string | null; resta: string }) {
+function Riga({ titolo, entra, resta, ancheResta }: { titolo: string; entra: string | null; resta: string; ancheResta?: string | null }) {
   return (
     <div>
       <dt className="text-xs font-semibold uppercase tracking-wide text-ink-500">{titolo}</dt>
       {entra ? <dd className="whitespace-pre-line">{entra}</dd> : <dd className="whitespace-pre-line text-ink-500">{resta}</dd>}
+      {entra && ancheResta && <dd className="text-xs text-ink-500">{ancheResta}</dd>}
     </div>
   );
 }
@@ -114,6 +115,7 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
   const p = s.proposta;
   const a = s.anteprima;
   const tiene = (campo: string) => Boolean(a?.tenuti.includes(campo));
+  const caratteristicheTenute = a?.tenuti.find((t) => t.startsWith('caratteristiche')) ?? null;
   return (
     <li className="rounded-xl border border-cream-200 bg-surface-0 p-4" data-testid="scheda-da-decidere">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -171,7 +173,8 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
               <Riga
                 titolo="Caratteristiche"
                 entra={Object.keys(a.caratteristiche).length > 0 ? Object.entries(a.caratteristiche).map(([k, v]) => `${k}: ${v}`).join(' · ') : null}
-                resta={a.tenuti.find((t) => t.startsWith('caratteristiche')) ? `${a.tenuti.find((t) => t.startsWith('caratteristiche'))} restano del negozio` : 'non cambiano'}
+                resta={caratteristicheTenute ? `${caratteristicheTenute} restano del negozio` : 'non cambiano'}
+                ancheResta={caratteristicheTenute ? `${caratteristicheTenute} restano del negozio` : null}
               />
               <Riga titolo="Parole chiave" entra={a.paroleChiave ? a.paroleChiave.join(', ') : null} resta={tiene('parole chiave') ? 'restano quelle del negozio' : 'non cambiano'} />
             </dl>

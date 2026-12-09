@@ -130,7 +130,8 @@ function client() {
         },
         insert(v: Riga | Riga[]) { operazione = 'insert'; valori = v; return q; },
         update(v: Riga) { operazione = 'update'; valori = v; return q; },
-        eq(col: string, val: unknown) { filtri = [...filtri, (r) => r[col] === val]; return q; },
+        // Come PostgREST: `eq.null` non vuol dire «è vuoto» (per quello c'è `is`), quindi non trova righe.
+        eq(col: string, val: unknown) { filtri = [...filtri, (r) => val !== null && r[col] === val]; return q; },
         in(col: string, vals: unknown[]) { filtri = [...filtri, (r) => vals.includes(r[col])]; return q; },
         is(col: string, val: null) { filtri = [...filtri, (r) => (val === null ? r[col] == null : r[col] === val)]; return q; },
         order() { return q; },
@@ -177,6 +178,7 @@ import * as negozio from '@/app/api/seller/schede-dalle-foto/route';
 import * as porta from '@/app/api/agenzia/schede-dalle-foto/route';
 import * as pannello from '@/app/api/admin/schede-dalle-foto/route';
 import { portaColSegreto } from '@/lib/api/porta-col-segreto';
+import { chiaveCampo } from '@/lib/products/aiPatch';
 
 type Rotta = (req: Request) => Promise<Response>;
 const chiama = async (rotta: unknown, url: string, corpo?: unknown, intestazioni: Record<string, string> = {}) => {
@@ -618,5 +620,119 @@ describe('Nicola approva o scarta', () => {
     expect(stato.tabelle.products[0]).toMatchObject({ status: 'available', description: 'Scritta dal negozio.', name: 'Torta di mele' });
     expect(stato.tabelle.schede_dalle_foto[0]).toMatchObject({ stato: 'in_attesa', decisa_da: null });
     expect(stato.tabelle.notifications).toHaveLength(0);
+  });
+});
+
+/** Generatore deterministico (mulberry32): stessi casi a ogni giro. */
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const scegli = <T,>(r: () => number, xs: T[]): T => xs[Math.floor(r() * xs.length)];
+const SAME = Symbol('same');
+
+const testoX = (v: unknown) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v));
+const tagsX = (v: unknown) => JSON.stringify(Array.isArray(v) ? v.map(testoX) : []);
+const vociX = (v: unknown): Record<string, string> => {
+  const o: Record<string, string> = {};
+  if (v && typeof v === 'object' && !Array.isArray(v)) for (const [k, x] of Object.entries(v as Riga)) o[chiaveCampo(k)] = testoX(x);
+  return o;
+};
+const CATS: Record<string, string> = { 'cat-alimentari': 'Alimentari', 'cat-dolci': 'Alimentari › Dolci' };
+
+// Dal terzo collaudo del 9/12/2026: 600 casi a caso (sempre gli stessi) fra quello che il negozio ha cambiato e
+// quello che l'AD propone. Per ognuno: la pagina promette esattamente quello che «Approva» scrive, il lavoro del
+// negozio (giudicato qui, non dal codice) non si sovrascrive, e prezzo, unità, stato e dichiarazioni non cambiano.
+describe('anteprima e approvazione, su 600 casi', () => {
+  beforeEach(() => { stato.utente = 'admin-1'; });
+
+  it('la pagina promette quello che «Approva» scrive, e il lavoro del negozio resta suo', async () => {
+    const r = rng(20261209);
+    const problemi: string[] = [];
+    let ok200 = 0, ko400 = 0, altri = 0;
+    for (let i = 0; i < 600; i++) {
+      const iniziale: Riga = {
+        name: 'Torta di mele',
+        description: scegli(r, [null, '']),
+        category_id: null,
+        tags: scegli(r, [[], null, ['nuovo']]),
+        attributes: scegli(r, [{}, null, { confezione: 'Busta' }]),
+      };
+      const mod = {
+        name: scegli(r, [SAME, SAME, 'Torta della nonna', 'Torta di mele ']),
+        description: scegli(r, [SAME, SAME, '', 'La scrivo io, torta della domenica.', '   ']),
+        category_id: scegli(r, [SAME, SAME, 'cat-alimentari', 'cat-dolci']),
+        tags: scegli(r, [SAME, SAME, [], ['mia'], ['Torta', 'mele'], null, ['nuovo']]),
+        attributes: scegli(r, [SAME, SAME, {}, { peso: '1 kg' }, { Peso: '1 kg' }, { confezione: 'Vassoio' }, { bio: false }, { peso: '' },
+          { allergeni: 'glutine' }, { confezione: 'Busta', marca: 'Mia' }, { ' peso ': '2 kg' }, null]),
+      } as Record<string, unknown>;
+      const attuale: Riga = { ...iniziale };
+      for (const [k, v] of Object.entries(mod)) if (v !== SAME) attuale[k] = structuredClone(v);
+      const attrProp: Riga = {};
+      if (r() < 0.6) attrProp[scegli(r, ['peso', 'Peso', 'PESO', ' peso ', 'peso-netto'])] = '500 g';
+      if (r() < 0.6) attrProp[scegli(r, ['confezione', 'Confezione', ' CONFEZIONE'])] = scegli(r, ['Scatola', 'Busta', 'Scatolone']);
+      if (r() < 0.4) attrProp.marca = 'Forno Rossi';
+      if (r() < 0.3) attrProp.allergeni = 'uova';
+      if (r() < 0.3) attrProp.Bio = 'sì';
+      if (r() < 0.3) attrProp.vegano = 'true';
+      const proposta: Riga = {
+        description: 'Torta di mele a fette sottili su una base morbida, come si vede nelle foto.',
+        category_slug: 'alimentari',
+        ...(r() < 0.7 ? { name: scegli(r, ['Torta di mele della casa', 'Torta di mele']) } : {}),
+        ...(r() < 0.6 ? { subcategory_name: scegli(r, ['Dolci', 'dolci ', 'Inesistente']) } : {}),
+        ...(r() < 0.7 ? { tags: scegli(r, [['torta', 'mele'], ['Torta', ' Mele '], ['nuovo']]) } : {}),
+        ...(Object.keys(attrProp).length ? { attributes: attrProp } : {}),
+      };
+      bozzaConScheda('in_attesa', { proposta, bozza_iniziale: structuredClone(iniziale) });
+      Object.assign(stato.tabelle.products[0], structuredClone(attuale));
+      const prima = structuredClone(stato.tabelle.products[0]);
+      const g = await chiama(pannello.GET, '/api/admin/schede-dalle-foto');
+      const s = g.corpo.data?.schede?.[0] as Riga | undefined;
+      const a = s?.anteprima as Riga | null | undefined;
+      const caso = `#${i} ini=${JSON.stringify(iniziale)} att=${JSON.stringify(attuale)} prop=${JSON.stringify(proposta)}`;
+      if (!a) { problemi.push(`${caso} → anteprima assente`); continue; }
+      const p = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+      const dopo = stato.tabelle.products[0];
+      if (p.status === 200) ok200++; else if (p.status === 400) ko400++; else altri++;
+      if (a.nienteDaCambiare && p.status === 200) problemi.push(`${caso} → anteprima «niente da cambiare» ma approvazione 200`);
+      if (!a.nienteDaCambiare && p.status !== 200) problemi.push(`${caso} → anteprima entra qualcosa ma POST ${p.status} ${p.corpo.error?.message}`);
+      if (p.status !== 200) { if (JSON.stringify(dopo) !== JSON.stringify(prima)) problemi.push(`${caso} → POST ${p.status} ma prodotto cambiato`); continue; }
+      // 1. anteprima = quello che è entrato
+      const atteso = (campo: string, ant: unknown) => (ant == null ? prima[campo] : ant);
+      if (dopo.name !== atteso('name', a.nome)) problemi.push(`${caso} → nome: anteprima ${JSON.stringify(a.nome)}, dopo ${JSON.stringify(dopo.name)}`);
+      if (dopo.description !== atteso('description', a.descrizione)) problemi.push(`${caso} → descrizione divergente`);
+      if (a.categoria == null ? dopo.category_id !== prima.category_id : CATS[String(dopo.category_id)] !== a.categoria) problemi.push(`${caso} → categoria: anteprima ${a.categoria}, dopo ${dopo.category_id}`);
+      if (JSON.stringify(dopo.tags) !== JSON.stringify(a.paroleChiave == null ? prima.tags : a.paroleChiave)) problemi.push(`${caso} → tags: anteprima ${JSON.stringify(a.paroleChiave)}, dopo ${JSON.stringify(dopo.tags)}`);
+      const pa = (prima.attributes ?? {}) as Riga; const da = (dopo.attributes ?? {}) as Riga;
+      const diff: Record<string, string> = {};
+      for (const k of new Set([...Object.keys(pa), ...Object.keys(da)])) if (JSON.stringify(pa[k] ?? null) !== JSON.stringify(da[k] ?? null)) diff[k] = String(da[k] ?? '');
+      if (JSON.stringify(Object.entries(diff).sort()) !== JSON.stringify(Object.entries(a.caratteristiche as Riga).sort())) problemi.push(`${caso} → caratteristiche: anteprima ${JSON.stringify(a.caratteristiche)}, cambiate ${JSON.stringify(diff)}`);
+      if (JSON.stringify(p.corpo.data?.tenuti) !== JSON.stringify(a.tenuti)) problemi.push(`${caso} → tenuti divergenti ${JSON.stringify(p.corpo.data?.tenuti)} vs ${JSON.stringify(a.tenuti)}`);
+      // 2. il lavoro del negozio (giudicato da qui, non dal codice) resta suo
+      if (testoX(attuale.name) !== testoX(iniziale.name) && dopo.name !== attuale.name) problemi.push(`${caso} → NOME DEL NEGOZIO SOVRASCRITTO: ${dopo.name}`);
+      if (testoX(attuale.description) !== testoX(iniziale.description) && dopo.description !== attuale.description) problemi.push(`${caso} → DESCRIZIONE DEL NEGOZIO SOVRASCRITTA`);
+      if (attuale.category_id !== iniziale.category_id && dopo.category_id !== attuale.category_id) problemi.push(`${caso} → CATEGORIA DEL NEGOZIO SOVRASCRITTA: ${dopo.category_id}`);
+      if (tagsX(attuale.tags) !== tagsX(iniziale.tags) && JSON.stringify(dopo.tags) !== JSON.stringify(attuale.tags)) problemi.push(`${caso} → TAG DEL NEGOZIO SOVRASCRITTI: ${JSON.stringify(dopo.tags)}`);
+      const vi0 = vociX(iniziale.attributes), va = vociX(attuale.attributes), vd = vociX(dopo.attributes);
+      for (const k of new Set([...Object.keys(vi0), ...Object.keys(va)])) {
+        if ((vi0[k] ?? '') !== (va[k] ?? '') && (vd[k] ?? '') !== (va[k] ?? '')) problemi.push(`${caso} → CARATTERISTICA ${k} DEL NEGOZIO SOVRASCRITTA: ${vd[k]} (negozio: ${va[k]})`);
+      }
+      // chiavi doppie: una chiave che si legge uguale a una del negozio, aggiunta accanto
+      const chiaviDopo = Object.keys(da).map(chiaveCampo);
+      if (new Set(chiaviDopo).size !== chiaviDopo.length) problemi.push(`${caso} → chiavi doppie dopo: ${JSON.stringify(da)}`);
+      // 3. mai
+      for (const c of ['price', 'unit', 'status']) if (dopo[c] !== prima[c]) problemi.push(`${caso} → ${c} cambiato`);
+      for (const c of ['allergeni', 'ingredienti']) if (JSON.stringify(da[c]) !== JSON.stringify(pa[c])) problemi.push(`${caso} → ${c} cambiato`);
+    }
+    expect(problemi.slice(0, 25)).toEqual([]);
+    // Il conto deve aver guardato qualcosa: quasi tutti i casi arrivano alla scrittura.
+    expect(ok200).toBeGreaterThan(500);
+    expect(ok200 + ko400 + altri).toBe(600);
   });
 });
