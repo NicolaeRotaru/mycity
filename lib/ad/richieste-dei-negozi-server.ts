@@ -15,7 +15,13 @@ import { corto, type CambioDelProdotto, type PropostaSalvata } from '@/lib/ad/ri
  * varianti) e lo stesso controllo «la scheda resta vendibile» del modulo del prodotto.
  */
 
-export type ProdottoDelNegozio = ProductRow & { seller_id: string };
+export type ProdottoDelNegozio = ProductRow & {
+  seller_id: string;
+  /** 'prodotto' o 'servizio': un servizio non ha disponibilità (lib/products/schema.ts). */
+  tipo?: string | null;
+  /** Tolto dalla vetrina dallo staff dopo una segnalazione accolta (migrazione 999k): lo rimette solo lo staff. */
+  tolto_dallo_staff_at?: string | null;
+};
 
 export type CambioLeggibile = { campo: string; prima: string; dopo: string };
 
@@ -143,6 +149,10 @@ export function pianoDelLavoro(opts: {
           : `«${etichetta(colonna)}» non entrerebbe così`;
       if (!problemi.includes(motivo)) problemi.push(motivo);
     }
+    // Un servizio non ha disponibilità: il modulo del negozio la lascia vuota, e qui non si inventa.
+    if (attuale.tipo === 'servizio' && (cambia.stock !== undefined || cambia.unlimited_stock)) {
+      problemi.push('è un servizio: la disponibilità non si usa');
+    }
     // Parole chiave che dopo la pulizia restano vuote: cancellerebbero quelle del negozio senza che l'AD lo volesse.
     if (Array.isArray(cambia.tags) && cambia.tags.length > 0 && Array.isArray(tutto.tags) && tutto.tags.length === 0) {
       problemi.push('le parole chiave proposte, dopo la pulizia, sono vuote: scrivine di vere o togli il campo');
@@ -175,6 +185,11 @@ export function pianoDelLavoro(opts: {
       problemi.push(
         `il prezzo nuovo supera il prezzo pieno barrato (${formatPrice(Number(attuale.compare_at_price))}): lo sconto lo cambia il negozio dai suoi prodotti`,
       );
+    }
+    // Tolto dallo staff dopo una segnalazione accolta: il database rifiuta «in vetrina» per chiunque (999k), e lo rimette
+    // solo la scheda dello staff in Admin, che toglie il segno nella stessa scrittura. Qui si ferma, col motivo.
+    if (attuale.tolto_dallo_staff_at && update.status === 'available') {
+      problemi.push("è stato tolto dalla vetrina dallo staff dopo una segnalazione accolta: si rimette in vendita solo dalla scheda del prodotto in Admin, non da qui");
     }
     // CUC-R04-001, come nel salvataggio del negozio e nell'Admin: la sola radice «Alimentari» non dice se il prodotto è
     // fresco ed escluso dal recesso. Non ci si sposta un prodotto, e non ci si mette in vetrina.

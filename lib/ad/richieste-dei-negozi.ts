@@ -78,6 +78,8 @@ export const CambioDelProdotto = z
       .positive()
       .max(100_000)
       .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'il prezzo ha al massimo due decimali')
+      // 1.1 * 3 fa 3.3000000000000003: si tiene il centesimo, così «3,30 → 3,30» non sembra un lavoro.
+      .transform((v) => Math.round(v * 100) / 100)
       .optional(),
     unit: z.enum(PRODUCT_UNITS).optional(),
     stock: z.number().int().min(0).max(100_000).optional(),
@@ -167,6 +169,7 @@ export const REGOLE_PER_L_AD: readonly string[] = Object.freeze([
   'riassunto: per Nicola, in una o due frasi, cosa cambia. nota: solo se hai un dubbio che Nicola deve sapere.',
   'Una richiesta che non chiede modifiche (una domanda sui suoi numeri, un consiglio) si fa con prodotti vuoti e la risposta nel messaggio.',
   'Se Nicola ha rimandato la richiesta, la sua nota è in «nota_di_nicola»: rifai il lavoro seguendo quella.',
+  'Un prodotto con «stato: tolto dallo staff dopo una segnalazione» non torna in vetrina da qui: lo decide lo staff in Admin, e lo scrivi al negozio. Un prodotto con «disponibilita: servizio» non ha disponibilità.',
   'Se dopo due tentativi un lavoro non entra, non lasciare la richiesta ferma: mandala con prodotti vuoti, scrivi al negozio cosa non si può fare da qui e come farlo lui, e metti il motivo nella nota per Nicola.',
 ]);
 

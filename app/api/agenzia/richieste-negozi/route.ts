@@ -42,13 +42,14 @@ const porta = (req: Request) =>
   portaColSegreto(req, { segreto: process.env[VARIABILE_SEGRETO_RICHIESTE], nome: 'richieste-negozi', max: 120, ancheInglese: true });
 
 const MIGRAZIONE = 'La tabella delle richieste non c\'è ancora: va applicata la migrazione 999zs.';
-const COLONNE_PRODOTTO = 'id, seller_id, name, description, price, unit, stock, status, category_id, tags, has_variants';
+const COLONNE_PRODOTTO = 'id, seller_id, name, description, price, unit, stock, status, category_id, tags, has_variants, tipo, tolto_dallo_staff_at';
 
 type RigaDaFare = { id: string; seller_id: string; testo: string; nota_nicola: string | null; proposta: unknown; creata_il: string };
 type Negozio = { id: string; store_name: string | null; full_name: string | null; store_description: string | null };
 type Prodotto = {
   id: string; seller_id: string; name: string | null; description: string | null; price: number | string | null; unit: string | null;
   stock: number | null; status: string | null; category_id: string | null; tags: string[] | null; has_variants: boolean | null;
+  tipo?: string | null; tolto_dallo_staff_at?: string | null;
 };
 type Ordine = { seller_id: string; total_price: number | string | null; delivery_status: string | null; payment_status?: string | null };
 
@@ -128,8 +129,8 @@ export async function GET(req: Request): Promise<NextResponse> {
           descrizione: p.description ?? '',
           prezzo: p.price === null ? null : Number(p.price),
           unita: p.unit,
-          disponibilita: p.has_variants ? 'a varianti' : valoreLeggibile('stock', p.stock, elenco),
-          stato: p.status,
+          disponibilita: p.tipo === 'servizio' ? 'servizio' : p.has_variants ? 'a varianti' : valoreLeggibile('stock', p.stock, elenco),
+          stato: p.tolto_dallo_staff_at ? 'tolto dallo staff dopo una segnalazione' : p.status,
           categoria: valoreLeggibile('category_id', p.category_id, elenco),
           parole_chiave: p.tags ?? [],
         })),
@@ -186,7 +187,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   const ids = lavoro.prodotti.map((p) => p.product_id);
   const [prodottiLetti, categorieLette, profilo] = await Promise.all([
     ids.length
-      ? admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id`).in('id', ids)
+      ? admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id, tipo, tolto_dallo_staff_at`).in('id', ids)
       : Promise.resolve({ data: [], error: null }),
     admin.from('categories').select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari'),
     admin.from('profiles').select('store_description').eq('id', richiesta.seller_id).maybeSingle(),

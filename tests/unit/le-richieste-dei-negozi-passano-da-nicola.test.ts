@@ -44,6 +44,8 @@ const stato = vi.hoisted(() => ({
   sequenza: 0,
   /** Una cosa che succede proprio prima di una scrittura su quella tabella (una volta sola): la corsa col negozio. */
   primaDiScrivere: {} as Record<string, () => void>,
+  /** Un grilletto del database finto, per tabella: riceve la riga e i valori nuovi, torna un errore o null. */
+  grilletto: null as null | ((tabella: string, riga: Record<string, unknown>, valori: Record<string, unknown>) => { code: string; message: string } | null),
 }));
 
 const FOCACCIA = '11111111-2222-4333-8444-555555555555';
@@ -88,6 +90,12 @@ function client() {
         }
         let trovate = righe().filter((r) => filtri.every((f) => f(r)));
         if (operazione === 'update') {
+          if (stato.grilletto) {
+            for (const r of trovate) {
+              const err = stato.grilletto(tabella, r, valori as Record<string, unknown>);
+              if (err) return { data: null, error: err };
+            }
+          }
           for (const r of trovate) Object.assign(r, structuredClone(valori));
           return { data: trovate.map((r) => ({ ...r })), error: null };
         }
@@ -223,6 +231,7 @@ beforeEach(() => {
   stato.utente = 'negozio-1';
   stato.sequenza = 0;
   stato.primaDiScrivere = {};
+  stato.grilletto = null;
   vi.stubEnv('SCHEDE_DALLE_FOTO_SEGRETO', SEGRETO);
 });
 
@@ -790,5 +799,94 @@ describe('la sola radice «Alimentari» non passa (CUC-R04-001)', () => {
     const o = await giro('R13b', { category_slug: 'alimentari' }, 'Fatto: la focaccia ora è negli alimentari.');
     expect(o.porta).toBe(400);
     expect((o.vetrina as Record<string, unknown> | undefined)?.category_id).not.toBe('cat-alim');
+  });
+});
+
+// ─── I casi del terzo collaudo: il prodotto tolto dallo staff, il servizio, i centesimi, la radice degli alimentari ───
+const MSG_TOLTO = 'Questo prodotto è stato tolto dalla vetrina dopo una segnalazione accolta: può rimetterlo in vendita solo lo staff di MyCity.';
+/** Come migrations/999k: «in vetrina» rifiutato per chiunque su un prodotto tolto dallo staff. */
+const grillettoTolto = () => {
+  stato.grilletto = (tabella, r, v) =>
+    tabella === 'products' && r.tolto_dallo_staff_at != null && ('status' in v ? v.status : r.status) === 'available'
+      ? { code: '23514', message: MSG_TOLTO }
+      : null;
+};
+
+describe('il terzo collaudo: ogni lavoro valido entra intero, gli altri tornano all\'AD', () => {
+  it('un prodotto tolto dallo staff non torna in vetrina da qui: 400 col motivo', async () => {
+    grillettoTolto();
+    Object.assign(laFocaccia(), { status: 'draft', tolto_dallo_staff_at: '2026-12-01T10:00:00.000Z' });
+    const o = await giro('C1', { status: 'available' }, 'Fatto: la focaccia è di nuovo in vetrina.');
+    expect(o.porta).toBe(400);
+    expect(String(o.portaMsg)).toMatch(/staff/);
+  });
+
+  it('tolto dallo staff insieme a un altro prodotto: niente metà lavoro, torna tutto all\'AD', async () => {
+    grillettoTolto();
+    Object.assign(laFocaccia(), { status: 'draft', tolto_dallo_staff_at: '2026-12-01T10:00:00.000Z' });
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({
+      ...PROPOSTA,
+      messaggio: 'Fatto: la focaccia è di nuovo in vetrina e il pane costa 3 euro.',
+      prodotti: [
+        { product_id: FOCACCIA, cambia: { status: 'available' } },
+        { product_id: PANE, cambia: { price: 3 } },
+      ],
+    });
+    expect(r.status).toBe(400);
+    expect(laRichiesta().stato).toBe('da_fare');
+  });
+
+  it('la porta mostra all\'AD che il prodotto è tolto dallo staff, e che un servizio non ha disponibilità', async () => {
+    Object.assign(laFocaccia(), { status: 'draft', tolto_dallo_staff_at: '2026-12-01T10:00:00.000Z' });
+    Object.assign(tab('products').find((p) => p.id === PANE)!, { tipo: 'servizio' });
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const rr = (await dallAd()).corpo.data!.richieste as Array<{ prodotti: Array<{ product_id: string; stato: string; disponibilita: string }> }>;
+    expect(rr[0].prodotti.find((p) => p.product_id === FOCACCIA)!.stato).toMatch(/staff/);
+    expect(rr[0].prodotti.find((p) => p.product_id === PANE)!.disponibilita).toBe('servizio');
+  });
+
+  it('un servizio non prende una disponibilità', async () => {
+    Object.assign(laFocaccia(), { tipo: 'servizio', stock: null, name: 'Taglio donna' });
+    const o = await giro('C4', { stock: 5 });
+    expect(o.porta).toBe(400);
+    expect(String(o.portaMsg)).toMatch(/servizio/);
+  });
+
+  it('1,1 × 3 su un prodotto già a 3,30 non è un lavoro', async () => {
+    laFocaccia().price = 3.3;
+    const o = await giro('C3', { price: 1.1 * 3 });
+    expect(o.porta).toBe(400);
+    expect(String(o.portaMsg)).toMatch(/non cambia niente/);
+  });
+
+  it('prezzi veri a due decimali passano (4,10 · 19,99 · 0,29 su 0,30)', async () => {
+    expect((await giro('A13a', { price: 4.1 })).porta).toBe(200);
+    laFocaccia().price = 17;
+    expect((await giro('A13b', { price: 19.99 })).porta).toBe(200);
+    laFocaccia().price = 0.3;
+    expect((await giro('A13c', { price: 0.29 })).porta).toBe(200);
+  });
+
+  it('una bozza sulla sola radice «Alimentari» non va in vetrina', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: 'cat-alim', status: 'draft', attributes: DICH });
+    const o = await giro('A7', { status: 'available' });
+    expect(o.porta).toBe(400);
+    expect(String(o.portaMsg)).toMatch(/sottocategoria/);
+  });
+
+  it('un esaurito sulla sola radice «Alimentari» non torna in vetrina con «ne ho 5»', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: 'cat-alim', status: 'sold', stock: 0, attributes: DICH });
+    expect((await giro('A8', { stock: 5, status: 'available' })).porta).toBe(400);
+  });
+
+  it('già in vetrina sulla sola radice, il solo prezzo passa (nessun falso rosso)', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: 'cat-alim', status: 'available', attributes: DICH });
+    const o = await giro('A9', { price: 4 });
+    expect(o.porta).toBe(200);
+    expect(o.approva).toBe(200);
   });
 });

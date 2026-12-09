@@ -60,7 +60,7 @@ type Admin = ReturnType<typeof getAdminSupabase>;
 async function letturaPerIlConto(admin: Admin, sellerIds: string[], productIds: string[]) {
   const [prodotti, categorie, negozi] = await Promise.all([
     productIds.length
-      ? admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id`).in('id', productIds)
+      ? admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id, tipo, tolto_dallo_staff_at`).in('id', productIds)
       : Promise.resolve({ data: [], error: null }),
     admin.from('categories').select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari').order('name'),
     sellerIds.length
