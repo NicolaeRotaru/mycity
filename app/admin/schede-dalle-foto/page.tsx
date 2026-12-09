@@ -13,10 +13,23 @@ import { prezzoPer, type SchedaProposta } from '@/lib/products/schede-dalle-foto
  *
  * Nicola: «con la mia approvazione su ogni scheda, e l'approvazione è una pagina di una voce del menu dentro admin».
  * Qui arrivano le schede che l'AD ha scritto guardando le foto dei negozi. Per ognuna: le foto, il nome e il prezzo
- * scritti dal negozio, la proposta dell'AD e il suo eventuale dubbio. «Approva» mette la proposta nella bozza del
- * negozio (che resta bozza e riceve un avviso; descrizione e categoria già scritte dal negozio restano sue);
- * «Scarta» la lascia com'è, e il negozio riceve un avviso.
+ * scritti dal negozio, quello che «Approva» metterebbe davvero nella bozza e il dubbio dell'AD. L'anteprima la calcola
+ * il server con lo stesso conto dell'approvazione (cosaEntraDallaScheda): quello che il negozio ha già scritto lui
+ * resta suo, allergeni e dichiarazioni non entrano, le caratteristiche che la categoria non ha cadono. «Approva»
+ * scrive esattamente quello (il prodotto resta bozza e il negozio riceve un avviso); «Scarta» lascia la bozza com'è,
+ * e il negozio riceve un avviso.
  */
+
+type Anteprima = {
+  nome: string | null;
+  descrizione: string | null;
+  categoria: string | null;
+  paroleChiave: string[] | null;
+  caratteristiche: Record<string, string>;
+  tenuti: string[];
+  nonEntrano: string[];
+  nienteDaCambiare: boolean;
+};
 
 type Scheda = {
   id: string;
@@ -30,6 +43,7 @@ type Scheda = {
   descrizioneAttuale: string | null;
   giaScrittoDalNegozio: string[];
   proposta: SchedaProposta | null;
+  anteprima: Anteprima | null;
   categoria: string | null;
   nota: string | null;
   creataIl: string;
@@ -39,6 +53,16 @@ type Scheda = {
 type Risposta = { attiva: boolean; daScrivere: number; daApprovare: number; schede: Scheda[] };
 
 const CHIAVE = ['admin', 'schede-dalle-foto'] as const;
+
+/** Una riga dell'anteprima: quello che entra, oppure in grigio quello che resta com'è. */
+function Riga({ titolo, entra, resta }: { titolo: string; entra: string | null; resta: string }) {
+  return (
+    <div>
+      <dt className="text-xs font-semibold uppercase tracking-wide text-ink-500">{titolo}</dt>
+      {entra ? <dd className="whitespace-pre-line">{entra}</dd> : <dd className="whitespace-pre-line text-ink-500">{resta}</dd>}
+    </div>
+  );
+}
 
 async function leggi(): Promise<Risposta> {
   const r = await fetch('/api/admin/schede-dalle-foto', { cache: 'no-store' });
@@ -88,6 +112,8 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
   }
 
   const p = s.proposta;
+  const a = s.anteprima;
+  const tiene = (campo: string) => Boolean(a?.tenuti.includes(campo));
   return (
     <li className="rounded-xl border border-cream-200 bg-surface-0 p-4" data-testid="scheda-da-decidere">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -122,38 +148,38 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
         </p>
       )}
 
-      {p ? (
-        <dl className="mt-3 space-y-2 text-sm text-ink-800">
-          <div>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-ink-500">Nome</dt>
-            <dd>{p.name ?? `${s.nomeScritto} (resta quello del negozio)`}</dd>
-          </div>
-          <div>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-ink-500">Descrizione</dt>
-            <dd className="whitespace-pre-line">{p.description}</dd>
-            {s.descrizioneAttuale && (
-              <dd className="mt-1 whitespace-pre-line text-xs text-ink-600">Quella che c&apos;è adesso nella bozza: {s.descrizioneAttuale}</dd>
-            )}
-          </div>
-          <div>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-ink-500">Categoria</dt>
-            <dd>{s.categoria ?? `«${p.category_slug}» non trovata`}</dd>
-          </div>
-          {p.attributes && Object.keys(p.attributes).length > 0 && (
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-ink-500">Caratteristiche</dt>
-              <dd>{Object.entries(p.attributes).map(([k, v]) => `${k}: ${v}`).join(' · ')}</dd>
-            </div>
-          )}
-          {p.tags && p.tags.length > 0 && (
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-ink-500">Parole chiave</dt>
-              <dd>{p.tags.join(', ')}</dd>
-            </div>
-          )}
-        </dl>
-      ) : (
+      {!p ? (
         <p className="mt-3 text-sm text-rose-800">La proposta salvata non si legge: scartala, l&apos;AD la riscrive.</p>
+      ) : !a ? (
+        <p className="mt-3 text-sm text-rose-800">Il prodotto non c&apos;è più, o non è di questo negozio: scartala.</p>
+      ) : (
+        <div className="mt-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Cosa entra nella bozza con «Approva»</p>
+          {a.nienteDaCambiare ? (
+            <p className="mt-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="niente-da-cambiare">
+              Non cambia niente: il negozio ha già scritto lui quello che l&apos;AD proponeva. Scartala.
+            </p>
+          ) : (
+            <dl className="mt-1 space-y-2 text-sm text-ink-800">
+              <Riga titolo="Nome" entra={a.nome} resta={tiene('nome') ? `resta quello del negozio: «${s.nomeScritto}»` : `resta «${s.nomeScritto || 'senza nome'}»`} />
+              <Riga
+                titolo="Descrizione"
+                entra={a.descrizione}
+                resta={tiene('descrizione') ? `resta quella del negozio: ${s.descrizioneAttuale ?? ''}` : 'non cambia'}
+              />
+              <Riga titolo="Categoria" entra={a.categoria} resta={tiene('categoria') ? 'resta quella scelta dal negozio' : 'non cambia'} />
+              <Riga
+                titolo="Caratteristiche"
+                entra={Object.keys(a.caratteristiche).length > 0 ? Object.entries(a.caratteristiche).map(([k, v]) => `${k}: ${v}`).join(' · ') : null}
+                resta={a.tenuti.find((t) => t.startsWith('caratteristiche')) ? `${a.tenuti.find((t) => t.startsWith('caratteristiche'))} restano del negozio` : 'non cambiano'}
+              />
+              <Riga titolo="Parole chiave" entra={a.paroleChiave ? a.paroleChiave.join(', ') : null} resta={tiene('parole chiave') ? 'restano quelle del negozio' : 'non cambiano'} />
+            </dl>
+          )}
+          {a.nonEntrano.length > 0 && (
+            <p className="mt-2 text-xs text-ink-600" data-testid="non-entrano">Non entra: {a.nonEntrano.join(' · ')}</p>
+          )}
+        </div>
       )}
 
       {s.nota && (
@@ -166,7 +192,7 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={inCorso !== null || !p}
+          disabled={inCorso !== null || !p || !a || a.nienteDaCambiare}
           onClick={() => decidi('approva')}
           className="rounded-lg bg-primary-700 px-4 py-2 text-sm font-bold text-white hover:bg-primary-800 disabled:opacity-60"
         >
@@ -194,8 +220,9 @@ export default function SchedeDalleFoto() {
       <h1 className="font-serif text-2xl font-extrabold text-ink-900">Schede dalle foto</h1>
       <p className="mt-1 text-sm text-ink-600">
         I negozi mandano le foto di un prodotto con nome e prezzo; l&apos;AD scrive la scheda. Qui la leggi: «Approva» la mette nella bozza
-        del negozio, che la controlla, aggiunge allergeni e ingredienti e la pubblica. Descrizione e categoria già scritte dal negozio
-        restano sue. «Scarta» lascia la bozza com&apos;è. In tutti e due i casi il negozio riceve un avviso.
+        del negozio, che la controlla, aggiunge allergeni e ingredienti e la pubblica. Quello che il negozio ha già scritto lui nella
+        bozza resta suo: per ogni scheda vedi cosa entra davvero. «Scarta» lascia la bozza com&apos;è. In tutti e due i casi il negozio
+        riceve un avviso.
       </p>
       {error && (
         <div className="mt-4">

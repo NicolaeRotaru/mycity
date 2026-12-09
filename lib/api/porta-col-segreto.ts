@@ -40,7 +40,9 @@ export async function portaColSegreto(
   if (!arrivaInHttps(req)) return ApiErrors.forbidden('Solo https.');
   const rl = await rateLimitAsync({ key: `${opzioni.nome}:${getClientIp(req)}`, max: opzioni.max ?? 60, windowMs: opzioni.finestraMs ?? 10 * 60_000 });
   if (!rl.allowed) return ApiErrors.rateLimited(rl.retryAfterSec);
-  const presentato = req.headers.get(INTESTAZIONE_SEGRETO) ?? (opzioni.ancheInglese ? req.headers.get(INTESTAZIONE_SEGRETO_INGLESE) : null);
+  // Un'intestazione mandata vuota conta come non mandata: non deve nascondere l'altra (collaudo del 9/12).
+  const italiana = req.headers.get(INTESTAZIONE_SEGRETO)?.trim() || null;
+  const presentato = italiana ?? (opzioni.ancheInglese ? req.headers.get(INTESTAZIONE_SEGRETO_INGLESE) : null);
   if (!segretiCombaciano(presentato?.trim(), segreto)) return ApiErrors.unauthorized();
   return null;
 }

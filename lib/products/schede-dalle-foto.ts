@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CATEGORY_ATTRIBUTES, type AttributeField } from '@/lib/category-attributes';
 import {
+  chiaveCampo,
   eCampoDichiarativo,
   MAX_DESCRIZIONE_PRODOTTO,
   MAX_NOME_PRODOTTO,
@@ -121,11 +122,25 @@ export function patchDallaProposta(p: SchedaProposta): AiProductPatch {
   if (p.name) patch.name = p.name;
   if (p.subcategory_name) patch.subcategory_name = p.subcategory_name;
   if (p.tags) patch.tags = p.tags;
-  if (p.attributes) {
-    const senzaDichiarazioni = Object.fromEntries(Object.entries(p.attributes).filter(([k]) => !eCampoDichiarativo(k)));
-    if (Object.keys(senzaDichiarazioni).length > 0) patch.attributes = senzaDichiarazioni;
-  }
+  const caratteristiche = caratteristicheDellaProposta(p);
+  if (Object.keys(caratteristiche).length > 0) patch.attributes = caratteristiche;
   return patch;
+}
+
+/**
+ * Le caratteristiche proposte con la chiave scritta come la scrive il sito («Peso», « peso » → «peso»), senza
+ * dichiarazioni. Si normalizza QUI, una volta sola, perché il confronto col lavoro del negozio, la pagina di Admin e
+ * `resolveAiPatch` vedano la stessa chiave (collaudo del 9/12: con «Peso» l'approvazione scriveva sopra il peso del
+ * negozio, perché il filtro guardava «Peso» e la scrittura «peso»).
+ */
+export function caratteristicheDellaProposta(p: Pick<SchedaProposta, 'attributes'>): Record<string, string> {
+  const fuori: Record<string, string> = {};
+  for (const [k, v] of Object.entries(p.attributes ?? {})) {
+    if (eCampoDichiarativo(k)) continue;
+    const chiave = chiaveCampo(k);
+    if (chiave && !(chiave in fuori)) fuori[chiave] = v;
+  }
+  return fuori;
 }
 
 type CampoPerLAd = { key: string; label: string; type: AttributeField['type']; options?: string[] };
@@ -176,7 +191,7 @@ const testo = (v: unknown) => (typeof v === 'string' ? v.trim() : v == null ? ''
 const lista = (v: unknown) => JSON.stringify(Array.isArray(v) ? v.map(testo) : []);
 const voci = (v: unknown): Record<string, string> =>
   v && typeof v === 'object' && !Array.isArray(v)
-    ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, testo(x)]))
+    ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [chiaveCampo(k), testo(x)]))
     : {};
 
 /**
@@ -219,8 +234,11 @@ export function propostaSenzaIlLavoroDelNegozio(
   if (cambiato.categoria && 'category_slug' in fuori) { delete fuori.category_slug; delete fuori.subcategory_name; tenuti.push('categoria'); }
   if (cambiato.paroleChiave && 'tags' in fuori) { delete fuori.tags; tenuti.push('parole chiave'); }
   if (fuori.attributes && cambiato.caratteristiche.length > 0) {
-    const restano = Object.fromEntries(Object.entries(fuori.attributes).filter(([k]) => !cambiato.caratteristiche.includes(k)));
-    const tolte = Object.keys(fuori.attributes).filter((k) => cambiato.caratteristiche.includes(k));
+    // Le chiavi arrivano già normalizzate da `patchDallaProposta`; si rinormalizza lo stesso, per chi chiamasse
+    // questa funzione con una proposta scritta a mano.
+    const delNegozio = (k: string) => cambiato.caratteristiche.includes(chiaveCampo(k));
+    const restano = Object.fromEntries(Object.entries(fuori.attributes).filter(([k]) => !delNegozio(k)));
+    const tolte = Object.keys(fuori.attributes).filter(delNegozio);
     if (tolte.length > 0) tenuti.push(`caratteristiche (${tolte.join(', ')})`);
     if (Object.keys(restano).length > 0) fuori.attributes = restano;
     else delete fuori.attributes;

@@ -9,7 +9,7 @@
 --     /seller/products/dalle-foto. Nasce una BOZZA in `products` (status 'draft',
 --     non si vede in vetrina) e una riga qui, stato 'da_scrivere';
 --  2. l'AD legge le righe 'da_scrivere', guarda le foto e scrive una PROPOSTA di
---     scheda (titolo, descrizione, categoria, unità, parole chiave). La riga passa
+--     scheda (titolo, descrizione, categoria, parole chiave). La riga passa
 --     a 'in_attesa'. L'AD non scrive mai prezzo, unità, stato, allergeni o ingredienti;
 --  3. Nicola apre Admin → Schede dalle foto e, scheda per scheda, approva o scarta.
 --     Approvata: la proposta va sulla bozza del negozio, che resta bozza, ma solo nei
@@ -50,6 +50,10 @@ CREATE TABLE IF NOT EXISTS public.schede_dalle_foto (
   decisa_da uuid REFERENCES public.profiles(id) ON DELETE SET NULL
 );
 
+-- Rieseguibile anche su una tabella nata da una versione precedente di questo file,
+-- quella senza la fotografia della bozza: la colonna si aggiunge se manca.
+ALTER TABLE public.schede_dalle_foto ADD COLUMN IF NOT EXISTS bozza_iniziale jsonb;
+
 ALTER TABLE public.schede_dalle_foto DROP CONSTRAINT IF EXISTS schede_dalle_foto_stato_ammesso;
 ALTER TABLE public.schede_dalle_foto
   ADD CONSTRAINT schede_dalle_foto_stato_ammesso
@@ -72,6 +76,11 @@ CREATE INDEX IF NOT EXISTS schede_dalle_foto_per_stato
 CREATE INDEX IF NOT EXISTS schede_dalle_foto_per_negozio
   ON public.schede_dalle_foto (seller_id, creata_il DESC);
 
+-- Quando si cancella un prodotto, il database cerca TUTTE le sue schede (anche quelle già
+-- decise) per cancellarle con lui: l'indice unico qui sopra copre solo quelle aperte.
+CREATE INDEX IF NOT EXISTS schede_dalle_foto_per_prodotto
+  ON public.schede_dalle_foto (product_id);
+
 -- Ogni chiave esterna ha il suo indice (regola di casa, tests/sql/rls/14): chi ha deciso la scheda.
 CREATE INDEX IF NOT EXISTS schede_dalle_foto_decisa_da
   ON public.schede_dalle_foto (decisa_da);
@@ -88,7 +97,7 @@ COMMENT ON COLUMN public.schede_dalle_foto.stato IS
 COMMENT ON COLUMN public.schede_dalle_foto.bozza_iniziale IS
   'Com''era la bozza quando sono arrivate le foto (name, description, category_id, tags, attributes): all''approvazione entrano solo i campi che il negozio non ha toccato.';
 COMMENT ON COLUMN public.schede_dalle_foto.proposta IS
-  'La scheda proposta dall''AD: name, description, category_slug, subcategory_name, unit, tags, attributes. Mai prezzo, stato, allergeni, ingredienti.';
+  'La scheda proposta dall''AD: name, description, category_slug, subcategory_name, tags, attributes. Mai prezzo, unità, stato, allergeni, ingredienti.';
 
 -- Il sito vede subito la tabella nuova, senza aspettare che lo schema si ricarichi da solo.
 NOTIFY pgrst, 'reload schema';

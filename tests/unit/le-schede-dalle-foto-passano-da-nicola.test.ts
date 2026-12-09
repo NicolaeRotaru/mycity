@@ -36,7 +36,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *  · «approva» su una bozza dove il negozio ha cambiato qualcosa dopo le foto (nome, descrizione, categoria,
  *    parole chiave, una caratteristica) → restano le sue, entra il resto; se ha cambiato tutto → 400 e la scheda
  *    torna in attesa; una scheda senza fotografia di partenza tiene almeno descrizione e categoria già scritte;
- *  · il negozio pubblica proprio fra la lettura e la scrittura → 409 e la scheda torna in attesa;
+ *  · le chiavi delle caratteristiche scritte come le scrive un modello («Peso», « confezione») → si leggono come
+ *    quelle del sito: le caratteristiche del negozio restano sue, e la pagina lo mostra prima del clic con lo
+ *    stesso conto dell'approvazione (anteprima);
+ *  · il negozio pubblica, o salva nome, descrizione o categoria, proprio fra la lettura e la scrittura → 409 e la
+ *    scheda torna in attesa;
  *  · un prodotto di un altro negozio → 404; approvarne una non tocca le altre;
  *  · «scarta» → la scheda è «scartata», la bozza resta com'è, il negozio riceve un avviso;
  *  · due «approva» di fila → il secondo 409 e la bozza si aggiorna una volta sola;
@@ -128,6 +132,7 @@ function client() {
         update(v: Riga) { operazione = 'update'; valori = v; return q; },
         eq(col: string, val: unknown) { filtri = [...filtri, (r) => r[col] === val]; return q; },
         in(col: string, vals: unknown[]) { filtri = [...filtri, (r) => vals.includes(r[col])]; return q; },
+        is(col: string, val: null) { filtri = [...filtri, (r) => (val === null ? r[col] == null : r[col] === val)]; return q; },
         order() { return q; },
         limit(n: number) { tetto = n; return q; },
         single() {
@@ -291,6 +296,9 @@ describe('la porta dell AD', () => {
     const conProxy = (segreto: string) => chiama(porta.GET, '/api/agenzia/schede-dalle-foto', undefined, { 'x-mycity-secret': segreto });
     expect((await conProxy(SEGRETO)).status).toBe(200);
     expect((await conProxy('sbagliato')).status).toBe(401);
+    // Un x-mycity-segreto mandato vuoto conta come non mandato: non nasconde quello giusto del proxy.
+    const conVuoto = await chiama(porta.GET, '/api/agenzia/schede-dalle-foto', undefined, { 'x-mycity-segreto': '', 'x-mycity-secret': SEGRETO });
+    expect(conVuoto.status).toBe(200);
   });
 
   it('le altre porte, che non lo chiedono, x-mycity-secret non lo guardano', async () => {
@@ -400,8 +408,39 @@ describe('Nicola approva o scarta', () => {
       id: SCHEDA, negozio: 'Pane Quotidiano', nomeScritto: 'Torta di mele', prezzo: 3.5, unita: 'pezzo', foto: [FOTO, FOTO2],
       categoria: 'Alimentari › Dolci', giaScrittoDalNegozio: [],
     });
-    // Allergeni e «bio» non entrano mai: Nicola non li vede come se entrassero.
-    expect((r.corpo.data?.schede?.[0] as Riga).proposta).toEqual({ ...PROPOSTA, attributes: { confezione: 'Scatola' } });
+    // L'anteprima è quello che «Approva» scriverebbe: allergeni e «bio» non ci sono, Nicola non li vede come se
+    // entrassero.
+    expect((r.corpo.data?.schede?.[0] as Riga).anteprima).toMatchObject({
+      nome: PROPOSTA.name,
+      descrizione: PROPOSTA.description,
+      categoria: 'Alimentari › Dolci',
+      paroleChiave: ['torta', 'mele'],
+      caratteristiche: { confezione: 'Scatola' },
+      tenuti: [],
+      nienteDaCambiare: false,
+    });
+  });
+
+  it('l anteprima e l approvazione fanno lo stesso conto, anche con le chiavi scritte «Peso»', async () => {
+    bozzaConScheda('in_attesa', { proposta: { ...PROPOSTA, attributes: { Peso: '500 g', ' Confezione ': 'Scatola', Marca: 'Forno Rossi' } } });
+    stato.tabelle.products[0].attributes = { peso: '1 kg' };
+    const g = await chiama(pannello.GET, '/api/admin/schede-dalle-foto');
+    const anteprima = (g.corpo.data?.schede?.[0] as Riga).anteprima as Riga;
+    expect(anteprima.caratteristiche).toEqual({ confezione: 'Scatola', marca: 'Forno Rossi' });
+    expect(anteprima.tenuti).toEqual(['caratteristiche (peso)']);
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+    expect(stato.tabelle.products[0].attributes).toEqual({ peso: '1 kg', confezione: 'Scatola', marca: 'Forno Rossi' });
+    expect(r.corpo.data?.tenuti).toEqual(anteprima.tenuti);
+  });
+
+  it('se il negozio ha già scritto tutto, la pagina lo dice prima del clic', async () => {
+    bozzaConScheda('in_attesa');
+    Object.assign(stato.tabelle.products[0], {
+      name: 'Torta della nonna', description: 'Mia.', category_id: 'cat-alimentari', tags: ['mia'], attributes: { confezione: 'Vassoio' },
+    });
+    const g = await chiama(pannello.GET, '/api/admin/schede-dalle-foto');
+    expect((g.corpo.data?.schede?.[0] as Riga).anteprima).toMatchObject({ nienteDaCambiare: true });
   });
 
   it('vede cosa ha già scritto il negozio, che «Approva» lascerà com è', async () => {
@@ -466,6 +505,37 @@ describe('Nicola approva o scarta', () => {
     });
     expect((stato.tabelle.products[0].attributes as Riga).confezione).toBe('Vassoio');
     expect(r.corpo.data?.tenuti).toEqual(['nome', 'caratteristiche (confezione)']);
+  });
+
+  it.each([
+    ['con la maiuscola', { Peso: '500 g', Confezione: 'Scatola' }],
+    ['con gli spazi', { ' peso ': '500 g', ' confezione': 'Scatola' }],
+  ])('l AD scrive le chiavi %s: le caratteristiche del negozio restano sue', async (_caso, attributi) => {
+    bozzaConScheda('in_attesa', { proposta: { ...PROPOSTA, attributes: attributi } });
+    stato.tabelle.products[0].attributes = { peso: '1 kg', confezione: 'Barattolo' };
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+    expect(stato.tabelle.products[0].attributes).toEqual({ peso: '1 kg', confezione: 'Barattolo' });
+    expect(r.corpo.data?.tenuti).toEqual(['caratteristiche (peso, confezione)']);
+  });
+
+  it('il negozio cambia una sola caratteristica: le altre dell AD entrano lo stesso', async () => {
+    bozzaConScheda('in_attesa', { proposta: { ...PROPOSTA, attributes: { peso: '500 g', confezione: 'Scatola', marca: 'Forno Rossi' } } });
+    stato.tabelle.products[0].attributes = { peso: '1 kg' };
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+    expect(stato.tabelle.products[0].attributes).toEqual({ peso: '1 kg', confezione: 'Scatola', marca: 'Forno Rossi' });
+    expect(r.corpo.data?.tenuti).toEqual(['caratteristiche (peso)']);
+  });
+
+  it('se il negozio salva la descrizione proprio mentre Nicola approva, la sua resta e la scheda torna in attesa', async () => {
+    bozzaConScheda('in_attesa');
+    stato.primaDiScrivere.products = () => { stato.tabelle.products[0].description = 'Scritta adesso dal negozio.'; };
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status).toBe(409);
+    expect(stato.tabelle.products[0]).toMatchObject({ description: 'Scritta adesso dal negozio.', name: 'Torta di mele', category_id: null });
+    expect(stato.tabelle.schede_dalle_foto[0]).toMatchObject({ stato: 'in_attesa', decisa_da: null });
+    expect(stato.tabelle.notifications).toHaveLength(0);
   });
 
   it('se il negozio ha già scritto tutto, «approva» non cambia niente e la scheda torna in attesa', async () => {

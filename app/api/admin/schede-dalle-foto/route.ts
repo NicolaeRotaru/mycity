@@ -6,20 +6,19 @@ import { writeAudit } from '@/lib/audit';
 import { logger } from '@/lib/logger';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
-import { eCampoDichiarativo, messaggioDichiarazioniProtette, resolveAiPatch, type CategoryRow } from '@/lib/products/aiPatch';
+import { messaggioDichiarazioniProtette, type CategoryRow } from '@/lib/products/aiPatch';
 import { PRODUCT_SNAPSHOT_COLS, type ProductRow } from '@/lib/products/aiSnapshot';
 import { daCompletareDopoLaModifica, erroreDiSalvataggio, messaggioDaCompletare } from '@/lib/products/prontoPerLaVendita';
 import { tracciaDellaModifica } from '@/lib/products/salvataggio-tracciato';
 import {
   cambiatoDalNegozio,
+  caratteristicheDellaProposta,
   DecisioneDiNicola,
   nomeDelNegozio,
-  patchDallaProposta,
-  propostaSenzaIlLavoroDelNegozio,
   SchedaProposta,
   type BozzaIniziale,
 } from '@/lib/products/schede-dalle-foto';
-import { fotoDelProdotto } from '@/lib/products/schede-dalle-foto-server';
+import { cosaEntraDallaScheda, fotoDelProdotto } from '@/lib/products/schede-dalle-foto-server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -79,12 +78,12 @@ export const GET = withAdminAuth(async (): Promise<NextResponse> => {
 
   const [prodotti, negozi, categorie] = await Promise.all([
     idProdotti.length
-      ? admin.from('products').select('id, name, description, price, unit, images, status, category_id, tags, attributes').in('id', idProdotti)
+      ? admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id`).in('id', idProdotti)
       : Promise.resolve({ data: [], error: null }),
     idNegozi.length
       ? admin.from('profiles').select('id, store_name, full_name').in('id', idNegozi)
       : Promise.resolve({ data: [], error: null }),
-    admin.from('categories').select('id, name, slug, parent_id'),
+    admin.from('categories').select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari'),
   ]);
   if (prodotti.error || negozi.error || categorie.error) {
     logger.error('[admin-schede-dalle-foto] dettagli non letti', {
@@ -92,7 +91,7 @@ export const GET = withAdminAuth(async (): Promise<NextResponse> => {
     });
     return ApiErrors.unavailable('Non riesco a leggere le schede adesso. Riprova fra poco.');
   }
-  type Prodotto = BozzaIniziale & { id: string; price: number | null; unit: string | null; images: unknown; status: string | null };
+  type Prodotto = ProductRow & { seller_id: string };
   type Negozio = { id: string; store_name: string | null; full_name: string | null };
   const perProdotto = new Map(((prodotti.data ?? []) as Prodotto[]).map((p) => [p.id, p]));
   const perNegozio = new Map(((negozi.data ?? []) as Negozio[]).map((n) => [n.id, n]));
@@ -106,10 +105,18 @@ export const GET = withAdminAuth(async (): Promise<NextResponse> => {
     return figlia ? `${radice.name} › ${figlia.name}` : radice.name;
   };
 
+  /** «Alimentari › Dolci» per una categoria già scelta (per id). */
+  const categoriaPerId = (id: unknown): string | null => {
+    const c = tutte.find((x) => x.id === id);
+    if (!c) return null;
+    const padre = c.parent_id ? tutte.find((x) => x.id === c.parent_id) : undefined;
+    return padre ? `${padre.name} › ${c.name}` : c.name;
+  };
+
   /** Quello che il negozio ha già scritto lui e che «Approva» lascerà com'è. */
   const giaScritto = (r: RigaInAttesa, p: Prodotto | undefined): string[] => {
     if (!p) return [];
-    const c = cambiatoDalNegozio(r.bozza_iniziale, p);
+    const c = cambiatoDalNegozio(r.bozza_iniziale, p as unknown as BozzaIniziale);
     return [
       ...(c.nome ? ['nome'] : []),
       ...(c.descrizione ? ['descrizione'] : []),
@@ -122,13 +129,25 @@ export const GET = withAdminAuth(async (): Promise<NextResponse> => {
   const schede = righe.map((r) => {
     const prodotto = perProdotto.get(r.product_id);
     const letta = SchedaProposta.safeParse(r.proposta);
-    // Allergeni, ingredienti e le altre dichiarazioni non entrano mai: non si mostrano come se entrassero.
-    const proposta = letta.success
+    // Quello che «Approva» scriverebbe adesso, calcolato come lo calcola l'approvazione: allergeni e dichiarazioni
+    // non entrano, i campi del negozio restano suoi, le caratteristiche che la categoria non ha cadono.
+    const esito =
+      letta.success && prodotto && prodotto.seller_id === r.seller_id
+        ? cosaEntraDallaScheda({ proposta: letta.data, bozzaIniziale: r.bozza_iniziale, attuale: prodotto, categorie: tutte })
+        : null;
+    const anteprima = esito
       ? {
-          ...letta.data,
-          attributes: letta.data.attributes
-            ? Object.fromEntries(Object.entries(letta.data.attributes).filter(([k]) => !eCampoDichiarativo(k)))
-            : undefined,
+          nome: typeof esito.update.name === 'string' ? esito.update.name : null,
+          descrizione: typeof esito.update.description === 'string' ? esito.update.description : null,
+          categoria: 'category_id' in esito.update ? categoriaPerId(esito.update.category_id) : null,
+          paroleChiave: Array.isArray(esito.update.tags) ? (esito.update.tags as unknown[]).map(String) : null,
+          caratteristiche: esito.caratteristiche,
+          tenuti: esito.tenuti,
+          nonEntrano: [
+            ...(esito.protetti.length > 0 ? [messaggioDichiarazioniProtette(esito.protetti)] : []),
+            ...esito.rifiutati.map((x) => x.motivo),
+          ],
+          nienteDaCambiare: Object.keys(esito.update).length === 0,
         }
       : null;
     return {
@@ -142,7 +161,10 @@ export const GET = withAdminAuth(async (): Promise<NextResponse> => {
       foto: fotoDelProdotto(prodotto?.images),
       descrizioneAttuale: typeof prodotto?.description === 'string' && prodotto.description.trim() ? prodotto.description : null,
       giaScrittoDalNegozio: giaScritto(r, prodotto),
-      proposta,
+      // La proposta com'è letta dall'approvazione: chiavi normalizzate, dichiarazioni fuori. Non si mostrano come se
+      // entrassero; quello che entra davvero è nell'anteprima.
+      proposta: letta.success ? { ...letta.data, attributes: caratteristicheDellaProposta(letta.data) } : null,
+      anteprima,
       categoria: letta.success ? categoriaLeggibile(letta.data) : null,
       nota: r.nota,
       creataIl: r.creata_il,
@@ -254,25 +276,14 @@ export const POST = withAdminAuthRateLimit(
     }
 
     const categorie = (categorieLette ?? []) as CategoryRow[];
-    // Quello che il negozio ha cambiato lui dopo aver mandato le foto resta suo: la scheda riempie il resto.
-    const { patch, tenuti } = propostaSenzaIlLavoroDelNegozio(
-      patchDallaProposta(proposta.data),
-      cambiatoDalNegozio(scheda.bozza_iniziale, attuale as unknown as BozzaIniziale),
-    );
-    const { update, changed, protetti, rifiutati } = resolveAiPatch({
-      patch,
-      current: {
-        attributes: attuale.attributes ?? null,
-        category_id: attuale.category_id,
-        has_variants: attuale.has_variants,
-        price: attuale.price,
-      },
-      categories: categorie,
+    // Lo stesso calcolo che la pagina ha mostrato a Nicola: quello che il negozio ha cambiato lui dopo aver mandato
+    // le foto resta suo, la scheda riempie il resto; prezzo, unità, stato e dichiarazioni non entrano.
+    const { update, changed, protetti, rifiutati, tenuti } = cosaEntraDallaScheda({
+      proposta: proposta.data,
+      bozzaIniziale: scheda.bozza_iniziale,
+      attuale,
+      categorie,
     });
-    // Il prezzo non arriva mai dalla scheda; lo stato nemmeno. Se un giorno resolveAiPatch li lasciasse passare,
-    // qui si fermano lo stesso.
-    delete (update as Record<string, unknown>).price;
-    delete (update as Record<string, unknown>).status;
 
     if (Object.keys(update).length === 0) {
       await rimettiInAttesa('niente-da-applicare');
@@ -292,18 +303,24 @@ export const POST = withAdminAuthRateLimit(
       return ApiErrors.invalidRequest(messaggioDaCompletare(mancanti, categoriaNuova));
     }
 
-    const { data: aggiornato, error: erroreAggiornamento } = await admin
+    // Si scrive solo se la bozza è ancora come l'abbiamo letta: ancora bozza, e nome, descrizione e categoria che
+    // stiamo per scrivere ancora quelli di un attimo fa. Se il negozio li salva proprio adesso, non si scrive sopra.
+    let scrittura = admin
       .from('products')
       .update(update)
       .eq('id', scheda.product_id)
       .eq('seller_id', scheda.seller_id)
-      .eq('status', 'draft')
-      .select('id')
-      .maybeSingle();
+      .eq('status', 'draft');
+    for (const campo of ['name', 'description', 'category_id'] as const) {
+      if (!(campo in update)) continue;
+      const letto = attuale[campo];
+      scrittura = letto === null || letto === undefined ? scrittura.is(campo, null) : scrittura.eq(campo, letto);
+    }
+    const { data: aggiornato, error: erroreAggiornamento } = await scrittura.select('id').maybeSingle();
     if (!erroreAggiornamento && !aggiornato) {
-      // Fra la lettura e la scrittura il negozio ha pubblicato o nascosto il prodotto: niente sopra il suo lavoro.
-      await rimettiInAttesa('pubblicato-nel-frattempo');
-      return ApiErrors.conflict('Il negozio ha appena pubblicato o nascosto questo prodotto: la scheda non si applica sopra il suo lavoro. Scartala.');
+      // Fra la lettura e la scrittura il negozio ha pubblicato, nascosto o modificato il prodotto.
+      await rimettiInAttesa('cambiato-nel-frattempo');
+      return ApiErrors.conflict('Il negozio ha appena modificato, pubblicato o nascosto questo prodotto: la scheda non si applica sopra il suo lavoro. Ricarica la pagina e guarda di nuovo.');
     }
     if (erroreAggiornamento) {
       await rimettiInAttesa('aggiornamento');
