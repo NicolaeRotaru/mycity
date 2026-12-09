@@ -254,7 +254,7 @@ export const POST = withAdminAuthRateLimit(
     const cambiati = cambiatoNelFrattempo(piano, riga.prima, lettura.prodotti, descrizione);
     if (cambiati.length > 0) {
       await rimettiInAttesa('cambiato-nel-frattempo');
-      return ApiErrors.conflict(`Il negozio ha cambiato lui, dopo la proposta: ${cambiati.join(', ')}. Il lavoro non si scrive sopra: rimandalo all'AD.`);
+      return ApiErrors.conflict(`Dopo la proposta è cambiato qualcosa (dal negozio, da un ordine o da un'altra richiesta): ${cambiati.join(', ')}. Il lavoro non si scrive sopra: rimandalo all'AD.`);
     }
 
     // La scrittura: prodotto per prodotto, e solo se le colonne sono ancora come le abbiamo lette un attimo fa.

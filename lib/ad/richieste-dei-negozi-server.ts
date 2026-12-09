@@ -2,7 +2,7 @@ import { formatPrice } from '@/lib/format';
 import { messaggioDichiarazioniProtette, resolveAiPatch, type CategoryRow } from '@/lib/products/aiPatch';
 import type { ProductRow } from '@/lib/products/aiSnapshot';
 import { daCompletareDopoLaModifica, messaggioDaCompletare } from '@/lib/products/prontoPerLaVendita';
-import { corto, type PropostaSalvata } from '@/lib/ad/richieste-dei-negozi';
+import { corto, type CambioDelProdotto, type PropostaSalvata } from '@/lib/ad/richieste-dei-negozi';
 
 /**
  * IL LAVORO DELL'AD, CALCOLATO UNA VOLTA SOLA — 9/12/2026 (lib/ad/richieste-dei-negozi.ts).
@@ -83,6 +83,20 @@ export function stessoValore(a: unknown, b: unknown): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
 
+/** Il campo che l'AD può chiedere → la colonna di products che lo porta (come lo legge resolveAiPatch). */
+const COLONNA_DEL_CAMPO: Record<keyof CambioDelProdotto, string> = {
+  name: 'name',
+  description: 'description',
+  price: 'price',
+  unit: 'unit',
+  stock: 'stock',
+  unlimited_stock: 'stock',
+  category_slug: 'category_id',
+  subcategory_name: 'category_id',
+  tags: 'tags',
+  status: 'status',
+};
+
 export function pianoDelLavoro(opts: {
   proposta: PropostaSalvata;
   sellerId: string;
@@ -106,6 +120,21 @@ export function pianoDelLavoro(opts: {
       ...(protetti.length > 0 ? [messaggioDichiarazioniProtette(protetti)] : []),
       ...rifiutati.map((r) => r.motivo),
     ];
+    // Ogni campo chiesto deve arrivare in una colonna, o diventare un problema: resolveAiPatch certi campi li scarta
+    // da sé senza dirlo (la disponibilità di un prodotto a varianti, la sottocategoria senza la sua categoria). Se
+    // passassero zitti, Nicola vedrebbe solo il resto e il negozio leggerebbe «fatto» anche per quello che non entra.
+    for (const campo of Object.keys(cambia) as Array<keyof typeof cambia>) {
+      if (cambia[campo] === undefined) continue;
+      const colonna = COLONNA_DEL_CAMPO[campo];
+      if (colonna in tutto || rifiutati.some((r) => r.campo === colonna)) continue;
+      const motivo =
+        colonna === 'stock' && attuale.has_variants
+          ? 'ha le varianti: la disponibilità si cambia variante per variante, dal modulo del prodotto'
+          : campo === 'subcategory_name' && !cambia.category_slug
+            ? 'la sottocategoria va mandata insieme alla sua categoria principale (category_slug)'
+            : `«${etichetta(colonna)}» non entrerebbe così`;
+      if (!problemi.includes(motivo)) problemi.push(motivo);
+    }
     // Solo quello che cambia davvero: «metti 3,50» su un prodotto già a 3,50 non è un lavoro da approvare.
     const update: Record<string, unknown> = {};
     const cambi: CambioLeggibile[] = [];
@@ -115,11 +144,7 @@ export function pianoDelLavoro(opts: {
       update[colonna] = dopo;
       cambi.push({ campo: etichetta(colonna), prima: valoreLeggibile(colonna, prima, categorie), dopo: valoreLeggibile(colonna, dopo, categorie) });
     }
-    if (cambi.length === 0 && problemi.length === 0) {
-      problemi.push(attuale.has_variants && (cambia.stock !== undefined || cambia.unlimited_stock)
-        ? 'ha le varianti: la disponibilità si cambia variante per variante, dal modulo del prodotto'
-        : 'la modifica non cambia niente: il prodotto è già così');
-    }
+    if (cambi.length === 0 && problemi.length === 0) problemi.push('la modifica non cambia niente: il prodotto è già così');
     if (cambi.length > 0) {
       const { mancanti, categoriaNuova } = daCompletareDopoLaModifica({ prima: attuale, update, categories: categorie });
       if (mancanti.length > 0) problemi.push(messaggioDaCompletare(mancanti, categoriaNuova));

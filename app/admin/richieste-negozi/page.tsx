@@ -155,7 +155,7 @@ function RichiestaDaDecidere({ r }: { r: Richiesta }) {
           )}
           {r.cambiatoNelFrattempo.length > 0 && (
             <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="cambiato-nel-frattempo">
-              Il negozio ha cambiato lui, dopo la proposta: {r.cambiatoNelFrattempo.join(', ')}. Il lavoro non si scrive sopra: rimandalo all&apos;AD.
+              Dopo la proposta è cambiato qualcosa (dal negozio, da un ordine o da un&apos;altra richiesta): {r.cambiatoNelFrattempo.join(', ')}. Il lavoro non si scrive sopra: rimandalo all&apos;AD.
             </p>
           )}
         </div>

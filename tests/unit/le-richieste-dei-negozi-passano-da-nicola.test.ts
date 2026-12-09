@@ -437,3 +437,155 @@ describe('Nicola decide', () => {
     expect(tab('notifications')[0].body).toBe(messaggio);
   });
 });
+
+const R2 = '99999999-2222-4333-8444-666666666666';
+
+describe('ogni campo chiesto entra, o il lavoro torna all\'AD', () => {
+  it('prodotto a varianti con prezzo e disponibilità insieme: 400, non «fatto» per metà', async () => {
+    laFocaccia().has_variants = true;
+    stato.tabelle.richieste_negozi = [richiesta({ testo: 'Focaccia a 4 euro e ne ho 5' })];
+    const r = await dallAd({ ...PROPOSTA, messaggio: 'Fatto: focaccia a 4 euro e 5 pezzi disponibili.', prodotti: [{ product_id: FOCACCIA, cambia: { price: 4, stock: 5 } }] });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toMatch(/varianti/);
+    expect(laRichiesta().stato).toBe('da_fare');
+  });
+
+  it('sottocategoria senza la sua categoria, insieme al prezzo: 400 col motivo', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 4, subcategory_name: 'Focacce' } }] });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toMatch(/categoria principale/);
+    expect(laRichiesta().stato).toBe('da_fare');
+  });
+
+  it('un campo già uguale accanto a uno che cambia non è un problema', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 4, name: laFocaccia().name as string } }] });
+    expect(r.status).toBe(200);
+  });
+
+  it('i numeri dei 30 giorni non contano un pagamento fallito, come la pagella', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    stato.tabelle.orders = [
+      { id: 'o-1', seller_id: 'negozio-1', total_price: 10, delivery_status: 'DELIVERED', payment_status: 'PAID', created_at: new Date().toISOString() },
+      { id: 'o-2', seller_id: 'negozio-1', total_price: 50, delivery_status: null, payment_status: 'FAILED', created_at: new Date().toISOString() },
+    ];
+    const rr = (await dallAd()).corpo.data!.richieste as Array<{ numeri_ultimi_30_giorni: { ordini: number; consegnati: number } }>;
+    expect(rr[0].numeri_ultimi_30_giorni).toMatchObject({ ordini: 1, consegnati: 1 });
+  });
+});
+
+describe('i casi del collaudo: ogni barriera ha la sua prova', () => {
+  it('K7 prodotto di un altro negozio DENTRO la banda: la porta lo rifiuta', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: ALTRUI, cambia: { price: 3.6 } }] });
+    expect(r.status).toBe(400);
+    expect(laRichiesta().stato).toBe('da_fare');
+  });
+
+  it('K78 proposta salvata su un prodotto di un altro negozio: «approva» non lo scrive', async () => {
+    stato.tabelle.richieste_negozi = [inAttesa({ proposta: { riassunto: 'x x x', messaggio: 'y y y', prodotti: [{ product_id: ALTRUI, cambia: { price: 3.6 } }] }, prima: { prodotti: { [ALTRUI]: { price: 3.5 } } } })];
+    await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(tab('products').find((p) => p.id === ALTRUI)!.price).toBe(3.5);
+  });
+
+  it('K10 il prezzo pieno barrato (anche null, «togli lo sconto») non passa', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    laFocaccia().compare_at_price = 5;
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 4, compare_at_price: null } }] });
+    expect(r.status).toBe(400);
+  });
+
+  it('K11 una caratteristica qualsiasi non è un campo dell\'AD (insieme al prezzo)', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 4, attributes: { allergeni: 'glutine' } } }] });
+    expect(r.status).toBe(400);
+  });
+
+  it('K16 «available» su un prodotto senza foto torna all\'AD', async () => {
+    laFocaccia().status = 'draft';
+    laFocaccia().images = [];
+    stato.tabelle.richieste_negozi = [richiesta()];
+    expect((await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { status: 'available' } }] })).status).toBe(400);
+  });
+
+  it('K18 il negozio toglie la foto dopo la proposta «available»: approva non lo mette in vetrina', async () => {
+    laFocaccia().status = 'draft';
+    stato.tabelle.richieste_negozi = [richiesta()];
+    expect((await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { status: 'available' } }] })).status).toBe(200);
+    laFocaccia().images = [];
+    const a = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(a.status).toBe(400);
+    expect(laFocaccia().status).toBe('draft');
+    expect(laRichiesta().stato).toBe('in_attesa');
+  });
+
+  it('K19 due giri dell\'AD in corsa sulla stessa richiesta: il secondo non riscrive la proposta', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    stato.primaDiScrivere.richieste_negozi = () => { Object.assign(laRichiesta(), { stato: 'in_attesa', proposta: { riassunto: 'primo giro', messaggio: 'm m m', prodotti: [] } }); };
+    const r = await dallAd(PROPOSTA);
+    expect(r.status).toBe(409);
+    expect((laRichiesta().proposta as { riassunto: string }).riassunto).toBe('primo giro');
+  });
+
+  it('K21 campo uguale alla proposta quando l\'AD propone, cambiato dal negozio dopo: non si scrive sopra', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    expect((await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 4, name: 'Focaccia' } }] })).status).toBe(200);
+    laFocaccia().name = 'Focaccia genovese';
+    const a = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(a.status).toBe(409);
+    expect(laFocaccia().name).toBe('Focaccia genovese');
+  });
+
+  it('K23 la nota del «rimanda» non arriva al negozio', async () => {
+    stato.tabelle.richieste_negozi = [inAttesa()];
+    await daNicola({ id: RICHIESTA, azione: 'rimanda', nota: 'Nota interna per AD.' });
+    expect(JSON.stringify((await dalNegozio()).corpo)).not.toContain('Nota interna');
+  });
+
+  it('K24 tabella mancante: Admin «non attiva», porta 503 col messaggio della migrazione', async () => {
+    stato.mancanti = ['richieste_negozi'];
+    expect((await daNicola()).corpo.data?.attiva).toBe(false);
+    expect((await dallAd()).corpo.error?.message).toMatch(/999zs/);
+  });
+
+  it('K31 descrizione del negozio cambiata dal negozio dopo la proposta: non si scrive sopra', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const nuova = 'Forno di quartiere dal 1980: pane, focacce e dolci fatti ogni mattina.';
+    expect((await dallAd({ ...PROPOSTA, prodotti: [], negozio: { store_description: nuova } })).status).toBe(200);
+    tab('profiles').find((p) => p.id === 'negozio-1')!.store_description = 'La scrive il negozio adesso.';
+    const a = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(a.status).toBe(409);
+    expect(tab('profiles').find((p) => p.id === 'negozio-1')!.store_description).toBe('La scrive il negozio adesso.');
+  });
+
+  it('K30 descrizione del negozio cambiata fra lettura e scrittura: non si scrive sopra', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const nuova = 'Forno di quartiere dal 1980: pane, focacce e dolci fatti ogni mattina.';
+    expect((await dallAd({ ...PROPOSTA, prodotti: [], negozio: { store_description: nuova } })).status).toBe(200);
+    stato.primaDiScrivere.profiles = () => { tab('profiles').find((p) => p.id === 'negozio-1')!.store_description = 'Adesso.'; };
+    await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(tab('profiles').find((p) => p.id === 'negozio-1')!.store_description).toBe('Adesso.');
+  });
+
+  it('K35 solo disponibilità su un prodotto a varianti: torna all\'AD col motivo giusto', async () => {
+    laFocaccia().has_variants = true;
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { stock: 5 } }] });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toMatch(/varianti/);
+  });
+
+  it('K6 porta GET con due negozi: nessun prodotto dell\'altro', async () => {
+    stato.tabelle.richieste_negozi = [richiesta(), richiesta({ id: R2, seller_id: 'negozio-2', creata_il: '2026-12-09T09:30:00.000Z' })];
+    const rr = (await dallAd()).corpo.data!.richieste as Array<Record<string, unknown>>;
+    expect((rr[0].prodotti as Array<{ product_id: string }>).map((p) => p.product_id)).not.toContain(ALTRUI);
+    expect((rr[1].prodotti as Array<{ product_id: string }>).map((p) => p.product_id)).toEqual([ALTRUI]);
+  });
+
+  it('K36 prezzo «3.50» dal database e proposta 3,50: non cambia niente', async () => {
+    laFocaccia().price = '3.50';
+    stato.tabelle.richieste_negozi = [richiesta()];
+    expect((await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 3.5 } }] })).status).toBe(400);
+  });
+});

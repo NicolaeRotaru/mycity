@@ -50,7 +50,7 @@ type Prodotto = {
   id: string; seller_id: string; name: string | null; description: string | null; price: number | string | null; unit: string | null;
   stock: number | null; status: string | null; category_id: string | null; tags: string[] | null; has_variants: boolean | null;
 };
-type Ordine = { seller_id: string; total_price: number | string | null; delivery_status: string | null };
+type Ordine = { seller_id: string; total_price: number | string | null; delivery_status: string | null; payment_status?: string | null };
 
 export async function GET(req: Request): Promise<NextResponse> {
   const chiusa = await porta(req);
@@ -77,7 +77,7 @@ export async function GET(req: Request): Promise<NextResponse> {
       : Promise.resolve({ data: [], error: null }),
     admin.from('categories').select('id, name, slug, parent_id').order('name'),
     idNegozi.length
-      ? admin.from('orders').select('seller_id, total_price, delivery_status').in('seller_id', idNegozi).gte('created_at', dal).limit(5000)
+      ? admin.from('orders').select('seller_id, total_price, delivery_status, payment_status').in('seller_id', idNegozi).gte('created_at', dal).limit(5000)
       : Promise.resolve({ data: [], error: null }),
     // Un negozio con mille prodotti non toglie posto agli altri: ognuno ha i suoi PRODOTTI_PER_NEGOZIO.
     ...idNegozi.map((id) =>
@@ -95,7 +95,8 @@ export async function GET(req: Request): Promise<NextResponse> {
   const ordiniLetti = (ordini.data ?? []) as Ordine[];
 
   const numeri = (sellerId: string) => {
-    const suoi = ordiniLetti.filter((o) => o.seller_id === sellerId);
+    // Come la pagella del negozio (lib/agenzia/pagella.ts): un pagamento fallito non è un ordine.
+    const suoi = ordiniLetti.filter((o) => o.seller_id === sellerId && o.payment_status !== 'FAILED');
     const consegnati = suoi.filter((o) => o.delivery_status === 'DELIVERED');
     return {
       ordini: suoi.length,

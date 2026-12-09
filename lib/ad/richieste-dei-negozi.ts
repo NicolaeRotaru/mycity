@@ -152,6 +152,7 @@ export const REGOLE_PER_L_AD: readonly string[] = Object.freeze([
   'Ogni richiesta è di un negozio vero: prepara il LAVORO, non una risposta generica. Nicola lo legge e, se lo approva, va subito in vetrina.',
   'Cambi solo i prodotti elencati per quel negozio, con il loro product_id. Un prodotto nuovo non si crea da qui: scrivi al negozio di usare «Manda le foto».',
   'Campi che puoi cambiare in un prodotto: name, description, price, unit, stock (o unlimited_stock: true), category_slug con subcategory_name, tags, status («available» in vetrina, «draft» nascosto, «sold» esaurito).',
+  'Un prodotto con «disponibilita: a varianti» non cambia la disponibilità da qui: si cambia variante per variante, e lo scrivi al negozio. subcategory_name va sempre insieme a category_slug. Ogni campo che mandi deve entrare: se uno non entrerebbe, la porta rifiuta tutto il lavoro.',
   `Il prezzo non si sposta di più del ${Math.round(BANDA_PREZZO_AI * 100)}% dal prezzo di adesso: un cambio più grande lo fa il negozio a mano. Diglielo nel messaggio.`,
   'Il prezzo pieno barrato (sconti) non lo scrivi: lo sconto è una scelta del negozio.',
   REGOLA_CAMPI_DICHIARATIVI,
