@@ -46,6 +46,8 @@ const stato = vi.hoisted(() => ({
   primaDiScrivere: {} as Record<string, () => void>,
   /** Un grilletto del database finto, per tabella: riceve la riga e i valori nuovi, torna un errore o null. */
   grilletto: null as null | ((tabella: string, riga: Record<string, unknown>, valori: Record<string, unknown>) => { code: string; message: string } | null),
+  /** Gli argomenti dell'ultima chiamata alla funzione del database. */
+  ultimaRpc: null as null | Record<string, unknown>,
 }));
 
 const FOCACCIA = '11111111-2222-4333-8444-555555555555';
@@ -54,9 +56,74 @@ const ALTRUI = '11111111-2222-4333-8444-777777777777';
 const RICHIESTA = '99999999-2222-4333-8444-555555555555';
 const SEGRETO = 'segreto-di-prova-abbastanza-lungo';
 
+/**
+ * La funzione del database `applica_richiesta_negozio` (migrazione 999zs), finta ma con le stesse regole: tutto o
+ * niente, la guardia «ancora come letto» su ogni colonna cambiata (liste vuote come nessun valore, numeri per valore),
+ * le colonne ammesse, i grilletti. La vera la prova tests/sql/rls/richieste-negozi-l-approva-e-tutto-o-niente.test.sql.
+ */
+const AMMESSE = ['name', 'description', 'price', 'unit', 'stock', 'category_id', 'tags', 'status'];
+function applicaFinta(args: Record<string, unknown>): { data: unknown; error: unknown } {
+  stato.ultimaRpc = structuredClone(args);
+  // La corsa col negozio: il suo salvataggio arriva fra la lettura della rotta e la transazione, ed è suo, fuori da
+  // questa transazione: un rifiuto qui non lo annulla. Per questo succede prima della copia.
+  for (const tabella of ['products', 'profiles']) {
+    const evento = stato.primaDiScrivere[tabella];
+    if (evento) { delete stato.primaDiScrivere[tabella]; evento(); }
+  }
+  const copia = structuredClone(stato.tabelle);
+  const rifiuta = (message: string, details: string | null = null, hint: string | null = null, code = 'P0001') => {
+    stato.tabelle = copia;
+    return { data: null, error: { code, message, details, hint } };
+  };
+  const vuoto = (v: unknown) => (v === null || v === undefined || (Array.isArray(v) && v.length === 0) ? null : v);
+  const uguale = (a: unknown, b: unknown) => {
+    const x = vuoto(a);
+    const y = vuoto(b);
+    if (typeof x === 'number' || typeof y === 'number') return x !== null && y !== null && Number(x) === Number(y);
+    return JSON.stringify(x) === JSON.stringify(y);
+  };
+  const esito = args.p_esito;
+  if (!esito || typeof esito !== 'object' || Array.isArray(esito)) return rifiuta('RN_FORMA', 'esito');
+  const richiesta = (stato.tabelle.richieste_negozi ?? []).find((r) => r.id === args.p_richiesta && r.stato === 'approvata' && r.esito == null);
+  if (!richiesta) return rifiuta('RN_NON_PRESA');
+  const voci = [...((args.p_prodotti as Array<{ id: string; cambi: Riga; attesi: Riga }>) ?? [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  let scritti = 0;
+  for (const v of voci) {
+    for (const chiave of new Set([...Object.keys(v.cambi), ...Object.keys(v.attesi)])) {
+      if (!AMMESSE.includes(chiave)) return rifiuta('RN_COLONNA', `prodotto:${v.id}`, chiave);
+    }
+    for (const chiave of Object.keys(v.cambi)) if (!(chiave in v.attesi)) return rifiuta('RN_SENZA_PRIMA', `prodotto:${v.id}`, chiave);
+    const riga = (stato.tabelle.products ?? []).find((p) => p.id === v.id && p.seller_id === richiesta.seller_id);
+    if (!riga) return rifiuta('RN_SPARITO', `prodotto:${v.id}`);
+    for (const [chiave, atteso] of Object.entries(v.attesi)) {
+      if (!uguale(riga[chiave], atteso)) return rifiuta('RN_CAMBIATO', `prodotto:${v.id}`, chiave);
+    }
+    if (Object.keys(v.cambi).length === 0) continue;
+    const err = stato.grilletto?.('products', riga, v.cambi);
+    if (err) return rifiuta(err.message, `prodotto:${v.id}`, null, err.code);
+    Object.assign(riga, structuredClone(v.cambi));
+    scritti++;
+  }
+  const negozio = args.p_negozio as { cambi: Riga; attesi: Riga } | null;
+  if (negozio) {
+    const profilo = (stato.tabelle.profiles ?? []).find((p) => p.id === richiesta.seller_id);
+    if (!profilo) return rifiuta('RN_SPARITO', 'negozio');
+    if ((profilo.store_description ?? null) !== (negozio.attesi.store_description ?? null)) return rifiuta('RN_CAMBIATO', 'negozio', 'store_description');
+    profilo.store_description = negozio.cambi.store_description;
+  }
+  richiesta.esito = structuredClone(esito);
+  return { data: { prodotti: scritti, negozio: Boolean(negozio) }, error: null };
+}
+
 /** Un PostgREST finto, piccolo: filtri eq/in/is/gte veri, letture e scritture sulle righe in memoria. */
 function client() {
   return {
+    rpc(nome: string, args: Record<string, unknown>) {
+      if (nome !== 'applica_richiesta_negozio' || stato.mancanti.includes(nome)) {
+        return Promise.resolve({ data: null, error: { code: 'PGRST202', message: `Could not find the function public.${nome}` } });
+      }
+      return Promise.resolve(applicaFinta(args));
+    },
     from(tabella: string) {
       let filtri: Array<(r: Riga) => boolean> = [];
       let operazione: 'select' | 'update' | 'insert' = 'select';
@@ -232,6 +299,7 @@ beforeEach(() => {
   stato.sequenza = 0;
   stato.primaDiScrivere = {};
   stato.grilletto = null;
+  stato.ultimaRpc = null;
   vi.stubEnv('SCHEDE_DALLE_FOTO_SEGRETO', SEGRETO);
 });
 
@@ -888,5 +956,94 @@ describe('il terzo collaudo: ogni lavoro valido entra intero, gli altri tornano 
     const o = await giro('A9', { price: 4 });
     expect(o.porta).toBe(200);
     expect(o.approva).toBe(200);
+  });
+});
+
+// ─── Il quarto giro: l'«Approva» è tutto o niente (Nicola, 9/12 22:23: «continua con il tutto o niente») ───
+describe('l\'«Approva» scrive tutto o niente', () => {
+  const dueProdotti = () =>
+    inAttesa({
+      proposta: {
+        riassunto: 'Focaccia a 4 euro e pane a 3 euro.',
+        messaggio: 'Fatto: focaccia a 4 euro e pane a 3 euro.',
+        prodotti: [
+          { product_id: FOCACCIA, cambia: { price: 4 } },
+          { product_id: PANE, cambia: { price: 3 } },
+        ],
+      },
+      prima: { prodotti: { [FOCACCIA]: { price: 3.5 }, [PANE]: { price: 2.8 } } },
+    });
+
+  it('il database rifiuta il secondo prodotto: niente a metà, la richiesta torna in attesa, nessun avviso', async () => {
+    stato.tabelle.richieste_negozi = [dueProdotti()];
+    stato.grilletto = (tabella, r) =>
+      tabella === 'products' && r.id === PANE ? { code: '23514', message: 'Questo alimento non si pubblica senza ingredienti.' } : null;
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(409);
+    expect(r.corpo.error?.message).toMatch(/Non è entrato niente/);
+    expect(r.corpo.error?.message).toMatch(/Pane di semola: Questo alimento non si pubblica senza ingredienti/);
+    expect(laFocaccia().price).toBe(3.5);
+    expect(tab('products').find((p) => p.id === PANE)!.price).toBe(2.8);
+    expect(laRichiesta()).toMatchObject({ stato: 'in_attesa', esito: null });
+    expect(tab('notifications')).toHaveLength(0);
+  });
+
+  it('tutto valido: entrano tutti e due, l\'esito non ha niente di «non entrato»', async () => {
+    stato.tabelle.richieste_negozi = [dueProdotti()];
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(200);
+    expect(laFocaccia().price).toBe(4);
+    expect(tab('products').find((p) => p.id === PANE)!.price).toBe(3);
+    expect((laRichiesta().esito as { non_entrati: string[] }).non_entrati).toEqual([]);
+    expect(String(tab('notifications')[0].body)).not.toMatch(/Una parte non è entrata/);
+  });
+
+  it('la guardia copre le parole chiave: cambiate dal negozio fra lettura e scrittura → 409, niente scritto', async () => {
+    stato.tabelle.richieste_negozi = [
+      inAttesa({
+        proposta: { riassunto: 'Parole chiave e prezzo.', messaggio: 'Fatto.', prodotti: [{ product_id: FOCACCIA, cambia: { price: 4, tags: ['focaccia', 'olio'] } }] },
+        prima: { prodotti: { [FOCACCIA]: { price: 3.5, tags: [] } } },
+      }),
+    ];
+    stato.primaDiScrivere.products = () => { laFocaccia().tags = ['sua']; };
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(409);
+    expect(r.corpo.error?.message).toMatch(/Parole chiave/);
+    expect(laFocaccia()).toMatchObject({ price: 3.5, tags: ['sua'] });
+    expect(laRichiesta().stato).toBe('in_attesa');
+  });
+
+  it('ogni colonna cambiata parte col suo valore letto, parole chiave comprese', async () => {
+    stato.tabelle.richieste_negozi = [
+      inAttesa({
+        proposta: { riassunto: 'Parole chiave.', messaggio: 'Fatto.', prodotti: [{ product_id: FOCACCIA, cambia: { tags: ['focaccia'] } }] },
+        prima: { prodotti: { [FOCACCIA]: { tags: [] } } },
+      }),
+    ];
+    expect((await daNicola({ id: RICHIESTA, azione: 'approva' })).status).toBe(200);
+    const voce = (stato.ultimaRpc!.p_prodotti as Array<{ id: string; cambi: Riga; attesi: Riga }>)[0];
+    expect(voce).toEqual({ id: FOCACCIA, cambi: { tags: ['focaccia'] }, attesi: { tags: [] } });
+  });
+
+  it('prodotti e descrizione del negozio nella stessa scrittura: la descrizione cambiata ferma anche i prodotti', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const nuova = 'Forno di quartiere dal 1980: pane, focacce e dolci fatti ogni mattina.';
+    expect((await dallAd({ ...PROPOSTA, negozio: { store_description: nuova } })).status).toBe(200);
+    stato.primaDiScrivere.profiles = () => { tab('profiles').find((p) => p.id === 'negozio-1')!.store_description = 'Adesso.'; };
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(409);
+    expect(laFocaccia().price).toBe(3.5);
+    expect(tab('profiles').find((p) => p.id === 'negozio-1')!.store_description).toBe('Adesso.');
+    expect(laRichiesta().stato).toBe('in_attesa');
+  });
+
+  it('la funzione non c\'è ancora (999zs vecchia): 503 che lo dice, niente scritto, torna in attesa', async () => {
+    stato.tabelle.richieste_negozi = [inAttesa()];
+    stato.mancanti = ['applica_richiesta_negozio'];
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(503);
+    expect(r.corpo.error?.message).toMatch(/999zs/);
+    expect(laFocaccia().price).toBe(3.5);
+    expect(laRichiesta().stato).toBe('in_attesa');
   });
 });

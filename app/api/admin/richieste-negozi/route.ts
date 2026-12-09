@@ -13,6 +13,7 @@ import { tracciaDellaModifica } from '@/lib/products/salvataggio-tracciato';
 import { corto, DecisioneDiNicola, nomeDelNegozio, PropostaSalvata } from '@/lib/ad/richieste-dei-negozi';
 import {
   cambiatoNelFrattempo,
+  etichetta,
   pianoDelLavoro,
   righeDellEsito,
   type Fotografia,
@@ -30,9 +31,10 @@ export const dynamic = 'force-dynamic';
  * prima → dopo, calcolato con lo stesso conto dell'approvazione; più quante sono ancora da fare per l'AD.
  * `?conteggio=1`: solo quante aspettano Nicola, per il pallino nel menu.
  * POST { id, azione, nota? }:
- *  · «approva»: le modifiche entrano nella vetrina del negozio. Solo se i campi da cambiare sono ancora come quando
- *    l'AD ha preparato il lavoro: quello che il negozio ha cambiato nel frattempo resta suo, e la richiesta torna in
- *    attesa. Il negozio riceve il messaggio dell'AD nella campanella;
+ *  · «approva»: le modifiche entrano nella vetrina del negozio tutte insieme o nessuna (funzione del database
+ *    `applica_richiesta_negozio`, migrazione 999zs). Solo se i campi da cambiare sono ancora come quando l'AD ha
+ *    preparato il lavoro: quello che il negozio ha cambiato nel frattempo resta suo, e la richiesta torna in attesa.
+ *    Il negozio riceve il messaggio dell'AD nella campanella;
  *  · «scarta»: niente cambia; il negozio riceve un avviso, con la nota di Nicola se c'è;
  *  · «rimanda»: la richiesta torna all'AD («da_fare») con la nota di Nicola, che dice cosa cambiare.
  *
@@ -164,8 +166,36 @@ async function avvisaIlNegozio(admin: Admin, riga: RigaPresa, testo: { title: st
   return !error;
 }
 
-/** Le colonne semplici su cui la scrittura controlla di nuovo «ancora come le ho lette» (le liste le guarda il conto prima). */
-const COLONNE_CONTROLLATE = ['name', 'description', 'price', 'unit', 'stock', 'status', 'category_id'] as const;
+/** Le parole per Nicola di un rifiuto della scrittura: quale prodotto (o la descrizione) e perché. */
+function rifiutoDellaScrittura(
+  error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null },
+  piano: PianoDelLavoro,
+): { stato: 'conflitto' | 'regola' | 'guasto'; testo: string } {
+  const dettaglio = String(error.details ?? '');
+  const productId = dettaglio.startsWith('prodotto:') ? dettaglio.slice('prodotto:'.length) : null;
+  const dove = productId
+    ? piano.prodotti.find((v) => v.productId === productId)?.nome ?? 'un prodotto'
+    : dettaglio === 'negozio' ? 'Descrizione del negozio' : null;
+  const colonna = String(error.hint ?? '');
+  switch (error.message) {
+    case 'RN_CAMBIATO':
+      return { stato: 'conflitto', testo: `${dove ?? 'Un prodotto'}: ${colonna ? `«${etichetta(colonna)}» ` : ''}è cambiato proprio adesso` };
+    case 'RN_SPARITO':
+      return { stato: 'conflitto', testo: `${dove ?? 'Un prodotto'}: non c'è più, o non è di questo negozio` };
+    case 'RN_NON_PRESA':
+      return { stato: 'conflitto', testo: 'la richiesta è già stata decisa da un altro clic' };
+    case 'RN_FORMA':
+    case 'RN_COLONNA':
+    case 'RN_SENZA_PRIMA':
+      return { stato: 'guasto', testo: 'il lavoro non ha la forma che il database si aspetta' };
+  }
+  const { tipo, messaggio } = erroreDiSalvataggio(error);
+  return { stato: tipo === 'regola' ? 'regola' : 'guasto', testo: dove ? `${dove}: ${messaggio}` : messaggio };
+}
+
+/** La funzione non c'è ancora: il database ha la versione vecchia della 999zs, o nessuna. */
+const funzioneMancante = (error: { code?: string | null; message?: string | null }) =>
+  error.code === 'PGRST202' || error.code === '42883';
 
 export const POST = withAdminAuthRateLimit(
   { name: 'admin-richieste-negozi', max: 120, windowMs: 60_000 },
@@ -257,70 +287,61 @@ export const POST = withAdminAuthRateLimit(
       return ApiErrors.conflict(`Dopo la proposta è cambiato qualcosa (dal negozio, da un ordine o da un'altra richiesta): ${cambiati.join(', ')}. Il lavoro non si scrive sopra: rimandalo all'AD.`);
     }
 
-    // La scrittura: prodotto per prodotto, e solo se le colonne sono ancora come le abbiamo lette un attimo fa.
-    const scritti = new Set<string>();
-    const nonEntrati: string[] = [];
-    for (const v of piano.prodotti) {
-      if (Object.keys(v.update).length === 0) continue;
-      const attuale = lettura.prodotti.find((p) => p.id === v.productId)!;
-      let scrittura = admin.from('products').update(v.update).eq('id', v.productId).eq('seller_id', riga.seller_id);
-      for (const colonna of COLONNE_CONTROLLATE) {
-        if (!(colonna in v.update)) continue;
-        const letto = (attuale as unknown as Record<string, unknown>)[colonna];
-        scrittura = letto === null || letto === undefined ? scrittura.is(colonna, null) : scrittura.eq(colonna, letto as string);
+    // La scrittura: tutto o niente, in una transazione sola del database (applica_richiesta_negozio, migrazione 999zs).
+    // Ogni colonna da cambiare porta il valore letto un attimo fa: si scrive solo se la riga ha ancora quello. Un
+    // rifiuto qualsiasi (un grilletto, un controllo, la guardia) annulla tutto, anche l'esito.
+    const daScrivere = piano.prodotti.filter((v) => Object.keys(v.update).length > 0);
+    const prodotti = daScrivere.map((v) => {
+      const attuale = lettura.prodotti.find((p) => p.id === v.productId) as unknown as Record<string, unknown>;
+      const attesi = Object.fromEntries(Object.keys(v.update).map((colonna) => [colonna, attuale[colonna] ?? null]));
+      return { id: v.productId, cambi: v.update, attesi };
+    });
+    const negozio = piano.negozio.update ? { cambi: piano.negozio.update, attesi: { store_description: descrizione } } : null;
+    const esito = {
+      cambiati: righeDellEsito(piano, new Set(daScrivere.map((v) => v.productId)), Boolean(piano.negozio.update)),
+      non_entrati: [] as string[],
+    };
+    const { error: erroreScrittura } = await admin.rpc('applica_richiesta_negozio', {
+      p_richiesta: id,
+      p_prodotti: prodotti,
+      p_negozio: negozio,
+      p_esito: esito,
+    });
+    if (erroreScrittura) {
+      await rimettiInAttesa('scrittura-rifiutata');
+      if (funzioneMancante(erroreScrittura)) {
+        logger.error('[admin-richieste-negozi] manca la funzione della scrittura', { id, message: erroreScrittura.message });
+        return ApiErrors.unavailable('Manca la funzione che scrive il lavoro tutto insieme: va applicata la migrazione 999zs (versione del 9/12 sera).');
       }
-      const { data: aggiornato, error } = await scrittura.select('id').maybeSingle();
-      if (error) {
-        logger.error('[admin-richieste-negozi] prodotto non aggiornato', { id, productId: v.productId, code: error.code ?? null, message: error.message });
-        nonEntrati.push(`${v.nome}: ${erroreDiSalvataggio(error).messaggio}`);
-        continue;
-      }
-      if (!aggiornato) {
-        nonEntrati.push(`${v.nome}: il negozio l'ha cambiato proprio adesso`);
-        continue;
-      }
-      scritti.add(v.productId);
+      const rifiuto = rifiutoDellaScrittura(erroreScrittura, piano);
+      logger.error('[admin-richieste-negozi] lavoro non scritto', {
+        id, code: erroreScrittura.code ?? null, message: erroreScrittura.message, details: erroreScrittura.details ?? null,
+      });
+      const testo = `Non è entrato niente, la vetrina è com'era (${rifiuto.testo}).`;
+      if (rifiuto.stato === 'guasto') return ApiErrors.unavailable(`${testo} Riprova fra poco.`);
+      return ApiErrors.conflict(`${testo} Ricarica la pagina e guarda di nuovo, o rimandala all'AD.`);
+    }
+
+    // Il registro di ogni prodotto cambiato, dopo la scrittura: un registro che non parte non annulla la vetrina.
+    for (const v of daScrivere) {
       const voce = tracciaDellaModifica({
         prodottoId: v.productId,
         attoreId: user.id,
         origine: 'ad-richiesta-negozio',
-        prima: attuale as unknown as Record<string, unknown>,
+        prima: lettura.prodotti.find((p) => p.id === v.productId) as unknown as Record<string, unknown>,
         dopo: v.update,
         campiDallAi: Object.keys(v.update),
       });
       if (voce) await writeAudit(voce);
     }
-    let negozioScritto = false;
     if (piano.negozio.update) {
-      let scrittura = admin.from('profiles').update(piano.negozio.update).eq('id', riga.seller_id);
-      scrittura = descrizione === null ? scrittura.is('store_description', null) : scrittura.eq('store_description', descrizione);
-      const { data: aggiornato, error } = await scrittura.select('id').maybeSingle();
-      if (error || !aggiornato) {
-        if (error) logger.error('[admin-richieste-negozi] descrizione non aggiornata', { id, message: error.message });
-        nonEntrati.push(error ? 'Descrizione del negozio: non salvata, riprova' : 'Descrizione del negozio: il negozio l\'ha cambiata proprio adesso');
-      } else {
-        negozioScritto = true;
-        logger.info('[admin-richieste-negozi] descrizione del negozio riscritta', { id, seller_id: riga.seller_id, da: user.id });
-      }
+      logger.info('[admin-richieste-negozi] descrizione del negozio riscritta', { id, seller_id: riga.seller_id, da: user.id });
     }
-
-    const daScrivere = piano.prodotti.filter((v) => Object.keys(v.update).length > 0).length + (piano.negozio.update ? 1 : 0);
-    if (daScrivere > 0 && scritti.size === 0 && !negozioScritto) {
-      // Non è entrato niente: la richiesta torna in attesa, come se il clic non ci fosse stato.
-      await rimettiInAttesa('niente-scritto');
-      return ApiErrors.conflict(`Non è entrato niente (${nonEntrati.join('; ')}). Ricarica la pagina e guarda di nuovo.`);
-    }
-
-    const esito = { cambiati: righeDellEsito(piano, scritti, negozioScritto), non_entrati: nonEntrati };
-    const { error: erroreEsito } = await admin.from('richieste_negozi').update({ esito }).eq('id', id);
-    if (erroreEsito) logger.error('[admin-richieste-negozi] esito non salvato', { id, message: erroreEsito.message });
 
     const avvisato = await avvisaIlNegozio(admin, riga, {
       title: 'L\'AD ha fatto quello che hai chiesto',
-      body: nonEntrati.length > 0
-        ? `${proposta.data.messaggio} (Una parte non è entrata: la trovi in «Scrivi all'AD».)`
-        : proposta.data.messaggio,
+      body: proposta.data.messaggio,
     });
-    return apiSuccess({ id, stato: 'approvata' as const, cambiati: esito.cambiati, nonEntrati, negozioAvvisato: avvisato });
+    return apiSuccess({ id, stato: 'approvata' as const, cambiati: esito.cambiati, nonEntrati: [] as string[], negozioAvvisato: avvisato });
   },
 );

@@ -12,8 +12,9 @@
 --     il lavoro: le modifiche ai prodotti e alla descrizione del negozio, più due righe
 --     per il negoziante. La riga passa a 'in_attesa', con la proposta e la fotografia dei
 --     campi com'erano (`prima`);
---  3. Nicola apre Admin → Richieste dei negozi. «Approva»: le modifiche vanno nella vetrina,
---     ma solo dove il negozio non ha cambiato niente nel frattempo. «Scarta»: niente cambia.
+--  3. Nicola apre Admin → Richieste dei negozi. «Approva»: le modifiche vanno nella vetrina
+--     tutte insieme o nessuna (funzione `applica_richiesta_negozio`, qui sotto), e solo se i
+--     campi da cambiare sono ancora come li ha letti l'«Approva». «Scarta»: niente cambia.
 --     «Rimanda all'AD»: la riga torna 'da_fare' con la nota di Nicola;
 --  4. il negozio riceve un avviso e vede l'esito nella sua pagina.
 --
@@ -25,6 +26,7 @@
 --
 -- Si può rieseguire. Niente DELETE. NON si applica da sola: la applica Nicola.
 -- REVERSIBILE (si perdono le richieste e il loro esito; i prodotti restano come sono):
+--   DROP FUNCTION IF EXISTS public.applica_richiesta_negozio(uuid, jsonb, jsonb, jsonb);
 --   DROP TABLE IF EXISTS public.richieste_negozi;
 
 BEGIN;
@@ -87,7 +89,187 @@ COMMENT ON COLUMN public.richieste_negozi.prima IS
 COMMENT ON COLUMN public.richieste_negozi.esito IS
   'Cosa è entrato davvero nella vetrina all''approvazione, riga per riga, e cosa no.';
 
--- Il sito vede subito la tabella nuova, senza aspettare che lo schema si ricarichi da solo.
+-- -----------------------------------------------------------------------------
+-- L'«Approva», TUTTO O NIENTE (Nicola, 9/12/2026 22:23: «continua con il tutto o niente»)
+-- -----------------------------------------------------------------------------
+-- Prima l'«Approva» scriveva un prodotto alla volta: se il database ne rifiutava uno a metà (il
+-- prodotto tolto dallo staff, un alimento senza dichiarazioni, il prezzo pieno barrato), gli altri
+-- restavano scritti e la vetrina restava cambiata a metà. Questa funzione scrive il lavoro intero in
+-- una transazione sola: un rifiuto qualsiasi, di un grilletto, di un controllo o della guardia qui
+-- sotto, annulla tutto, anche l'esito della richiesta.
+--
+-- La chiama solo il server (service_role), dopo aver preso la richiesta: stato 'approvata' ed esito
+-- ancora vuoto. L'esito si scrive qui dentro: «esito vuoto» vuol dire «la vetrina non è cambiata».
+--
+--   p_prodotti: [{ "id": uuid, "cambi": { colonna: valore }, "attesi": { colonna: valore } }]
+--               Le colonne ammesse sono le otto che l'AD può proporre. Ogni colonna cambiata deve
+--               avere il suo valore atteso: si scrive solo se la riga ha ancora quel valore (una
+--               lista vuota vale come nessun valore, come nel conto del sito).
+--   p_negozio:  null, oppure { "cambi": { "store_description": … }, "attesi": { "store_description": … } }
+--   p_esito:    quello che il negozio leggerà nella sua pagina.
+--
+-- Gli errori della funzione hanno un messaggio fisso e i dettagli dove li legge il sito:
+--   RN_NON_PRESA   la richiesta non è presa da un «Approva» in corso (o è già applicata);
+--   RN_FORMA       il lavoro non ha la forma attesa;
+--   RN_COLONNA     una colonna che l'AD non può toccare (HINT: la colonna);
+--   RN_SENZA_PRIMA una colonna cambiata senza il suo valore atteso (HINT: la colonna);
+--   RN_SPARITO     il prodotto non c'è più, o non è di questo negozio (DETAIL: prodotto:<id>);
+--   RN_CAMBIATO    il campo non è più come l'ha letto l'«Approva» (DETAIL: prodotto:<id> o negozio, HINT: la colonna).
+-- Il rifiuto di un grilletto o di un controllo esce col suo codice e il suo messaggio, e col prodotto
+-- nel DETAIL (prodotto:<id>): il sito lo spiega a Nicola con le parole del database.
+
+CREATE OR REPLACE FUNCTION public.applica_richiesta_negozio(
+  p_richiesta uuid,
+  p_prodotti jsonb,
+  p_negozio jsonb,
+  p_esito jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = ''
+AS $fn$
+DECLARE
+  ammesse constant text[] := ARRAY['name', 'description', 'price', 'unit', 'stock', 'category_id', 'tags', 'status'];
+  negozio uuid;
+  voce jsonb;
+  pid uuid;
+  cambi jsonb;
+  attesi jsonb;
+  riga jsonb;
+  chiave text;
+  letto jsonb;
+  atteso jsonb;
+  scritti integer := 0;
+  negozio_scritto boolean := false;
+  descrizione text;
+  e_stato text;
+  e_messaggio text;
+  e_dettaglio text;
+  e_suggerimento text;
+BEGIN
+  IF p_esito IS NULL OR jsonb_typeof(p_esito) <> 'object' THEN
+    RAISE EXCEPTION 'RN_FORMA' USING DETAIL = 'esito';
+  END IF;
+  IF p_prodotti IS NOT NULL AND jsonb_typeof(p_prodotti) NOT IN ('array', 'null') THEN
+    RAISE EXCEPTION 'RN_FORMA' USING DETAIL = 'prodotti';
+  END IF;
+
+  -- La richiesta presa da questo «Approva», bloccata fino alla fine: un secondo clic aspetta e poi
+  -- trova l'esito già scritto.
+  SELECT r.seller_id INTO negozio
+    FROM public.richieste_negozi r
+   WHERE r.id = p_richiesta AND r.stato = 'approvata' AND r.esito IS NULL
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'RN_NON_PRESA';
+  END IF;
+
+  -- I prodotti in ordine di id: due «Approva» sugli stessi prodotti li bloccano nello stesso ordine.
+  FOR voce IN
+    SELECT e FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_prodotti) = 'array' THEN p_prodotti ELSE '[]'::jsonb END) AS e
+     ORDER BY e ->> 'id'
+  LOOP
+    IF jsonb_typeof(voce) <> 'object' OR jsonb_typeof(voce -> 'cambi') <> 'object' OR jsonb_typeof(voce -> 'attesi') <> 'object' THEN
+      RAISE EXCEPTION 'RN_FORMA' USING DETAIL = 'prodotto';
+    END IF;
+    pid := (voce ->> 'id')::uuid;
+    cambi := voce -> 'cambi';
+    attesi := voce -> 'attesi';
+
+    FOR chiave IN SELECT jsonb_object_keys(cambi) UNION SELECT jsonb_object_keys(attesi) LOOP
+      IF NOT chiave = ANY (ammesse) THEN
+        RAISE EXCEPTION 'RN_COLONNA' USING DETAIL = 'prodotto:' || pid, HINT = chiave;
+      END IF;
+    END LOOP;
+    FOR chiave IN SELECT jsonb_object_keys(cambi) LOOP
+      IF NOT attesi ? chiave THEN
+        RAISE EXCEPTION 'RN_SENZA_PRIMA' USING DETAIL = 'prodotto:' || pid, HINT = chiave;
+      END IF;
+    END LOOP;
+
+    SELECT to_jsonb(p) INTO riga
+      FROM public.products p
+     WHERE p.id = pid AND p.seller_id = negozio
+     FOR UPDATE;
+    IF riga IS NULL THEN
+      RAISE EXCEPTION 'RN_SPARITO' USING DETAIL = 'prodotto:' || pid;
+    END IF;
+
+    -- La guardia: ogni campo ancora com'era. I numeri si confrontano per valore (3.5 = 3.50); una
+    -- lista vuota e nessun valore sono la stessa cosa.
+    FOR chiave IN SELECT jsonb_object_keys(attesi) LOOP
+      letto := riga -> chiave;
+      atteso := attesi -> chiave;
+      IF letto = 'null'::jsonb OR letto = '[]'::jsonb THEN letto := NULL; END IF;
+      IF atteso = 'null'::jsonb OR atteso = '[]'::jsonb THEN atteso := NULL; END IF;
+      IF letto IS DISTINCT FROM atteso THEN
+        RAISE EXCEPTION 'RN_CAMBIATO' USING DETAIL = 'prodotto:' || pid, HINT = chiave;
+      END IF;
+    END LOOP;
+
+    IF cambi <> '{}'::jsonb THEN
+      BEGIN
+        UPDATE public.products p SET
+          name        = CASE WHEN cambi ? 'name'        THEN cambi ->> 'name'                  ELSE p.name END,
+          description = CASE WHEN cambi ? 'description' THEN cambi ->> 'description'           ELSE p.description END,
+          price       = CASE WHEN cambi ? 'price'       THEN (cambi ->> 'price')::numeric      ELSE p.price END,
+          unit        = CASE WHEN cambi ? 'unit'        THEN cambi ->> 'unit'                  ELSE p.unit END,
+          stock       = CASE WHEN cambi ? 'stock'       THEN (cambi ->> 'stock')::integer      ELSE p.stock END,
+          category_id = CASE WHEN cambi ? 'category_id' THEN (cambi ->> 'category_id')::uuid   ELSE p.category_id END,
+          tags        = CASE WHEN cambi ? 'tags'
+                             THEN ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(cambi -> 'tags') = 'array' THEN cambi -> 'tags' ELSE '[]'::jsonb END))
+                             ELSE p.tags END,
+          status      = CASE WHEN cambi ? 'status'      THEN cambi ->> 'status'                ELSE p.status END
+        WHERE p.id = pid AND p.seller_id = negozio;
+      EXCEPTION WHEN OTHERS THEN
+        -- Esce lo stesso errore, col suo codice e le sue parole, e col prodotto che l'ha causato.
+        GET STACKED DIAGNOSTICS e_stato = RETURNED_SQLSTATE, e_messaggio = MESSAGE_TEXT, e_suggerimento = PG_EXCEPTION_HINT;
+        RAISE EXCEPTION USING ERRCODE = e_stato, MESSAGE = e_messaggio, DETAIL = 'prodotto:' || pid, HINT = coalesce(e_suggerimento, '');
+      END;
+      scritti := scritti + 1;
+    END IF;
+  END LOOP;
+
+  -- La descrizione del negozio, con la stessa guardia.
+  IF p_negozio IS NOT NULL AND p_negozio <> 'null'::jsonb THEN
+    IF jsonb_typeof(p_negozio) <> 'object' OR jsonb_typeof(p_negozio -> 'cambi') <> 'object' OR jsonb_typeof(p_negozio -> 'attesi') <> 'object'
+       OR NOT (p_negozio -> 'cambi') ? 'store_description' OR NOT (p_negozio -> 'attesi') ? 'store_description'
+       OR (SELECT count(*) FROM jsonb_object_keys(p_negozio -> 'cambi')) <> 1 THEN
+      RAISE EXCEPTION 'RN_FORMA' USING DETAIL = 'negozio';
+    END IF;
+    SELECT pr.store_description INTO descrizione
+      FROM public.profiles pr
+     WHERE pr.id = negozio
+     FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'RN_SPARITO' USING DETAIL = 'negozio';
+    END IF;
+    IF descrizione IS DISTINCT FROM (p_negozio -> 'attesi' ->> 'store_description') THEN
+      RAISE EXCEPTION 'RN_CAMBIATO' USING DETAIL = 'negozio', HINT = 'store_description';
+    END IF;
+    BEGIN
+      UPDATE public.profiles SET store_description = p_negozio -> 'cambi' ->> 'store_description' WHERE id = negozio;
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS e_stato = RETURNED_SQLSTATE, e_messaggio = MESSAGE_TEXT, e_suggerimento = PG_EXCEPTION_HINT;
+      RAISE EXCEPTION USING ERRCODE = e_stato, MESSAGE = e_messaggio, DETAIL = 'negozio', HINT = coalesce(e_suggerimento, '');
+    END;
+    negozio_scritto := true;
+  END IF;
+
+  UPDATE public.richieste_negozi SET esito = p_esito WHERE id = p_richiesta;
+
+  RETURN jsonb_build_object('prodotti', scritti, 'negozio', negozio_scritto);
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.applica_richiesta_negozio(uuid, jsonb, jsonb, jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.applica_richiesta_negozio(uuid, jsonb, jsonb, jsonb) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.applica_richiesta_negozio(uuid, jsonb, jsonb, jsonb) TO service_role;
+
+COMMENT ON FUNCTION public.applica_richiesta_negozio(uuid, jsonb, jsonb, jsonb) IS
+  'L''«Approva» delle richieste dei negozi, tutto o niente: scrive le modifiche ai prodotti e alla descrizione del negozio e l''esito in una transazione sola, solo dove i campi sono ancora come attesi. Solo service_role (migrazione 999zs).';
+
+-- Il sito vede subito la tabella e la funzione nuove, senza aspettare che lo schema si ricarichi da solo.
 NOTIFY pgrst, 'reload schema';
 
 COMMIT;
