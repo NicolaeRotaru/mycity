@@ -5,7 +5,8 @@
 --
 -- La funzione public.applica_richiesta_negozio scrive il lavoro approvato in una transazione sola.
 -- Si prova sul database vero, coi grilletti veri (non quelli finti delle prove unitarie):
--- ① il lavoro valido entra intero: due prodotti, la descrizione del negozio e l'esito
+-- ① il lavoro valido entra intero: tre prodotti (anche nome, descrizione, categoria e stato), la
+--    descrizione del negozio e l'esito
 -- ② il prodotto tolto dallo staff (grilletto 999k) rifiuta: niente a metà, nemmeno l'esito,
 --    e l'errore esce col suo codice, le sue parole e il prodotto nel DETAIL
 -- ③ il prezzo sopra il prezzo pieno barrato (controllo 071) rifiuta: niente a metà
@@ -17,7 +18,10 @@
 -- ⑨ una richiesta non presa, o già applicata (secondo clic) → RN_NON_PRESA
 -- ⑩ la descrizione del negozio cambiata dopo la lettura → RN_CAMBIATO, niente scritto
 -- ⑪ né un anonimo né un utente con account possono chiamarla
--- Senza la funzione ①-⑩ sono rossi. Tutto con ROLLBACK.
+-- ⑫ cambiare solo il nome non fa scattare i grilletti di altre colonne: un vecchio prodotto non
+--    alimentare con «escluso dal recesso» lo tiene (il grilletto 999zb è UPDATE OF non_recedibile,
+--    category_id, e scatta solo se la funzione scrive category_id)
+-- Senza la funzione ①-⑩ e ⑫ sono rossi. Tutto con ROLLBACK.
 -- =============================================================================
 
 BEGIN;
@@ -45,13 +49,25 @@ VALUES
   ('e0a50000-0000-0000-0000-0000000000f3', 'e0a50000-0000-0000-0000-00000000000b',
    'Pane di semola', 'Pane', 2.80, 4.00, 5, 'available', false, '[]'::jsonb, '{}', NULL),
   ('e0a50000-0000-0000-0000-0000000000f4', 'e0a50000-0000-0000-0000-00000000000c',
-   'Torta', 'Torta di un altro negozio', 9, NULL, 2, 'available', false, '[]'::jsonb, '{}', NULL);
+   'Torta', 'Torta di un altro negozio', 9, NULL, 2, 'available', false, '[]'::jsonb, '{}', NULL),
+  ('e0a50000-0000-0000-0000-0000000000f6', 'e0a50000-0000-0000-0000-00000000000b',
+   'Sciarpa', 'Sciarpa di lana', 15, NULL, 4, 'available', false, '[]'::jsonb, '{}', NULL);
 
 -- Le richieste, già prese da un «Approva» (stato 'approvata', esito vuoto), una per prova.
 INSERT INTO public.richieste_negozi (id, seller_id, testo, stato)
 SELECT ('e0a50000-0000-0000-0000-0000000000a' || n)::uuid, 'e0a50000-0000-0000-0000-00000000000b', 'Richiesta di prova ' || n, 'approvata'
   FROM generate_series(1, 9) n;
 UPDATE public.richieste_negozi SET stato = 'in_attesa' WHERE id = 'e0a50000-0000-0000-0000-0000000000a9';
+INSERT INTO public.richieste_negozi (id, seller_id, testo, stato)
+VALUES ('e0a50000-0000-0000-0000-0000000000b1', 'e0a50000-0000-0000-0000-00000000000b', 'Solo il nome del libro', 'approvata');
+
+-- ⑫ Un dato di prima della regola 999zb: un libro con «escluso dal recesso». Si scrive col
+-- grilletto spento, come è nato in produzione prima che la regola esistesse.
+ALTER TABLE public.products DISABLE TRIGGER il_recesso_si_toglie_solo_agli_alimenti;
+INSERT INTO public.products (id, seller_id, name, description, price, stock, status, has_variants, images, tags, category_id, non_recedibile)
+VALUES ('e0a50000-0000-0000-0000-0000000000f5', 'e0a50000-0000-0000-0000-00000000000b', 'Libro vecchio', 'dato di prima della regola',
+        5, 1, 'available', false, '[]'::jsonb, '{}', (SELECT id FROM public.categories WHERE slug = 'libri-romanzi'), true);
+ALTER TABLE public.products ENABLE TRIGGER il_recesso_si_toglie_solo_agli_alimenti;
 
 RESET mycity.allow_profile_write;
 
@@ -64,6 +80,10 @@ DECLARE
   F2 constant uuid := 'e0a50000-0000-0000-0000-0000000000f2';
   F3 constant uuid := 'e0a50000-0000-0000-0000-0000000000f3';
   F4 constant uuid := 'e0a50000-0000-0000-0000-0000000000f4';
+  F5 constant uuid := 'e0a50000-0000-0000-0000-0000000000f5';
+  F6 constant uuid := 'e0a50000-0000-0000-0000-0000000000f6';
+  ACCESSORI uuid := (SELECT id FROM public.categories WHERE slug = 'abbigliamento-accessori');
+  sciarpa record;
   NEG constant uuid := 'e0a50000-0000-0000-0000-00000000000b';
   ESITO_PROVA constant jsonb := '{"cambiati":["prova"],"non_entrati":[]}';
   ris jsonb;
@@ -76,17 +96,23 @@ BEGIN
       'e0a50000-0000-0000-0000-0000000000a1',
       jsonb_build_array(
         jsonb_build_object('id', F1, 'cambi', '{"price":4}'::jsonb, 'attesi', '{"price":3.5}'::jsonb),
-        jsonb_build_object('id', F3, 'cambi', '{"tags":["pane","semola"]}'::jsonb, 'attesi', '{"tags":[]}'::jsonb)),
+        jsonb_build_object('id', F3, 'cambi', '{"tags":["pane","semola"]}'::jsonb, 'attesi', '{"tags":[]}'::jsonb),
+        jsonb_build_object('id', F6,
+          'cambi', jsonb_build_object('name', 'Sciarpa a righe', 'description', 'Sciarpa di lana merino a righe', 'category_id', ACCESSORI, 'status', 'draft'),
+          'attesi', '{"name":"Sciarpa","description":"Sciarpa di lana","category_id":null,"status":"available"}'::jsonb)),
       '{"cambi":{"store_description":"Forno di quartiere: pane e focacce ogni mattina."},"attesi":{"store_description":"Un forno di quartiere dal 1980."}}'::jsonb,
       ESITO_PROVA);
     SELECT price INTO prezzo FROM public.products WHERE id = F1;
     SELECT tags INTO parole FROM public.products WHERE id = F3;
     SELECT store_description INTO descr FROM public.profiles WHERE id = NEG;
     SELECT esito INTO esito_scritto FROM public.richieste_negozi WHERE id = 'e0a50000-0000-0000-0000-0000000000a1';
+    SELECT name, description, category_id, status INTO sciarpa FROM public.products WHERE id = F6;
     INSERT INTO esiti VALUES ('① il lavoro valido entra intero',
       prezzo = 4 AND parole = ARRAY['pane','semola'] AND descr LIKE 'Forno di quartiere:%' AND esito_scritto = ESITO_PROVA
-        AND ris = '{"prodotti":2,"negozio":true}'::jsonb,
-      format('prezzo %s, parole %s, esito %s, risposta %s', prezzo, parole, esito_scritto IS NOT NULL, ris));
+        AND sciarpa.name = 'Sciarpa a righe' AND sciarpa.description = 'Sciarpa di lana merino a righe'
+        AND ACCESSORI IS NOT NULL AND sciarpa.category_id = ACCESSORI AND sciarpa.status = 'draft'
+        AND ris = '{"prodotti":3,"negozio":true}'::jsonb,
+      format('prezzo %s, parole %s, sciarpa %s, esito %s, risposta %s', prezzo, parole, sciarpa, esito_scritto IS NOT NULL, ris));
   EXCEPTION WHEN OTHERS THEN
     INSERT INTO esiti VALUES ('① il lavoro valido entra intero', false, SQLSTATE || ' ' || SQLERRM);
   END;
@@ -240,6 +266,21 @@ BEGIN
         AND (SELECT store_description FROM public.profiles WHERE id = NEG) LIKE 'Forno di quartiere:%',
       format('%s %s', msg, det));
   END;
+
+  -- ⑫ solo il nome: il libro vecchio tiene «escluso dal recesso»
+  BEGIN
+    PERFORM public.applica_richiesta_negozio(
+      'e0a50000-0000-0000-0000-0000000000b1',
+      jsonb_build_array(jsonb_build_object('id', F5, 'cambi', '{"name":"Libro vecchio (nome nuovo)"}'::jsonb, 'attesi', '{"name":"Libro vecchio"}'::jsonb)),
+      NULL, ESITO_PROVA);
+    INSERT INTO esiti VALUES ('⑫ solo il nome: gli altri grilletti non scattano',
+      (SELECT name FROM public.products WHERE id = F5) = 'Libro vecchio (nome nuovo)'
+        AND (SELECT non_recedibile FROM public.products WHERE id = F5),
+      format('nome %s, escluso dal recesso %s',
+             (SELECT name FROM public.products WHERE id = F5), (SELECT non_recedibile FROM public.products WHERE id = F5)));
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO esiti VALUES ('⑫ solo il nome: gli altri grilletti non scattano', false, SQLSTATE || ' ' || SQLERRM);
+  END;
 END $$;
 
 RESET ROLE;
@@ -262,7 +303,7 @@ BEGIN
     RAISE INFO '%  %  — %', CASE WHEN r.ok THEN 'ok  ' ELSE 'ROTTO' END, r.nome, r.dettaglio;
   END LOOP;
   SELECT count(*) INTO rossi FROM esiti WHERE ok IS NOT TRUE;
-  IF rossi > 0 OR (SELECT count(*) FROM esiti) <> 12 THEN
+  IF rossi > 0 OR (SELECT count(*) FROM esiti) <> 13 THEN
     RAISE EXCEPTION '% controlli su % sono rossi', rossi, (SELECT count(*) FROM esiti);
   END IF;
   RAISE INFO 'tutti verdi: % controlli', (SELECT count(*) FROM esiti);

@@ -194,8 +194,7 @@ function rifiutoDellaScrittura(
 }
 
 /** La funzione non c'è ancora: il database ha la versione vecchia della 999zs, o nessuna. */
-const funzioneMancante = (error: { code?: string | null; message?: string | null }) =>
-  error.code === 'PGRST202' || error.code === '42883';
+const funzioneMancante = (error: { code?: string | null }) => error.code === 'PGRST202';
 
 export const POST = withAdminAuthRateLimit(
   { name: 'admin-richieste-negozi', max: 120, windowMs: 60_000 },
@@ -249,13 +248,20 @@ export const POST = withAdminAuthRateLimit(
     }
 
     // Da qui in poi, se un controllo non passa la richiesta torna «in_attesa»: Nicola può riprovare, rimandarla o scartarla.
-    const rimettiInAttesa = async (motivo: string) => {
-      const { error } = await admin
+    // Mai una richiesta col lavoro già entrato (esito scritto): quella resta «approvata».
+    const rimettiInAttesa = async (motivo: string): Promise<'rimessa' | 'non-rimessa' | 'errore'> => {
+      const { data, error } = await admin
         .from('richieste_negozi')
         .update({ stato: 'in_attesa', decisa_il: null, decisa_da: null })
         .eq('id', id)
-        .eq('stato', 'approvata');
-      if (error) logger.error('[admin-richieste-negozi] richiesta non rimessa in attesa', { id, motivo, message: error.message });
+        .eq('stato', 'approvata')
+        .is('esito', null)
+        .select('id');
+      if (error) {
+        logger.error('[admin-richieste-negozi] richiesta non rimessa in attesa', { id, motivo, message: error.message });
+        return 'errore';
+      }
+      return Array.isArray(data) && data.length > 0 ? 'rimessa' : 'non-rimessa';
     };
 
     const proposta = PropostaSalvata.safeParse(riga.proposta);
@@ -307,8 +313,25 @@ export const POST = withAdminAuthRateLimit(
       p_negozio: negozio,
       p_esito: esito,
     });
+    let rispostaPersa = false;
     if (erroreScrittura) {
-      await rimettiInAttesa('scrittura-rifiutata');
+      // La risposta può perdersi DOPO che il database ha scritto (la rete, il server che si ferma). La richiesta torna
+      // in attesa solo se l'esito è ancora vuoto: tornata vuol dire che niente è entrato, e niente entrerà più (la
+      // funzione vuole una richiesta «approvata»). Non tornata: si guarda l'esito.
+      const rimessa = await rimettiInAttesa('scrittura-rifiutata');
+      if (rimessa !== 'rimessa') {
+        const { data: dopo, error: erroreRilettura } = await admin.from('richieste_negozi').select('esito').eq('id', id).maybeSingle();
+        if (erroreRilettura || (dopo as { esito?: unknown } | null)?.esito == null) {
+          logger.error('[admin-richieste-negozi] lavoro forse non scritto', {
+            id, code: erroreScrittura.code ?? null, message: erroreScrittura.message, rimessa, rilettura: erroreRilettura?.message ?? null,
+          });
+          return ApiErrors.unavailable('Non so se il lavoro è entrato: fra un minuto ricarica la pagina e guarda la vetrina del negozio prima di riprovare.');
+        }
+        rispostaPersa = true;
+        logger.warn('[admin-richieste-negozi] risposta persa, ma il lavoro è entrato', { id, code: erroreScrittura.code ?? null, message: erroreScrittura.message });
+      }
+    }
+    if (erroreScrittura && !rispostaPersa) {
       if (funzioneMancante(erroreScrittura)) {
         logger.error('[admin-richieste-negozi] manca la funzione della scrittura', { id, message: erroreScrittura.message });
         return ApiErrors.unavailable('Manca la funzione che scrive il lavoro tutto insieme: va applicata la migrazione 999zs (versione del 9/12 sera).');

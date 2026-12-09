@@ -50,17 +50,20 @@ export const GET = withSellerAuth(async ({ user }): Promise<NextResponse> => {
   }
   const richieste = ((data ?? []) as Riga[]).map((r) => {
     const proposta = PropostaSalvata.safeParse(r.proposta);
+    // «Fatto» solo col lavoro scritto: «approvata» con l'esito ancora vuoto è il clic di Nicola mentre la scrittura è in
+    // corso, e se la scrittura non passa la richiesta torna in attesa. Per il negozio è ancora in attesa.
+    const fatta = r.stato === 'approvata' && r.esito != null;
     return {
       id: r.id,
       testo: r.testo,
-      stato: r.stato,
+      stato: r.stato === 'approvata' && !fatta ? 'in_attesa' : r.stato,
       creataIl: r.creata_il,
-      decisaIl: r.decisa_il,
-      // Il messaggio dell'AD e le modifiche il negozio li legge solo dopo il sì di Nicola; la nota di Nicola solo quando
-      // la richiesta non si fa (quella di un «rimanda» è per l'AD, non per il negozio).
-      messaggio: r.stato === 'approvata' && proposta.success ? proposta.data.messaggio : null,
-      cambiati: r.stato === 'approvata' ? lista(r.esito?.cambiati) : [],
-      nonEntrati: r.stato === 'approvata' ? lista(r.esito?.non_entrati) : [],
+      decisaIl: fatta || r.stato !== 'approvata' ? r.decisa_il : null,
+      // Il messaggio dell'AD e le modifiche il negozio li legge solo dopo il sì di Nicola e la scrittura; la nota di
+      // Nicola solo quando la richiesta non si fa (quella di un «rimanda» è per l'AD, non per il negozio).
+      messaggio: fatta && proposta.success ? proposta.data.messaggio : null,
+      cambiati: fatta ? lista(r.esito?.cambiati) : [],
+      nonEntrati: fatta ? lista(r.esito?.non_entrati) : [],
       nota: r.stato === 'scartata' ? r.nota_nicola : null,
     };
   });

@@ -142,6 +142,7 @@ DECLARE
   scritti integer := 0;
   negozio_scritto boolean := false;
   descrizione text;
+  sets text[];
   e_stato text;
   e_messaggio text;
   e_dettaglio text;
@@ -208,19 +209,25 @@ BEGIN
     END LOOP;
 
     IF cambi <> '{}'::jsonb THEN
+      -- Solo le colonne che cambiano entrano nell'UPDATE, come faceva la scrittura di prima: i
+      -- grilletti «UPDATE OF» (per esempio quello che toglie «escluso dal recesso» fuori dagli
+      -- alimenti, 999zb) scattano solo se la loro colonna è davvero fra quelle scritte. I pezzi sono
+      -- fissi, il valore arriva da $1: niente testo del negozio dentro il comando.
+      sets := ARRAY[]::text[];
+      IF cambi ? 'name'        THEN sets := sets || 'name = $1 ->> ''name'''::text; END IF;
+      IF cambi ? 'description' THEN sets := sets || 'description = $1 ->> ''description'''::text; END IF;
+      IF cambi ? 'price'       THEN sets := sets || 'price = ($1 ->> ''price'')::numeric'::text; END IF;
+      IF cambi ? 'unit'        THEN sets := sets || 'unit = $1 ->> ''unit'''::text; END IF;
+      IF cambi ? 'stock'       THEN sets := sets || 'stock = ($1 ->> ''stock'')::integer'::text; END IF;
+      IF cambi ? 'category_id' THEN sets := sets || 'category_id = ($1 ->> ''category_id'')::uuid'::text; END IF;
+      IF cambi ? 'tags'        THEN
+        sets := sets || 'tags = ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof($1 -> ''tags'') = ''array'' THEN $1 -> ''tags'' ELSE ''[]''::jsonb END))'::text;
+      END IF;
+      IF cambi ? 'status'      THEN sets := sets || 'status = $1 ->> ''status'''::text; END IF;
       BEGIN
-        UPDATE public.products p SET
-          name        = CASE WHEN cambi ? 'name'        THEN cambi ->> 'name'                  ELSE p.name END,
-          description = CASE WHEN cambi ? 'description' THEN cambi ->> 'description'           ELSE p.description END,
-          price       = CASE WHEN cambi ? 'price'       THEN (cambi ->> 'price')::numeric      ELSE p.price END,
-          unit        = CASE WHEN cambi ? 'unit'        THEN cambi ->> 'unit'                  ELSE p.unit END,
-          stock       = CASE WHEN cambi ? 'stock'       THEN (cambi ->> 'stock')::integer      ELSE p.stock END,
-          category_id = CASE WHEN cambi ? 'category_id' THEN (cambi ->> 'category_id')::uuid   ELSE p.category_id END,
-          tags        = CASE WHEN cambi ? 'tags'
-                             THEN ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(cambi -> 'tags') = 'array' THEN cambi -> 'tags' ELSE '[]'::jsonb END))
-                             ELSE p.tags END,
-          status      = CASE WHEN cambi ? 'status'      THEN cambi ->> 'status'                ELSE p.status END
-        WHERE p.id = pid AND p.seller_id = negozio;
+        EXECUTE 'UPDATE public.products p SET ' || array_to_string(sets, ', ')
+             || ' WHERE p.id = $2 AND p.seller_id = $3'
+          USING cambi, pid, negozio;
       EXCEPTION WHEN OTHERS THEN
         -- Esce lo stesso errore, col suo codice e le sue parole, e col prodotto che l'ha causato.
         GET STACKED DIAGNOSTICS e_stato = RETURNED_SQLSTATE, e_messaggio = MESSAGE_TEXT, e_suggerimento = PG_EXCEPTION_HINT;

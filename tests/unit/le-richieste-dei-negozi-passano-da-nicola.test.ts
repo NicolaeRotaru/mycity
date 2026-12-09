@@ -48,6 +48,8 @@ const stato = vi.hoisted(() => ({
   grilletto: null as null | ((tabella: string, riga: Record<string, unknown>, valori: Record<string, unknown>) => { code: string; message: string } | null),
   /** Gli argomenti dell'ultima chiamata alla funzione del database. */
   ultimaRpc: null as null | Record<string, unknown>,
+  /** La risposta della funzione che si perde per strada: «prima» che il database scriva, o «dopo». */
+  rispostaPersa: null as null | 'prima' | 'dopo',
 }));
 
 const FOCACCIA = '11111111-2222-4333-8444-555555555555';
@@ -122,7 +124,10 @@ function client() {
       if (nome !== 'applica_richiesta_negozio' || stato.mancanti.includes(nome)) {
         return Promise.resolve({ data: null, error: { code: 'PGRST202', message: `Could not find the function public.${nome}` } });
       }
-      return Promise.resolve(applicaFinta(args));
+      const rete = { data: null, error: { code: '', message: 'TypeError: fetch failed', details: null, hint: null } };
+      if (stato.rispostaPersa === 'prima') return Promise.resolve(rete);
+      const fatto = applicaFinta(args);
+      return Promise.resolve(stato.rispostaPersa === 'dopo' && !fatto.error ? rete : fatto);
     },
     from(tabella: string) {
       let filtri: Array<(r: Riga) => boolean> = [];
@@ -300,6 +305,7 @@ beforeEach(() => {
   stato.primaDiScrivere = {};
   stato.grilletto = null;
   stato.ultimaRpc = null;
+  stato.rispostaPersa = null;
   vi.stubEnv('SCHEDE_DALLE_FOTO_SEGRETO', SEGRETO);
 });
 
@@ -1035,6 +1041,50 @@ describe('l\'«Approva» scrive tutto o niente', () => {
     expect(laFocaccia().price).toBe(3.5);
     expect(tab('profiles').find((p) => p.id === 'negozio-1')!.store_description).toBe('Adesso.');
     expect(laRichiesta().stato).toBe('in_attesa');
+  });
+
+  it('la risposta si perde DOPO la scrittura: è entrato, la richiesta resta «approvata» e il negozio è avvisato', async () => {
+    stato.tabelle.richieste_negozi = [dueProdotti()];
+    stato.rispostaPersa = 'dopo';
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(200);
+    expect(laFocaccia().price).toBe(4);
+    expect(laRichiesta().stato).toBe('approvata');
+    expect(laRichiesta().esito).not.toBeNull();
+    expect(tab('notifications')).toHaveLength(1);
+    // Uno «Scarta» dopo non la trova più: il negozio non riceve «la tua vetrina resta com'è».
+    expect((await daNicola({ id: RICHIESTA, azione: 'scarta' })).status).toBe(409);
+    expect(tab('notifications')).toHaveLength(1);
+  });
+
+  it('la risposta si perde PRIMA della scrittura: la richiesta torna in attesa e «non è entrato niente» è vero', async () => {
+    stato.tabelle.richieste_negozi = [dueProdotti()];
+    stato.rispostaPersa = 'prima';
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(503);
+    expect(r.corpo.error?.message).toMatch(/Non è entrato niente/);
+    expect(laFocaccia().price).toBe(3.5);
+    expect(laRichiesta()).toMatchObject({ stato: 'in_attesa', esito: null });
+  });
+
+  it('risposta persa e richiesta che non torna indietro: Nicola legge «non so», non «non è entrato niente»', async () => {
+    stato.tabelle.richieste_negozi = [dueProdotti()];
+    stato.rispostaPersa = 'prima';
+    // Il clic prende la richiesta; poi la connessione cade e la richiesta non si rimette in attesa.
+    let scritture = 0;
+    stato.grilletto = (tabella) => (tabella === 'richieste_negozi' && ++scritture > 1 ? { code: '08006', message: 'connessione persa' } : null);
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(503);
+    expect(r.corpo.error?.message).toMatch(/Non so se il lavoro è entrato/);
+    expect(r.corpo.error?.message).not.toMatch(/Non è entrato niente/);
+    expect(tab('notifications')).toHaveLength(0);
+    // Il negozio, intanto, non legge «Fatto»: per lui è ancora in attesa, senza il messaggio dell'AD.
+    stato.grilletto = null;
+    const delNegozio = await dalNegozio();
+    const sua = (delNegozio.corpo.data as { richieste: Array<{ id: string; stato: string; messaggio: string | null; decisaIl: string | null }> })
+      .richieste.find((x) => x.id === RICHIESTA)!;
+    expect(laRichiesta()).toMatchObject({ stato: 'approvata', esito: null });
+    expect(sua).toMatchObject({ stato: 'in_attesa', messaggio: null, decisaIl: null });
   });
 
   it('la funzione non c\'è ancora (999zs vecchia): 503 che lo dice, niente scritto, torna in attesa', async () => {
