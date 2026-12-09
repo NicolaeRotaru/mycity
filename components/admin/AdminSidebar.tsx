@@ -15,7 +15,7 @@ import { Archive,
   ClipboardList,
   Globe,
   PackagePlus,
-  Camera,
+  Camera, Inbox,
   Store,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
@@ -27,7 +27,7 @@ import { useNotificationsCount } from '@/components/hooks/useNotificationsCount'
 import CampanellaConTendina from '@/components/account/CampanellaConTendina';
 
 /** Chiave su cui agganciare un badge "live" (pallino) calcolato da un conteggio. */
-type BadgeKey = 'disputes' | 'sos' | 'segnalazioni' | 'schede' | 'richieste';
+type BadgeKey = 'disputes' | 'sos' | 'segnalazioni' | 'schede' | 'richieste' | 'daApprovare';
 type NavItem = { href: string; icon: LucideIcon; label: string; badge?: BadgeKey };
 type NavGroup = { group: string; items: NavItem[] };
 
@@ -40,6 +40,8 @@ type NavGroup = { group: string; items: NavItem[] };
 const NAV: NavGroup[] = [
   { group: 'Operatività', items: [
     { href: '/admin/today', icon: Sun, label: 'Today' },
+    // 9/12/2026 sera — Tutto quello che i negozi hanno chiesto, in una pagina sola (Nicola: «una pagina sola»).
+    { href: '/admin/da-approvare', icon: Inbox, label: 'Da approvare', badge: 'daApprovare' },
     { href: '/admin', icon: LayoutDashboard, label: 'Panoramica' },
     { href: '/admin/orders', icon: Receipt, label: 'Ordini' },
     { href: '/admin/products', icon: Package, label: 'Prodotti' },
@@ -179,6 +181,7 @@ function useAdminBadgeCounts(): Record<BadgeKey, number> {
     segnalazioni: data?.segnalazioni ?? 0,
     schede: data?.schede ?? 0,
     richieste: data?.richieste ?? 0,
+    daApprovare: (data?.schede ?? 0) + (data?.richieste ?? 0),
   };
 }
 

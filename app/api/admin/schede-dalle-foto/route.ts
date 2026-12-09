@@ -33,10 +33,13 @@ export const dynamic = 'force-dynamic';
  *  · «scarta»: la scheda passa a «scartata», la bozza del negozio non cambia, e il negozio riceve un avviso;
  *  · «approva»: la scheda passa ad «approvata» e la proposta entra nella bozza del negozio con le stesse regole
  *    delle proposte dell'assistente (`resolveAiPatch`: allergeni e ingredienti fuori, categoria vera, caratteristiche
- *    ammesse). Il prezzo, l'unità e lo stato non si toccano, e nemmeno i campi che il negozio ha cambiato lui dopo
- *    aver mandato le foto (`bozza_iniziale` dice com'era la bozza appena nata): il prodotto resta bozza e lo
- *    pubblica il negozio, che riceve un avviso. Il controllo dei contenuti lo fa Nicola, che legge la scheda prima di approvarla: qui non si chiama il
- *    filtro dell'IA, che è spento (lib/funzioni-al-lancio.ts).
+ *    ammesse). Il prezzo e l'unità non si toccano, e nemmeno i campi che il negozio ha cambiato lui dopo aver
+ *    mandato le foto (`bozza_iniziale` dice com'era la bozza appena nata). Poi, se la scheda è completa per la
+ *    vendita con le regole del modulo (`daCompletareDopoLaModifica`: foto, nome, descrizione, prezzo, categoria,
+ *    campi obbligatori, e per un alimento allergeni e ingredienti, che dichiara solo il negozio), il prodotto va
+ *    in vetrina da solo (Nicola, 9/12/2026 sera: «io approvo tutto e tu glielo metti da solo»). Se manca
+ *    qualcosa resta bozza, e l'avviso al negozio dice cosa manca. Il controllo dei contenuti lo fa Nicola, che
+ *    legge la scheda prima di approvarla: qui non si chiama il filtro dell'IA, che è spento (lib/funzioni-al-lancio.ts).
  *
  * La scheda si prende prima di toccare il prodotto (da «in_attesa» ad «approvata» in una scrittura sola): due clic
  * di fila, o due schede aperte, non applicano la proposta due volte. Se poi la bozza non si aggiorna, la scheda
@@ -160,6 +163,12 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
             ...esito.rifiutati.map((x) => x.motivo),
           ],
           nienteDaCambiare: Object.keys(esito.update).length === 0,
+          // Cosa manca perché al «sì» il prodotto vada in vetrina da solo: vuoto = ci va.
+          perVendere: daCompletareDopoLaModifica({
+            prima: prodotto as unknown as ProductRow,
+            update: { ...esito.update, status: 'available' },
+            categories: tutte,
+          }).mancanti,
         }
       : null;
     return {
@@ -358,22 +367,69 @@ export const POST = withAdminAuthRateLimit(
       return esito.tipo === 'regola' ? ApiErrors.invalidRequest(esito.messaggio) : ApiErrors.unavailable(esito.messaggio);
     }
 
+    // In vetrina da sola, se la scheda è completa per la vendita. È una seconda scrittura apposta: se il database la
+    // rifiuta (un alimento senza allergeni, un prodotto tolto dallo staff) il testo approvato resta nella bozza, e il
+    // negozio sa cosa manca. Stessa guardia di prima: ancora bozza, e i campi appena scritti ancora quelli.
+    let perVendere = daCompletareDopoLaModifica({ prima: attuale, update: { ...update, status: 'available' }, categories: categorie }).mancanti;
+    let pubblicato = false;
+    /** Perché resta bozza, detto al negozio: la frase dopo «Dalle tue foto abbiamo preparato la scheda di «…».». */
+    let perchéBozza = perVendere.length > 0 ? `Per metterla in vetrina manca: ${perVendere.join(', ')}. Completala dal tuo pannello e pubblicala.` : '';
+    if (perVendere.length === 0) {
+      let pubblica = admin
+        .from('products')
+        .update({ status: 'available' })
+        .eq('id', scheda.product_id)
+        .eq('seller_id', scheda.seller_id)
+        .eq('status', 'draft');
+      for (const campo of ['name', 'description', 'category_id'] as const) {
+        if (!(campo in update)) continue;
+        const scritto = update[campo];
+        pubblica = scritto === null || scritto === undefined ? pubblica.is(campo, null) : pubblica.eq(campo, scritto as string);
+      }
+      const { data: inVetrina, error: errorePubblica } = await pubblica.select('id').maybeSingle();
+      if (errorePubblica) {
+        const rifiuto = erroreDiSalvataggio(errorePubblica);
+        logger.warn('[admin-schede-dalle-foto] scheda scritta, ma non messa in vetrina', {
+          id, code: errorePubblica.code ?? null, message: errorePubblica.message,
+        });
+        perVendere = [rifiuto.tipo === 'regola' ? rifiuto.messaggio : 'non è entrata in vetrina per un guasto passeggero'];
+        perchéBozza = rifiuto.tipo === 'regola'
+          ? `Per metterla in vetrina c'è ancora una cosa da sistemare: ${rifiuto.messaggio}`
+          : 'Non siamo riusciti a metterla in vetrina adesso: controllala e pubblicala tu dal tuo pannello.';
+      } else if (inVetrina) {
+        pubblicato = true;
+      } else {
+        // Il negozio l'ha toccata proprio adesso: resta com'è lui l'ha lasciata.
+        perVendere = ['il negozio l\'ha appena modificata'];
+        perchéBozza = 'L\'hai appena modificata tu, quindi resta in bozza: pubblicala quando è pronta.';
+      }
+    }
+
     const voce = tracciaDellaModifica({
       prodottoId: scheda.product_id,
       attoreId: user.id,
       origine: 'ad-schede-dalle-foto',
       prima: attuale as unknown as Record<string, unknown>,
-      dopo: update as Record<string, unknown>,
+      dopo: { ...(update as Record<string, unknown>), ...(pubblicato ? { status: 'available' } : {}) },
       campiDallAi: Object.keys(update),
     });
     if (voce) await writeAudit(voce);
 
     const nomeFinale = typeof update.name === 'string' ? update.name : attuale.name;
-    const avvisato = await avvisaIlNegozio(admin, scheda, {
-      title: 'La scheda del tuo prodotto è pronta',
-      body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}». Controllala, aggiungi allergeni e ingredienti se servono, e pubblicala quando ti va bene.`,
-    });
+    const avvisato = await avvisaIlNegozio(
+      admin,
+      scheda,
+      pubblicato
+        ? {
+            title: 'Il tuo prodotto è in vetrina',
+            body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}» e l'abbiamo messa in vetrina: i clienti la vedono già. Se vuoi cambiare qualcosa, aprila dal tuo pannello.`,
+          }
+        : {
+            title: 'La scheda del tuo prodotto è pronta',
+            body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}». ${perchéBozza}`,
+          },
+    );
 
-    return apiSuccess({ id, stato: 'approvata' as const, changed, rifiutati, tenuti, negozioAvvisato: avvisato });
+    return apiSuccess({ id, stato: 'approvata' as const, changed, rifiutati, tenuti, pubblicato, perVendere, negozioAvvisato: avvisato });
   },
 );
