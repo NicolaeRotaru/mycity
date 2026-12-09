@@ -151,6 +151,52 @@ export async function negoziCheAspettanoLaBozza(opzioni: { conIDati?: boolean } 
   return primi;
 }
 
+/**
+ * 09/12/2026 — I DATI PUBBLICI DI UN NEGOZIO SOLO, per il sito del pulsante «Genera il mio sito»
+ * (lib/agenzia/sito-dal-pulsante.ts). Lo stesso perimetro dell'elenco qui sopra, con la stessa `datiPubblici`:
+ * nome, tipo, città, indirizzo del negozio, descrizione senza telefoni né email, i nomi dei prodotti senza prezzi,
+ * e la scheda di MyCity senza telefono né menu. Mai i dati del titolare (nome, codice fiscale, partita IVA, sede
+ * legale, email): non si leggono nemmeno. `null` se il negozio non si legge.
+ */
+export type DatiPubbliciDelNegozio = {
+  tipo: string | null;
+  citta: string | null;
+  indirizzo: string | null;
+  dati: NonNullable<NegozioInAttesa['dati']>;
+};
+
+export async function datiPubbliciDiUnNegozio(id: string): Promise<DatiPubbliciDelNegozio | null> {
+  const admin = getAdminSupabase();
+  const [negozio, scheda, abbonamenti, prodotti] = await Promise.all([
+    admin
+      .from('profiles')
+      .select('id, role, business_type, business_type_detail, store_address, store_description, city, visibile_senza_abbonamento')
+      .eq('id', id)
+      .maybeSingle(),
+    admin.from('schede_clienti').select('id_attivita, scheda').eq('id_attivita', id).maybeSingle(),
+    // `*`: regge anche prima della migrazione 999 (senza `origine` ogni riga vale Stripe).
+    admin.from('abbonamenti_servizi').select('*').eq('seller_id', id).limit(20),
+    admin.from('products').select('name').eq('seller_id', id).in('status', STATI_IN_CATALOGO).limit(PRODOTTI_PER_NEGOZIO),
+  ]);
+  if (negozio.error || !negozio.data) return null;
+  const p = negozio.data as Record<string, unknown>;
+  if (String(p.id) !== id) return null;
+  // Scheda e abbonamenti sono facoltativi, come nell'elenco: se cadono, la scheda resta chiusa.
+  const statiAbbonamenti = ((abbonamenti.error ? [] : abbonamenti.data ?? []) as Array<{ stato: unknown; origine?: unknown }>).map(statoCheApre);
+  const aperta = schedaEPagellaAperte({ visibileSenzaAbbonamento: p.visibile_senza_abbonamento === true, statiAbbonamenti });
+  const dati = datiPubblici(p, scheda.error ? null : (scheda.data as { scheda?: unknown } | null)?.scheda, aperta);
+  dati.prodotti = ((prodotti.error ? [] : prodotti.data ?? []) as { name: string | null }[])
+    .map((x) => (x.name ?? '').trim())
+    .filter((x) => x.length >= 2 && senzaPrezzo(x));
+  const testo = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+  return {
+    tipo: testo(p.business_type_detail, 120) ?? testo(p.business_type, 120),
+    citta: testo(p.city, 60),
+    indirizzo: dati.indirizzo,
+    dati,
+  };
+}
+
 function datiPubblici(p: Record<string, unknown>, grezza: unknown, aperta: boolean): NonNullable<NegozioInAttesa['dati']> {
   const scheda = schedaPerIlSito(leggiSchedaSalvata(grezza), aperta);
   const campi: NonNullable<NegozioInAttesa['dati']>['campi_della_scheda'] = {};

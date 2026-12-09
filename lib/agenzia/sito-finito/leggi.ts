@@ -21,6 +21,10 @@ import { eUnHostDiUnSitoCliente, pulisciHost } from './dominio';
  * solo i testi del sito e la città: mai l'email dell'agente, la nota, il canone o le «cose da confermare» (sono per il
  * team). Dal profilo escono solo i dati che il negozio mostra già nella sua vetrina: nome, telefono del negozio,
  * indirizzo, logo, foto, orari, social, colore.
+ *
+ * 09/12/2026 — Un negozio senza ordine può avere il sito dal pulsante «Genera il mio sito» (tabella
+ * siti_dal_pulsante, migrazione 999zt): stesso indirizzo, stessi controlli (sospeso, respinto, archiviato → nessun
+ * sito). Se ha tutti e due, vince il sito dell'ordine.
  */
 
 export type SitoDelCliente =
@@ -28,9 +32,11 @@ export type SitoDelCliente =
   | { stato: 'altrove'; percorso: string }
   | { stato: 'nessuno' };
 
-type RigaOrdine = { seller_id: string; nome_attivita: string; fascia: Abbonamento | null; dati_attivita: { servizi?: unknown; citta?: string | null } | null; sito: BozzaSitoOrdine | null; piano: PianoDelMese | null; piano_origine: string | null };
+/** `pulsante`: il sito viene dal pulsante del negozio (999zt), non da un ordine di SDG. */
+type RigaOrdine = { seller_id: string; nome_attivita: string; fascia: Abbonamento | null; dati_attivita: { servizi?: unknown; citta?: string | null } | null; sito: BozzaSitoOrdine | null; piano: PianoDelMese | null; piano_origine: string | null; pulsante?: true };
 type RigaProfilo = {
   id: string;
+  city?: string | null;
   store_phone: string | null;
   store_address: string | null;
   store_logo: string | null;
@@ -87,25 +93,57 @@ async function archiviata(admin: ReturnType<typeof getAdminSupabase>, sellerId: 
   }
 }
 
+/** Fra le righe con le stesse 8 cifre iniziali, quella del negozio di questo indirizzo: una sola, o col nome giusto. */
+const rigaDelPezzo = <T extends { seller_id: string; nome_attivita: string }>(righe: T[], pezzo: string): T | undefined =>
+  righe.length === 1 ? righe[0] : righe.find((r) => percorsoDelSito(r.seller_id, r.nome_attivita)?.endsWith(`/${pezzo.toLowerCase()}`));
+const haPagine = (s: BozzaSitoOrdine | null | undefined): s is BozzaSitoOrdine => !!s && Array.isArray(s.pagine) && s.pagine.length > 0;
+
+/** Il sito nato con l'ordine di SDG: pronto, con le pagine, e col sito fra i servizi scelti. */
+async function sitoDellOrdine(admin: ReturnType<typeof getAdminSupabase>, da: string, a: string, pezzo: string): Promise<RigaOrdine | null> {
+  const ordini = await admin
+    .from('ordini_sdg')
+    .select('seller_id, nome_attivita, fascia, dati_attivita, sito, piano, piano_origine')
+    .gte('seller_id', da)
+    .lte('seller_id', a)
+    .eq('sito_stato', 'pronto')
+    .limit(5);
+  if (ordini.error || !ordini.data?.length) return null;
+  // Due negozi con le stesse 8 cifre iniziali: vince quello con il nome giusto, altrimenti nessuno.
+  const o = rigaDelPezzo(ordini.data as unknown as RigaOrdine[], pezzo);
+  if (!o || !haPagine(o.sito)) return null;
+  if (!servizioScelto(leggiServiziScelti(o.dati_attivita?.servizi, null).servizi, 'sito_web')) return null;
+  return o;
+}
+
+/**
+ * 09/12/2026 — Il sito nato dal pulsante «Genera il mio sito» (migrazione 999zt). Online vuol dire che la riga ha
+ * un sito: resta online anche mentre l'AD ne scrive uno nuovo, e se il nuovo va storto. La fascia è quella del sito
+ * online, scritta dentro il sito. Prima della 999zt la tabella non c'è: nessun sito, come prima.
+ */
+async function sitoDelPulsante(admin: ReturnType<typeof getAdminSupabase>, da: string, a: string, pezzo: string): Promise<RigaOrdine | null> {
+  const letti = await admin
+    .from('siti_dal_pulsante')
+    .select('seller_id, nome_attivita, sito')
+    .gte('seller_id', da)
+    .lte('seller_id', a)
+    .limit(5);
+  if (letti.error || !Array.isArray(letti.data)) return null;
+  const righe = (letti.data as unknown as { seller_id: string; nome_attivita: string; sito: BozzaSitoOrdine | null }[]).filter((r) => haPagine(r.sito));
+  const r = rigaDelPezzo(righe, pezzo);
+  if (!r || !haPagine(r.sito)) return null;
+  const fascia = r.sito.fascia && r.sito.fascia in STANDARD ? r.sito.fascia : 'business';
+  return { seller_id: r.seller_id, nome_attivita: r.nome_attivita, fascia, dati_attivita: null, sito: r.sito, piano: null, piano_origine: null, pulsante: true };
+}
+
 export async function leggiSitoDelCliente(pezzo: string): Promise<SitoDelCliente> {
   const letto = leggiIndirizzo(pezzo);
   if (!letto) return { stato: 'nessuno' };
   try {
     const admin = getAdminSupabase();
     const { da, a } = intervalloDelPrefisso(letto.prefisso);
-    const ordini = await admin
-      .from('ordini_sdg')
-      .select('seller_id, nome_attivita, fascia, dati_attivita, sito, piano, piano_origine')
-      .gte('seller_id', da)
-      .lte('seller_id', a)
-      .eq('sito_stato', 'pronto')
-      .limit(5);
-    if (ordini.error || !ordini.data?.length) return { stato: 'nessuno' };
-    const righe = ordini.data as unknown as RigaOrdine[];
-    // Due negozi con le stesse 8 cifre iniziali: vince quello con il nome giusto, altrimenti nessuno.
-    const o = righe.length === 1 ? righe[0] : righe.find((r) => percorsoDelSito(r.seller_id, r.nome_attivita)?.endsWith(`/${pezzo.toLowerCase()}`));
-    if (!o || !o.sito || !Array.isArray(o.sito.pagine) || o.sito.pagine.length === 0) return { stato: 'nessuno' };
-    if (!servizioScelto(leggiServiziScelti(o.dati_attivita?.servizi, null).servizi, 'sito_web')) return { stato: 'nessuno' };
+    // 09/12/2026 — Se il negozio ha tutti e due, vince il sito dell'ordine: è il lavoro dell'abbonamento con SDG.
+    const o = (await sitoDellOrdine(admin, da, a, pezzo)) ?? (await sitoDelPulsante(admin, da, a, pezzo));
+    if (!o || !o.sito) return { stato: 'nessuno' };
 
     const giusto = percorsoDelSito(o.seller_id, o.nome_attivita);
     if (!giusto) return { stato: 'nessuno' };
@@ -149,7 +187,7 @@ export async function leggiSitoPerDominio(host: string): Promise<SitoDelCliente>
 async function sitoDalProfilo(admin: ReturnType<typeof getAdminSupabase>, o: RigaOrdine, sito: BozzaSitoOrdine, base: string, dominio: string | null): Promise<SitoDelCliente> {
   const p = await admin
     .from('profiles')
-    .select('id, store_phone, store_address, store_logo, store_media, store_hours, store_customization, is_approved, approval_status, created_at')
+    .select(`id, store_phone, store_address, store_logo, store_media, store_hours, store_customization, is_approved, approval_status, created_at${o.pulsante ? ', city' : ''}`)
     .eq('id', o.seller_id)
     .maybeSingle();
   if (p.error || !p.data) return { stato: 'nessuno' };
@@ -171,7 +209,8 @@ async function sitoDalProfilo(admin: ReturnType<typeof getAdminSupabase>, o: Rig
       vetrinaAperta: prof.is_approved === true && !fuoriDaMyCity,
       nome: o.nome_attivita,
       sottotitolo: sito.sottotitolo || o.nome_attivita,
-      citta: o.dati_attivita?.citta ?? null,
+      // Il sito del pulsante non ha un ordine: la città è quella del profilo del negozio.
+      citta: o.pulsante ? prof.city?.trim() || null : o.dati_attivita?.citta ?? null,
       indirizzo: prof.store_address?.trim() || null,
       telefono: prof.store_phone?.trim() || null,
       orari: prof.store_hours,

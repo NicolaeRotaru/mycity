@@ -299,10 +299,11 @@ describe('l’indirizzo del sito', () => {
 // ———————————————————————————————— chi ha un sito online: la lettura dal database
 
 type Risposta = { data: unknown; error: null | { message: string } };
-const db: { ordini: Risposta; profilo: Risposta; filtri: string[]; archiviata: Risposta | 'lancia' } = { ordini: { data: [], error: null }, profilo: { data: null, error: null }, filtri: [], archiviata: { data: false, error: null } };
+// 9/12/2026 — `pulsante`: la tabella del sito dal pulsante del negozio (999zt), che leggi.ts guarda dopo l'ordine.
+const db: { ordini: Risposta; profilo: Risposta; pulsante: Risposta; filtri: string[]; archiviata: Risposta | 'lancia' } = { ordini: { data: [], error: null }, profilo: { data: null, error: null }, pulsante: { data: [], error: null }, filtri: [], archiviata: { data: false, error: null } };
 const catena = (tabella: string) => {
   const c: Record<string, unknown> = {};
-  const fine = () => (tabella === 'ordini_sdg' ? db.ordini : db.profilo);
+  const fine = () => (tabella === 'ordini_sdg' ? db.ordini : tabella === 'siti_dal_pulsante' ? db.pulsante : db.profilo);
   for (const m of ['select', 'gte', 'lte', 'eq', 'limit']) c[m] = (...a: unknown[]) => { db.filtri.push(`${tabella}.${m}(${a.join(',')})`); return c; };
   c.maybeSingle = async () => fine();
   c.then = (ok: (r: Risposta) => unknown) => Promise.resolve(fine()).then(ok);
@@ -326,7 +327,7 @@ const ordine = (piu: Record<string, unknown> = {}) => ({ seller_id: SELLER, nome
 const profilo = (piu: Record<string, unknown> = {}) => ({ id: SELLER, store_phone: null, store_address: 'Piazza Duomo, 23, 29121 Piacenza PC', store_logo: null, store_media: [], store_hours: null, store_customization: {}, is_approved: true, approval_status: 'approved', created_at: '2026-11-28T09:19:08Z', ...piu });
 
 describe('leggiSitoDelCliente', () => {
-  beforeEach(() => { db.ordini = { data: [ordine()], error: null }; db.profilo = { data: profilo(), error: null }; db.filtri = []; db.archiviata = { data: false, error: null }; });
+  beforeEach(() => { db.ordini = { data: [ordine()], error: null }; db.profilo = { data: profilo(), error: null }; db.pulsante = { data: [], error: null }; db.filtri = []; db.archiviata = { data: false, error: null }; });
   it('l’attività archiviata → nessun sito; riaperta → di nuovo online (Nicola, 29/11: si archivia, non si cancella)', async () => {
     db.archiviata = { data: true, error: null };
     expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('nessuno');
@@ -391,6 +392,59 @@ describe('leggiSitoDelCliente', () => {
     db.ordini = { data: [], error: null };
     expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('nessuno');
     db.ordini = { data: null, error: { message: 'guasto' } };
+    expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('nessuno');
+  });
+});
+
+// ———————————————————————————————— il sito dal pulsante del negozio (9/12/2026, migrazione 999zt)
+
+/**
+ * Nicola, 9/12 verso le 23:10: il negozio preme «Genera il mio sito», l'AD lo scrive e il sito va online subito, allo
+ * stesso indirizzo `/sito/<nome>-<8 cifre>`. Se il negozio ha anche il sito dell'ordine di SDG, vince quello.
+ */
+const SITO_DEL_PULSANTE = { origine: 'ad', fascia: 'premium', sottotitolo: 'Il sito del pulsante', pagine: [{ titolo: 'Home', percorso: '/', sezioni: [{ titolo: 'Benvenuti', testo: 'Un bar in centro.', stato: 'da_confermare' }] }], daConfermare: [], fonti: [], note: [], pubblicata: false };
+const rigaPulsante = (piu: Record<string, unknown> = {}) => ({ seller_id: SELLER, nome_attivita: 'Raquel 💗 Cafè', sito: SITO_DEL_PULSANTE, ...piu });
+
+describe('il sito dal pulsante del negozio', () => {
+  beforeEach(() => { db.ordini = { data: [], error: null }; db.profilo = { data: profilo({ city: 'Piacenza' }), error: null }; db.pulsante = { data: [rigaPulsante()], error: null }; db.filtri = []; db.archiviata = { data: false, error: null }; });
+
+  it('senza ordine, il sito pubblico serve il sito del pulsante, con la fascia del sito online e la città del negozio', async () => {
+    const r = await leggiSitoDelCliente('raquel-cafe-ffb27af9');
+    if (r.stato !== 'online') throw new Error(r.stato);
+    expect(r.dati.sottotitolo).toBe('Il sito del pulsante');
+    expect(r.dati.fascia).toBe('premium');
+    expect(r.dati.citta).toBe('Piacenza');
+    expect(r.dati.base).toBe('/sito/raquel-cafe-ffb27af9');
+    expect(r.dati.eventi).toEqual([]);
+  });
+  it('se il negozio ha tutti e due, vince il sito dell’ordine', async () => {
+    db.ordini = { data: [ordine()], error: null };
+    const r = await leggiSitoDelCliente('raquel-cafe-ffb27af9');
+    if (r.stato !== 'online') throw new Error(r.stato);
+    expect(r.dati.sottotitolo).toBe('Caffetteria rosa');
+    expect(r.dati.fascia).toBe('business');
+  });
+  it('un ordine che il sito non lo porta (sito fuori dai servizi scelti) lascia il posto al sito del pulsante', async () => {
+    db.ordini = { data: [ordine({ dati_attivita: { servizi: ['social'] } })], error: null };
+    const r = await leggiSitoDelCliente('raquel-cafe-ffb27af9');
+    expect(r.stato === 'online' && r.dati.sottotitolo).toBe('Il sito del pulsante');
+  });
+  it('gli stessi controlli: sospeso, respinto o archiviato → nessun sito', async () => {
+    for (const approval_status of ['suspended', 'rejected']) {
+      db.profilo = { data: profilo({ approval_status }), error: null };
+      expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato, approval_status).toBe('nessuno');
+    }
+    db.profilo = { data: profilo(), error: null };
+    db.archiviata = { data: true, error: null };
+    expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('nessuno');
+  });
+  it('una riga senza sito (la prima richiesta è ancora in corso, o è andata storta) non è online', async () => {
+    db.pulsante = { data: [rigaPulsante({ sito: null })], error: null };
+    expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('nessuno');
+  });
+  it('nome vecchio nell’indirizzo → rimanda a quello giusto; tabella che non c’è ancora → nessun sito', async () => {
+    expect(await leggiSitoDelCliente('caffe-rosa-ffb27af9')).toEqual({ stato: 'altrove', percorso: '/sito/raquel-cafe-ffb27af9' });
+    db.pulsante = { data: null, error: { message: 'relation "public.siti_dal_pulsante" does not exist' } };
     expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('nessuno');
   });
 });

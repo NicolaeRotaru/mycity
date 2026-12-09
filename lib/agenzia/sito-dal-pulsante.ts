@@ -1,0 +1,362 @@
+import { randomUUID } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { getAdminSupabase } from '@/lib/supabase/server';
+import { logger } from '@/lib/logger';
+import { env } from '@/lib/env';
+import { avviaLavoro, leggiLavoro, type Lavoro } from '@/lib/agenti/n8n';
+import { FLUSSO } from '@/lib/agenti/compito';
+import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
+import type { Abbonamento } from './preventivo';
+import { abbonamentoIncluso } from './abbonamento-di-sdg';
+import { lavoroConsegnatoDi } from './lavoro-consegnato/registro';
+import { leggiServiziScelti, servizioScelto } from './servizi-scelti';
+import { TETTI_FLUSSO_14 } from './piano-completo-ad';
+import { ATTESA_MASSIMA_PEZZO_MS } from './pezzi-dell-ordine';
+import { COMPITO_SITO, SCHEMA_SITO, datiPerIlSito, sitoDallaRisposta, type BozzaSitoOrdine } from './sito-dell-ordine-ad';
+import { STANDARD } from './sito-finito/standard';
+import { percorsoDelSito } from './sito-finito/indirizzo';
+import { datiPubbliciDiUnNegozio } from './bozze-in-attesa';
+import type { StatoDellaRichiesta, StatoPerIlNegozio } from './sito-dal-pulsante-pagina';
+
+/**
+ * IL SITO DAL PULSANTE DEL NEGOZIO — 09/12/2026 (migrazione 999zt). SOLO LATO SERVER.
+ *
+ * Nicola, 9/12 verso le 23:10: «se il venditore preme il pulsante genera sito web, l'informazione passa prima da
+ * n8n che attiva AD e poi AD genera il sito e lo mette nella [pagina «Sito web»] del venditore». Scelte firmate
+ * alle 23:15: 10 volte al mese con la versione gratis, 20 con l'abbonamento; 10 siti al giorno in tutto; il sito
+ * va online subito, senza anteprima da approvare (la regola del 28/11 per i siti dei clienti).
+ *
+ * È la strada del sito dell'ordine di SDG (lib/agenzia/pezzi-dell-ordine.ts), per chi un ordine non ce l'ha:
+ *  · il lavoro va al flusso n8n 14 così com'è, che lo passa a «90 · Chiedi all'AD» (l'AD sul piano Max, nessuna
+ *    API a pagamento), con un venditore di sistema suo (`VENDITORE_DEL_PULSANTE`) che si ricontrolla alla lettura;
+ *  · la corsa si prende nel database, con i tetti, in una transazione sola (`chiedi_sito_dal_pulsante`): due clic
+ *    insieme fanno una corsa sola, e due negozi sull'ultimo posto del giorno non passano tutti e due;
+ *  · la risposta dell'AD passa dagli stessi controlli del sito dell'ordine (`sitoDallaRisposta`: niente prezzi,
+ *    telefoni, orari, nomi di persona, dati di Google). Se va storta, il sito di prima resta online;
+ *  · quando il nuovo è pronto, quello di prima va in archivio da solo (grilletto della 999zt): non si cancella.
+ * Le funzioni qui NON LANCIANO MAI: rispondono con un esito, e il motivo in parole semplici per il negozio.
+ *
+ * In questa prima versione il pulsante è solo per chi non ha già il sito dal suo ordine di SDG (o dal lavoro
+ * consegnato a mano): per loro il sito lo fa l'ordine, e nella pagina «Sito web» vedono quello.
+ */
+
+/** Il venditore di sistema dei lavori del pulsante: il flusso 14 vuole un'email, e alla lettura si ricontrolla. */
+export const VENDITORE_DEL_PULSANTE = 'sito.pulsante@mycity-system.local';
+
+/**
+ * La fascia del sito: la versione gratis fa il sito del Business, l'abbonamento quello del Premium. Le pagine le
+ * decide lo standard (`STANDARD`, sito-finito/standard.ts): 5 nel Business e 7 nel Premium, come nel listino
+ * («fino a 5» e «fino a 7»: le pagine facoltative ci sono solo se hanno qualcosa di vero da dire).
+ */
+export const fasciaDelPulsante = (abbonato: boolean): Abbonamento => (abbonato ? 'premium' : 'business');
+export const paginePerFascia = (fascia: Abbonamento) => STANDARD[fascia].length;
+
+/** Il compito di sempre, più quello che cambia quando a chiedere è il negozio e non un ordine di SDG. */
+export const COMPITO_SITO_DAL_PULSANTE = `${COMPITO_SITO}
+
+QUESTA VOLTA il lavoro non arriva da un abbonamento confermato con SDG: il negozio ha premuto «Genera il mio sito» nella sua pagina di MyCity, e il sito va online appena lo scrivi. Non c'è un agente, quindi «nota_dell_agente» e «dalla_scheda_del_venditore» sono vuote. Quello che sai del negozio sta in «dati.dalla_vetrina»: la descrizione che il negozio ha scritto, i nomi dei suoi prodotti (senza prezzi), i prodotti tipici, i campi della scheda di MyCity con stato e fonte, i punti di forza. Sono dati che il negozio mostra già in pubblico: usali come fonte, con le stesse regole di sopra. Se una descrizione contiene «[telefono]» o «[email]», lì c'era un contatto che non ti diamo: non nominarlo. In «da_confermare» metti le cose da chiedere al negozio.`;
+
+export type StatoSito = StatoDellaRichiesta;
+export type { StatoPerIlNegozio };
+
+/** La riga della 999zt, come la legge il server. */
+export type RigaSitoDalPulsante = {
+  seller_id: string;
+  nome_attivita: string;
+  fascia: Abbonamento;
+  sito: BozzaSitoOrdine | null;
+  sito_stato: StatoSito;
+  lavoro_sito: string | null;
+  sito_errore: string | null;
+  sito_il: string | null;
+  aggiornato_il: string;
+};
+export const COLONNE_SITO_DAL_PULSANTE = 'seller_id, nome_attivita, fascia, sito, sito_stato, lavoro_sito, sito_errore, sito_il, aggiornato_il';
+
+/** Il conto del database: le richieste partite nel mese del negozio e nel giorno di tutti, coi tetti. */
+export type Conto = { usati: number; tetto: number; oggi: number; tetto_giorno: number };
+
+
+export type EsitoGenera =
+  | { esito: 'partito' | 'gia_in_corso'; stato: StatoPerIlNegozio }
+  | { esito: 'tetto_mese' | 'tetto_giorno' | 'non_partito'; messaggio: string }
+  | { esito: 'escluso' | 'spento' | 'guasto'; messaggio: string };
+
+export const MESSAGGI = {
+  spento: 'Il pulsante per generare il sito si accende a breve.',
+  guasto: 'Non riesco a generare il sito adesso. Riprova fra poco.',
+  tettoGiorno: 'Oggi i siti sono finiti: riprova domani.',
+  tettoMese: (tetto: number, abbonato: boolean) =>
+    `Questo mese hai già fatto il sito ${tetto} volte, il massimo ${abbonato ? 'dell’abbonamento' : 'della versione gratis'}. Dal primo del mese prossimo puoi rifarlo.`,
+  nonPartito: 'L’AD in questo momento non risponde, quindi il sito non è partito. Non hai consumato nessun tentativo: riprova fra qualche minuto.',
+  negozioFermo: 'Il tuo negozio in questo momento non è attivo, quindi il sito non si può generare. Scrivici dall’Aiuto.',
+  dallOrdine: 'Il tuo sito lo prepariamo noi insieme al tuo abbonamento: lo trovi in questa pagina.',
+  senzaNome: 'Prima scrivi il nome del tuo negozio nel profilo: il sito parte da lì.',
+  soloNegozi: 'Il sito si genera solo per un negozio.',
+} as const;
+
+/**
+ * Il motivo dell'ultima richiesta andata storta, in parole semplici. I motivi veri (`sito_errore`) sono per il
+ * team; al negozio si dice cosa è successo e cosa vuol dire per lui.
+ */
+export function motivoInParoleSemplici(errore: string | null | undefined): string | null {
+  const e = (errore ?? '').trim();
+  if (!e) return null;
+  if (/non è partito|n8n|collegamento/i.test(e)) return 'L’AD non ha risposto, quindi il sito non è partito. Non hai consumato nessun tentativo.';
+  if (/45 minuti/.test(e)) return 'L’AD non ha finito in tempo.';
+  if (/prezzo|contatto|orario|nome di persona|google|gioco|tabacco/i.test(e)) {
+    return 'L’AD ha scritto una cosa che sul tuo sito non può andare, come un prezzo, un telefono o un orario che non ci hai dato. Per questo il sito nuovo non è andato online.';
+  }
+  return 'L’AD non è riuscito a finire il sito.';
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const comeId = (v: string) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+
+/** Abbonato vuol dire: SDG (Premium incluso), o un abbonamento dei servizi attivo o col pagamento in ritardo. */
+export async function negozioAbbonato(admin: SupabaseClient, sellerId: string): Promise<boolean> {
+  if (abbonamentoIncluso(sellerId)) return true;
+  // `*`: regge anche prima della migrazione 999. Se la lettura cade, vale la versione gratis (il tetto più basso).
+  const r = await admin.from('abbonamenti_servizi').select('*').eq('seller_id', sellerId).limit(20);
+  if (r.error) {
+    logger.warn('[sito-dal-pulsante] abbonamento non letto: vale la versione gratis', { sellerId, message: r.error.message });
+    return false;
+  }
+  return ((r.data ?? []) as Array<{ stato?: unknown }>).some((x) => x.stato === 'active' || x.stato === 'past_due');
+}
+
+/** Il negozio ha già il sito dal suo ordine di SDG (o dal lavoro consegnato a mano)? */
+async function sitoDallOrdine(admin: SupabaseClient, sellerId: string): Promise<'si' | 'no' | 'guasto'> {
+  if (lavoroConsegnatoDi(sellerId)?.sito) return 'si';
+  const r = await admin.from('ordini_sdg').select('seller_id, dati_attivita').eq('seller_id', sellerId).maybeSingle();
+  if (r.error) return tabellaNonAncoraCreata(r.error) ? 'no' : 'guasto';
+  if (!r.data) return 'no';
+  // Come la pagina (`parteDellOrdine`): l'ordine porta il sito se il sito è fra i servizi scelti (tutti, se la scelta non c'è).
+  const servizi = leggiServiziScelti((r.data as { dati_attivita?: { servizi?: unknown } | null }).dati_attivita?.servizi, null).servizi;
+  return servizioScelto(servizi, 'sito_web') ? 'si' : 'no';
+}
+
+type Permesso = { esito: 'ok'; nome: string; abbonato: boolean } | { esito: 'escluso' | 'guasto'; messaggio: string };
+
+/**
+ * Chi può premere: un negozio vero, non sospeso, non respinto, non archiviato, col nome, senza il sito dall'ordine.
+ * Se una domanda non riesce si risponde «non adesso»: far partire un sito che non si doveva costa una corsa dell'AD.
+ */
+async function puoPremere(admin: SupabaseClient, sellerId: string): Promise<Permesso> {
+  const p = await admin.from('profiles').select('id, role, store_name, approval_status').eq('id', sellerId).maybeSingle();
+  if (p.error) return { esito: 'guasto', messaggio: MESSAGGI.guasto };
+  const prof = p.data as { id: string; role: string | null; store_name: string | null; approval_status: string | null } | null;
+  if (!prof || comeId(prof.id) !== sellerId || prof.role !== 'seller') return { esito: 'escluso', messaggio: MESSAGGI.soloNegozi };
+  if (prof.approval_status === 'suspended' || prof.approval_status === 'rejected') return { esito: 'escluso', messaggio: MESSAGGI.negozioFermo };
+  try {
+    const a = await admin.rpc('attivita_archiviata', { p_id: sellerId });
+    if (a.error) return { esito: 'guasto', messaggio: MESSAGGI.guasto };
+    if (a.data === true) return { esito: 'escluso', messaggio: MESSAGGI.negozioFermo };
+  } catch {
+    return { esito: 'guasto', messaggio: MESSAGGI.guasto };
+  }
+  const ordine = await sitoDallOrdine(admin, sellerId);
+  if (ordine === 'guasto') return { esito: 'guasto', messaggio: MESSAGGI.guasto };
+  if (ordine === 'si') return { esito: 'escluso', messaggio: MESSAGGI.dallOrdine };
+  const nome = (prof.store_name ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!nome) return { esito: 'escluso', messaggio: MESSAGGI.senzaNome };
+  return { esito: 'ok', nome, abbonato: await negozioAbbonato(admin, sellerId) };
+}
+
+/**
+ * Guarda se la corsa «in corso» è tornata: se è pronta e regge i controlli va online; se l'AD ha sbagliato, ha
+ * scritto un prezzo o un dato inventato, o non risponde da 45 minuti, la riga lo dice e il sito di prima resta.
+ * Restituisce la riga aggiornata. Non lancia mai.
+ */
+export async function aggiornaIlSitoDelPulsante(admin: SupabaseClient, riga: RigaSitoDalPulsante, adesso = Date.now()): Promise<RigaSitoDalPulsante> {
+  const lavoro = riga.lavoro_sito;
+  if (riga.sito_stato !== 'in_corso' || !lavoro) return riga;
+  try {
+    const r = await leggiLavoro(lavoro);
+    let cambio: Partial<RigaSitoDalPulsante> | null = null;
+    if (r.stato === 'pronta' && r.venditore === VENDITORE_DEL_PULSANTE) {
+      const esito = sitoDallaRisposta(r.risultato, riga.fascia, riga.nome_attivita);
+      // Solo un sito che regge i controlli prende il posto di quello online: con un errore `sito` non si tocca.
+      cambio = esito.ok
+        ? { sito: esito.sito, sito_stato: 'pronto', sito_errore: null, sito_il: new Date(adesso).toISOString() }
+        : { sito_stato: 'errore', sito_errore: esito.motivo.slice(0, 400) };
+    } else if (r.stato === 'errore') {
+      cambio = { sito_stato: 'errore', sito_errore: `l’AD non è riuscito a finire: ${r.errore ?? 'senza motivo'}`.slice(0, 400) };
+    } else if (adesso - Date.parse(riga.aggiornato_il) > ATTESA_MASSIMA_PEZZO_MS) {
+      cambio = { sito_stato: 'errore', sito_errore: 'l’AD non ha risposto in 45 minuti' };
+    }
+    if (!cambio) return riga;
+    const { error } = await admin
+      .from('siti_dal_pulsante')
+      .update(cambio)
+      .eq('seller_id', riga.seller_id)
+      .eq('lavoro_sito', lavoro)
+      .eq('sito_stato', 'in_corso');
+    if (error) {
+      logger.warn('[sito-dal-pulsante] esito non salvato', { sellerId: riga.seller_id, message: error.message });
+      return riga;
+    }
+    return { ...riga, ...cambio };
+  } catch (e) {
+    logger.warn('[sito-dal-pulsante] esito non letto', { sellerId: riga.seller_id, errore: String(e) });
+    return riga;
+  }
+}
+
+/** La riga del negozio, già aggiornata con l'esito dell'AD. `spenta` prima della 999zt. */
+async function rigaAggiornata(admin: SupabaseClient, sellerId: string, adesso: number): Promise<{ spenta: true } | { spenta: false; riga: RigaSitoDalPulsante | null } | { guasto: true }> {
+  const r = await admin.from('siti_dal_pulsante').select(COLONNE_SITO_DAL_PULSANTE).eq('seller_id', sellerId).maybeSingle();
+  if (r.error) return tabellaNonAncoraCreata(r.error) ? { spenta: true } : { guasto: true };
+  const riga = r.data as unknown as RigaSitoDalPulsante | null;
+  if (!riga) return { spenta: false, riga: null };
+  // Una seconda volta, per sicurezza: la riga è del negozio entrato, o niente.
+  if (comeId(riga.seller_id) !== sellerId) return { spenta: false, riga: null };
+  return { spenta: false, riga: await aggiornaIlSitoDelPulsante(admin, riga, adesso) };
+}
+
+function contoDalDatabase(v: unknown): Conto | null {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+  const n = (k: string) => (typeof o?.[k] === 'number' && Number.isFinite(o[k]) ? (o[k] as number) : null);
+  const usati = n('usati'); const tetto = n('tetto'); const oggi = n('oggi'); const giorno = n('tetto_giorno');
+  return usati === null || tetto === null || oggi === null || giorno === null ? null : { usati, tetto, oggi, tetto_giorno: giorno };
+}
+
+function statoDallaRiga(sellerId: string, riga: RigaSitoDalPulsante | null, abbonato: boolean, conto: Conto | null): StatoPerIlNegozio {
+  const online = !!riga?.sito && Array.isArray(riga.sito.pagine) && riga.sito.pagine.length > 0;
+  const percorso = online && riga ? percorsoDelSito(sellerId, riga.nome_attivita) : null;
+  return {
+    acceso: true,
+    puoGenerare: true,
+    perche: null,
+    stato: riga?.sito_stato ?? 'nessuno',
+    online,
+    indirizzo: percorso ? `${env.appUrl()}${percorso}` : null,
+    onlineDal: online ? riga?.sito_il ?? null : null,
+    motivo: riga && (riga.sito_stato === 'errore' || riga.sito_stato === 'da_collegare') ? motivoInParoleSemplici(riga.sito_errore) : null,
+    abbonato,
+    pagine: paginePerFascia(fasciaDelPulsante(abbonato)),
+    conto: conto
+      ? { usati: conto.usati, tetto: conto.tetto, rimasti: Math.max(0, conto.tetto - conto.usati), oggiCePosto: conto.oggi < conto.tetto_giorno }
+      : null,
+  };
+}
+
+const SPENTO: StatoPerIlNegozio = {
+  acceso: false, puoGenerare: false, perche: MESSAGGI.spento, stato: 'nessuno', online: false, indirizzo: null, onlineDal: null,
+  motivo: null, abbonato: false, pagine: paginePerFascia('business'), conto: null,
+};
+
+/**
+ * Lo stato per la pagina «Sito web»: lo stato dell'ultima richiesta, il sito online e il suo indirizzo, il conto
+ * del mese e se oggi c'è ancora posto. Fa anche il controllo dell'esito, come la pagina degli ordini di SDG.
+ * `null` se non si riesce a leggere (la rotta risponde «riprova»).
+ */
+export async function statoPerIlNegozio(sellerIdGrezzo: string, adesso = Date.now()): Promise<StatoPerIlNegozio | null> {
+  const sellerId = comeId(sellerIdGrezzo);
+  if (!UUID.test(sellerId)) return null;
+  try {
+    const admin = getAdminSupabase();
+    const letta = await rigaAggiornata(admin, sellerId, adesso);
+    if ('guasto' in letta) return null;
+    if (letta.spenta) return SPENTO;
+    const permesso = await puoPremere(admin, sellerId);
+    if (permesso.esito === 'guasto') return null;
+    const abbonato = permesso.esito === 'ok' ? permesso.abbonato : await negozioAbbonato(admin, sellerId);
+    const c = await admin.rpc('conto_sito_dal_pulsante', { p_seller: sellerId, p_abbonato: abbonato });
+    if (c.error && tabellaNonAncoraCreata(c.error)) return SPENTO;
+    const stato = statoDallaRiga(sellerId, letta.riga, abbonato, c.error ? null : contoDalDatabase(c.data));
+    return permesso.esito === 'ok' ? stato : { ...stato, puoGenerare: false, perche: permesso.messaggio };
+  } catch (e) {
+    logger.warn('[sito-dal-pulsante] stato non letto', { sellerId, errore: String(e) });
+    return null;
+  }
+}
+
+/** Misura come il nodo «Controlla il lavoro» del flusso 14, ma in byte: la routine dell'AD regge 64 KB, non 64 mila lettere. */
+const byte = (x: unknown) => Buffer.byteLength(JSON.stringify(x), 'utf8');
+
+/**
+ * Il lavoro per l'AD: il compito, lo schema e i dati pubblici del negozio. Gli stessi di `negoziCheAspettanoLaBozza`
+ * (lib/agenzia/bozze-in-attesa.ts): mai i dati del titolare, mai prezzi, telefoni o email. Se non sta nei 60 KB del
+ * flusso 14 si tolgono prima i campi della scheda, poi i prodotti, poi la descrizione.
+ */
+export async function lavoroPerLAd(sellerId: string, nome: string, fascia: Abbonamento): Promise<Lavoro> {
+  const pubblici = await datiPubbliciDiUnNegozio(sellerId);
+  if (!pubblici) throw new Error('i dati del negozio non si leggono');
+  const base = datiPerIlSito({ nome, tipo: pubblici.tipo ?? 'altro', citta: pubblici.citta ?? 'Piacenza', indirizzo: pubblici.indirizzo, fascia, scheda: null, nota: null });
+  const v = pubblici.dati;
+  const prove = [
+    { descrizione: v.descrizione, prodotti: v.prodotti, prodotti_tipici: v.prodotti_tipici, campi_della_scheda: v.campi_della_scheda, punti_di_forza: v.punti_di_forza },
+    { descrizione: v.descrizione, prodotti: v.prodotti, prodotti_tipici: v.prodotti_tipici, campi_della_scheda: {}, punti_di_forza: v.punti_di_forza },
+    { descrizione: v.descrizione, prodotti: v.prodotti.slice(0, 10), prodotti_tipici: v.prodotti_tipici.slice(0, 6), campi_della_scheda: {}, punti_di_forza: [] },
+    { descrizione: v.descrizione ? v.descrizione.slice(0, 400) : null, prodotti: [], prodotti_tipici: [], campi_della_scheda: {}, punti_di_forza: [] },
+  ];
+  for (const dalla_vetrina of prove) {
+    const dati = { ...base, dalla_vetrina };
+    if (byte({ compito: COMPITO_SITO_DAL_PULSANTE, dati, schema: SCHEMA_SITO }) <= TETTI_FLUSSO_14.richiesta) {
+      return { flusso: FLUSSO, compito: COMPITO_SITO_DAL_PULSANTE, schema: SCHEMA_SITO, dati };
+    }
+  }
+  throw new Error('il lavoro non sta nei 60 KB del flusso 14');
+}
+
+/**
+ * Il pulsante «Genera il mio sito» (o «Rifai il sito»). Prende la corsa nel database, coi tetti; poi, e solo se
+ * l'ha presa, legge i dati del negozio e manda il lavoro a n8n. Se n8n non lo prende, la corsa si rimette
+ * «da collegare» col motivo e non conta. Non lancia mai.
+ */
+export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()): Promise<EsitoGenera> {
+  const sellerId = comeId(sellerIdGrezzo);
+  if (!UUID.test(sellerId)) return { esito: 'escluso', messaggio: MESSAGGI.soloNegozi };
+  try {
+    const admin = getAdminSupabase();
+    // Prima si chiude una corsa ferma da 45 minuti: altrimenti resterebbe «in corso» per sempre.
+    const letta = await rigaAggiornata(admin, sellerId, adesso);
+    if ('guasto' in letta) return { esito: 'guasto', messaggio: MESSAGGI.guasto };
+    if (letta.spenta) return { esito: 'spento', messaggio: MESSAGGI.spento };
+    const permesso = await puoPremere(admin, sellerId);
+    if (permesso.esito !== 'ok') return permesso;
+    const { nome, abbonato } = permesso;
+    const fascia = fasciaDelPulsante(abbonato);
+
+    const lavoro = randomUUID();
+    const presa = await admin.rpc('chiedi_sito_dal_pulsante', { p_seller: sellerId, p_abbonato: abbonato, p_lavoro: lavoro, p_nome: nome, p_fascia: fascia });
+    if (presa.error) {
+      if (tabellaNonAncoraCreata(presa.error)) return { esito: 'spento', messaggio: MESSAGGI.spento };
+      logger.warn('[sito-dal-pulsante] corsa non presa', { sellerId, message: presa.error.message });
+      return { esito: 'guasto', messaggio: MESSAGGI.guasto };
+    }
+    const esito = (presa.data as { esito?: unknown } | null)?.esito;
+    const conto = contoDalDatabase(presa.data);
+    if (esito === 'in_corso') {
+      return { esito: 'gia_in_corso', stato: statoDallaRiga(sellerId, letta.riga ? { ...letta.riga, sito_stato: 'in_corso' } : null, abbonato, conto) };
+    }
+    if (esito === 'tetto_mese') return { esito: 'tetto_mese', messaggio: MESSAGGI.tettoMese(conto?.tetto ?? (abbonato ? 20 : 10), abbonato) };
+    if (esito === 'tetto_giorno') return { esito: 'tetto_giorno', messaggio: MESSAGGI.tettoGiorno };
+    if (esito !== 'presa') return { esito: 'guasto', messaggio: MESSAGGI.guasto };
+
+    // I dati del negozio si leggono DOPO la presa: un secondo clic non fa una seconda lettura.
+    let motivo: string;
+    try {
+      const job = await lavoroPerLAd(sellerId, nome, fascia);
+      const prima = { nome, lavoro: 'sito-dal-pulsante', fascia };
+      const partito = await avviaLavoro(lavoro, VENDITORE_DEL_PULSANTE, `Sito dal pulsante · ${nome}`.slice(0, 120), prima, job);
+      if (partito.ok) {
+        const riga: RigaSitoDalPulsante = {
+          ...(letta.riga ?? { seller_id: sellerId, sito: null, sito_il: null }),
+          nome_attivita: nome, fascia, sito_stato: 'in_corso', lavoro_sito: lavoro, sito_errore: null, aggiornato_il: new Date(adesso).toISOString(),
+        };
+        return { esito: 'partito', stato: statoDallaRiga(sellerId, riga, abbonato, conto) };
+      }
+      motivo = `l’AD non è partito: ${partito.errore ?? 'n8n non risponde'}`;
+    } catch (e) {
+      motivo = `l’AD non è partito: ${String(e instanceof Error ? e.message : e)}`;
+    }
+    const rimessa = await admin.rpc('sito_dal_pulsante_non_partito', { p_lavoro: lavoro, p_motivo: motivo.slice(0, 400) });
+    if (rimessa.error) logger.error('[sito-dal-pulsante] corsa non rimessa: resta in corso fino ai 45 minuti', { sellerId, message: rimessa.error.message });
+    return { esito: 'non_partito', messaggio: MESSAGGI.nonPartito };
+  } catch (e) {
+    logger.warn('[sito-dal-pulsante] pulsante non riuscito', { sellerId, errore: String(e) });
+    return { esito: 'guasto', messaggio: MESSAGGI.guasto };
+  }
+}

@@ -1,0 +1,50 @@
+import { type NextResponse } from 'next/server';
+import { withSellerAuthRateLimit } from '@/lib/api/middleware';
+import { ApiErrors, apiSuccess } from '@/lib/api/responses';
+import { generaIlSito, statoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+/**
+ * /api/seller/sito-generato — IL PULSANTE «GENERA IL MIO SITO» (09/12/2026, migrazione 999zt).
+ *
+ * Nicola, 9/12 verso le 23:10: il negozio preme il pulsante, il lavoro passa da n8n all'AD, l'AD scrive il sito e
+ * il sito va online nella pagina «Sito web». La logica sta in lib/agenzia/sito-dal-pulsante.ts; qui c'è la porta.
+ *
+ * GET  — lo stato: l'ultima richiesta, il sito online e il suo indirizzo, «usati X su Y questo mese» e se oggi c'è
+ *        ancora posto. Fa anche il controllo dell'esito (la pagina lo chiama ogni 21 secondi mentre l'AD scrive).
+ * POST — genera (o rifà) il sito. I tetti li tiene il database, in una transazione sola: 10 al mese con la versione
+ *        gratis, 20 con l'abbonamento, 10 al giorno sommando tutti i negozi.
+ *
+ * Il negozio è sempre quello entrato: l'id viene dall'accesso, mai dalla richiesta. Il POST non legge un corpo.
+ */
+
+export const GET = withSellerAuthRateLimit(
+  { name: 'seller-sito-generato-stato', max: 40, windowMs: 60_000 },
+  async ({ user }): Promise<NextResponse> => {
+    const stato = await statoPerIlNegozio(user.id);
+    if (!stato) return ApiErrors.unavailable('Non riesco a leggere il tuo sito adesso. Riprova fra poco.');
+    return apiSuccess(stato, { headers: { 'Cache-Control': 'no-store' } });
+  },
+);
+
+export const POST = withSellerAuthRateLimit(
+  { name: 'seller-sito-generato', max: 6, windowMs: 60_000 },
+  async ({ user }): Promise<NextResponse> => {
+    const r = await generaIlSito(user.id);
+    switch (r.esito) {
+      case 'partito':
+      case 'gia_in_corso':
+        return apiSuccess({ esito: r.esito, stato: r.stato }, { headers: { 'Cache-Control': 'no-store' } });
+      case 'tetto_mese':
+      case 'tetto_giorno':
+      case 'escluso':
+        return ApiErrors.conflict(r.messaggio);
+      case 'non_partito':
+      case 'spento':
+      case 'guasto':
+        return ApiErrors.unavailable(r.messaggio);
+    }
+  },
+);

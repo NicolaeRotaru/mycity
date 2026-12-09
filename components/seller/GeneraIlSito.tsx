@@ -1,0 +1,131 @@
+'use client';
+
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ExternalLink, Loader2, RefreshCw, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { fraseDelConto, ogniQuantoRicontrollare, testoDelPulsante, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
+
+/**
+ * IL PULSANTE «GENERA IL MIO SITO» — 09/12/2026 (migrazione 999zt, rotta /api/seller/sito-generato).
+ *
+ * Nicola, 9/12 verso le 23:10: il negozio preme, l'AD scrive il sito e il sito va online in questa pagina, subito,
+ * senza anteprima da approvare. Il riquadro dice in parole semplici a che punto è:
+ *  · nessun sito → «Genera il mio sito»; un sito online → il link e «Rifai il sito»;
+ *  · mentre l'AD scrive → «ci vogliono 5-15 minuti», e la pagina ricontrolla da sola ogni 21 secondi;
+ *  · se va storto → il motivo e «Riprova» (il sito di prima, se c'è, resta online);
+ *  · il conto del mese («Puoi rifarlo ancora 9 volte questo mese») e, a tetto pieno, «Oggi i siti sono finiti».
+ * Prima della migrazione la rotta dice che il pulsante non è acceso: il riquadro non si mostra.
+ *
+ * Armonia (skill `armonia`): spazi di Fibonacci (`p-f3`, `gap-f2`, `mt-f2`) e il controllo ogni 21 secondi, un
+ * numero di Fibonacci fra i 20 e i 30 chiesti. Niente trama dietro al testo, niente sigle.
+ */
+
+export const CHIAVE_SITO_GENERATO = ['seller', 'sito-generato'] as const;
+
+type Lettura = { stato: StatoPerIlNegozio | null; errore: string | null };
+
+async function leggiStato(): Promise<Lettura> {
+  const r = await fetch('/api/seller/sito-generato', { cache: 'no-store', signal: AbortSignal.timeout(13_000) });
+  const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: StatoPerIlNegozio; error?: { message?: string } } | null;
+  if (r.ok && corpo?.ok && corpo.data) return { stato: corpo.data, errore: null };
+  return { stato: null, errore: corpo?.error?.message ?? 'Non riesco a leggere il tuo sito adesso. Riprova fra poco.' };
+}
+
+async function premi(): Promise<{ ok: boolean; messaggio: string | null }> {
+  const r = await fetch('/api/seller/sito-generato', { method: 'POST', cache: 'no-store' });
+  const corpo = (await r.json().catch(() => null)) as { ok?: boolean; error?: { message?: string } } | null;
+  if (r.ok && corpo?.ok) return { ok: true, messaggio: null };
+  return { ok: false, messaggio: corpo?.error?.message ?? 'Non riesco a generare il sito adesso. Riprova fra poco.' };
+}
+
+export default function GeneraIlSito() {
+  const qc = useQueryClient();
+  const [avviso, setAvviso] = useState<string | null>(null);
+  const { data, isLoading } = useQuery({
+    queryKey: CHIAVE_SITO_GENERATO,
+    queryFn: leggiStato,
+    retry: false,
+    refetchInterval: (q) => ogniQuantoRicontrollare(q.state.data?.stato),
+  });
+  const azione = useMutation({
+    mutationFn: premi,
+    onSuccess: (r) => setAvviso(r.ok ? null : r.messaggio),
+    onError: () => setAvviso('Non riesco a generare il sito adesso. Riprova fra poco.'),
+    onSettled: () => qc.invalidateQueries({ queryKey: CHIAVE_SITO_GENERATO }),
+  });
+
+  if (isLoading || !data) return null;
+  const s = data.stato;
+  // Pulsante non ancora acceso, o negozio che il sito lo riceve dall'ordine: questa pagina mostra il resto.
+  if (!s) {
+    return (
+      <section className="mb-f2 rounded-2xl border border-cream-300 bg-white p-f3 shadow-warm" aria-live="polite">
+        <p className="text-sm text-ink-700">{data.errore}</p>
+      </section>
+    );
+  }
+  if (!s.acceso || !s.puoGenerare) return null;
+
+  const inCorso = s.stato === 'in_corso';
+  const oggiFinito = s.conto ? !s.conto.oggiCePosto : false;
+  const meseFinito = s.conto ? s.conto.rimasti <= 0 : false;
+  const conto = fraseDelConto(s);
+
+  return (
+    <section className="mb-f2 rounded-2xl border border-cream-300 bg-white p-f3 shadow-warm" aria-labelledby="genera-il-sito" data-testid="genera-il-sito">
+      <h2 id="genera-il-sito" className="inline-flex items-center gap-f1 text-sm font-bold text-ink-900">
+        <Sparkles size={16} className="text-primary-700" aria-hidden /> Il tuo sito, scritto dall’AD
+      </h2>
+      <p className="mt-f1 text-sm text-ink-700">
+        L’AD scrive un sito fino a {s.pagine} pagine con i dati della tua vetrina, e lo mette online appena è pronto.
+      </p>
+
+      <div className="mt-f2 grid gap-f2" aria-live="polite">
+        {inCorso && (
+          <p className="inline-flex items-start gap-f1 rounded-xl border border-primary-200 bg-primary-50 p-f2 text-sm text-ink-900">
+            <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-primary-700" aria-hidden />
+            <span>
+              L’AD lo sta scrivendo: ci vogliono 5-15 minuti. Puoi chiudere la pagina, quando torni lo trovi qui.
+              {s.online && ' Intanto resta online il sito di prima.'}
+            </span>
+          </p>
+        )}
+
+        {!inCorso && s.motivo && (
+          <div role="alert" className="rounded-xl border border-cream-300 bg-cream-50 p-f2 text-sm text-ink-900">
+            <p>{s.motivo}</p>
+            {s.online && <p className="mt-f1 text-ink-700">Il sito di prima resta online.</p>}
+          </div>
+        )}
+
+        {s.online && s.indirizzo && (
+          <div className="rounded-xl border border-olive-200 bg-olive-50 p-f2 text-sm text-olive-900">
+            <p className="font-semibold">Il tuo sito è online</p>
+            <a href={s.indirizzo} target="_blank" rel="noopener noreferrer" className="mt-f1 inline-flex items-center gap-f1 break-all font-semibold text-primary-700 underline underline-offset-2">
+              Apri il tuo sito <ExternalLink size={14} aria-hidden />
+            </a>
+          </div>
+        )}
+
+        {avviso && <p role="alert" className="text-sm font-semibold text-ink-900">{avviso}</p>}
+
+        {!inCorso && (
+          <div className="flex flex-wrap items-center gap-f2">
+            <Button
+              onClick={() => { setAvviso(null); azione.mutate(); }}
+              loading={azione.isPending}
+              disabled={azione.isPending || oggiFinito || meseFinito}
+              icon={s.online || s.motivo ? RefreshCw : Sparkles}
+            >
+              {testoDelPulsante(s)}
+            </Button>
+          </div>
+        )}
+
+        {oggiFinito && !meseFinito && !inCorso && <p className="text-sm text-ink-700">Oggi i siti sono finiti: riprova domani.</p>}
+        {conto && <p className="text-xs text-ink-600">{conto}</p>}
+      </div>
+    </section>
+  );
+}

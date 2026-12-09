@@ -12,6 +12,7 @@ import { FASCE, FRASE_PARTNER, LISTINO, servizioDaSlug } from '@/lib/agenzia/pre
 import AbbonamentoUnico from '@/components/seller/AbbonamentoUnico';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
 import AnteprimaServizio from '@/components/seller/AnteprimaServizio';
+import GeneraIlSito from '@/components/seller/GeneraIlSito';
 import AnalisiDelBusiness from '@/components/seller/AnalisiDelBusiness';
 import OffertaSuMisura from '@/components/seller/OffertaSuMisura';
 import SitoConsegnato from '@/components/seller/lavoro-consegnato/SitoConsegnato';
@@ -92,6 +93,9 @@ export default function PaginaDelServizio() {
         <LavoroDellOrdineDelTitolare parte={parteOrdine} ordine={ordine} />
       ) : (
         <>
+      {/* 09/12/2026 — Nicola: il negozio preme, l'AD scrive il sito e il sito va online qui (migrazione 999zt).
+          Solo per chi non ha un lavoro consegnato né il sito dall'ordine: per loro ci sono i due rami qui sopra. */}
+      {id === 'sito_web' && <GeneraIlSito />}
       {isLoading && <LoadingState />}
 
       {isError && (
