@@ -147,7 +147,14 @@ function isActive(pathname: string, href: string): boolean {
   if (href === VOCE_ORDINI_DI_SERVIZIO.href && pathname === '/seller/orders') return true;
   // Tiene attiva solo la voce più specifica: products non resta attivo su
   // products/ai-batch (che ha la sua voce AI Studio).
+  // 9/12/2026 — Il commento lo diceva, il codice no: «Prodotti» si accendeva su
+  // ogni /seller/products/…, AI Studio compresa, e il negozio vedeva due voci
+  // rosse (Nicola, dal pannello di Pane Quotidiano). Con l'AI spenta la voce AI
+  // Studio non c'è, e la sua pagina resta sotto «Prodotti».
+  // Prova: tests/unit/su-ai-studio-si-colora-solo-ai-studio.test.tsx
   if (href === '/seller/products') {
+    const suAiStudio = pathname === COPILOT_HREF || pathname.startsWith(COPILOT_HREF + '/');
+    if (AI_NEGOZI_ACCESA && suAiStudio) return false;
     return pathname === '/seller/products' || pathname.startsWith('/seller/products/');
   }
   // 5/12/2026 — «Analisi» resta accesa anche nella scheda «Analisi di mercato» (servizi-nel-menu.ts).

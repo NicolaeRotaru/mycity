@@ -79,8 +79,17 @@ export const NEWSLETTER_ACCESA: boolean = false;
  *  non configurato». La chiave va messa PRIMA di unire questa modifica.
  *  Il server lo legge in lib/ai/client.ts, dove nasce il collegamento da cui
  *  passa ogni chiamata al modello: spento, la chiave da sola non riaccende niente.
- *  Per rispegnere: `false` qui, in una richiesta di unione. */
-export const AI_NEGOZI_ACCESA: boolean = true;
+ *  Per rispegnere: `false` qui, in una richiesta di unione.
+ *  RISPENTI il 9/12/2026. La chiave su Vercel non è mai arrivata, e dal 6/12
+ *  ogni pulsante rispondeva «Servizio AI non configurato» (Nicola l'ha visto
+ *  nel Copilota di Pane Quotidiano). Nicola, 9/12 alle 02:50: «non voglio
+ *  pagare api, usa il mio abbonamento ovunque c'è bisogno di api a pagamento
+ *  di claude». Il sito però non può usare l'abbonamento: Anthropic non permette
+ *  di far passare dal piano Max le richieste dei propri utenti (i negozi). Vale
+ *  la decisione del 24/11: niente API di IA, e i prodotti con l'IA li prepara
+ *  l'AD. Per riaccendere serve una chiave API pagata, cioè una nuova firma di
+ *  Nicola. */
+export const AI_NEGOZI_ACCESA: boolean = false;
 
 /** «Sfondo bianco» sulle foto del prodotto: un fornitore a pagamento diverso
  *  dal modello (remove.bg o Photoroom, BG_REMOVAL_PROVIDER più la sua chiave),

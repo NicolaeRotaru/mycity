@@ -29,8 +29,11 @@ import { POST } from '@/app/api/image/remove-bg/route';
 import ProductImagesField from '@/components/seller/ProductImagesField';
 
 describe('«Sfondo bianco» con gli interruttori di oggi', () => {
-  it('gli interruttori di oggi: IA accesa, sfondo bianco spento', () => {
-    expect(AI_NEGOZI_ACCESA).toBe(true);
+  // 9/12/2026 — L'IA dei negozi è di nuovo spenta: Nicola non paga l'API, e il sito non può
+  // usare il suo abbonamento (lib/funzioni-al-lancio.ts). Le prove qui sotto valgono comunque:
+  // lo sfondo bianco resta spento con l'IA accesa e con l'IA spenta.
+  it('gli interruttori di oggi: IA spenta (niente API pagata), sfondo bianco spento', () => {
+    expect(AI_NEGOZI_ACCESA).toBe(false);
     expect(SFONDO_BIANCO_ACCESO).toBe(false);
   });
 
