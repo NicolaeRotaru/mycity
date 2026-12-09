@@ -39,7 +39,12 @@ export type PianoDelLavoro = {
 /** Le colonne di `products` di cui serve il valore di adesso, oltre a quelle di `PRODUCT_SNAPSHOT_COLS`. */
 export const COLONNE_CONFRONTO = ['name', 'description', 'price', 'unit', 'stock', 'category_id', 'tags', 'status'] as const;
 
-const STATO_LEGGIBILE: Record<string, string> = { available: 'in vetrina', draft: 'nascosto', sold: 'esaurito' };
+const STATO_LEGGIBILE: Record<string, string> = {
+  available: 'in vetrina',
+  draft: 'nascosto',
+  sold: 'esaurito',
+  pending_approval: 'in attesa di approvazione',
+};
 
 function categoriaLeggibile(categorie: CategoryRow[], id: unknown): string {
   const c = categorie.find((x) => x.id === id);
@@ -143,6 +148,13 @@ export function pianoDelLavoro(opts: {
       if (stessoValore(prima, dopo)) continue;
       update[colonna] = dopo;
       cambi.push({ campo: etichetta(colonna), prima: valoreLeggibile(colonna, prima, categorie), dopo: valoreLeggibile(colonna, dopo, categorie) });
+    }
+    // Il prezzo pieno barrato è del negozio, e il database vuole che resti sopra il prezzo: un prezzo nuovo più alto
+    // cadrebbe all'«Approva» con un errore che Nicola non capisce. Si ferma qui, col motivo.
+    if ('price' in update && attuale.compare_at_price != null && Number(update.price) > Number(attuale.compare_at_price)) {
+      problemi.push(
+        `il prezzo nuovo supera il prezzo pieno barrato (${formatPrice(Number(attuale.compare_at_price))}): lo sconto lo cambia il negozio dai suoi prodotti`,
+      );
     }
     if (cambi.length === 0 && problemi.length === 0) problemi.push('la modifica non cambia niente: il prodotto è già così');
     if (cambi.length > 0) {

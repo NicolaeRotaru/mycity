@@ -464,6 +464,16 @@ describe('ogni campo chiesto entra, o il lavoro torna all\'AD', () => {
     expect(r.status).toBe(200);
   });
 
+  it('un prezzo sopra il prezzo pieno barrato del negozio torna all\'AD, non cade all\'«Approva»', async () => {
+    laFocaccia().compare_at_price = 4;
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 4.2 } }] });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toMatch(/prezzo pieno barrato/);
+    expect(laRichiesta().stato).toBe('da_fare');
+    expect((await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 3.9 } }] })).status).toBe(200);
+  });
+
   it('i numeri dei 30 giorni non contano un pagamento fallito, come la pagella', async () => {
     stato.tabelle.richieste_negozi = [richiesta()];
     stato.tabelle.orders = [

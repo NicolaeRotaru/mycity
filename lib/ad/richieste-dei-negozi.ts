@@ -162,6 +162,7 @@ export const REGOLE_PER_L_AD: readonly string[] = Object.freeze([
   'riassunto: per Nicola, in una o due frasi, cosa cambia. nota: solo se hai un dubbio che Nicola deve sapere.',
   'Una richiesta che non chiede modifiche (una domanda sui suoi numeri, un consiglio) si fa con prodotti vuoti e la risposta nel messaggio.',
   'Se Nicola ha rimandato la richiesta, la sua nota è in «nota_di_nicola»: rifai il lavoro seguendo quella.',
+  'Se dopo due tentativi un lavoro non entra, non lasciare la richiesta ferma: mandala con prodotti vuoti, scrivi al negozio cosa non si può fare da qui e come farlo lui, e metti il motivo nella nota per Nicola.',
 ]);
 
 export function nomeDelNegozio(p: { store_name?: string | null; full_name?: string | null } | null | undefined): string {

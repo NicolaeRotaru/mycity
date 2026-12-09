@@ -24,7 +24,7 @@ const ESEMPI = [
   { etichetta: 'Cambiare prezzi o prodotti', testo: 'Vorrei mettere a 4 euro il prezzo di ' },
   { etichetta: 'Testi dei prodotti', testo: 'Mi scrivi una descrizione più bella per ' },
   { etichetta: 'I miei numeri', testo: 'Come sono andate le vendite nell\'ultimo mese?' },
-  { etichetta: 'Prodotto finito', testo: 'Oggi è finito: segna come esaurito ' },
+  { etichetta: 'Prodotti nascosti o esauriti', testo: 'Questi prodotti non li faccio più per un po\', toglili dalla vetrina: ' },
 ];
 
 type Richiesta = {
@@ -179,7 +179,8 @@ export default function ScriviAllAd() {
         />
         <p className="text-xs text-ink-500">
           L&apos;AD non cambia niente da solo: il lavoro entra nella vetrina solo dopo il controllo di Nicola. Allergeni, ingredienti e le
-          altre dichiarazioni restano sempre tuoi, e i prodotti nuovi si aggiungono da «Manda le foto».
+          altre dichiarazioni restano sempre tuoi, e i prodotti nuovi si aggiungono da «Manda le foto». Fra la richiesta e la vetrina
+          passano alcune ore: una cosa da fare subito, come un prodotto finito adesso, fai prima dai tuoi prodotti.
         </p>
         {piene && attiva && (
           <p role="status" className="text-sm text-amber-900">
