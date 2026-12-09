@@ -67,13 +67,15 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
  * Una parola o una frase intera: non dentro un'altra parola («bio» non trova «biondo», «doc» non trova «doccia»).
  * Una voce che finisce con `*` è una radice: «dimagrant*» trova «dimagrante» e «dimagranti».
+ * Il confine a sinistra è un gruppo che si mangia il carattere prima, non un lookbehind: i Safari vecchi non lo
+ * capiscono, e il sito non lo usa (tests/unit/s02-controllo-07.test.ts). La parola trovata è il gruppo 1.
  */
 function trovaVoce(testo: string, voce: string): string | null {
   const radice = voce.endsWith('*');
   const corpo = escape(radice ? voce.slice(0, -1) : voce).replace(/ /g, '\\s+');
-  const re = new RegExp(`(?<![a-z0-9])${corpo}${radice ? '[a-z]*' : ''}(?![a-z0-9])`);
+  const re = new RegExp(`(?:^|[^a-z0-9])(${corpo}${radice ? '[a-z]*' : ''})(?![a-z0-9])`);
   const m = re.exec(testo);
-  return m ? m[0] : null;
+  return m ? m[1] : null;
 }
 
 /** Prodotti che non si vendono su MyCity, o che deve guardare una persona prima della vetrina. */
@@ -120,14 +122,16 @@ export const ALLERGENI: readonly string[] = Object.freeze([
   'ingredient*', 'allergen*',
 ]);
 
+// Il contatto trovato è sempre il gruppo 1. Dove serve un confine a sinistra, un gruppo si mangia il carattere prima:
+// niente lookbehind, come in trovaVoce.
 const CONTATTI: ReadonlyArray<{ re: RegExp; cosa: string; senzaSpazi?: boolean }> = [
-  { re: /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/, cosa: 'email' },
-  { re: /(?:https?:\/\/|www\.)\S+/, cosa: 'sito' },
-  { re: /(?<![a-z0-9@.-])[a-z][a-z0-9-]+\.(?:it|com|net|org|eu|shop|store)(?![a-z0-9])/, cosa: 'sito' },
-  { re: /(?<![a-z0-9.@])@[a-z0-9_.]{3,}/, cosa: 'profilo social' },
-  { re: /(?<!\d)(?:\+39[\s.-]?)?(?:3\d{2}|0\d{1,3})[\s.-]?\d{3}[\s.-]?\d{3,5}(?!\d)/, cosa: 'telefono' },
+  { re: /([a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})/, cosa: 'email' },
+  { re: /((?:https?:\/\/|www\.)\S+)/, cosa: 'sito' },
+  { re: /(?:^|[^a-z0-9@.-])([a-z][a-z0-9-]+\.(?:it|com|net|org|eu|shop|store))(?![a-z0-9])/, cosa: 'sito' },
+  { re: /(?:^|[^a-z0-9.@])(@[a-z0-9_.]{3,})/, cosa: 'profilo social' },
+  { re: /(?:^|\D)((?:\+39[\s.-]?)?(?:3\d{2}|0\d{1,3})[\s.-]?\d{3}[\s.-]?\d{3,5})(?!\d)/, cosa: 'telefono' },
   // L'IBAN si scrive a gruppi di quattro: si cerca senza spazi.
-  { re: /it\d{2}[a-z]\d{10}[0-9a-z]{12}/, cosa: 'IBAN', senzaSpazi: true },
+  { re: /(it\d{2}[a-z]\d{10}[0-9a-z]{12})/, cosa: 'IBAN', senzaSpazi: true },
 ];
 
 /** Il pezzo di testo originale che corrisponde (più o meno) a quello trovato nel testo normalizzato. */
@@ -159,7 +163,7 @@ export function controllaLaScheda(opts: {
     }
     for (const { re, senzaSpazi } of CONTATTI) {
       const m = re.exec(senzaSpazi ? t.replace(/\s+/g, '') : t);
-      if (m) aggiungi({ campo, regola: 'contatti', trovato: mostra(m[0]), colpa: dellAd && !delNegozio.includes(m[0]) ? 'ad' : 'negozio' });
+      if (m) aggiungi({ campo, regola: 'contatti', trovato: mostra(m[1]), colpa: dellAd && !delNegozio.includes(m[1]) ? 'ad' : 'negozio' });
     }
     if (!dellAd) continue;
     for (const voce of PROMESSE) {

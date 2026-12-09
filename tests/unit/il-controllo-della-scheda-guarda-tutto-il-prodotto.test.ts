@@ -55,6 +55,13 @@ describe('le promesse che solo il negozio può fare', () => {
     }
   });
 
+  it('una voce alla fine di un\'altra parola passa: il confine conta anche a sinistra', () => {
+    // «uovo» dentro «nuovo», «eroina» dentro «supereroina».
+    expect(controlla([ad('Nuovo gusto, appena sfornato')], { alimento: true }), 'nuovo').toEqual([]);
+    expect(controlla([ad('Bambola supereroina con mantello')]), 'supereroina').toEqual([]);
+    expect(controlla([ad('Torta con uovo fresco')], { alimento: true }).map((x) => x.trovato)).toEqual(['uovo']);
+  });
+
   it('accenti e maiuscole non aiutano a passare', () => {
     expect(normalizza('  IL PIÙ   Buono ')).toBe('il piu buono');
     expect(controlla([ad('IL PIÙ BUONO')]).map((x) => x.regola)).toEqual(['promessa']);
