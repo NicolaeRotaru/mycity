@@ -599,3 +599,196 @@ describe('i casi del collaudo: ogni barriera ha la sua prova', () => {
     expect((await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 3.5 } }] })).status).toBe(400);
   });
 });
+
+// ─── I casi del ricollaudo: la categoria, le sorelle del campo che sparisce, la radice degli alimentari ───
+const ALIM = { id: 'cat-alim', name: 'Alimentari', slug: 'alimentari', parent_id: null, richiede_dichiarazioni_alimentari: true };
+const PANE_C = { id: 'cat-pane', name: 'Pane', slug: 'pane', parent_id: 'cat-alim', richiede_dichiarazioni_alimentari: null };
+const CERAM = { id: 'cat-ceram', name: 'Ceramiche', slug: 'ceramiche', parent_id: 'cat-botteghe', richiede_dichiarazioni_alimentari: null };
+const DICH = { allergeni: 'glutine', ingredienti: 'farina, acqua, olio' };
+const conAlberi = () => { stato.tabelle.categories.push(ALIM, PANE_C, CERAM); };
+
+/** Porta → (se 200) cosa vede Nicola → approva → cosa c'è in vetrina e cosa legge il negozio. */
+async function giro(etichetta: string, cambia: Record<string, unknown>, messaggio = 'Fatto: come mi hai chiesto.') {
+  stato.tabelle.richieste_negozi = [richiesta()];
+  const r = await dallAd({ ...PROPOSTA, messaggio, prodotti: [{ product_id: FOCACCIA, cambia }] });
+  const out: Record<string, unknown> = { etichetta, porta: r.status, portaMsg: r.corpo.error?.message ?? null };
+  if (r.status === 200) {
+    const g = await daNicola();
+    const rr = (g.corpo.data?.richieste ?? []) as Array<Record<string, unknown>>;
+    out.nicolaVede = rr[0]?.prodotti;
+    out.nicolaProblemi = rr[0]?.problemi;
+    const a = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    out.approva = a.status;
+    out.approvaCorpo = a.corpo.data ?? a.corpo.error;
+    const f = laFocaccia();
+    out.vetrina = { price: f.price, stock: f.stock, status: f.status, category_id: f.category_id, tags: f.tags, unit: f.unit, name: f.name };
+    out.notifica = tab('notifications')[0]?.body ?? null;
+  }
+  return out;
+}
+
+describe('ogni campo chiesto entra, o il lavoro torna all\'AD: le sorelle (ricollaudo)', () => {
+  it('R1 varianti: prezzo + disponibilità → 400', async () => {
+    laFocaccia().has_variants = true;
+    const o = await giro('R1', { price: 4, stock: 5 }, 'Fatto: focaccia a 4 euro e 5 pezzi disponibili.');
+    expect(o.porta).toBe(400);
+  });
+  it('R1b varianti: prezzo + disponibilità illimitata → 400', async () => {
+    laFocaccia().has_variants = true;
+    const o = await giro('R1b', { price: 4, unlimited_stock: true });
+    expect(o.porta).toBe(400);
+  });
+  it('R1c varianti: esaurito → stock 5 + in vetrina → 400', async () => {
+    laFocaccia().has_variants = true;
+    laFocaccia().status = 'sold';
+    laFocaccia().stock = 0;
+    const o = await giro('R1c', { stock: 5, status: 'available' });
+    expect(o.porta).toBe(400);
+  });
+  it('R2 sottocategoria senza categoria, insieme al prezzo → 400', async () => {
+    const o = await giro('R2', { price: 4, subcategory_name: 'Focacce' });
+    expect(o.porta).toBe(400);
+  });
+  it('R3 SORELLA: prodotto senza categoria, sottocategoria che non c\'è (botteghe) → 400 o Nicola la vede', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: null, status: 'draft' });
+    const o = await giro('R3', { category_slug: 'botteghe', subcategory_name: 'Ceramica' }, 'Fatto: la focaccia ora è in Botteghe › Ceramica.');
+    expect(o.porta).toBe(400);
+  });
+  it('R3b SORELLA: come R3 ma insieme al prezzo', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: null, status: 'draft' });
+    const o = await giro('R3b', { price: 4, category_slug: 'botteghe', subcategory_name: 'Ceramica' }, 'Fatto: 4 euro e categoria Botteghe › Ceramica.');
+    expect(o.porta).toBe(400);
+  });
+  it('R3c SORELLA: alimentari, sottocategoria sbagliata, prodotto senza categoria (bozza)', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: null, status: 'draft', attributes: DICH });
+    const o = await giro('R3c', { category_slug: 'alimentari', subcategory_name: 'Focacce' }, 'Fatto: messa in Alimentari › Focacce.');
+    expect(o.porta).toBe(400);
+  });
+  it('R3d SORELLA: categoria che non esiste più fra le categorie (prodotto con category_id orfano)', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: 'cat-cancellata', status: 'draft' });
+    const o = await giro('R3d', { category_slug: 'botteghe', subcategory_name: 'Ceramica' });
+    expect(o.porta).toBe(400);
+  });
+  it('R4 caso normale: categoria già quella (prodotto in Alimentari › Pane, slug alimentari) + prezzo → 200', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: 'cat-pane', attributes: DICH });
+    const o = await giro('R4', { price: 4, category_slug: 'alimentari' }, 'Fatto: focaccia a 4 euro.');
+    expect(o.porta).toBe(200);
+    expect(o.vetrina).toMatchObject({ price: 4, category_id: 'cat-pane' });
+  });
+  it('R4b sola categoria già quella → 400 con motivo «non cambia niente»', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: 'cat-pane', attributes: DICH });
+    const o = await giro('R4b', { category_slug: 'alimentari' });
+    expect(o.porta).toBe(400);
+    expect(String(o.portaMsg)).toMatch(/non cambia niente|già/);
+  });
+  it('R5a già illimitato + prezzo → 200', async () => {
+    laFocaccia().stock = null;
+    const o = await giro('R5a', { price: 4, unlimited_stock: true });
+    expect(o.porta).toBe(200);
+    expect(o.approva).toBe(200);
+  });
+  it('R5b stock uguale + prezzo → 200', async () => {
+    const o = await giro('R5b', { price: 4, stock: 10 });
+    expect(o.porta).toBe(200);
+    expect(o.approva).toBe(200);
+  });
+  it('R5c stato uguale + prezzo → 200', async () => {
+    const o = await giro('R5c', { price: 4, status: 'available' });
+    expect(o.porta).toBe(200);
+  });
+  it('R5d unità uguale + prezzo → 200', async () => {
+    const o = await giro('R5d', { price: 4, unit: 'pezzo' });
+    expect(o.porta).toBe(200);
+  });
+  it('R5e tag uguali dopo la normalizzazione + prezzo → 200', async () => {
+    laFocaccia().tags = ['dolci'];
+    const o = await giro('R5e', { price: 4, tags: ['Dolci ,'] });
+    expect(o.porta).toBe(200);
+  });
+  it('R5f categoria+sottocategoria uguali + prezzo → 200', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: 'cat-ceram' });
+    const o = await giro('R5f', { price: 4, category_slug: 'botteghe', subcategory_name: 'Ceramiche' });
+    expect(o.porta).toBe(200);
+    expect(o.approva).toBe(200);
+  });
+  it('R5g descrizione uguale + prezzo → 200', async () => {
+    const o = await giro('R5g', { price: 4, description: laFocaccia().description as string });
+    expect(o.porta).toBe(200);
+  });
+  it('R5h sottocategoria trovata, prodotto senza categoria → 200 e entra la sottocategoria', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: null, status: 'draft' });
+    const o = await giro('R5h', { category_slug: 'botteghe', subcategory_name: 'ceramiche' });
+    expect(o.porta).toBe(200);
+    expect((o.vetrina as Record<string, unknown>).category_id).toBe('cat-ceram');
+  });
+  it('R6 sola risposta → 200 e approvabile', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [] });
+    expect(r.status).toBe(200);
+    expect((await daNicola({ id: RICHIESTA, azione: 'approva' })).status).toBe(200);
+  });
+  it('R7 tag che si svuotano dopo la pulizia (",") + prezzo, prodotto con tag', async () => {
+    laFocaccia().tags = ['dolci'];
+    const o = await giro('R7', { price: 4, tags: [','] }, 'Fatto: focaccia a 4 euro.');
+    expect(o.porta).toBe(400);
+    expect(String(o.portaMsg)).toMatch(/parole chiave/);
+  });
+  it('R8 tag [] su prodotto con tag null', async () => {
+    laFocaccia().tags = null;
+    const o = await giro('R8', { tags: [] }, 'Fatto: ho tolto le parole chiave.');
+    expect(o.porta).toBe(400);
+    expect(String(o.portaMsg)).toMatch(/non cambia niente/);
+  });
+  it('R9 prezzo 3.501 su 3,50', async () => {
+    const o = await giro('R9', { price: 3.501 }, 'Fatto: prezzo aggiornato.');
+    expect(o.porta).toBe(400);
+    expect(String(o.portaMsg)).toMatch(/due decimali/);
+  });
+  it('R10 il negozio mette le varianti dopo la proposta di disponibilità → approva 400, niente scritto', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    expect((await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 4, stock: 5 } }] })).status).toBe(200);
+    laFocaccia().has_variants = true;
+    const a = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(a.status).toBe(400);
+    expect(laFocaccia()).toMatchObject({ price: 3.5, stock: 10 });
+    expect(laRichiesta().stato).toBe('in_attesa');
+  });
+  it('R11 categoria che non esiste + prezzo → 400', async () => {
+    const o = await giro('R11', { price: 4, category_slug: 'panetteria' });
+    expect(o.porta).toBe(400);
+  });
+  it('R12 Nicola GET: i problemi calcolati all\'approvazione per una riga salvata prima della riparazione', async () => {
+    laFocaccia().has_variants = true;
+    stato.tabelle.richieste_negozi = [inAttesa({ proposta: { riassunto: 'x x x', messaggio: 'Fatto: 4 euro e 5 pezzi.', prodotti: [{ product_id: FOCACCIA, cambia: { price: 4, stock: 5 } }] } })];
+    const g = await daNicola();
+    const rr = (g.corpo.data?.richieste ?? []) as Array<Record<string, unknown>>;
+    expect(rr[0]?.problemi).toEqual(expect.arrayContaining([expect.stringMatching(/varianti/)]));
+    const a = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(a.status).toBe(400);
+    expect(laFocaccia().price).toBe(3.5);
+  });
+});
+
+describe('la sola radice «Alimentari» non passa (CUC-R04-001)', () => {
+  it('R13 bozza senza categoria, solo category_slug alimentari → 400 «Scegli la sottocategoria»', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: null, status: 'draft', attributes: DICH });
+    const o = await giro('R13', { category_slug: 'alimentari' }, 'Fatto: messa negli alimentari.');
+    expect(o.porta).toBe(400);
+  });
+  it('R13b prodotto IN VENDITA in Botteghe spostato su alimentari (senza sottocategoria) → 400', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: 'cat-botteghe', status: 'available', attributes: DICH });
+    const o = await giro('R13b', { category_slug: 'alimentari' }, 'Fatto: la focaccia ora è negli alimentari.');
+    expect(o.porta).toBe(400);
+    expect((o.vetrina as Record<string, unknown> | undefined)?.category_id).not.toBe('cat-alim');
+  });
+});

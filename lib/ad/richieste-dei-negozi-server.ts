@@ -1,5 +1,6 @@
 import { formatPrice } from '@/lib/format';
-import { messaggioDichiarazioniProtette, resolveAiPatch, type CategoryRow } from '@/lib/products/aiPatch';
+import { categoriaDellaProposta, messaggioDichiarazioniProtette, resolveAiPatch, type CategoryRow } from '@/lib/products/aiPatch';
+import { SCEGLI_LA_SOTTOCATEGORIA, soloSullaRadiceDegliAlimentari } from '@/lib/ordini/recesso-per-categoria';
 import type { ProductRow } from '@/lib/products/aiSnapshot';
 import { daCompletareDopoLaModifica, messaggioDaCompletare } from '@/lib/products/prontoPerLaVendita';
 import { corto, type CambioDelProdotto, type PropostaSalvata } from '@/lib/ad/richieste-dei-negozi';
@@ -83,7 +84,9 @@ export function etichetta(colonna: string): string {
 /** Due valori uguali per la vetrina: «4» e 4, due liste con le stesse voci nello stesso ordine. */
 export function stessoValore(a: unknown, b: unknown): boolean {
   if (a === b) return true;
-  if ((a === null || a === undefined) && (b === null || b === undefined)) return true;
+  // Nessuna parola chiave e una lista vuota sono la stessa vetrina.
+  const vuoto = (v: unknown) => v === null || v === undefined || (Array.isArray(v) && v.length === 0);
+  if (vuoto(a) && vuoto(b)) return true;
   if (typeof a === 'number' || typeof b === 'number') return Number(a) === Number(b) && a !== null && b !== null;
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
@@ -126,19 +129,36 @@ export function pianoDelLavoro(opts: {
       ...rifiutati.map((r) => r.motivo),
     ];
     // Ogni campo chiesto deve arrivare in una colonna, o diventare un problema: resolveAiPatch certi campi li scarta
-    // da sé senza dirlo (la disponibilità di un prodotto a varianti, la sottocategoria senza la sua categoria). Se
-    // passassero zitti, Nicola vedrebbe solo il resto e il negozio leggerebbe «fatto» anche per quello che non entra.
+    // da sé senza dirlo (la disponibilità di un prodotto a varianti, una sottocategoria che non c'è). Se passassero
+    // zitti, Nicola vedrebbe solo il resto e il negozio leggerebbe «fatto» anche per quello che non entra.
     for (const campo of Object.keys(cambia) as Array<keyof typeof cambia>) {
       if (cambia[campo] === undefined) continue;
+      // La categoria si guarda da sola, qui sotto: due campi finiscono nella stessa colonna.
+      if (campo === 'category_slug' || campo === 'subcategory_name') continue;
       const colonna = COLONNA_DEL_CAMPO[campo];
       if (colonna in tutto || rifiutati.some((r) => r.campo === colonna)) continue;
       const motivo =
         colonna === 'stock' && attuale.has_variants
           ? 'ha le varianti: la disponibilità si cambia variante per variante, dal modulo del prodotto'
-          : campo === 'subcategory_name' && !cambia.category_slug
-            ? 'la sottocategoria va mandata insieme alla sua categoria principale (category_slug)'
-            : `«${etichetta(colonna)}» non entrerebbe così`;
+          : `«${etichetta(colonna)}» non entrerebbe così`;
       if (!problemi.includes(motivo)) problemi.push(motivo);
+    }
+    // Parole chiave che dopo la pulizia restano vuote: cancellerebbero quelle del negozio senza che l'AD lo volesse.
+    if (Array.isArray(cambia.tags) && cambia.tags.length > 0 && Array.isArray(tutto.tags) && tutto.tags.length === 0) {
+      problemi.push('le parole chiave proposte, dopo la pulizia, sono vuote: scrivine di vere o togli il campo');
+    }
+    // La categoria si legge come all'approvazione (categoriaDellaProposta): slug della principale + nome della
+    // sottocategoria. Ogni esito che non porta in vetrina quello che l'AD ha chiesto diventa un problema col motivo.
+    if (cambia.subcategory_name !== undefined && !cambia.category_slug) {
+      problemi.push('la sottocategoria va mandata insieme alla sua categoria principale (category_slug)');
+    } else if (cambia.category_slug) {
+      const esito = categoriaDellaProposta(categorie, cambia.category_slug, cambia.subcategory_name, attuale.category_id);
+      if (esito === null) {
+        problemi.push(`la categoria «${cambia.category_slug}» non c'è: usa lo slug di una categoria principale`);
+      } else if ('nota' in esito && esito.nota) {
+        problemi.push(`la sottocategoria «${String(cambia.subcategory_name ?? '').trim()}» non c'è in quella categoria: scegline una dell'elenco`);
+      }
+      // «motivo» è già fra i rifiutati; «tenuta» vuol dire che il prodotto è già in quella categoria: niente da fare.
     }
     // Solo quello che cambia davvero: «metti 3,50» su un prodotto già a 3,50 non è un lavoro da approvare.
     const update: Record<string, unknown> = {};
@@ -155,6 +175,12 @@ export function pianoDelLavoro(opts: {
       problemi.push(
         `il prezzo nuovo supera il prezzo pieno barrato (${formatPrice(Number(attuale.compare_at_price))}): lo sconto lo cambia il negozio dai suoi prodotti`,
       );
+    }
+    // CUC-R04-001, come nel salvataggio del negozio e nell'Admin: la sola radice «Alimentari» non dice se il prodotto è
+    // fresco ed escluso dal recesso. Non ci si sposta un prodotto, e non ci si mette in vetrina.
+    const categoriaDopo = 'category_id' in update ? update.category_id : attuale.category_id;
+    if (soloSullaRadiceDegliAlimentari(categorie, categoriaDopo) && ('category_id' in update || update.status === 'available')) {
+      problemi.push(`${SCEGLI_LA_SOTTOCATEGORIA} Manda anche subcategory_name.`);
     }
     if (cambi.length === 0 && problemi.length === 0) problemi.push('la modifica non cambia niente: il prodotto è già così');
     if (cambi.length > 0) {
