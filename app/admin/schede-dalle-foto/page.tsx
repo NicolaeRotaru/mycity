@@ -106,7 +106,8 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
             ? ' Il prodotto non era più in bozza: nessun avviso al negozio.'
             : ' Il negozio ha ricevuto l\'avviso.';
       if (azione === 'scarta') {
-        toast.success(`Scheda scartata: la bozza del negozio resta com'è.${avviso}`);
+        // Prodotto non più in bozza: niente «la bozza resta com'è», che contraddirebbe la frase dopo.
+        toast.success(avvisato === null ? `Scheda scartata.${avviso}` : `Scheda scartata: la bozza del negozio resta com'è.${avviso}`);
       } else {
         const tenuti = corpo.data?.tenuti ?? [];
         const rifiutati = corpo.data?.rifiutati ?? [];
