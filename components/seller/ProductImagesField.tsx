@@ -6,6 +6,7 @@ import { Camera, Sparkles, Star, ChevronLeft, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner';
 import { friendlyError } from '@/lib/errors';
 import { fotoTroppoPiccole, uploadProductImages } from '@/lib/products/uploadImages';
+import { avvisoFotoDoppie, separaLeFotoDoppie } from '@/lib/products/foto-doppie';
 import { LoadingState } from '@/components/ui/LoadingState';
 import CameraCapture from '@/components/seller/CameraCapture';
 import BackgroundRemovalPreview from '@/components/seller/BackgroundRemovalPreview';
@@ -65,6 +66,9 @@ export default function ProductImagesField({
   valueRef.current = value;
   // Quanti caricamenti sono in corso: «caricamento finito» solo a zero.
   const inCorso = useRef(0);
+  // L'impronta di ogni foto caricata da qui, per indirizzo: la stessa foto non sale due volte (10/12, le foto doppie).
+  // Conta solo finché la foto resta sulla scheda: tolta, si può ricaricare.
+  const impronte = useRef(new Map<string, string>());
 
   const setUploading = useCallback(
     (b: boolean) => {
@@ -80,12 +84,25 @@ export default function ProductImagesField({
       if (files.length === 0) return;
       inCorso.current += 1;
       setUploading(true);
-      // Le misuriamo mentre l'upload parte: l'avviso arriva dopo, senza far
-      // aspettare nessuno. Vedi `fotoTroppoPiccole` per il perche' e' un avviso
-      // e non un rifiuto.
-      const misura = fotoTroppoPiccole(files).catch((): string[] => []);
       try {
-        const uploaded = await uploadProductImages(files);
+        // Le copie esatte di una foto già sulla scheda, o ripetute in questo caricamento, non salgono.
+        const giaCaricate = new Set(
+          [...impronte.current].filter(([url]) => valueRef.current.includes(url)).map(([, impronta]) => impronta),
+        );
+        const { nuove, doppie } = await separaLeFotoDoppie(files, giaCaricate);
+        const avviso = avvisoFotoDoppie(doppie);
+        if (avviso) toast.warning(avviso);
+        if (nuove.length === 0) return;
+        const daCaricare = nuove.map((n) => n.file);
+        // Le misuriamo mentre l'upload parte: l'avviso arriva dopo, senza far
+        // aspettare nessuno. Vedi `fotoTroppoPiccole` per il perche' e' un avviso
+        // e non un rifiuto.
+        const misura = fotoTroppoPiccole(daCaricare).catch((): string[] => []);
+        const uploaded = await uploadProductImages(daCaricare);
+        uploaded.forEach((url, i) => {
+          const impronta = nuove[i]?.impronta;
+          if (impronta) impronte.current.set(url, impronta);
+        });
         const next = [...valueRef.current, ...uploaded];
         valueRef.current = next;
         onChange(next);

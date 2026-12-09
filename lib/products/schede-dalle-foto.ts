@@ -9,6 +9,7 @@ import {
   type AiProductPatch,
 } from '@/lib/products/aiPatch';
 import { PRODUCT_UNITS } from '@/lib/products/schema';
+import { PEZZI_MASSIMI } from '@/lib/products/controllo-della-scheda';
 import { leggiPrezzo } from '@/app/seller/products/import/csv';
 
 /**
@@ -82,16 +83,15 @@ export const FotoDelNegozio = z.object({
   // (collaudo del 9/12). L'AD non la propone.
   unita: z.enum(PRODUCT_UNITS).default('pezzo'),
   // Quanti pezzi ha il negozio (collaudo del 9/12 sera): senza, il prodotto nasceva con disponibilità 0 e al «sì» di
-  // Nicola andava in vetrina «Esaurito». Il modulo parte da 1, come il modulo normale. Assente = non lo dice, e il
-  // prodotto resta bozza finché non lo scrive lui.
+  // Nicola andava in vetrina «Esaurito». Il modulo parte da 1, come il modulo normale. Si devono scrivere, da 1 al
+  // tetto del controllo della scheda: vuoti o a parole («tre») il prodotto nasceva con zero (secondo collaudo del 9/12).
   pezzi: z.preprocess(
-    (v) => (typeof v === 'string' ? (v.trim() === '' ? undefined : Number(v.trim())) : v),
+    (v) => (typeof v === 'string' ? (v.trim() === '' ? undefined : Number(v.trim().replace(',', '.'))) : v),
     z
-      .number({ invalid_type_error: 'Scrivi quanti pezzi hai, per esempio 5.' })
+      .number({ invalid_type_error: 'Scrivi quanti pezzi hai, in cifre: per esempio 5.', required_error: 'Scrivi quanti pezzi hai, per esempio 5.' })
       .int('Scrivi un numero intero di pezzi, per esempio 5.')
-      .min(0, 'I pezzi non possono essere meno di zero.')
-      .max(100_000, 'Sembrano troppi pezzi: controlla il numero.')
-      .optional(),
+      .min(1, 'Scrivi quanti pezzi hai: almeno 1.')
+      .max(PEZZI_MASSIMI, 'Sembrano troppi pezzi: controlla il numero.'),
   ),
   // Che le foto siano davvero nel nostro archivio lo controlla il server (schede-dalle-foto-server.ts): il
   // controllo legge la variabile del database, che nel browser non c'è.
@@ -176,8 +176,9 @@ export function campiPerLAd(): Record<string, CampoPerLAd[]> {
 /** Le regole che la porta consegna all'AD a ogni giro: una casa sola, qui. */
 export const REGOLE_PER_L_AD: readonly string[] = Object.freeze([
   'Scrivi in italiano, con parole semplici e vere, per un cliente di Piacenza che compra da un negozio di quartiere.',
-  'Guarda le foto e il nome scritto dal negozio. Scrivi solo quello che si vede nelle foto o che il negozio ha scritto: niente provenienze, lavorazioni, ricette, premi o diciture («bio», «artigianale», «senza…») che non si vedono o che il negozio non ha detto.',
-  'Non scrivere mai il prezzo, l\'unità del prezzo né lo stato: prezzo e unità li ha scelti il negozio, e pubblica lui.',
+  'Guarda le foto e il nome scritto dal negozio. Scrivi solo quello che si vede nelle foto o che il negozio ha scritto: niente provenienze, lavorazioni, ricette, premi o diciture («artigianale», «fatto in casa») che non si vedono o che il negozio non ha detto.',
+  'Le diciture con regole e certificati («bio», «DOP», «IGP», «senza glutine», «senza lattosio», «km 0», «senza conservanti») non scriverle mai, neanche se le vedi in una foto: le dichiara il negozio. Se ne vedi una, scrivilo in "nota" per Nicola.',
+  'Non scrivere mai il prezzo, l\'unità del prezzo né lo stato: prezzo e unità li ha scelti il negozio.',
   REGOLA_CAMPI_DICHIARATIVI,
   `La descrizione ha almeno ${DESCRIZIONE_MIN} caratteri e al massimo ${MAX_DESCRIZIONE_PRODOTTO}. Il nome al massimo ${MAX_NOME_PRODOTTO}.`,
   '"category_slug" è lo slug di una categoria principale di "categorie"; "subcategory_name" è il nome, scritto uguale, di una delle sue "sottocategorie". Se nessuna sottocategoria va bene, lascia fuori "subcategory_name".',
@@ -313,7 +314,7 @@ export function mancaPerLaVetrina(p: {
 }): string[] {
   const mancanti: string[] = [];
   if (!p.has_variants && typeof p.stock === 'number' && p.stock <= 0) mancanti.push('Disponibilità (pezzi)');
-  if (p.tolto_dallo_staff_at) mancanti.push('il prodotto è stato tolto dalla vendita dallo staff');
+  if (p.tolto_dallo_staff_at) mancanti.push('il via libera dello staff, che aveva tolto il prodotto dalla vendita');
   return mancanti;
 }
 

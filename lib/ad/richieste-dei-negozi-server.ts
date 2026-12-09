@@ -3,7 +3,14 @@ import { categoriaDellaProposta, messaggioDichiarazioniProtette, resolveAiPatch,
 import { SCEGLI_LA_SOTTOCATEGORIA, soloSullaRadiceDegliAlimentari } from '@/lib/ordini/recesso-per-categoria';
 import type { ProductRow } from '@/lib/products/aiSnapshot';
 import { categoriaAlimentare, daCompletareDopoLaModifica, messaggioDaCompletare } from '@/lib/products/prontoPerLaVendita';
-import { controllaLaScheda, fraseDelProblema, testiDelProdotto, type TestoDaControllare } from '@/lib/products/controllo-della-scheda';
+import {
+  controllaLaScheda,
+  controllaNelNegozio,
+  fraseDelProblema,
+  testiDelProdotto,
+  type ProblemaDellaScheda,
+  type TestoDaControllare,
+} from '@/lib/products/controllo-della-scheda';
 import { findLabelForKey } from '@/lib/category-attributes';
 import { corto, type CambioDelProdotto, type PropostaSalvata } from '@/lib/ad/richieste-dei-negozi';
 
@@ -201,11 +208,20 @@ export function pianoDelLavoro(opts: {
     if (soloSullaRadiceDegliAlimentari(categorie, categoriaDopo) && ('category_id' in update || update.status === 'available')) {
       problemi.push(`${SCEGLI_LA_SOTTOCATEGORIA} Manda anche subcategory_name.`);
     }
+    // Senza pezzi un prodotto messo in vendita andrebbe in vetrina «Esaurito» (collaudo del 9/12 sera): la vetrina
+    // automatica delle foto lo tiene in bozza, e qui si ferma col motivo.
+    const finaleDelProdotto = { ...attuale, ...update } as ProdottoDelNegozio & Record<string, unknown>;
+    if (update.status === 'available' && !finaleDelProdotto.has_variants && typeof finaleDelProdotto.stock === 'number' && finaleDelProdotto.stock <= 0) {
+      problemi.push('senza pezzi andrebbe in vetrina «Esaurito»: manda anche quanti pezzi ha il negozio (stock)');
+    }
     // Il controllo della scheda (9/12 sera, lib/products/controllo-della-scheda.ts). Si guardano i campi che il lavoro
     // cambia; se il lavoro mette il prodotto in vendita, il prodotto intero, perché va davanti ai clienti per noi.
+    // Cosa ferma (collaudo del 9/12 sera): un problema dell'AD sempre; uno nato da quello che ha scritto il negozio solo
+    // se alla fine il prodotto è in vendita. Su una bozza resta del negozio, e lo vede quando la pubblica.
     if (cambi.length > 0) {
       const mettiInVendita = update.status === 'available';
-      const finale = { ...attuale, ...update } as ProdottoDelNegozio & Record<string, unknown>;
+      const finale = finaleDelProdotto;
+      const fermaQui = (p: ProblemaDellaScheda) => p.colpa === 'ad' || finale.status === 'available';
       const testi: TestoDaControllare[] = testiDelProdotto({
         prodotto: finale,
         campiDellAd: new Set(Object.keys(update)),
@@ -224,10 +240,19 @@ export function pianoDelLavoro(opts: {
           ...Object.values((attuale.attributes ?? {}) as Record<string, unknown>).map(String),
         ],
         alimento: categoriaAlimentare(categorie, (finale.category_id as string | null | undefined) ?? null),
-        prezzo: { valore: prezzo, dellAd: 'price' in update },
+        prezzo: { valore: prezzo, dellAd: 'price' in update, unita: (finale.unit as string | null | undefined) ?? null },
         pezzi: { valore: pezzi, dellAd: 'stock' in update },
       });
-      for (const p of trovati) problemi.push(`il controllo della scheda ha trovato ${fraseDelProblema(p)}`);
+      // I controlli del prodotto nel suo negozio (10/12): la categoria di cibo e gli allergeni evidenti. Fermano una
+      // categoria scelta dall'AD, o un lavoro che mette il prodotto in vendita: lì va davanti ai clienti per noi. Su un
+      // prodotto già in vendita il resto era già così, e un cambio di prezzo non si blocca per quello. Prezzo e doppioni
+      // no: qui il negozio ha chiesto lui il cambio, e li ha davanti.
+      const nelNegozio = controllaNelNegozio({
+        prodotto: { ...finale, id: product_id },
+        alimento: categoriaAlimentare(categorie, (finale.category_id as string | null | undefined) ?? null),
+        categoriaDellAd: 'category_id' in update,
+      }).filter((p) => p.colpa === 'ad' || mettiInVendita);
+      for (const p of [...trovati.filter(fermaQui), ...nelNegozio]) problemi.push(`il controllo della scheda ha trovato ${fraseDelProblema(p)}`);
     }
     if (cambi.length === 0 && problemi.length === 0) problemi.push('la modifica non cambia niente: il prodotto è già così');
     if (cambi.length > 0) {
@@ -257,7 +282,8 @@ export function pianoDelLavoro(opts: {
   const problemi = [
     ...voci.flatMap((v) => v.problemi.map((p) => `«${v.nome}»: ${p}`)),
     ...(nuova && !negozio.update ? ['la descrizione del negozio è già questa'] : []),
-    ...controlloNegozio.map((p) => `il controllo della scheda ha trovato ${fraseDelProblema(p)}`),
+    // Solo i problemi dell'AD: «Bar Tabacchi» l'ha scritto il negozio, e una descrizione col suo nome si può riscrivere.
+    ...controlloNegozio.filter((p) => p.colpa === 'ad').map((p) => `il controllo della scheda ha trovato ${fraseDelProblema(p)}`),
   ];
   return {
     prodotti: voci,

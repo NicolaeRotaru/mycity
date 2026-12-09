@@ -242,7 +242,10 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
               <p className="mt-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="va-in-vetrina">
                 {s.negozioInVetrina === false
                   ? 'Al tuo «Approva» il prodotto va in vendita da solo, ma il negozio non è ancora online: i clienti lo vedranno quando lo sarà. Il negozio riceve l\'avviso.'
-                  : 'Al tuo «Approva» il prodotto va in vetrina da solo, e il negozio riceve l\'avviso.'}
+                  : s.negozioInVetrina === true
+                    ? 'Al tuo «Approva» il prodotto va in vetrina da solo, e il negozio riceve l\'avviso.'
+                    : // Non sappiamo se il negozio è online (la domanda al database non è riuscita): niente promesse sui clienti.
+                      'Al tuo «Approva» il prodotto va in vendita da solo, e il negozio riceve l\'avviso.'}
               </p>
             ) : (
               <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="resta-bozza">

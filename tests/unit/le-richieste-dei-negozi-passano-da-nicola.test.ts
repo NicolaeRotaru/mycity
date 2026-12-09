@@ -615,7 +615,8 @@ describe('i casi del collaudo: ogni barriera ha la sua prova', () => {
   });
 
   it('K18 il negozio toglie la foto dopo la proposta «available»: approva non lo mette in vetrina', async () => {
-    laFocaccia().status = 'draft';
+    // Un oggetto, non un alimento: una «Focaccia» in «Botteghe» la ferma già il controllo della categoria (10/12).
+    Object.assign(laFocaccia(), { status: 'draft', name: 'Tagliere di noce' });
     stato.tabelle.richieste_negozi = [richiesta()];
     expect((await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { status: 'available' } }] })).status).toBe(200);
     laFocaccia().images = [];
@@ -819,7 +820,8 @@ describe('ogni campo chiesto entra, o il lavoro torna all\'AD: le sorelle (ricol
   });
   it('R5h sottocategoria trovata, prodotto senza categoria → 200 e entra la sottocategoria', async () => {
     conAlberi();
-    Object.assign(laFocaccia(), { category_id: null, status: 'draft' });
+    // Un piatto, non la focaccia: un alimento messo dall'AD in «Ceramiche» lo ferma il controllo della categoria (10/12).
+    Object.assign(laFocaccia(), { category_id: null, status: 'draft', name: 'Piatto in ceramica' });
     const o = await giro('R5h', { category_slug: 'botteghe', subcategory_name: 'ceramiche' });
     expect(o.porta).toBe(200);
     expect((o.vetrina as Record<string, unknown>).category_id).toBe('cat-ceram');
@@ -1182,5 +1184,51 @@ describe('il controllo della scheda (9/12 sera) sulle richieste dei negozi', () 
     expect(r.corpo.error?.message).toContain('il controllo della scheda ha trovato');
     expect(laFocaccia().name).toBe('Focaccia');
     expect(laRichiesta().stato).toBe('in_attesa');
+  });
+});
+
+// ─── 10/12 · il controllo nelle richieste: cosa ferma e cosa no (secondo collaudo del 9/12 sera) ────────────────────
+describe('10/12 · il controllo della scheda nelle richieste dei negozi', () => {
+  it('l\'AD mette la focaccia in «Ceramiche»: un alimento in una categoria che non è di cibo si ferma', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { category_id: null, status: 'draft' });
+    const o = await giro('R5h-focaccia', { category_slug: 'botteghe', subcategory_name: 'ceramiche' });
+    expect(o.porta).toBe(400);
+    expect(String(o.portaMsg)).toMatch(/categoria: «focaccia» — sembra un alimento/);
+  });
+
+  it('il negozio si chiama «Bar Tabacchi»: una descrizione del negozio col suo nome si può riscrivere', async () => {
+    tab('profiles').find((p) => p.id === 'negozio-1')!.store_description = 'Bar Tabacchi Bianchi, in centro dal 1980.';
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const nuova = 'Bar Tabacchi Bianchi: caffè, giornali e colazioni in centro, dal 1980.';
+    const r = await dallAd({ ...PROPOSTA, prodotti: [], negozio: { store_description: nuova } });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+  });
+
+  it('la stessa parola scritta dall\'AD e non dal negozio resta ferma', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [], negozio: { store_description: 'Forno di quartiere, e anche sigarette elettroniche.' } });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toMatch(/sigarette/);
+  });
+
+  it('una bozza con zero pezzi messa in vendita si ferma: in vetrina sarebbe «Esaurito»', async () => {
+    Object.assign(laFocaccia(), { status: 'draft', stock: 0, name: 'Tagliere di noce' });
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { status: 'available' } }] });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toContain('senza pezzi andrebbe in vetrina «Esaurito»');
+  });
+
+  it('con i pezzi nello stesso lavoro passa', async () => {
+    Object.assign(laFocaccia(), { status: 'draft', stock: 0, name: 'Tagliere di noce' });
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { status: 'available', stock: 4 } }] });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+  });
+
+  it('un cambio di prezzo su un prodotto già in vendita non si blocca per la categoria che il negozio aveva già', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    expect((await dallAd(PROPOSTA)).status).toBe(200);
   });
 });

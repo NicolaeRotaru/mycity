@@ -17,9 +17,11 @@ import {
 } from '@/lib/products/prontoPerLaVendita';
 import {
   controllaLaScheda,
+  controllaNelNegozio,
   fraseDelProblema,
   PERCHE,
   testiDelProdotto,
+  type AltroProdottoDelNegozio,
   type ProblemaDellaScheda,
 } from '@/lib/products/controllo-della-scheda';
 import { tracciaDellaModifica } from '@/lib/products/salvataggio-tracciato';
@@ -105,25 +107,31 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
   const idProdotti = [...new Set(righe.map((r) => r.product_id))];
   const idNegozi = [...new Set(righe.map((r) => r.seller_id))];
 
-  const [prodotti, negozi, categorie] = await Promise.all([
+  const [prodotti, negozi, categorie, delNegozio] = await Promise.all([
     idProdotti.length
-      ? admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id, tolto_dallo_staff_at`).in('id', idProdotti)
+      ? admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id, tipo, tolto_dallo_staff_at`).in('id', idProdotti)
       : Promise.resolve({ data: [], error: null }),
     idNegozi.length
       ? admin.from('profiles').select('id, store_name, full_name').in('id', idNegozi)
       : Promise.resolve({ data: [], error: null }),
     admin.from('categories').select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari'),
+    // Gli altri prodotti dei negozi: il controllo guarda prezzi fuori scala e doppioni (10/12).
+    idNegozi.length
+      ? admin.from('products').select(ALTRI_PRODOTTI_COLS).in('seller_id', idNegozi).limit(ALTRI_PRODOTTI_MASSIMI)
+      : Promise.resolve({ data: [], error: null }),
   ]);
-  if (prodotti.error || negozi.error || categorie.error) {
+  if (prodotti.error || negozi.error || categorie.error || delNegozio.error) {
     logger.error('[admin-schede-dalle-foto] dettagli non letti', {
-      message: prodotti.error?.message ?? negozi.error?.message ?? categorie.error?.message,
+      message: prodotti.error?.message ?? negozi.error?.message ?? categorie.error?.message ?? delNegozio.error?.message,
     });
     return ApiErrors.unavailable('Non riesco a leggere le schede adesso. Riprova fra poco.');
   }
-  type Prodotto = ProductRow & { seller_id: string; tolto_dallo_staff_at?: string | null };
+  type Prodotto = ProductRow & { seller_id: string; tipo?: string | null; tolto_dallo_staff_at?: string | null };
   type Negozio = { id: string; store_name: string | null; full_name: string | null };
   const perProdotto = new Map(((prodotti.data ?? []) as Prodotto[]).map((p) => [p.id, p]));
   const perNegozio = new Map(((negozi.data ?? []) as Negozio[]).map((n) => [n.id, n]));
+  const altriDelNegozio = (sellerId: string) =>
+    ((delNegozio.data ?? []) as (AltroProdottoDelNegozio & { seller_id: string })[]).filter((a) => a.seller_id === sellerId);
   const inVetrina = new Map(await Promise.all(idNegozi.map(async (id) => [id, await negozioVisibile(admin, id)] as const)));
   const tutte = (categorie.data ?? []) as CategoryRow[];
   /** «Alimentari › Dolci», letta come la leggerà l'approvazione: lo slug della principale e il nome della sottocategoria. */
@@ -194,6 +202,7 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
               update: esito.update,
               bozzaIniziale: r.bozza_iniziale,
               categorie: tutte,
+              altri: altriDelNegozio(r.seller_id),
             });
             return {
               // Cosa ha trovato il controllo della scheda. Se il problema è nel testo dell'AD, l'«Approva» non passa.
@@ -238,15 +247,18 @@ type RigaScheda = { id: string; product_id: string; seller_id: string; proposta:
  * scritto lui) restano sue: una sua promessa non è colpa dell'AD. Prezzo e pezzi li scrive il negozio.
  */
 function controlloDelProdotto(opts: {
-  attuale: ProductRow;
+  attuale: ProductRow & { tipo?: string | null };
   update: Record<string, unknown>;
   bozzaIniziale: BozzaIniziale | null;
   categorie: CategoryRow[];
+  /** Gli altri prodotti dello stesso negozio, per i prezzi fuori scala e i doppioni. */
+  altri: readonly AltroProdottoDelNegozio[];
 }): ProblemaDellaScheda[] {
   const { attuale, update } = opts;
-  const finale = { ...attuale, ...update } as ProductRow & Record<string, unknown>;
+  const finale = { ...attuale, ...update } as ProductRow & { tipo?: string | null } & Record<string, unknown>;
   const attributiDelNegozio = (attuale.attributes ?? {}) as Record<string, unknown>;
-  return controllaLaScheda({
+  const alimento = categoriaAlimentare(opts.categorie, (finale.category_id as string | null | undefined) ?? null);
+  const nelTesto = controllaLaScheda({
     testi: testiDelProdotto({
       prodotto: finale,
       campiDellAd: new Set(Object.keys(update)),
@@ -260,11 +272,29 @@ function controlloDelProdotto(opts: {
       ...(Array.isArray(attuale.tags) ? attuale.tags.map(String) : []),
       ...Object.values(attributiDelNegozio).map(String),
     ],
-    alimento: categoriaAlimentare(opts.categorie, (finale.category_id as string | null | undefined) ?? null),
-    prezzo: { valore: attuale.price === null || attuale.price === undefined ? null : Number(attuale.price), dellAd: false },
+    alimento,
+    prezzo: {
+      valore: attuale.price === null || attuale.price === undefined ? null : Number(attuale.price),
+      dellAd: false,
+      unita: attuale.unit ?? null,
+    },
     pezzi: { valore: attuale.stock, dellAd: false },
   });
+  // Il prodotto nel suo negozio (10/12): categoria di cibo, allergeni evidenti, prezzo fuori scala, doppioni. La
+  // categoria è colpa dell'AD solo se l'ha scelta lui; il resto è una domanda per il negozio.
+  const nelNegozio = controllaNelNegozio({
+    prodotto: { ...finale, id: attuale.id },
+    alimento,
+    categoriaDellAd: 'category_id' in update,
+    altri: opts.altri,
+  });
+  return [...nelTesto, ...nelNegozio];
 }
+
+/** Le colonne degli altri prodotti del negozio che servono al controllo. */
+const ALTRI_PRODOTTI_COLS = 'id, seller_id, name, category_id, price, unit, status';
+/** Un negozio con più prodotti di così è raro: oltre, il confronto guarda i primi. */
+const ALTRI_PRODOTTI_MASSIMI = 5000;
 
 /**
  * Un alimento sulla sola radice «Alimentari» non dice se è fresco ed escluso dal recesso: la porta unica del
@@ -274,10 +304,18 @@ function sottocategoriaDegliAlimenti(categorie: CategoryRow[], categoryId: unkno
   return soloSullaRadiceDegliAlimentari(categorie, categoryId) ? ['la sottocategoria degli alimenti (non basta «Alimentari»)'] : [];
 }
 
-/** Perché il prodotto resta bozza dopo il controllo, detto al negozio. */
+/**
+ * Perché il prodotto resta bozza dopo il controllo, detto al negozio. Una riga per cosa trovata, senza doppioni. Un
+ * vietato non si pubblica da soli: lo guarda una persona di MyCity (collaudo del 9/12 sera, il messaggio di prima
+ * diceva insieme «non si vende» e «pubblicala tu»).
+ */
 function perchéIlControllo(problemi: ProblemaDellaScheda[]): string {
-  const voci = problemi.map((p) => `«${p.trovato}» (${p.campo}): ${PERCHE[p.regola]}`);
-  return `Non l'abbiamo messa in vendita da sola, perché nella scheda c'è ${voci.join('; ')}. Guardala dal tuo pannello: se va bene, pubblicala tu.`;
+  const voci = [...new Set(problemi.map((p) => `«${p.trovato}» (${p.campo}): ${p.dettaglio ?? PERCHE[p.regola]}`))];
+  const vietato = problemi.some((p) => p.regola === 'vietato');
+  const poi = vietato
+    ? "Prima della vendita la deve guardare una persona di MyCity: se pensi che sia un errore, scrivicelo da «Scrivi all'AD»."
+    : 'Guardala dal tuo pannello: se va bene, pubblicala tu.';
+  return `Non l'abbiamo messa in vendita da sola, perché nella scheda c'è ${voci.join('; ')}. ${poi}`;
 }
 
 /**
@@ -391,20 +429,28 @@ export const POST = withAdminAuthRateLimit(
       return ApiErrors.invalidRequest('La proposta salvata non è leggibile. Scartala: il negozio riceve l\'avviso e completa la bozza lui.');
     }
 
-    const [{ data: riga, error: erroreProdotto }, { data: categorieLette, error: erroreCategorie }] = await Promise.all([
-      admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id`).eq('id', scheda.product_id).maybeSingle(),
+    const [
+      { data: riga, error: erroreProdotto },
+      { data: categorieLette, error: erroreCategorie },
+      { data: altriLetti, error: erroreAltri },
+    ] = await Promise.all([
+      admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id, tipo`).eq('id', scheda.product_id).maybeSingle(),
       admin.from('categories').select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari').order('name'),
+      admin.from('products').select(ALTRI_PRODOTTI_COLS).eq('seller_id', scheda.seller_id).limit(ALTRI_PRODOTTI_MASSIMI),
     ]);
-    if (erroreProdotto || erroreCategorie) {
+    if (erroreProdotto || erroreCategorie || erroreAltri) {
       await rimettiInAttesa('lettura');
-      logger.error('[admin-schede-dalle-foto] prodotto o categorie non letti', { id, message: erroreProdotto?.message ?? erroreCategorie?.message });
+      logger.error('[admin-schede-dalle-foto] prodotto o categorie non letti', {
+        id,
+        message: erroreProdotto?.message ?? erroreCategorie?.message ?? erroreAltri?.message,
+      });
       return ApiErrors.unavailable('Non riesco a leggere il prodotto adesso. Riprova fra poco.');
     }
     if (!riga || (riga as { seller_id?: string }).seller_id !== scheda.seller_id) {
       await rimettiInAttesa('prodotto-assente');
       return ApiErrors.notFound('Il prodotto del negozio non c\'è più: scarta la scheda.');
     }
-    const attuale = riga as unknown as ProductRow;
+    const attuale = riga as unknown as ProductRow & { tipo?: string | null };
     if (attuale.status !== 'draft') {
       await rimettiInAttesa('non-piu-bozza');
       return ApiErrors.conflict('Il negozio ha già pubblicato o nascosto questo prodotto: la scheda non si applica sopra il suo lavoro. Scartala.');
@@ -435,7 +481,13 @@ export const POST = withAdminAuthRateLimit(
     // Il controllo della scheda (9/12 sera). Un problema nel testo dell'AD non entra: la porta dell'AD l'avrebbe già
     // fermato, quindi qui arriva solo se le regole sono cambiate dopo. Un problema in quello che ha scritto il negozio
     // non ferma la scheda, ma il prodotto non va in vendita da solo: lo guarda prima il negozio.
-    const problemi = controlloDelProdotto({ attuale, update, bozzaIniziale: scheda.bozza_iniziale, categorie });
+    const problemi = controlloDelProdotto({
+      attuale,
+      update,
+      bozzaIniziale: scheda.bozza_iniziale,
+      categorie,
+      altri: (altriLetti ?? []) as AltroProdottoDelNegozio[],
+    });
     const dellAd = problemi.filter((p) => p.colpa === 'ad');
     if (dellAd.length > 0) {
       await rimettiInAttesa('controllo');

@@ -43,10 +43,13 @@ describe('le promesse che solo il negozio può fare', () => {
   });
 
   it('le diciture con regole e certificati si fermano tutte', () => {
-    for (const frase of ['Pane bio', 'Formaggio DOP', 'Miele a km 0', 'Senza conservanti', 'Prodotto vegano', '100% naturale', 'Biscotti light']) {
+    for (const frase of ['Pane bio', 'Formaggio DOP', 'Miele a km 0', 'Senza conservanti', 'Prodotto vegano', '100% naturale']) {
       const trovati = controlla([ad(frase)]);
       expect(trovati.map((x) => x.regola), frase).toContain('promessa');
     }
+    // «light» promette qualcosa solo su un alimento: una «ring light» è una lampada (collaudo del 9/12 sera).
+    expect(controlla([ad('Biscotti light')], { alimento: true }).map((x) => x.regola)).toContain('promessa');
+    expect(controlla([ad('Ring light per le dirette')])).toEqual([]);
   });
 
   it('parole che contengono una voce ma non la sono passano', () => {
@@ -121,7 +124,7 @@ describe('i prodotti che non si vendono su MyCity', () => {
   });
 
   it('scritto dal negozio, anche se l\'AD lo ripete nel nome: colpa del negozio', () => {
-    const trovati = controlla([ad('Pistola per silicone professionale', 'nome')], { scrittoDalNegozio: ['Pistola silicone'] });
+    const trovati = controlla([ad('Pistola Beretta 92, usata in poligono', 'nome')], { scrittoDalNegozio: ['Pistola Beretta'] });
     expect(trovati).toEqual([expect.objectContaining({ regola: 'vietato', colpa: 'negozio', trovato: 'pistola' })]);
   });
 
