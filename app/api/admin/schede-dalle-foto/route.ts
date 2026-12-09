@@ -6,11 +6,19 @@ import { writeAudit } from '@/lib/audit';
 import { logger } from '@/lib/logger';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
-import { messaggioDichiarazioniProtette, resolveAiPatch, type CategoryRow } from '@/lib/products/aiPatch';
+import { eCampoDichiarativo, messaggioDichiarazioniProtette, resolveAiPatch, type CategoryRow } from '@/lib/products/aiPatch';
 import { PRODUCT_SNAPSHOT_COLS, type ProductRow } from '@/lib/products/aiSnapshot';
 import { daCompletareDopoLaModifica, erroreDiSalvataggio, messaggioDaCompletare } from '@/lib/products/prontoPerLaVendita';
 import { tracciaDellaModifica } from '@/lib/products/salvataggio-tracciato';
-import { DecisioneDiNicola, nomeDelNegozio, patchDallaProposta, SchedaProposta } from '@/lib/products/schede-dalle-foto';
+import {
+  cambiatoDalNegozio,
+  DecisioneDiNicola,
+  nomeDelNegozio,
+  patchDallaProposta,
+  propostaSenzaIlLavoroDelNegozio,
+  SchedaProposta,
+  type BozzaIniziale,
+} from '@/lib/products/schede-dalle-foto';
 import { fotoDelProdotto } from '@/lib/products/schede-dalle-foto-server';
 
 export const runtime = 'nodejs';
@@ -22,11 +30,12 @@ export const dynamic = 'force-dynamic';
  * GET: le schede «in_attesa» (l'AD ha scritto la proposta), con foto, prezzo e nome del negozio, più quante sono
  * ancora «da_scrivere».
  * POST { id, azione }:
- *  · «scarta»: la scheda passa a «scartata», la bozza del negozio non cambia;
+ *  · «scarta»: la scheda passa a «scartata», la bozza del negozio non cambia, e il negozio riceve un avviso;
  *  · «approva»: la scheda passa ad «approvata» e la proposta entra nella bozza del negozio con le stesse regole
  *    delle proposte dell'assistente (`resolveAiPatch`: allergeni e ingredienti fuori, categoria vera, caratteristiche
- *    ammesse). Il prezzo e lo stato non si toccano: il prodotto resta bozza e lo pubblica il negozio, che riceve un
- *    avviso. Il controllo dei contenuti lo fa Nicola, che legge la scheda prima di approvarla: qui non si chiama il
+ *    ammesse). Il prezzo, l'unità e lo stato non si toccano, e nemmeno i campi che il negozio ha cambiato lui dopo
+ *    aver mandato le foto (`bozza_iniziale` dice com'era la bozza appena nata): il prodotto resta bozza e lo
+ *    pubblica il negozio, che riceve un avviso. Il controllo dei contenuti lo fa Nicola, che legge la scheda prima di approvarla: qui non si chiama il
  *    filtro dell'IA, che è spento (lib/funzioni-al-lancio.ts).
  *
  * La scheda si prende prima di toccare il prodotto (da «in_attesa» ad «approvata» in una scrittura sola): due clic
@@ -39,24 +48,28 @@ type RigaInAttesa = {
   product_id: string;
   seller_id: string;
   proposta: unknown;
+  bozza_iniziale: BozzaIniziale | null;
   nota: string | null;
   creata_il: string;
   proposta_il: string | null;
 };
+
+/** Quante schede mostra la pagina in una volta; il conteggio vero arriva a parte. */
+const SCHEDE_PER_PAGINA = 50;
 
 export const GET = withAdminAuth(async (): Promise<NextResponse> => {
   const admin = getAdminSupabase();
   const [inAttesa, daScrivere] = await Promise.all([
     admin
       .from('schede_dalle_foto')
-      .select('id, product_id, seller_id, proposta, nota, creata_il, proposta_il')
+      .select('id, product_id, seller_id, proposta, bozza_iniziale, nota, creata_il, proposta_il', { count: 'exact' })
       .eq('stato', 'in_attesa')
       .order('proposta_il', { ascending: true })
-      .limit(50),
+      .limit(SCHEDE_PER_PAGINA),
     admin.from('schede_dalle_foto').select('id', { count: 'exact', head: true }).eq('stato', 'da_scrivere'),
   ]);
   if (inAttesa.error) {
-    if (tabellaNonAncoraCreata(inAttesa.error)) return apiSuccess({ attiva: false, daScrivere: 0, schede: [] });
+    if (tabellaNonAncoraCreata(inAttesa.error)) return apiSuccess({ attiva: false, daScrivere: 0, daApprovare: 0, schede: [] });
     logger.error('[admin-schede-dalle-foto] schede non lette', { message: inAttesa.error.message });
     return ApiErrors.unavailable('Non riesco a leggere le schede adesso. Riprova fra poco.');
   }
@@ -66,7 +79,7 @@ export const GET = withAdminAuth(async (): Promise<NextResponse> => {
 
   const [prodotti, negozi, categorie] = await Promise.all([
     idProdotti.length
-      ? admin.from('products').select('id, name, price, images, status').in('id', idProdotti)
+      ? admin.from('products').select('id, name, description, price, unit, images, status, category_id, tags, attributes').in('id', idProdotti)
       : Promise.resolve({ data: [], error: null }),
     idNegozi.length
       ? admin.from('profiles').select('id, store_name, full_name').in('id', idNegozi)
@@ -79,7 +92,7 @@ export const GET = withAdminAuth(async (): Promise<NextResponse> => {
     });
     return ApiErrors.unavailable('Non riesco a leggere le schede adesso. Riprova fra poco.');
   }
-  type Prodotto = { id: string; name: string | null; price: number | null; images: unknown; status: string | null };
+  type Prodotto = BozzaIniziale & { id: string; price: number | null; unit: string | null; images: unknown; status: string | null };
   type Negozio = { id: string; store_name: string | null; full_name: string | null };
   const perProdotto = new Map(((prodotti.data ?? []) as Prodotto[]).map((p) => [p.id, p]));
   const perNegozio = new Map(((negozi.data ?? []) as Negozio[]).map((n) => [n.id, n]));
@@ -93,28 +106,75 @@ export const GET = withAdminAuth(async (): Promise<NextResponse> => {
     return figlia ? `${radice.name} › ${figlia.name}` : radice.name;
   };
 
+  /** Quello che il negozio ha già scritto lui e che «Approva» lascerà com'è. */
+  const giaScritto = (r: RigaInAttesa, p: Prodotto | undefined): string[] => {
+    if (!p) return [];
+    const c = cambiatoDalNegozio(r.bozza_iniziale, p);
+    return [
+      ...(c.nome ? ['nome'] : []),
+      ...(c.descrizione ? ['descrizione'] : []),
+      ...(c.categoria ? ['categoria'] : []),
+      ...(c.paroleChiave ? ['parole chiave'] : []),
+      ...(c.caratteristiche.length > 0 ? [`caratteristiche (${c.caratteristiche.join(', ')})`] : []),
+    ];
+  };
+
   const schede = righe.map((r) => {
     const prodotto = perProdotto.get(r.product_id);
     const letta = SchedaProposta.safeParse(r.proposta);
+    // Allergeni, ingredienti e le altre dichiarazioni non entrano mai: non si mostrano come se entrassero.
+    const proposta = letta.success
+      ? {
+          ...letta.data,
+          attributes: letta.data.attributes
+            ? Object.fromEntries(Object.entries(letta.data.attributes).filter(([k]) => !eCampoDichiarativo(k)))
+            : undefined,
+        }
+      : null;
     return {
       id: r.id,
       productId: r.product_id,
       negozio: nomeDelNegozio(perNegozio.get(r.seller_id)),
       nomeScritto: prodotto?.name ?? '',
       prezzo: prodotto?.price ?? null,
+      unita: prodotto?.unit ?? null,
       statoProdotto: prodotto?.status ?? null,
       foto: fotoDelProdotto(prodotto?.images),
-      proposta: letta.success ? letta.data : null,
+      descrizioneAttuale: typeof prodotto?.description === 'string' && prodotto.description.trim() ? prodotto.description : null,
+      giaScrittoDalNegozio: giaScritto(r, prodotto),
+      proposta,
       categoria: letta.success ? categoriaLeggibile(letta.data) : null,
       nota: r.nota,
       creataIl: r.creata_il,
       propostaIl: r.proposta_il,
     };
   });
-  return apiSuccess({ attiva: true, daScrivere: daScrivere.count ?? 0, schede });
+  return apiSuccess({ attiva: true, daScrivere: daScrivere.count ?? 0, daApprovare: inAttesa.count ?? righe.length, schede });
 });
 
-type RigaScheda = { id: string; product_id: string; seller_id: string; proposta: unknown };
+type RigaScheda = { id: string; product_id: string; seller_id: string; proposta: unknown; bozza_iniziale: BozzaIniziale | null };
+
+const nomeCorto = (nome: string | null | undefined) => {
+  const pulito = (nome ?? '').trim() || 'il tuo prodotto';
+  return pulito.length > 60 ? `${pulito.slice(0, 59)}…` : pulito;
+};
+
+/** L'avviso al negozio, col link alla bozza. Un avviso che non parte non annulla la decisione: si dice e basta. */
+async function avvisaIlNegozio(
+  admin: ReturnType<typeof getAdminSupabase>,
+  scheda: RigaScheda,
+  testo: { title: string; body: string },
+): Promise<boolean> {
+  const { error } = await admin.from('notifications').insert({
+    user_id: scheda.seller_id,
+    category: 'system',
+    title: testo.title,
+    body: testo.body,
+    link: `/seller/products/${scheda.product_id}/edit`,
+  });
+  if (error) logger.error('[admin-schede-dalle-foto] negozio non avvisato', { id: scheda.id, message: error.message });
+  return !error;
+}
 
 export const POST = withAdminAuthRateLimit(
   { name: 'admin-schede-dalle-foto', max: 120, windowMs: 60_000 },
@@ -138,7 +198,7 @@ export const POST = withAdminAuthRateLimit(
       .update({ stato: azione === 'approva' ? 'approvata' : 'scartata', decisa_il: adesso, decisa_da: user.id })
       .eq('id', id)
       .eq('stato', 'in_attesa')
-      .select('id, product_id, seller_id, proposta')
+      .select('id, product_id, seller_id, proposta, bozza_iniziale')
       .maybeSingle();
     if (errorePresa) {
       if (tabellaNonAncoraCreata(errorePresa)) return ApiErrors.unavailable('La tabella delle schede non c\'è ancora: va applicata la migrazione 999zr.');
@@ -148,7 +208,15 @@ export const POST = withAdminAuthRateLimit(
     if (!presa) return ApiErrors.conflict('Questa scheda è già stata decisa, o non c\'è più. Ricarica la pagina.');
     const scheda = presa as RigaScheda;
 
-    if (azione === 'scarta') return apiSuccess({ id, stato: 'scartata' as const });
+    if (azione === 'scarta') {
+      // Il modulo ha promesso «ti avvisiamo»: il negozio lo sa anche quando la scheda non si fa.
+      const { data: bozza } = await admin.from('products').select('name').eq('id', scheda.product_id).maybeSingle();
+      const avvisato = await avvisaIlNegozio(admin, scheda, {
+        title: 'Non siamo riusciti a scrivere la scheda',
+        body: `La scheda di «${nomeCorto((bozza as { name?: string | null } | null)?.name)}» non l'abbiamo scritta. Il prodotto resta in bozza: completalo tu dal modulo, oppure rimanda le foto da «Manda le foto».`,
+      });
+      return apiSuccess({ id, stato: 'scartata' as const, negozioAvvisato: avvisato });
+    }
 
     // Da qui in poi, se qualcosa va storto la scheda torna «in_attesa»: Nicola può riprovare o scartarla.
     const rimettiInAttesa = async (motivo: string) => {
@@ -186,8 +254,13 @@ export const POST = withAdminAuthRateLimit(
     }
 
     const categorie = (categorieLette ?? []) as CategoryRow[];
+    // Quello che il negozio ha cambiato lui dopo aver mandato le foto resta suo: la scheda riempie il resto.
+    const { patch, tenuti } = propostaSenzaIlLavoroDelNegozio(
+      patchDallaProposta(proposta.data),
+      cambiatoDalNegozio(scheda.bozza_iniziale, attuale as unknown as BozzaIniziale),
+    );
     const { update, changed, protetti, rifiutati } = resolveAiPatch({
-      patch: patchDallaProposta(proposta.data),
+      patch,
       current: {
         attributes: attuale.attributes ?? null,
         category_id: attuale.category_id,
@@ -204,10 +277,13 @@ export const POST = withAdminAuthRateLimit(
     if (Object.keys(update).length === 0) {
       await rimettiInAttesa('niente-da-applicare');
       const motivi = [
+        ...(tenuti.length > 0 ? [`il negozio ha già scritto lui ${tenuti.join(', ')}`] : []),
         ...(protetti.length > 0 ? [messaggioDichiarazioniProtette(protetti)] : []),
         ...rifiutati.map((r) => r.motivo),
       ];
-      return ApiErrors.invalidRequest(motivi.length > 0 ? motivi.join('; ') : 'La scheda non cambia niente nella bozza: scartala.');
+      return ApiErrors.invalidRequest(
+        motivi.length > 0 ? `La scheda non cambia niente nella bozza (${motivi.join('; ')}): scartala.` : 'La scheda non cambia niente nella bozza: scartala.',
+      );
     }
 
     const { mancanti, categoriaNuova } = daCompletareDopoLaModifica({ prima: attuale, update, categories: categorie });
@@ -216,14 +292,19 @@ export const POST = withAdminAuthRateLimit(
       return ApiErrors.invalidRequest(messaggioDaCompletare(mancanti, categoriaNuova));
     }
 
-    const { error: erroreAggiornamento } = await admin
+    const { data: aggiornato, error: erroreAggiornamento } = await admin
       .from('products')
       .update(update)
       .eq('id', scheda.product_id)
       .eq('seller_id', scheda.seller_id)
       .eq('status', 'draft')
       .select('id')
-      .single();
+      .maybeSingle();
+    if (!erroreAggiornamento && !aggiornato) {
+      // Fra la lettura e la scrittura il negozio ha pubblicato o nascosto il prodotto: niente sopra il suo lavoro.
+      await rimettiInAttesa('pubblicato-nel-frattempo');
+      return ApiErrors.conflict('Il negozio ha appena pubblicato o nascosto questo prodotto: la scheda non si applica sopra il suo lavoro. Scartala.');
+    }
     if (erroreAggiornamento) {
       await rimettiInAttesa('aggiornamento');
       logger.error('[admin-schede-dalle-foto] bozza non aggiornata', { id, code: erroreAggiornamento.code ?? null, message: erroreAggiornamento.message });
@@ -241,15 +322,12 @@ export const POST = withAdminAuthRateLimit(
     });
     if (voce) await writeAudit(voce);
 
-    const { error: erroreAvviso } = await admin.from('notifications').insert({
-      user_id: scheda.seller_id,
-      category: 'system',
+    const nomeFinale = typeof update.name === 'string' ? update.name : attuale.name;
+    const avvisato = await avvisaIlNegozio(admin, scheda, {
       title: 'La scheda del tuo prodotto è pronta',
-      body: 'Dalle tue foto abbiamo scritto nome, descrizione e categoria. Controllala, aggiungi allergeni e ingredienti se servono, e pubblicala quando ti va bene.',
-      link: `/seller/products/${scheda.product_id}/edit`,
+      body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}». Controllala, aggiungi allergeni e ingredienti se servono, e pubblicala quando ti va bene.`,
     });
-    if (erroreAvviso) logger.error('[admin-schede-dalle-foto] negozio non avvisato', { id, message: erroreAvviso.message });
 
-    return apiSuccess({ id, stato: 'approvata' as const, changed, rifiutati, negozioAvvisato: !erroreAvviso });
+    return apiSuccess({ id, stato: 'approvata' as const, changed, rifiutati, tenuti, negozioAvvisato: avvisato });
   },
 );

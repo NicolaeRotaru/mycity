@@ -9,6 +9,7 @@ import { fotoDelProdotto } from '@/lib/products/schede-dalle-foto-server';
 import {
   campiPerLAd,
   nomeDelNegozio,
+  prezzoPer,
   PropostaDellAd,
   REGOLE_PER_L_AD,
   SCHEDE_PER_GIRO,
@@ -28,7 +29,8 @@ export const maxDuration = 30;
  *
  * GET: le schede «da_scrivere», le più vecchie prima (al massimo SCHEDE_PER_GIRO), con foto, nome breve, prezzo e
  * negozio; in più le categorie vere, i campi ammessi per categoria e le regole. L'AD guarda le foto e risponde
- * con una proposta per prodotto.
+ * con una proposta per prodotto. Le schede che non si possono scrivere (prodotto sparito, già pubblicato o senza foto
+ * leggibili) qui si chiudono «scartate» col motivo, e il negozio senza foto riceve un avviso.
  * POST { product_id, proposta, nota? }: la proposta si salva sulla scheda, che passa a «in_attesa». Solo se la
  * scheda era «da_scrivere»: una proposta già scritta non si riscrive, e una già decisa da Nicola nemmeno.
  * Il prodotto del negozio qui NON cambia: cambia solo quando Nicola approva, da Admin.
@@ -61,7 +63,7 @@ export async function GET(req: Request): Promise<NextResponse> {
   const idNegozi = [...new Set(righe.map((r) => r.seller_id))];
   const [prodotti, negozi, categorie] = await Promise.all([
     idProdotti.length
-      ? admin.from('products').select('id, name, price, images').in('id', idProdotti)
+      ? admin.from('products').select('id, name, price, unit, images, status').in('id', idProdotti)
       : Promise.resolve({ data: [], error: null }),
     idNegozi.length
       ? admin.from('profiles').select('id, store_name, full_name').in('id', idNegozi)
@@ -74,23 +76,61 @@ export async function GET(req: Request): Promise<NextResponse> {
     });
     return ApiErrors.unavailable('Riprova fra poco.');
   }
-  type Prodotto = { id: string; name: string | null; price: number | null; images: unknown };
+  type Prodotto = { id: string; name: string | null; price: number | null; unit: string | null; images: unknown; status: string | null };
   type Negozio = { id: string; store_name: string | null; full_name: string | null };
   type Categoria = { id: string; name: string; slug: string; parent_id: string | null };
   const perProdotto = new Map(((prodotti.data ?? []) as Prodotto[]).map((p) => [p.id, p]));
   const perNegozio = new Map(((negozi.data ?? []) as Negozio[]).map((n) => [n.id, n]));
   const elenco = (categorie.data ?? []) as Categoria[];
 
+  // Una scheda che non si può scrivere non resta «da scrivere» per sempre: bloccherebbe la coda dell'AD (ne legge
+  // SCHEDE_PER_GIRO per volta) e il negozio leggerebbe «la stiamo scrivendo» all'infinito. Si chiude «scartata»,
+  // senza nessuno che l'abbia decisa (decisa_da vuoto), col motivo nella nota.
+  const daChiudere: Array<{ riga: RigaDaScrivere; motivo: string; avvisa: boolean }> = [];
+  for (const r of righe) {
+    const p = perProdotto.get(r.product_id);
+    if (!p) daChiudere.push({ riga: r, motivo: 'Il prodotto non c\'è più.', avvisa: false });
+    else if (p.status !== 'draft') daChiudere.push({ riga: r, motivo: 'Il negozio l\'ha già pubblicato o nascosto prima della scheda.', avvisa: false });
+    else if (fotoDelProdotto(p.images).length === 0) daChiudere.push({ riga: r, motivo: 'Il prodotto non ha foto leggibili.', avvisa: true });
+  }
+  for (const { riga, motivo, avvisa } of daChiudere) {
+    const { data: chiusa, error: erroreChiusura } = await admin
+      .from('schede_dalle_foto')
+      .update({ stato: 'scartata', nota: motivo, decisa_il: new Date().toISOString() })
+      .eq('id', riga.id)
+      .eq('stato', 'da_scrivere')
+      .select('id')
+      .maybeSingle();
+    if (erroreChiusura) {
+      logger.error('[agenzia-schede-dalle-foto] scheda non chiusa', { id: riga.id, message: erroreChiusura.message });
+      continue;
+    }
+    if (!chiusa || !avvisa) continue;
+    {
+      const nome = (perProdotto.get(riga.product_id)?.name ?? '').trim() || 'il tuo prodotto';
+      const { error: erroreAvviso } = await admin.from('notifications').insert({
+        user_id: riga.seller_id,
+        category: 'system',
+        title: 'Non siamo riusciti a scrivere la scheda',
+        body: `Le foto di «${nome.slice(0, 60)}» non si leggono. Il prodotto resta in bozza: aggiungi le foto dal modulo, oppure rimandale da «Manda le foto».`,
+        link: `/seller/products/${riga.product_id}/edit`,
+      });
+      if (erroreAvviso) logger.error('[agenzia-schede-dalle-foto] negozio non avvisato', { id: riga.id, message: erroreAvviso.message });
+    }
+  }
+
   const schede = righe.flatMap((r) => {
+    if (daChiudere.some((d) => d.riga.id === r.id)) return [];
     const p = perProdotto.get(r.product_id);
     const foto = fotoDelProdotto(p?.images);
-    // Un prodotto sparito o senza foto non si può scrivere: resta fuori dal giro (Nicola lo vede in Admin).
     if (!p || foto.length === 0) return [];
     return [{
       product_id: r.product_id,
       negozio: nomeDelNegozio(perNegozio.get(r.seller_id)),
       nome_scritto_dal_negozio: p.name ?? '',
       prezzo: p.price,
+      // L'unità l'ha scelta il negozio: serve all'AD per capire cosa guarda («3,50 al chilo»), non la propone.
+      prezzo_per: prezzoPer(p.unit),
       foto,
       arrivata_il: r.creata_il,
     }];

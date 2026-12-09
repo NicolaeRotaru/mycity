@@ -7,7 +7,7 @@ import { logger } from '@/lib/logger';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
 import { erroreDiSalvataggio } from '@/lib/products/prontoPerLaVendita';
-import { type StatoScheda } from '@/lib/products/schede-dalle-foto';
+import { COLONNE_BOZZA_INIZIALE, type BozzaIniziale, type StatoScheda } from '@/lib/products/schede-dalle-foto';
 import { FotoDelNegozioSulServer, fotoDelProdotto } from '@/lib/products/schede-dalle-foto-server';
 
 export const runtime = 'nodejs';
@@ -39,10 +39,12 @@ export const POST = withSellerAnchePendingRateLimit(
     }
     const letto = FotoDelNegozioSulServer.safeParse(corpo);
     if (!letto.success) return ApiErrors.invalidRequest(letto.error.issues[0]?.message ?? 'Dati non validi.');
-    const { nome, prezzo, foto } = letto.data;
+    const { nome, prezzo, unita, foto } = letto.data;
 
     const admin = getAdminSupabase();
-    const prova = await admin.from('schede_dalle_foto').select('id', { head: true, count: 'exact' }).limit(1);
+    // Una lettura vera, non `head`: con `head` la libreria risponde «nessun errore» anche quando la tabella non
+    // c'è (collaudo del 9/12), e la bozza nascerebbe senza scheda.
+    const prova = await admin.from('schede_dalle_foto').select('id').limit(1);
     if (prova.error) {
       if (tabellaNonAncoraCreata(prova.error)) return ApiErrors.unavailable(SPENTA);
       logger.error('[seller-schede-dalle-foto] tabella non letta', { userId: user.id, message: prova.error.message });
@@ -51,8 +53,8 @@ export const POST = withSellerAnchePendingRateLimit(
 
     const { data: prodotto, error: erroreProdotto } = await supaUtente
       .from('products')
-      .insert({ seller_id: user.id, name: nome, price: prezzo, images: foto, status: 'draft' })
-      .select('id')
+      .insert({ seller_id: user.id, name: nome, price: prezzo, unit: unita, images: foto, status: 'draft' })
+      .select(`id, ${COLONNE_BOZZA_INIZIALE}`)
       .single();
     if (erroreProdotto || !prodotto) {
       const esito = erroreDiSalvataggio((erroreProdotto ?? {}) as { code?: string | null; message?: string | null });
@@ -60,11 +62,12 @@ export const POST = withSellerAnchePendingRateLimit(
       logger.error('[seller-schede-dalle-foto] bozza non creata', { userId: user.id, message: erroreProdotto?.message ?? null });
       return ApiErrors.internal(esito.messaggio);
     }
-    const productId = (prodotto as { id: string }).id;
+    const { id: productId, ...bozzaIniziale } = prodotto as { id: string } & BozzaIniziale;
 
     const { data: scheda, error: erroreScheda } = await admin
       .from('schede_dalle_foto')
-      .insert({ product_id: productId, seller_id: user.id })
+      // Com'era la bozza appena nata: all'approvazione entrano solo i campi che il negozio non avrà toccato.
+      .insert({ product_id: productId, seller_id: user.id, bozza_iniziale: bozzaIniziale })
       .select('id')
       .single();
     if (erroreScheda || !scheda) {

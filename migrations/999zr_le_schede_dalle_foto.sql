@@ -10,15 +10,19 @@
 --     non si vede in vetrina) e una riga qui, stato 'da_scrivere';
 --  2. l'AD legge le righe 'da_scrivere', guarda le foto e scrive una PROPOSTA di
 --     scheda (titolo, descrizione, categoria, unità, parole chiave). La riga passa
---     a 'in_attesa'. L'AD non scrive mai prezzo, stato, allergeni o ingredienti;
+--     a 'in_attesa'. L'AD non scrive mai prezzo, unità, stato, allergeni o ingredienti;
 --  3. Nicola apre Admin → Schede dalle foto e, scheda per scheda, approva o scarta.
---     Approvata: la proposta va sulla bozza del negozio, che resta bozza. Scartata:
---     la bozza resta com'è;
+--     Approvata: la proposta va sulla bozza del negozio, che resta bozza, ma solo nei
+--     campi che il negozio non ha toccato nel frattempo (`bozza_iniziale` dice com'era
+--     la bozza appena nata). Scartata: la bozza resta com'è;
 --  4. il negozio riceve un avviso, controlla, aggiunge allergeni e ingredienti e
 --     pubblica lui.
 --
 -- La tabella la legge e la scrive solo il server (service_role): il negozio vede le
 -- sue righe dalla rotta /api/seller/schede-dalle-foto, che filtra per seller_id.
+--
+-- Il prodotto si cancella solo da chi lo cancella (negozio o Admin): allora la sua scheda
+-- va con lui (ON DELETE CASCADE), perché senza il prodotto non c'è niente da scrivere.
 --
 -- Una scheda aperta per prodotto: l'indice unico parziale impedisce due righe
 -- 'da_scrivere' o 'in_attesa' sulla stessa bozza.
@@ -38,6 +42,7 @@ CREATE TABLE IF NOT EXISTS public.schede_dalle_foto (
   seller_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   stato text NOT NULL DEFAULT 'da_scrivere',
   proposta jsonb,
+  bozza_iniziale jsonb,
   nota text,
   creata_il timestamptz NOT NULL DEFAULT now(),
   proposta_il timestamptz,
@@ -67,6 +72,10 @@ CREATE INDEX IF NOT EXISTS schede_dalle_foto_per_stato
 CREATE INDEX IF NOT EXISTS schede_dalle_foto_per_negozio
   ON public.schede_dalle_foto (seller_id, creata_il DESC);
 
+-- Ogni chiave esterna ha il suo indice (regola di casa, tests/sql/rls/14): chi ha deciso la scheda.
+CREATE INDEX IF NOT EXISTS schede_dalle_foto_decisa_da
+  ON public.schede_dalle_foto (decisa_da);
+
 ALTER TABLE public.schede_dalle_foto ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON public.schede_dalle_foto FROM anon, authenticated;
@@ -76,7 +85,12 @@ COMMENT ON TABLE public.schede_dalle_foto IS
   'Schede prodotto scritte dall''AD dalle foto del negozio e approvate una per una da Nicola in Admin (migrazione 999zr).';
 COMMENT ON COLUMN public.schede_dalle_foto.stato IS
   'da_scrivere (il negozio ha mandato le foto) → in_attesa (l''AD ha scritto la proposta) → approvata o scartata (Nicola).';
+COMMENT ON COLUMN public.schede_dalle_foto.bozza_iniziale IS
+  'Com''era la bozza quando sono arrivate le foto (name, description, category_id, tags, attributes): all''approvazione entrano solo i campi che il negozio non ha toccato.';
 COMMENT ON COLUMN public.schede_dalle_foto.proposta IS
   'La scheda proposta dall''AD: name, description, category_slug, subcategory_name, unit, tags, attributes. Mai prezzo, stato, allergeni, ingredienti.';
+
+-- Il sito vede subito la tabella nuova, senza aspettare che lo schema si ricarichi da solo.
+NOTIFY pgrst, 'reload schema';
 
 COMMIT;

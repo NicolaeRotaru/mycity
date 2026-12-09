@@ -7,9 +7,10 @@ import { toast } from 'sonner';
 import SellerPageTitle from '@/components/seller/SellerPageTitle';
 import ProductImagesField from '@/components/seller/ProductImagesField';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Field';
+import { Input, Select } from '@/components/ui/Field';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { FOTO_MASSIME, FotoDelNegozio, NOME_BREVE_MAX, type StatoScheda } from '@/lib/products/schede-dalle-foto';
+import { UNIT_OPTIONS, type ProductUnit } from '@/lib/products/schema';
 
 /**
  * MANDA LE FOTO — 9/12/2026 (lib/products/schede-dalle-foto.ts).
@@ -53,13 +54,14 @@ export default function MandaLeFotoPage() {
   const [foto, setFoto] = useState<string[]>([]);
   const [nome, setNome] = useState('');
   const [prezzo, setPrezzo] = useState('');
+  const [unita, setUnita] = useState<ProductUnit>('pezzo');
   const [carico, setCarico] = useState(false);
   const [mando, setMando] = useState(false);
   const [errori, setErrori] = useState<{ foto?: string; nome?: string; prezzo?: string }>({});
 
   async function manda(e: React.FormEvent) {
     e.preventDefault();
-    const letto = FotoDelNegozio.safeParse({ nome, prezzo, foto });
+    const letto = FotoDelNegozio.safeParse({ nome, prezzo, unita, foto });
     if (!letto.success) {
       const nuovi: typeof errori = {};
       for (const problema of letto.error.issues) {
@@ -79,10 +81,11 @@ export default function MandaLeFotoPage() {
       });
       const corpo = (await r.json().catch(() => null)) as { ok?: boolean; error?: { message?: string } } | null;
       if (!r.ok || !corpo?.ok) throw new Error(corpo?.error?.message ?? 'Invio non riuscito. Riprova.');
-      toast.success('Foto mandate. Ti avvisiamo quando la scheda è pronta.');
+      toast.success('Foto mandate. Ti avvisiamo quando la scheda è pronta, o se non riusciamo a scriverla.');
       setFoto([]);
       setNome('');
       setPrezzo('');
+      setUnita('pezzo');
       await client.invalidateQueries({ queryKey: CHIAVE });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Invio non riuscito. Riprova.');
@@ -149,6 +152,16 @@ export default function MandaLeFotoPage() {
               hint="Il prezzo lo decidi tu: noi non lo cambiamo."
               error={errori.prezzo}
             />
+            <Select
+              label="Il prezzo è per"
+              value={unita}
+              onChange={(e) => setUnita(e.target.value as ProductUnit)}
+              hint="Un pezzo, un chilo, una confezione: lo scegli tu insieme al prezzo."
+            >
+              {UNIT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </Select>
             <Button type="submit" loading={mando} disabled={mando || carico} fullWidth size="lg">
               Manda le foto
             </Button>

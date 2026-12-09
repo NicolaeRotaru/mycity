@@ -3147,6 +3147,7 @@ export interface Database {
           seller_id: string;
           stato: string;
           proposta: Json | null;
+          bozza_iniziale: Json | null;
           nota: string | null;
           creata_il: string;
           proposta_il: string | null;
@@ -3159,6 +3160,7 @@ export interface Database {
           seller_id: string;
           stato?: string;
           proposta?: Json | null;
+          bozza_iniziale?: Json | null;
           nota?: string | null;
           creata_il?: string;
           proposta_il?: string | null;
@@ -3171,6 +3173,7 @@ export interface Database {
           seller_id?: string;
           stato?: string;
           proposta?: Json | null;
+          bozza_iniziale?: Json | null;
           nota?: string | null;
           creata_il?: string;
           proposta_il?: string | null;
