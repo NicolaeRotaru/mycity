@@ -344,7 +344,7 @@ export default function SellerShell({ children, menu = 'completo' }: { children:
           </button>
         </div>
 
-        {/* Scrivi all'AD — l'assistente del negozio è l'AD (lib/ad/scrivi-all-ad.ts): risponde Nicola su WhatsApp. */}
+        {/* Scrivi all'AD — l'assistente del negozio è l'AD (lib/ad/richieste-dei-negozi.ts): prepara il lavoro, Nicola lo approva. */}
         {conAd && (
         <div className={`shrink-0 px-3 pb-1 pt-3 ${collapsed ? 'lg:px-2.5' : ''}`}>
           <Link
@@ -362,7 +362,7 @@ export default function SellerShell({ children, menu = 'completo' }: { children:
             {!collapsed && (
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-extrabold">Scrivi all&apos;AD</span>
-                <span className="block text-xs text-white/80">Ti risponde su WhatsApp</span>
+                <span className="block text-xs text-white/80">Chiedi, e lo prepara lui</span>
               </span>
             )}
           </Link>

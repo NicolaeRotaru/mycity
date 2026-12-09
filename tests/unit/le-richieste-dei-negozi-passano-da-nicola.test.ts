@@ -1,0 +1,439 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+/**
+ * 9/12/2026 — LE RICHIESTE DEI NEGOZI ALL'AD (lib/ad/richieste-dei-negozi.ts). Il giro: il negozio scrive cosa gli
+ * serve → l'AD prepara il lavoro → Nicola lo approva in Admin → le modifiche entrano nella vetrina.
+ * Casi (dato → atteso):
+ *
+ * IL NEGOZIO (/api/seller/scrivi-all-ad)
+ *  · «metti la focaccia a 4 euro» → una richiesta «da_fare» del negozio collegato;
+ *  · un corpo che porta anche `seller_id` di un altro → 400, nessuna richiesta;
+ *  · cinque richieste aperte → la sesta 409, nessuna richiesta nuova;
+ *  · la tabella non c'è (999zs non applicata) → POST 503 e GET «non attiva»;
+ *  · GET → solo le richieste sue; il messaggio dell'AD solo dopo il sì di Nicola, la nota di Nicola solo se scartata.
+ *
+ * L'AD (/api/agenzia/richieste-negozi, porta col segreto delle schede)
+ *  · chiave non configurata → 503; chiave sbagliata → 401; la chiave giusta in x-mycity-secret → entra;
+ *  · GET → solo le «da_fare», coi prodotti di QUEL negozio (non degli altri) e i suoi numeri di 30 giorni;
+ *  · POST col prezzo da 3,50 a 4 → «in_attesa» con la fotografia del prezzo di partenza; il PRODOTTO NON CAMBIA;
+ *  · POST su un prodotto di un altro negozio → 400 e la richiesta resta «da_fare»;
+ *  · POST col prezzo da 3,50 a 6 (oltre il 30%) → 400 col motivo, resta «da_fare»;
+ *  · POST con gli allergeni dentro → 400 (campo che non esiste per l'AD);
+ *  · POST con una modifica che non cambia niente → 400;
+ *  · POST su una richiesta già preparata → 409;
+ *  · POST con la sola risposta (una domanda sui numeri) → «in_attesa», niente da cambiare in vetrina.
+ *
+ * NICOLA (/api/admin/richieste-negozi)
+ *  · GET → la richiesta con il prima → dopo leggibile («3,50 €» → «4,00 €») e il messaggio per il negozio;
+ *  · «approva» → la focaccia costa 4, la richiesta è «approvata» con l'esito, il negozio riceve il messaggio dell'AD;
+ *  · due «approva» di fila → il secondo 409, il prodotto cambia una volta sola;
+ *  · il negozio ha cambiato il prezzo dopo la proposta → 409, la richiesta torna «in_attesa», il prodotto resta suo;
+ *  · il negozio salva proprio fra la lettura e la scrittura → 409, niente scritto, torna «in_attesa»;
+ *  · «scarta» con una nota → «scartata», il negozio riceve la nota, la vetrina non cambia;
+ *  · «rimanda» senza nota → 400; con la nota → torna «da_fare» e l'AD la vede con la proposta di prima;
+ *  · la descrizione del negozio riscritta → entra nel profilo;
+ *  · la sola risposta → «approvata», il negozio riceve il messaggio, nessun prodotto cambia.
+ */
+
+type Riga = Record<string, unknown>;
+
+const stato = vi.hoisted(() => ({
+  tabelle: {} as Record<string, Record<string, unknown>[]>,
+  mancanti: [] as string[],
+  utente: 'negozio-1',
+  sequenza: 0,
+  /** Una cosa che succede proprio prima di una scrittura su quella tabella (una volta sola): la corsa col negozio. */
+  primaDiScrivere: {} as Record<string, () => void>,
+}));
+
+const FOCACCIA = '11111111-2222-4333-8444-555555555555';
+const PANE = '11111111-2222-4333-8444-666666666666';
+const ALTRUI = '11111111-2222-4333-8444-777777777777';
+const RICHIESTA = '99999999-2222-4333-8444-555555555555';
+const SEGRETO = 'segreto-di-prova-abbastanza-lungo';
+
+/** Un PostgREST finto, piccolo: filtri eq/in/is/gte veri, letture e scritture sulle righe in memoria. */
+function client() {
+  return {
+    from(tabella: string) {
+      let filtri: Array<(r: Riga) => boolean> = [];
+      let operazione: 'select' | 'update' | 'insert' = 'select';
+      let valori: Riga | Riga[] = {};
+      let conteggio = false;
+      let contaAnche = false;
+      let tetto: number | null = null;
+      const righe = () => (stato.tabelle[tabella] ??= []);
+      const mancante = () => stato.mancanti.includes(tabella);
+      const errMancante = { code: 'PGRST205', message: `Could not find the table 'public.${tabella}' in the schema cache` };
+      const esegui = (): { data: unknown; error: unknown; count?: number } => {
+        // Come la libreria vera: un `head` su una tabella che non c'è torna SENZA errore.
+        if (mancante() && operazione === 'select' && conteggio) return { data: null, error: null, count: undefined };
+        if (mancante()) return { data: null, error: errMancante };
+        if (operazione === 'insert') {
+          const nuove = (Array.isArray(valori) ? valori : [valori]).map((v) => {
+            const riga: Riga = { id: `${tabella}-${++stato.sequenza}`, ...v };
+            if (tabella === 'richieste_negozi') {
+              riga.stato ??= 'da_fare';
+              riga.creata_il ??= new Date(2026, 11, 9, 10, stato.sequenza).toISOString();
+            }
+            righe().push(riga);
+            return riga;
+          });
+          return { data: nuove, error: null };
+        }
+        if (operazione === 'update' && stato.primaDiScrivere[tabella]) {
+          const evento = stato.primaDiScrivere[tabella];
+          delete stato.primaDiScrivere[tabella];
+          evento();
+        }
+        let trovate = righe().filter((r) => filtri.every((f) => f(r)));
+        if (operazione === 'update') {
+          for (const r of trovate) Object.assign(r, structuredClone(valori));
+          return { data: trovate.map((r) => ({ ...r })), error: null };
+        }
+        const totale = trovate.length;
+        if (tetto !== null) trovate = trovate.slice(0, tetto);
+        if (conteggio) return { data: null, error: null, count: totale };
+        return { data: trovate.map((r) => structuredClone(r)), error: null, ...(contaAnche ? { count: totale } : {}) };
+      };
+      const q = {
+        select(_c = '*', opz?: { count?: string; head?: boolean }) {
+          if (opz?.head) conteggio = true;
+          else if (opz?.count) contaAnche = true;
+          return q;
+        },
+        insert(v: Riga | Riga[]) { operazione = 'insert'; valori = v; return q; },
+        update(v: Riga) { operazione = 'update'; valori = v; return q; },
+        eq(col: string, val: unknown) { filtri = [...filtri, (r) => r[col] === val || (typeof r[col] === 'number' && Number(val) === r[col])]; return q; },
+        in(col: string, vals: unknown[]) { filtri = [...filtri, (r) => vals.includes(r[col])]; return q; },
+        is(col: string, val: null) { filtri = [...filtri, (r) => (val === null ? r[col] == null : r[col] === val)]; return q; },
+        gte(col: string, val: string) { filtri = [...filtri, (r) => String(r[col] ?? '') >= val]; return q; },
+        order() { return q; },
+        limit(n: number) { tetto = n; return q; },
+        single() {
+          const e = esegui();
+          if (e.error) return Promise.resolve(e);
+          const lista = (e.data as Riga[]) ?? [];
+          return Promise.resolve(lista.length === 1 ? { data: lista[0], error: null } : { data: null, error: { code: 'PGRST116', message: 'no rows' } });
+        },
+        maybeSingle() {
+          const e = esegui();
+          if (e.error) return Promise.resolve(e);
+          return Promise.resolve({ data: ((e.data as Riga[]) ?? [])[0] ?? null, error: null });
+        },
+        then(ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
+          return Promise.resolve(esegui()).then(ok, ko);
+        },
+      };
+      return q;
+    },
+  };
+}
+
+vi.mock('@/lib/supabase/server', () => ({ getAdminSupabase: () => client() }));
+vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
+vi.mock('@/lib/audit', () => ({ writeAudit: vi.fn(async () => undefined) }));
+vi.mock('@/lib/rate-limit', () => ({
+  rateLimitAsync: vi.fn(async () => ({ allowed: true, retryAfterSec: 0 })),
+  getClientIp: () => '1.2.3.4',
+}));
+vi.mock('@/lib/api/middleware', () => {
+  const avvolgi = (gestore: (ctx: Record<string, unknown>) => unknown) => (req: Request) =>
+    gestore({ req, user: { id: stato.utente }, profile: { role: 'seller', is_approved: true } });
+  return {
+    withSellerAuth: avvolgi,
+    withSellerAuthRateLimit: (_o: unknown, g: (ctx: Record<string, unknown>) => unknown) => avvolgi(g),
+    withAdminAuth: avvolgi,
+    withAdminAuthRateLimit: (_o: unknown, g: (ctx: Record<string, unknown>) => unknown) => avvolgi(g),
+  };
+});
+
+import * as negozio from '@/app/api/seller/scrivi-all-ad/route';
+import * as porta from '@/app/api/agenzia/richieste-negozi/route';
+import * as pannello from '@/app/api/admin/richieste-negozi/route';
+
+type Rotta = (req: Request) => Promise<Response>;
+type Corpo = { ok: boolean; data?: Record<string, unknown> & { richieste?: Riga[] }; error?: { message: string } };
+
+const chiama = async (rotta: unknown, url: string, corpo?: unknown, intestazioni: Record<string, string> = {}) => {
+  const r = await (rotta as Rotta)(new Request(`https://mycity.example${url}`, {
+    method: corpo === undefined ? 'GET' : 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https', ...intestazioni },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  }));
+  return { status: r.status, corpo: (await r.json()) as Corpo };
+};
+const dalNegozio = (corpo?: unknown) => chiama(corpo === undefined ? negozio.GET : negozio.POST, '/api/seller/scrivi-all-ad', corpo);
+const dallAd = (corpo?: unknown, intestazioni: Record<string, string> = { 'x-mycity-segreto': SEGRETO }) =>
+  chiama(corpo === undefined ? porta.GET : porta.POST, '/api/agenzia/richieste-negozi', corpo, intestazioni);
+const daNicola = (corpo?: unknown) => chiama(corpo === undefined ? pannello.GET : pannello.POST, '/api/admin/richieste-negozi', corpo);
+
+const prodotto = (id: string, extra: Riga = {}): Riga => ({
+  id, seller_id: 'negozio-1', name: 'Focaccia', description: 'Focaccia all\'olio, morbida dentro e croccante fuori.',
+  price: 3.5, compare_at_price: null, unit: 'pezzo', condition: null, stock: 10, status: 'available', category_id: 'cat-botteghe',
+  images: ['https://progetto.supabase.co/storage/v1/object/public/products/f.jpg'], attributes: {}, tags: [], has_variants: false,
+  ...extra,
+});
+
+const PROPOSTA = {
+  richiesta_id: RICHIESTA,
+  riassunto: 'Porto la focaccia da 3,50 € a 4,00 €, come chiede il negozio.',
+  messaggio: 'Fatto: la focaccia ora costa 4 euro. Se vuoi cambiare anche il pane, scrivimi.',
+  prodotti: [{ product_id: FOCACCIA, cambia: { price: 4 } }],
+};
+
+const richiesta = (extra: Riga = {}): Riga => ({
+  id: RICHIESTA, seller_id: 'negozio-1', testo: 'Metti la focaccia a 4 euro', stato: 'da_fare', proposta: null, prima: null,
+  nota_ad: null, nota_nicola: null, esito: null, creata_il: '2026-12-09T09:00:00.000Z', proposta_il: null, decisa_il: null, decisa_da: null,
+  ...extra,
+});
+
+/** La richiesta già preparata dall'AD, com'è salvata dalla porta. */
+const inAttesa = (extra: Riga = {}) =>
+  richiesta({
+    stato: 'in_attesa',
+    proposta: { riassunto: PROPOSTA.riassunto, messaggio: PROPOSTA.messaggio, prodotti: PROPOSTA.prodotti },
+    prima: { prodotti: { [FOCACCIA]: { price: 3.5 } } },
+    proposta_il: '2026-12-09T10:00:00.000Z',
+    ...extra,
+  });
+
+const tab = (nome: string) => stato.tabelle[nome] ?? [];
+const laFocaccia = () => tab('products').find((p) => p.id === FOCACCIA)!;
+const laRichiesta = () => tab('richieste_negozi').find((r) => r.id === RICHIESTA)!;
+
+beforeEach(() => {
+  stato.tabelle = {
+    products: [prodotto(FOCACCIA), prodotto(PANE, { name: 'Pane di semola', price: 2.8 }), prodotto(ALTRUI, { seller_id: 'negozio-2', name: 'Torta' })],
+    profiles: [
+      { id: 'negozio-1', store_name: 'Forno Bianchi', full_name: 'Mario Bianchi', store_description: 'Un forno di quartiere dal 1980.' },
+      { id: 'negozio-2', store_name: 'Pasticceria Rossi', full_name: null, store_description: null },
+    ],
+    categories: [{ id: 'cat-botteghe', name: 'Botteghe', slug: 'botteghe', parent_id: null, richiede_dichiarazioni_alimentari: false }],
+    orders: [
+      { seller_id: 'negozio-1', total_price: 12, delivery_status: 'DELIVERED', created_at: new Date().toISOString() },
+      { seller_id: 'negozio-1', total_price: 8.5, delivery_status: 'DELIVERED', created_at: new Date().toISOString() },
+      { seller_id: 'negozio-1', total_price: 5, delivery_status: 'CANCELED', created_at: new Date().toISOString() },
+      { seller_id: 'negozio-2', total_price: 99, delivery_status: 'DELIVERED', created_at: new Date().toISOString() },
+    ],
+    richieste_negozi: [],
+    notifications: [],
+  };
+  stato.mancanti = [];
+  stato.utente = 'negozio-1';
+  stato.sequenza = 0;
+  stato.primaDiScrivere = {};
+  vi.stubEnv('SCHEDE_DALLE_FOTO_SEGRETO', SEGRETO);
+});
+
+describe('il negozio scrive all\'AD', () => {
+  it('nasce una richiesta «da_fare» del negozio collegato', async () => {
+    const r = await dalNegozio({ testo: '  Metti la focaccia a 4 euro  ' });
+    expect(r.status).toBe(201);
+    expect(tab('richieste_negozi')).toHaveLength(1);
+    expect(tab('richieste_negozi')[0]).toMatchObject({ seller_id: 'negozio-1', testo: 'Metti la focaccia a 4 euro', stato: 'da_fare' });
+  });
+
+  it('un corpo col negozio di un altro non passa', async () => {
+    const r = await dalNegozio({ testo: 'Metti la torta a 1 euro', seller_id: 'negozio-2' });
+    expect(r.status).toBe(400);
+    expect(tab('richieste_negozi')).toHaveLength(0);
+  });
+
+  it('con cinque richieste aperte la sesta aspetta', async () => {
+    stato.tabelle.richieste_negozi = [0, 1, 2, 3, 4].map((i) => richiesta({ id: `r-${i}`, stato: i % 2 ? 'in_attesa' : 'da_fare' }));
+    const r = await dalNegozio({ testo: 'Un\'altra cosa ancora' });
+    expect(r.status).toBe(409);
+    expect(tab('richieste_negozi')).toHaveLength(5);
+  });
+
+  it('senza la migrazione la pagina dice «non attiva» e non parte niente', async () => {
+    stato.mancanti = ['richieste_negozi'];
+    expect((await dalNegozio({ testo: 'Metti la focaccia a 4 euro' })).status).toBe(503);
+    const g = await dalNegozio();
+    expect(g.status).toBe(200);
+    expect(g.corpo.data?.attiva).toBe(false);
+  });
+
+  it('il negozio vede solo le sue, e il messaggio dell\'AD solo dopo il sì di Nicola', async () => {
+    stato.tabelle.richieste_negozi = [
+      inAttesa(),
+      richiesta({ id: 'r-ok', stato: 'approvata', proposta: inAttesa().proposta, esito: { cambiati: ['Focaccia: prezzo 3,50 € → 4,00 €'], non_entrati: [] } }),
+      richiesta({ id: 'r-no', stato: 'scartata', nota_nicola: 'Il prezzo lo cambi tu: è un aumento grande.' }),
+      richiesta({ id: 'r-altro', seller_id: 'negozio-2' }),
+    ];
+    const g = await dalNegozio();
+    const righe = g.corpo.data!.richieste!;
+    expect(righe.map((r) => r.id)).toEqual([RICHIESTA, 'r-ok', 'r-no']);
+    expect(righe[0]).toMatchObject({ stato: 'in_attesa', messaggio: null, cambiati: [] });
+    expect(righe[1]).toMatchObject({ messaggio: PROPOSTA.messaggio, cambiati: ['Focaccia: prezzo 3,50 € → 4,00 €'] });
+    expect(righe[2]).toMatchObject({ nota: 'Il prezzo lo cambi tu: è un aumento grande.' });
+  });
+});
+
+describe('la porta dell\'AD', () => {
+  it('è chiusa senza chiave, rifiuta la chiave sbagliata, entra con quella giusta anche dal proxy', async () => {
+    vi.stubEnv('SCHEDE_DALLE_FOTO_SEGRETO', '');
+    expect((await dallAd()).status).toBe(503);
+    vi.stubEnv('SCHEDE_DALLE_FOTO_SEGRETO', SEGRETO);
+    expect((await dallAd(undefined, { 'x-mycity-segreto': 'sbagliato-sbagliato-sbagliato' })).status).toBe(401);
+    expect((await dallAd(undefined, { 'x-mycity-secret': SEGRETO })).status).toBe(200);
+  });
+
+  it('dà solo le richieste da fare, coi prodotti e i numeri di quel negozio', async () => {
+    stato.tabelle.richieste_negozi = [richiesta(), inAttesa({ id: 'r-pronta' })];
+    const g = await dallAd();
+    expect(g.status).toBe(200);
+    const richieste = g.corpo.data!.richieste as Array<Record<string, unknown>>;
+    expect(richieste.map((r) => r.richiesta_id)).toEqual([RICHIESTA]);
+    expect(richieste[0].negozio).toBe('Forno Bianchi');
+    const prodotti = richieste[0].prodotti as Array<Record<string, unknown>>;
+    expect(prodotti.map((p) => p.product_id).sort()).toEqual([FOCACCIA, PANE].sort());
+    expect(richieste[0].numeri_ultimi_30_giorni).toMatchObject({ ordini: 3, consegnati: 2, annullati: 1, totale_consegnati_euro: 20.5 });
+  });
+
+  it('il lavoro valido passa «in_attesa» con la fotografia, e la vetrina non cambia', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd(PROPOSTA);
+    expect(r.status).toBe(200);
+    expect(laRichiesta()).toMatchObject({ stato: 'in_attesa', prima: { prodotti: { [FOCACCIA]: { price: 3.5 } } } });
+    expect(laFocaccia().price).toBe(3.5);
+  });
+
+  it('un prodotto di un altro negozio torna all\'AD', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: ALTRUI, cambia: { price: 1 } }] });
+    expect(r.status).toBe(400);
+    expect(laRichiesta().stato).toBe('da_fare');
+    expect(tab('products').find((p) => p.id === ALTRUI)!.price).toBe(3.5);
+  });
+
+  it('un prezzo che si sposta più del 30% torna all\'AD col motivo', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 6 } }] });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toMatch(/oltre il 30%/);
+    expect(laRichiesta().stato).toBe('da_fare');
+  });
+
+  it('gli allergeni non sono un campo dell\'AD', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { attributes: { allergeni: 'glutine' } } }] });
+    expect(r.status).toBe(400);
+    expect(laRichiesta().stato).toBe('da_fare');
+  });
+
+  it('una modifica che non cambia niente torna all\'AD', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 3.5 } }] });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toMatch(/non cambia niente/);
+  });
+
+  it('una richiesta già preparata non si riscrive', async () => {
+    stato.tabelle.richieste_negozi = [inAttesa()];
+    expect((await dallAd(PROPOSTA)).status).toBe(409);
+  });
+
+  it('una domanda sui numeri passa con la sola risposta', async () => {
+    stato.tabelle.richieste_negozi = [richiesta({ testo: 'Come sono andate le vendite?' })];
+    const r = await dallAd({ richiesta_id: RICHIESTA, riassunto: 'Rispondo sui numeri del mese.', messaggio: 'Nel mese hai 2 ordini consegnati, per 20,50 €.' });
+    expect(r.status).toBe(200);
+    expect(r.corpo.data?.soloRisposta).toBe(true);
+    expect(laRichiesta().stato).toBe('in_attesa');
+  });
+});
+
+describe('Nicola decide', () => {
+  it('vede cosa cambia, prima → dopo, e il messaggio per il negozio', async () => {
+    stato.tabelle.richieste_negozi = [inAttesa()];
+    const g = await daNicola();
+    const r = (g.corpo.data!.richieste as Array<Record<string, unknown>>)[0];
+    expect(r).toMatchObject({ negozio: 'Forno Bianchi', messaggio: PROPOSTA.messaggio, problemi: [], cambiatoNelFrattempo: [] });
+    const cambi = (r.prodotti as Array<{ cambi: Array<Record<string, string>> }>)[0].cambi;
+    expect(cambi).toHaveLength(1);
+    expect(cambi[0].campo).toBe('Prezzo');
+    expect(cambi[0].prima.replace(/\s/g, ' ')).toMatch(/3,50/);
+    expect(cambi[0].dopo.replace(/\s/g, ' ')).toMatch(/4,00/);
+  });
+
+  it('«approva» mette il lavoro nella vetrina e manda il messaggio al negozio', async () => {
+    stato.tabelle.richieste_negozi = [inAttesa()];
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(200);
+    expect(laFocaccia().price).toBe(4);
+    expect(laRichiesta()).toMatchObject({ stato: 'approvata', decisa_da: 'negozio-1' });
+    expect((laRichiesta().esito as { cambiati: string[] }).cambiati[0]).toMatch(/^Focaccia: prezzo/);
+    expect(tab('notifications')).toHaveLength(1);
+    expect(tab('notifications')[0]).toMatchObject({ user_id: 'negozio-1', body: PROPOSTA.messaggio, link: '/seller/scrivi-all-ad' });
+  });
+
+  it('due «approva» di fila: il secondo trova la richiesta già decisa', async () => {
+    stato.tabelle.richieste_negozi = [inAttesa()];
+    expect((await daNicola({ id: RICHIESTA, azione: 'approva' })).status).toBe(200);
+    expect((await daNicola({ id: RICHIESTA, azione: 'approva' })).status).toBe(409);
+    expect(tab('notifications')).toHaveLength(1);
+  });
+
+  it('se il negozio ha cambiato il prezzo dopo la proposta, il lavoro non si scrive sopra', async () => {
+    stato.tabelle.richieste_negozi = [inAttesa()];
+    laFocaccia().price = 3.8;
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(409);
+    expect(laFocaccia().price).toBe(3.8);
+    expect(laRichiesta().stato).toBe('in_attesa');
+  });
+
+  it('se il negozio salva proprio fra la lettura e la scrittura, niente si scrive e la richiesta torna in attesa', async () => {
+    stato.tabelle.richieste_negozi = [inAttesa()];
+    stato.primaDiScrivere.products = () => { laFocaccia().price = 3.9; };
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(409);
+    expect(laFocaccia().price).toBe(3.9);
+    expect(laRichiesta().stato).toBe('in_attesa');
+    expect(tab('notifications')).toHaveLength(0);
+  });
+
+  it('«scarta» con una nota: la vetrina non cambia e il negozio la legge', async () => {
+    stato.tabelle.richieste_negozi = [inAttesa()];
+    const r = await daNicola({ id: RICHIESTA, azione: 'scarta', nota: 'Il prezzo nuovo mettilo tu dalla scheda.' });
+    expect(r.status).toBe(200);
+    expect(laFocaccia().price).toBe(3.5);
+    expect(laRichiesta()).toMatchObject({ stato: 'scartata', nota_nicola: 'Il prezzo nuovo mettilo tu dalla scheda.' });
+    expect(String(tab('notifications')[0].body)).toContain('Il prezzo nuovo mettilo tu dalla scheda.');
+  });
+
+  it('«rimanda» vuole la nota, e l\'AD rivede la richiesta con la proposta di prima', async () => {
+    stato.tabelle.richieste_negozi = [inAttesa()];
+    expect((await daNicola({ id: RICHIESTA, azione: 'rimanda' })).status).toBe(400);
+    expect(laRichiesta().stato).toBe('in_attesa');
+    const r = await daNicola({ id: RICHIESTA, azione: 'rimanda', nota: 'Metti 3,90, non 4.' });
+    expect(r.status).toBe(200);
+    expect(laRichiesta()).toMatchObject({ stato: 'da_fare', nota_nicola: 'Metti 3,90, non 4.' });
+    expect(laFocaccia().price).toBe(3.5);
+    const g = await dallAd();
+    const rivista = (g.corpo.data!.richieste as Array<Record<string, unknown>>)[0];
+    expect(rivista).toMatchObject({ nota_di_nicola: 'Metti 3,90, non 4.' });
+    expect((rivista.proposta_precedente as { riassunto: string }).riassunto).toBe(PROPOSTA.riassunto);
+  });
+
+  it('la descrizione del negozio riscritta entra nel profilo', async () => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const nuova = 'Forno di quartiere dal 1980: pane, focacce e dolci fatti ogni mattina.';
+    expect((await dallAd({ ...PROPOSTA, prodotti: [], negozio: { store_description: nuova } })).status).toBe(200);
+    expect((await daNicola({ id: RICHIESTA, azione: 'approva' })).status).toBe(200);
+    expect(tab('profiles').find((p) => p.id === 'negozio-1')!.store_description).toBe(nuova);
+  });
+
+  it('la sola risposta: approvata, messaggio al negozio, nessun prodotto cambia', async () => {
+    stato.tabelle.richieste_negozi = [richiesta({ testo: 'Come sono andate le vendite?' })];
+    const messaggio = 'Nel mese hai 2 ordini consegnati, per 20,50 €.';
+    await dallAd({ richiesta_id: RICHIESTA, riassunto: 'Rispondo sui numeri.', messaggio });
+    const prima = structuredClone(tab('products'));
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(200);
+    expect(tab('products')).toEqual(prima);
+    expect(laRichiesta().stato).toBe('approvata');
+    expect(tab('notifications')[0].body).toBe(messaggio);
+  });
+});

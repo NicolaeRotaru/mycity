@@ -11,7 +11,7 @@ import { createRoot } from 'react-dom/client';
  * Nicola: «Raggiungi l'ai nel pannello del venditore e collega l'ai all'ad, l'ai deve essere quella di AD». In cima
  * al menu e in basso a destra c'era il Copilot, che chiedeva un'API a pagamento ed era spento (carta #209, e il 9/12
  * Nicola ha escluso l'API). Adesso negli stessi due posti c'è «Scrivi all'AD», che porta a /seller/scrivi-all-ad:
- * il messaggio arriva nell'Ufficio dell'AD e risponde Nicola su WhatsApp (lib/ad/scrivi-all-ad.ts).
+ * l'AD prepara il lavoro, Nicola lo approva in Admin e va nella vetrina (lib/ad/richieste-dei-negozi.ts).
  *
  * Qui si monta il guscio vero: il negozio approvato vede i due collegamenti, SDG (che è di Nicola) e il negozio
  * ancora in revisione no; nessuno vede più il Copilot.
