@@ -9,8 +9,21 @@ import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante'
 import { messaggioDichiarazioniProtette, type CategoryRow } from '@/lib/products/aiPatch';
 import { findLabelForKey } from '@/lib/category-attributes';
 import { PRODUCT_SNAPSHOT_COLS, type ProductRow } from '@/lib/products/aiSnapshot';
-import { daCompletareDopoLaModifica, erroreDiSalvataggio, messaggioDaCompletare } from '@/lib/products/prontoPerLaVendita';
+import {
+  categoriaAlimentare,
+  daCompletareDopoLaModifica,
+  erroreDiSalvataggio,
+  messaggioDaCompletare,
+} from '@/lib/products/prontoPerLaVendita';
+import {
+  controllaLaScheda,
+  fraseDelProblema,
+  PERCHE,
+  testiDelProdotto,
+  type ProblemaDellaScheda,
+} from '@/lib/products/controllo-della-scheda';
 import { tracciaDellaModifica } from '@/lib/products/salvataggio-tracciato';
+import { soloSullaRadiceDegliAlimentari } from '@/lib/ordini/recesso-per-categoria';
 import {
   cambiatoDalNegozio,
   caratteristicheDellaProposta,
@@ -173,7 +186,21 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
               categories: tutte,
             }).mancanti,
             ...mancaPerLaVetrina(prodotto as Prodotto),
+            ...sottocategoriaDegliAlimenti(tutte, 'category_id' in esito.update ? esito.update.category_id : prodotto?.category_id),
           ],
+          ...(() => {
+            const problemi = controlloDelProdotto({
+              attuale: prodotto as unknown as ProductRow,
+              update: esito.update,
+              bozzaIniziale: r.bozza_iniziale,
+              categorie: tutte,
+            });
+            return {
+              // Cosa ha trovato il controllo della scheda. Se il problema è nel testo dell'AD, l'«Approva» non passa.
+              controllo: problemi.map(fraseDelProblema),
+              controlloFerma: problemi.some((p) => p.colpa === 'ad'),
+            };
+          })(),
         }
       : null;
     return {
@@ -204,6 +231,54 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
 });
 
 type RigaScheda = { id: string; product_id: string; seller_id: string; proposta: unknown; bozza_iniziale: BozzaIniziale | null };
+
+/**
+ * Il controllo della scheda (lib/products/controllo-della-scheda.ts) sul prodotto INTERO come andrà davanti ai clienti:
+ * i campi che porta la scheda dell'AD sopra quelli del negozio. Le parole del negozio (il suo nome breve, quello che ha
+ * scritto lui) restano sue: una sua promessa non è colpa dell'AD. Prezzo e pezzi li scrive il negozio.
+ */
+function controlloDelProdotto(opts: {
+  attuale: ProductRow;
+  update: Record<string, unknown>;
+  bozzaIniziale: BozzaIniziale | null;
+  categorie: CategoryRow[];
+}): ProblemaDellaScheda[] {
+  const { attuale, update } = opts;
+  const finale = { ...attuale, ...update } as ProductRow & Record<string, unknown>;
+  const attributiDelNegozio = (attuale.attributes ?? {}) as Record<string, unknown>;
+  return controllaLaScheda({
+    testi: testiDelProdotto({
+      prodotto: finale,
+      campiDellAd: new Set(Object.keys(update)),
+      attributiPrima: attuale.attributes,
+      etichetta: findLabelForKey,
+    }),
+    scrittoDalNegozio: [
+      opts.bozzaIniziale?.name ?? '',
+      attuale.name ?? '',
+      attuale.description ?? '',
+      ...(Array.isArray(attuale.tags) ? attuale.tags.map(String) : []),
+      ...Object.values(attributiDelNegozio).map(String),
+    ],
+    alimento: categoriaAlimentare(opts.categorie, (finale.category_id as string | null | undefined) ?? null),
+    prezzo: { valore: attuale.price === null || attuale.price === undefined ? null : Number(attuale.price), dellAd: false },
+    pezzi: { valore: attuale.stock, dellAd: false },
+  });
+}
+
+/**
+ * Un alimento sulla sola radice «Alimentari» non dice se è fresco ed escluso dal recesso: la porta unica del
+ * salvataggio non lo mette in vendita (CUC-R04-001), e la vetrina automatica nemmeno (collaudo del 9/12 sera).
+ */
+function sottocategoriaDegliAlimenti(categorie: CategoryRow[], categoryId: unknown): string[] {
+  return soloSullaRadiceDegliAlimentari(categorie, categoryId) ? ['la sottocategoria degli alimenti (non basta «Alimentari»)'] : [];
+}
+
+/** Perché il prodotto resta bozza dopo il controllo, detto al negozio. */
+function perchéIlControllo(problemi: ProblemaDellaScheda[]): string {
+  const voci = problemi.map((p) => `«${p.trovato}» (${p.campo}): ${PERCHE[p.regola]}`);
+  return `Non l'abbiamo messa in vendita da sola, perché nella scheda c'è ${voci.join('; ')}. Guardala dal tuo pannello: se va bene, pubblicala tu.`;
+}
 
 /**
  * Il negozio è visibile ai clienti? È la regola pubblica del database (negozio_in_vetrina, migrazioni 709 e 999zm):
@@ -357,6 +432,18 @@ export const POST = withAdminAuthRateLimit(
       );
     }
 
+    // Il controllo della scheda (9/12 sera). Un problema nel testo dell'AD non entra: la porta dell'AD l'avrebbe già
+    // fermato, quindi qui arriva solo se le regole sono cambiate dopo. Un problema in quello che ha scritto il negozio
+    // non ferma la scheda, ma il prodotto non va in vendita da solo: lo guarda prima il negozio.
+    const problemi = controlloDelProdotto({ attuale, update, bozzaIniziale: scheda.bozza_iniziale, categorie });
+    const dellAd = problemi.filter((p) => p.colpa === 'ad');
+    if (dellAd.length > 0) {
+      await rimettiInAttesa('controllo');
+      return ApiErrors.conflict(
+        `Il controllo della scheda ha trovato un problema nel testo dell'AD (${dellAd.map(fraseDelProblema).join('; ')}): scartala, e il negozio completa la bozza lui.`,
+      );
+    }
+
     const { mancanti, categoriaNuova } = daCompletareDopoLaModifica({ prima: attuale, update, categories: categorie });
     if (mancanti.length > 0) {
       await rimettiInAttesa('da-completare');
@@ -396,10 +483,15 @@ export const POST = withAdminAuthRateLimit(
       ...daCompletareDopoLaModifica({ prima: attuale, update: { ...update, status: 'available' }, categories: categorie }).mancanti,
       // I pezzi: con disponibilità 0 andrebbe in vetrina «Esaurito» (collaudo del 9/12 sera).
       ...mancaPerLaVetrina(attuale),
+      ...sottocategoriaDegliAlimenti(categorie, 'category_id' in update ? update.category_id : attuale.category_id),
     ];
     let pubblicato = false;
     /** Perché resta bozza, detto al negozio: la frase dopo «Dalle tue foto abbiamo preparato la scheda di «…».». */
     let perchéBozza = perVendere.length > 0 ? `Per metterla in vetrina manca: ${perVendere.join(', ')}. Completala dal tuo pannello e pubblicala.` : '';
+    if (perVendere.length === 0 && problemi.length > 0) {
+      perVendere = problemi.map(fraseDelProblema);
+      perchéBozza = perchéIlControllo(problemi);
+    }
     if (perVendere.length === 0) {
       let pubblica = admin
         .from('products')

@@ -172,7 +172,7 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   const { data: riga, error: erroreRiga } = await admin
     .from('richieste_negozi')
-    .select('id, seller_id, stato')
+    .select('id, seller_id, stato, testo')
     .eq('id', richiesta_id)
     .maybeSingle();
   if (erroreRiga) {
@@ -180,7 +180,7 @@ export async function POST(req: Request): Promise<NextResponse> {
     logger.error('[agenzia-richieste-negozi] richiesta non letta', { richiesta_id, message: erroreRiga.message });
     return ApiErrors.unavailable('Riprova fra poco.');
   }
-  const richiesta = riga as { id: string; seller_id: string; stato: string } | null;
+  const richiesta = riga as { id: string; seller_id: string; stato: string; testo?: string | null } | null;
   if (!richiesta) return ApiErrors.notFound('Questa richiesta non c\'è.');
   if (richiesta.stato !== 'da_fare') return ApiErrors.conflict('Questa richiesta non è da fare: il lavoro è già preparato o già deciso da Nicola.');
 
@@ -208,6 +208,7 @@ export async function POST(req: Request): Promise<NextResponse> {
     prodotti,
     categorie: (categorieLette.data ?? []) as CategoryRow[],
     descrizioneNegozio,
+    testoDelNegozio: richiesta.testo ?? null,
   });
   if (piano.problemi.length > 0) {
     return ApiErrors.invalidRequest(

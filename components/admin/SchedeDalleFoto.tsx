@@ -33,6 +33,10 @@ type Anteprima = {
   nienteDaCambiare: boolean;
   /** Cosa manca perché al «sì» il prodotto vada in vetrina da solo: vuoto = ci va. */
   perVendere: string[];
+  /** Cosa ha trovato il controllo della scheda (lib/products/controllo-della-scheda.ts): vuoto = niente. */
+  controllo: string[];
+  /** Vero se il problema è nel testo dell'AD: l'«Approva» non passa, si scarta. */
+  controlloFerma: boolean;
 };
 
 type Scheda = {
@@ -218,7 +222,22 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
           {a.nonEntrano.length > 0 && (
             <p className="mt-2 text-xs text-ink-600" data-testid="non-entrano">Non entra: {a.nonEntrano.join(' · ')}</p>
           )}
-          {!a.nienteDaCambiare &&
+          {a.controllo.length > 0 && (
+            <div className="mt-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-900" data-testid="controllo-scheda">
+              <p className="font-semibold">Il controllo della scheda ha trovato:</p>
+              <ul className="mt-1 list-disc pl-5">
+                {a.controllo.map((frase) => (
+                  <li key={frase}>{frase}</li>
+                ))}
+              </ul>
+              <p className="mt-1">
+                {a.controlloFerma
+                  ? 'Il problema è nel testo dell\'AD: non si può approvare. Scartala, e il negozio completa la bozza lui.'
+                  : 'Il problema è in quello che ha scritto il negozio: al tuo «Approva» la scheda entra, ma il prodotto resta bozza finché il negozio non lo guarda.'}
+              </p>
+            </div>
+          )}
+          {!a.nienteDaCambiare && a.controllo.length === 0 &&
             (a.perVendere.length === 0 ? (
               <p className="mt-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="va-in-vetrina">
                 {s.negozioInVetrina === false
@@ -244,7 +263,7 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={inCorso !== null || fuoriDallaBozza || !p || !a || a.nienteDaCambiare}
+          disabled={inCorso !== null || fuoriDallaBozza || !p || !a || a.nienteDaCambiare || a.controlloFerma}
           onClick={() => decidi('approva')}
           className="rounded-lg bg-primary-700 px-4 py-2 text-sm font-bold text-white hover:bg-primary-800 disabled:opacity-60"
         >

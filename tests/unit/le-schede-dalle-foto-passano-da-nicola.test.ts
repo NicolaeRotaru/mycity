@@ -1032,7 +1032,78 @@ describe('collaudo · le prove che mancavano alla seconda scrittura', () => {
     bozzaConScheda('in_attesa', { proposta: PROPOSTA_CASA });
     conLaCasa();
     await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
-    const voce = vi.mocked(writeAudit).mock.calls.at(-1)?.[0] as { metadata: { dopo: Record<string, unknown> } };
+    const voce = vi.mocked(writeAudit).mock.calls.at(-1)?.[0] as unknown as { metadata: { dopo: Record<string, unknown> } };
     expect(voce.metadata.dopo.status).toBe('available');
+  });
+});
+
+describe('il controllo della scheda (9/12 sera): guarda tutto il prodotto prima della vetrina', () => {
+  it('la porta rimanda all\'AD una proposta con una promessa che il negozio non ha scritto', async () => {
+    bozzaConScheda('da_scrivere');
+    const r = await dallAd({ product_id: PRODOTTO, proposta: { ...PROPOSTA, description: `${PROPOSTA.description} La più buona di Piacenza.` } });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toContain('Il controllo della scheda l\'ha fermata');
+    expect(r.corpo.error?.message).toContain('la piu buona');
+    expect(stato.tabelle.schede_dalle_foto[0].stato).toBe('da_scrivere');
+  });
+
+  it('un allergene scritto dall\'AD in un alimento torna all\'AD; se l\'ha scritto il negozio, passa', async () => {
+    bozzaConScheda('da_scrivere');
+    const conBurro = { ...PROPOSTA, description: `${PROPOSTA.description} Fatta col burro.` };
+    const fermata = await dallAd({ product_id: PRODOTTO, proposta: conBurro });
+    expect(fermata.status).toBe(400);
+    expect(fermata.corpo.error?.message).toContain('allergeni e ingredienti li scrive solo il negozio');
+    stato.tabelle.products[0].name = 'Torta di mele al burro';
+    const passata = await dallAd({ product_id: PRODOTTO, proposta: conBurro });
+    expect(passata.status, JSON.stringify(passata.corpo)).toBe(200);
+  });
+
+  it('la stessa parola in un oggetto di casa non è un allergene', async () => {
+    bozzaConScheda('da_scrivere');
+    conLaCasa();
+    const r = await dallAd({ product_id: PRODOTTO, proposta: { ...PROPOSTA_CASA, description: `${PROPOSTA_CASA.description} Color burro.` } });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+  });
+
+  it('un telefono nel nome del negozio: la scheda entra, il prodotto resta bozza e il negozio sa perché', async () => {
+    bozzaConScheda('in_attesa', { proposta: { ...PROPOSTA_CASA, name: undefined } });
+    conLaCasa();
+    stato.tabelle.products[0].name = 'Tagliere 333 1234567';
+    const anteprima = await chiama(pannello.GET, '/api/admin/schede-dalle-foto');
+    const a = anteprima.corpo.data!.schede![0].anteprima as Riga;
+    expect(a.controllo).toEqual([expect.stringContaining('333 1234567')]);
+    expect(a.controlloFerma).toBe(false);
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+    expect(stato.tabelle.products[0]).toMatchObject({ description: PROPOSTA_CASA.description, status: 'draft' });
+    expect(r.corpo.data?.pubblicato).toBe(false);
+    const testo = String(stato.tabelle.notifications[0].body);
+    expect(testo).toContain('Non l\'abbiamo messa in vendita da sola');
+    expect(testo).toContain('i contatti fuori da MyCity non vanno nella scheda');
+  });
+
+  it('un testo dell\'AD che le regole fermano arriva all\'«Approva»: non entra, e la card lo dice prima', async () => {
+    // Una proposta salvata prima che la regola esistesse: la porta oggi l'avrebbe rimandata all'AD.
+    bozzaConScheda('in_attesa', { proposta: { ...PROPOSTA_CASA, description: `${PROPOSTA_CASA.description} Garantito a vita.` } });
+    conLaCasa();
+    const anteprima = await chiama(pannello.GET, '/api/admin/schede-dalle-foto');
+    expect((anteprima.corpo.data!.schede![0].anteprima as Riga).controlloFerma).toBe(true);
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status).toBe(409);
+    expect(r.corpo.error?.message).toContain('nel testo dell\'AD');
+    expect(stato.tabelle.products[0]).toMatchObject({ name: 'Torta di mele', description: null, status: 'draft' });
+    expect(stato.tabelle.schede_dalle_foto[0].stato).toBe('in_attesa');
+    expect(stato.tabelle.notifications).toHaveLength(0);
+  });
+
+  it('un alimento sulla sola radice «Alimentari» non va in vendita da solo', async () => {
+    bozzaConScheda('in_attesa', { proposta: { ...PROPOSTA, subcategory_name: undefined, attributes: { confezione: 'Scatola' } } });
+    // Il negozio ha già scritto le sue dichiarazioni: senza la sottocategoria il resto sarebbe completo.
+    stato.tabelle.products[0].attributes = { allergeni: 'glutine, uova', ingredienti: 'farina, mele, uova, zucchero' };
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+    expect(r.corpo.data?.pubblicato).toBe(false);
+    expect(r.corpo.data?.perVendere).toEqual(expect.arrayContaining([expect.stringContaining('sottocategoria degli alimenti')]));
+    expect(stato.tabelle.products[0].status).toBe('draft');
   });
 });

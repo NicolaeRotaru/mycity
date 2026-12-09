@@ -2,7 +2,9 @@ import { formatPrice } from '@/lib/format';
 import { categoriaDellaProposta, messaggioDichiarazioniProtette, resolveAiPatch, type CategoryRow } from '@/lib/products/aiPatch';
 import { SCEGLI_LA_SOTTOCATEGORIA, soloSullaRadiceDegliAlimentari } from '@/lib/ordini/recesso-per-categoria';
 import type { ProductRow } from '@/lib/products/aiSnapshot';
-import { daCompletareDopoLaModifica, messaggioDaCompletare } from '@/lib/products/prontoPerLaVendita';
+import { categoriaAlimentare, daCompletareDopoLaModifica, messaggioDaCompletare } from '@/lib/products/prontoPerLaVendita';
+import { controllaLaScheda, fraseDelProblema, testiDelProdotto, type TestoDaControllare } from '@/lib/products/controllo-della-scheda';
+import { findLabelForKey } from '@/lib/category-attributes';
 import { corto, type CambioDelProdotto, type PropostaSalvata } from '@/lib/ad/richieste-dei-negozi';
 
 /**
@@ -117,6 +119,8 @@ export function pianoDelLavoro(opts: {
   prodotti: ProdottoDelNegozio[];
   categorie: CategoryRow[];
   descrizioneNegozio: string | null;
+  /** Quello che ha scritto il negozio nella richiesta: una promessa che chiede lui («scrivi che è senza glutine») è sua. */
+  testoDelNegozio?: string | null;
 }): PianoDelLavoro {
   const { proposta, sellerId, categorie } = opts;
   const voci: VoceDelPiano[] = proposta.prodotti.map(({ product_id, cambia }) => {
@@ -197,6 +201,34 @@ export function pianoDelLavoro(opts: {
     if (soloSullaRadiceDegliAlimentari(categorie, categoriaDopo) && ('category_id' in update || update.status === 'available')) {
       problemi.push(`${SCEGLI_LA_SOTTOCATEGORIA} Manda anche subcategory_name.`);
     }
+    // Il controllo della scheda (9/12 sera, lib/products/controllo-della-scheda.ts). Si guardano i campi che il lavoro
+    // cambia; se il lavoro mette il prodotto in vendita, il prodotto intero, perché va davanti ai clienti per noi.
+    if (cambi.length > 0) {
+      const mettiInVendita = update.status === 'available';
+      const finale = { ...attuale, ...update } as ProdottoDelNegozio & Record<string, unknown>;
+      const testi: TestoDaControllare[] = testiDelProdotto({
+        prodotto: finale,
+        campiDellAd: new Set(Object.keys(update)),
+        attributiPrima: attuale.attributes,
+        etichetta: findLabelForKey,
+      }).filter((x) => mettiInVendita || x.dellAd);
+      const prezzo = 'price' in update ? Number(update.price) : mettiInVendita ? Number(attuale.price) : null;
+      const pezzi = 'stock' in update ? (update.stock as number | null) : mettiInVendita ? attuale.stock : null;
+      const trovati = controllaLaScheda({
+        testi,
+        scrittoDalNegozio: [
+          opts.testoDelNegozio ?? '',
+          attuale.name ?? '',
+          attuale.description ?? '',
+          ...(Array.isArray(attuale.tags) ? attuale.tags.map(String) : []),
+          ...Object.values((attuale.attributes ?? {}) as Record<string, unknown>).map(String),
+        ],
+        alimento: categoriaAlimentare(categorie, (finale.category_id as string | null | undefined) ?? null),
+        prezzo: { valore: prezzo, dellAd: 'price' in update },
+        pezzi: { valore: pezzi, dellAd: 'stock' in update },
+      });
+      for (const p of trovati) problemi.push(`il controllo della scheda ha trovato ${fraseDelProblema(p)}`);
+    }
     if (cambi.length === 0 && problemi.length === 0) problemi.push('la modifica non cambia niente: il prodotto è già così');
     if (cambi.length > 0) {
       const { mancanti, categoriaNuova } = daCompletareDopoLaModifica({ prima: attuale, update, categories: categorie });
@@ -214,9 +246,18 @@ export function pianoDelLavoro(opts: {
         }
       : { update: null, cambi: [] };
 
+  // Anche la descrizione del negozio va davanti ai clienti: stesso controllo, senza le parole degli alimenti.
+  const controlloNegozio = negozio.update
+    ? controllaLaScheda({
+        testi: [{ campo: 'descrizione del negozio', testo: negozio.update.store_description, dellAd: true }],
+        scrittoDalNegozio: [opts.testoDelNegozio ?? '', opts.descrizioneNegozio ?? ''],
+        alimento: false,
+      })
+    : [];
   const problemi = [
     ...voci.flatMap((v) => v.problemi.map((p) => `«${v.nome}»: ${p}`)),
     ...(nuova && !negozio.update ? ['la descrizione del negozio è già questa'] : []),
+    ...controlloNegozio.map((p) => `il controllo della scheda ha trovato ${fraseDelProblema(p)}`),
   ];
   return {
     prodotti: voci,

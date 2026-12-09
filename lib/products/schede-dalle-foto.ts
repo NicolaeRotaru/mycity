@@ -20,13 +20,17 @@ import { leggiPrezzo } from '@/app/seller/products/import/csv';
  *
  * Il giro, in quattro passi:
  *  1. Il negozio, da «Manda le foto» (/seller/products/dalle-foto), carica le foto, scrive il nome in una o due
- *     parole e il prezzo. Nasce un prodotto in BOZZA, invisibile ai clienti, e una scheda «da_scrivere».
+ *     parole, il prezzo e quanti pezzi ha. Nasce un prodotto in BOZZA, invisibile ai clienti, e una scheda
+ *     «da_scrivere».
  *  2. L'AD, col piano Max di Nicola, legge le schede da scrivere (GET /api/agenzia/schede-dalle-foto, porta chiusa
  *     dal segreto SCHEDE_DALLE_FOTO_SEGRETO), guarda le foto e manda la sua proposta (POST, stessa porta). La
- *     scheda passa a «in_attesa». Il prodotto non cambia.
- *  3. Nicola, in Admin → «Schede dalle foto», guarda foto e proposta e preme «Approva» o «Scarta».
- *  4. Approvata, la proposta entra nella bozza del negozio (nome, descrizione, categoria, caratteristiche, tag),
- *     e il negozio riceve un avviso: controlla, scrive allergeni e ingredienti, e pubblica lui.
+ *     scheda passa a «in_attesa». Il prodotto non cambia. Prima di salvarla, la porta passa la proposta dal
+ *     controllo della scheda (lib/products/controllo-della-scheda.ts): un problema nel testo dell'AD torna all'AD.
+ *  3. Nicola, in Admin → «Da approvare», guarda foto e proposta e preme «Approva» o «Scarta».
+ *  4. Approvata, la proposta entra nella bozza del negozio (nome, descrizione, categoria, caratteristiche, tag).
+ *     Se il prodotto è completo per la vendita (pezzi compresi) e il controllo non trova niente, va in vendita da
+ *     solo (Nicola, 9/12 sera: «io approvo tutto e tu glielo metti da solo»). Altrimenti resta bozza. In tutti e
+ *     due i casi il negozio riceve un avviso che dice cosa è successo e cosa gli resta da fare.
  *
  * PERCHÉ COSÌ E NON COI PULSANTI DELL'IA. Nicola non paga l'API di Claude (9/12, 02:50), e il sito non può usare
  * il suo abbonamento: Anthropic non permette di far passare dal piano Max le richieste dei propri utenti. Qui il
@@ -34,7 +38,7 @@ import { leggiPrezzo } from '@/app/seller/products/import/csv';
  * scheda arriva al negozio senza che Nicola l'abbia approvata. È la regola che tiene questo giro dalla parte
  * giusta: non si toglie l'approvazione per «fare prima».
  *
- * L'AD NON SCRIVE MAI: il prezzo (lo decide il negozio), lo stato (resta bozza: pubblica il negozio), gli allergeni
+ * L'AD NON SCRIVE MAI: il prezzo (lo decide il negozio), lo stato (lo decide l'«Approva» di Nicola), gli allergeni
  * e gli ingredienti (sono la dichiarazione del negozio, regolamento 1169/2011). La porta rifiuta una proposta che
  * contiene prezzo o stato (`PropostaDellAd` è stretta); allergeni e ingredienti li toglie `resolveAiPatch`, come
  * per ogni proposta dell'assistente.

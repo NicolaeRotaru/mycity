@@ -130,6 +130,7 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
       prodotti: lettura.prodotti,
       categorie: lettura.categorie,
       descrizioneNegozio: negozio?.store_description ?? null,
+      testoDelNegozio: r.testo,
     });
     return {
       id: r.id,
@@ -282,6 +283,7 @@ export const POST = withAdminAuthRateLimit(
       prodotti: lettura.prodotti,
       categorie: lettura.categorie,
       descrizioneNegozio: descrizione,
+      testoDelNegozio: riga.testo,
     });
     if (piano.problemi.length > 0) {
       await rimettiInAttesa('problemi');

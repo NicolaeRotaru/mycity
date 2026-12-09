@@ -1131,3 +1131,56 @@ describe('l\'«Approva» scrive tutto o niente', () => {
     expect(laRichiesta().stato).toBe('in_attesa');
   });
 });
+
+describe('il controllo della scheda (9/12 sera) sulle richieste dei negozi', () => {
+  beforeEach(() => {
+    stato.tabelle.richieste_negozi = [richiesta()];
+  });
+
+  it('una descrizione dell\'AD con una promessa torna all\'AD, e la richiesta resta da fare', async () => {
+    const r = await dallAd({
+      ...PROPOSTA,
+      prodotti: [{ product_id: FOCACCIA, cambia: { description: 'La focaccia più buona di Piacenza, garantito.' } }],
+    });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toContain('il controllo della scheda ha trovato');
+    expect(r.corpo.error?.message).toContain('garantit');
+    expect(laRichiesta().stato).toBe('da_fare');
+  });
+
+  it('la promessa l\'ha chiesta il negozio nella richiesta: è sua, e passa', async () => {
+    stato.tabelle.richieste_negozi = [richiesta({ testo: 'Scrivi che la focaccia è senza conservanti' })];
+    const r = await dallAd({
+      ...PROPOSTA,
+      prodotti: [{ product_id: FOCACCIA, cambia: { description: 'Focaccia all\'olio senza conservanti, morbida dentro.' } }],
+    });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+  });
+
+  it('un telefono nella descrizione del negozio torna all\'AD', async () => {
+    const r = await dallAd({ ...PROPOSTA, prodotti: [], negozio: { store_description: 'Un forno di quartiere dal 1980. Ordina al 333 1234567.' } });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toContain('i contatti fuori da MyCity');
+  });
+
+  it('se il lavoro mette in vendita un prodotto, si guarda il prodotto intero, anche quello che ha scritto il negozio', async () => {
+    Object.assign(laFocaccia(), { status: 'draft', name: 'Focaccia, info 0523 123456' });
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { status: 'available' } }] });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toContain('0523 123456');
+  });
+
+  it('un lavoro salvato prima della regola non passa all\'«Approva»: Nicola lo rimanda all\'AD', async () => {
+    stato.tabelle.richieste_negozi = [
+      inAttesa({
+        proposta: { riassunto: PROPOSTA.riassunto, messaggio: PROPOSTA.messaggio, prodotti: [{ product_id: FOCACCIA, cambia: { name: 'Focaccia bio' } }] },
+        prima: { prodotti: { [FOCACCIA]: { name: 'Focaccia' } } },
+      }),
+    ];
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toContain('il controllo della scheda ha trovato');
+    expect(laFocaccia().name).toBe('Focaccia');
+    expect(laRichiesta().stato).toBe('in_attesa');
+  });
+});
