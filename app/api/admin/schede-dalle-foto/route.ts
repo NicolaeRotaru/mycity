@@ -7,6 +7,7 @@ import { logger } from '@/lib/logger';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
 import { messaggioDichiarazioniProtette, type CategoryRow } from '@/lib/products/aiPatch';
+import { findLabelForKey } from '@/lib/category-attributes';
 import { PRODUCT_SNAPSHOT_COLS, type ProductRow } from '@/lib/products/aiSnapshot';
 import { daCompletareDopoLaModifica, erroreDiSalvataggio, messaggioDaCompletare } from '@/lib/products/prontoPerLaVendita';
 import { tracciaDellaModifica } from '@/lib/products/salvataggio-tracciato';
@@ -133,7 +134,7 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
       ...(c.descrizione ? ['descrizione'] : []),
       ...(c.categoria ? ['categoria'] : []),
       ...(c.paroleChiave ? ['parole chiave'] : []),
-      ...(c.caratteristiche.length > 0 ? [`caratteristiche (${c.caratteristiche.join(', ')})`] : []),
+      ...(c.caratteristiche.length > 0 ? [`caratteristiche (${c.caratteristiche.map((k) => findLabelForKey(k).toLowerCase()).join(', ')})`] : []),
     ];
   };
 
@@ -246,11 +247,17 @@ export const POST = withAdminAuthRateLimit(
       // prodotto è ancora una sua bozza: se l'ha già pubblicato (o il prodotto non c'è più) un avviso che parla di
       // «bozza» lo confonde, e il link porterebbe al vuoto. Niente «rimanda le foto»: nascerebbe una seconda
       // bozza uguale (revisione del 9/12).
-      const { data: letta } = await admin
+      const { data: letta, error: erroreLettura } = await admin
         .from('products')
         .select('name, status, seller_id')
         .eq('id', scheda.product_id)
         .maybeSingle();
+      if (erroreLettura) {
+        // Un guasto passeggero non vale «non era più in bozza»: la scheda resta scartata, e la pagina dice a Nicola
+        // che l'avviso non è partito (collaudo del 9/12).
+        logger.error('[admin-schede-dalle-foto] prodotto non letto allo scarto', { id, message: erroreLettura.message });
+        return apiSuccess({ id, stato: 'scartata' as const, negozioAvvisato: false });
+      }
       const bozza = letta as { name?: string | null; status?: string | null; seller_id?: string | null } | null;
       if (!bozza || bozza.seller_id !== scheda.seller_id || bozza.status !== 'draft') {
         return apiSuccess({ id, stato: 'scartata' as const, negozioAvvisato: null });

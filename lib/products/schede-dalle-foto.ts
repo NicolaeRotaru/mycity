@@ -272,7 +272,9 @@ export const COME_STA: Record<StatoScheda, { testo: string; classe: string }> = 
  */
 export function comeStaLaScheda(stato: StatoScheda, statoProdotto: string | null): { testo: string; classe: string } {
   if (statoProdotto && statoProdotto !== 'draft') {
-    if (statoProdotto === 'available') return { testo: 'Pubblicato da te: i clienti lo vedono', classe: 'bg-emerald-50 text-emerald-900' };
+    // Senza promettere che i clienti lo vedano: per un negozio ancora in verifica, o in prova senza abbonamento,
+    // il prodotto pubblicato resta fuori dalla vetrina (collaudo del 9/12). Lo dice il banner in cima alla pagina.
+    if (statoProdotto === 'available') return { testo: 'Pubblicato da te', classe: 'bg-emerald-50 text-emerald-900' };
     if (statoProdotto === 'pending_approval') return { testo: 'Mandato in verifica prima della vendita', classe: 'bg-amber-50 text-amber-900' };
     return { testo: 'Pubblicato da te: esaurito', classe: 'bg-cream-100 text-ink-700' };
   }

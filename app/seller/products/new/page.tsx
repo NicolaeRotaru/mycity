@@ -123,14 +123,15 @@ function NewProductInner() {
   const { data: mandaLeFotoAccesa = false } = useQuery({
     queryKey: ['seller', 'schede-dalle-foto', 'accesa'],
     queryFn: async (): Promise<boolean> => {
+      // Un guasto passeggero si lancia, non diventa «spenta» per cinque minuti: React Query riprova, e intanto
+      // il riquadro resta nascosto dal ripiego `= false` (come per la colonna del recesso qui sopra).
       const r = await fetch('/api/seller/schede-dalle-foto', { cache: 'no-store' });
-      if (!r.ok) return false;
+      if (!r.ok) throw new Error(`Manda le foto: risposta ${r.status}`);
       const corpo = (await r.json().catch(() => null)) as { data?: { attiva?: unknown } } | null;
       return corpo?.data?.attiva === true;
     },
     enabled: !fromId,
     staleTime: 5 * 60_000,
-    retry: false,
   });
 
   /**

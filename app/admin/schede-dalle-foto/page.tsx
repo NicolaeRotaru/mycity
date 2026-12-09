@@ -80,7 +80,11 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
 
   async function decidi(azione: 'approva' | 'scarta') {
     // «Scarta» chiude la scheda per sempre e avvisa il negozio: una conferma evita il clic sbagliato accanto ad «Approva».
-    if (azione === 'scarta' && !window.confirm(`Scarti la scheda di «${s.nomeScritto || 'senza nome'}»? Il negozio riceve un avviso e completa la bozza lui.`)) return;
+    // Il server avvisa il negozio solo se il prodotto è ancora una sua bozza: la domanda promette lo stesso.
+    const seguito = s.statoProdotto === 'draft'
+      ? 'Il negozio riceve un avviso e completa la bozza lui.'
+      : 'Il prodotto non è più una bozza del negozio: nessun avviso.';
+    if (azione === 'scarta' && !window.confirm(`Scarti la scheda di «${s.nomeScritto || 'senza nome'}»? ${seguito}`)) return;
     setInCorso(azione);
     try {
       const r = await fetch('/api/admin/schede-dalle-foto', {
@@ -159,7 +163,7 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
         <p className="mt-3 text-sm text-ink-600">Il prodotto non ha più foto.</p>
       )}
 
-      {s.giaScrittoDalNegozio.length > 0 && (
+      {!fuoriDallaBozza && s.giaScrittoDalNegozio.length > 0 && (
         <p className="mt-3 rounded-lg bg-cream-100 p-3 text-sm text-ink-800" data-testid="gia-scritto-dal-negozio">
           Il negozio ha già scritto lui: {s.giaScrittoDalNegozio.join(', ')}. «Approva» lascia questi campi come li ha
           scritti, e mette il resto della scheda.
@@ -241,7 +245,7 @@ export default function SchedeDalleFoto() {
         I negozi mandano le foto di un prodotto con nome e prezzo; l&apos;AD scrive la scheda. Qui la leggi: «Approva» la mette nella bozza
         del negozio, che la controlla, aggiunge allergeni e ingredienti e la pubblica. Quello che il negozio ha già scritto lui nella
         bozza resta suo: per ogni scheda vedi cosa entra davvero. «Scarta» lascia la bozza com&apos;è. In tutti e due i casi il negozio
-        riceve un avviso.
+        riceve un avviso, se il prodotto è ancora una sua bozza.
       </p>
       {error && (
         <div className="mt-4">

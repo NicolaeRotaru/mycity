@@ -309,6 +309,10 @@ describe('il negozio manda le foto', () => {
     const scheda = r.corpo.data?.schede?.[0] as { stato: 'da_scrivere'; statoProdotto: string | null };
     expect(scheda.statoProdotto).toBe('available');
     expect(comeStaLaScheda(scheda.stato, scheda.statoProdotto).testo).toMatch(/^Pubblicato da te/);
+    // Nessuna promessa di vetrina: un negozio in verifica o in prova pubblica, ma i clienti non lo vedono ancora.
+    for (const s of ['available', 'sold', 'pending_approval', 'out_of_stock', 'sold_out']) {
+      expect(comeStaLaScheda('da_scrivere', s).testo).not.toMatch(/client|vedono|vetrina|online/i);
+    }
     expect(comeStaLaScheda('sold_out' as never, 'sold_out').testo).toMatch(/^Pubblicato da te/);
     // Ancora in bozza (o prodotto che non si legge): conta lo stato della scheda.
     expect(comeStaLaScheda('approvata', 'draft')).toEqual(COME_STA.approvata);
@@ -462,6 +466,8 @@ describe('Nicola approva o scarta', () => {
     const anteprima = (g.corpo.data?.schede?.[0] as Riga).anteprima as Riga;
     expect(anteprima.caratteristiche).toEqual({ confezione: 'Scatola', marca: 'Forno Rossi' });
     expect(anteprima.tenuti).toEqual(['caratteristiche (peso / quantità)']);
+    // Il riquadro «il negozio ha già scritto lui» usa gli stessi nomi dell'anteprima, non le chiavi del database.
+    expect((g.corpo.data?.schede?.[0] as Riga).giaScrittoDalNegozio).toEqual(['caratteristiche (peso / quantità)']);
     const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
     expect(r.status, JSON.stringify(r.corpo)).toBe(200);
     expect(stato.tabelle.products[0].attributes).toEqual({ peso: '1 kg', confezione: 'Scatola', marca: 'Forno Rossi' });
@@ -644,6 +650,16 @@ describe('Nicola approva o scarta', () => {
     expect(stato.tabelle.notifications).toHaveLength(0);
     // `null` = non serviva: la pagina lo dice a Nicola, invece di «il negozio ha ricevuto l'avviso».
     expect(r.corpo.data?.negozioAvvisato).toBeNull();
+  });
+
+  it('se allo scarto il prodotto non si legge per un guasto, Nicola sa che l avviso non è partito', async () => {
+    bozzaConScheda('in_attesa');
+    stato.mancanti = ['products'];
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'scarta' });
+    expect(r.status).toBe(200);
+    expect(stato.tabelle.schede_dalle_foto[0]).toMatchObject({ stato: 'scartata' });
+    // false, non null: un guasto non vale «non era più in bozza».
+    expect(r.corpo.data?.negozioAvvisato).toBe(false);
   });
 
   it('il pallino del menu conta solo le schede che aspettano Nicola, e senza tabella resta spento', async () => {
