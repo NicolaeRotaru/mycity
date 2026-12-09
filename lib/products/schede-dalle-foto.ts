@@ -77,6 +77,18 @@ export const FotoDelNegozio = z.object({
   // L'unità del prezzo la sceglie il negozio insieme al prezzo: «3,50» al pezzo o al chilo è un'altra cosa
   // (collaudo del 9/12). L'AD non la propone.
   unita: z.enum(PRODUCT_UNITS).default('pezzo'),
+  // Quanti pezzi ha il negozio (collaudo del 9/12 sera): senza, il prodotto nasceva con disponibilità 0 e al «sì» di
+  // Nicola andava in vetrina «Esaurito». Il modulo parte da 1, come il modulo normale. Assente = non lo dice, e il
+  // prodotto resta bozza finché non lo scrive lui.
+  pezzi: z.preprocess(
+    (v) => (typeof v === 'string' ? (v.trim() === '' ? undefined : Number(v.trim())) : v),
+    z
+      .number({ invalid_type_error: 'Scrivi quanti pezzi hai, per esempio 5.' })
+      .int('Scrivi un numero intero di pezzi, per esempio 5.')
+      .min(0, 'I pezzi non possono essere meno di zero.')
+      .max(100_000, 'Sembrano troppi pezzi: controlla il numero.')
+      .optional(),
+  ),
   // Che le foto siano davvero nel nostro archivio lo controlla il server (schede-dalle-foto-server.ts): il
   // controllo legge la variabile del database, che nel browser non c'è.
   foto: z
@@ -262,7 +274,8 @@ const PREZZO_PER: Record<string, string> = {
 export const COME_STA: Record<StatoScheda, { testo: string; classe: string }> = {
   da_scrivere: { testo: 'Arrivata: la stiamo scrivendo', classe: 'bg-cream-100 text-ink-700' },
   in_attesa: { testo: 'Scritta: la stiamo controllando', classe: 'bg-amber-50 text-amber-900' },
-  approvata: { testo: 'Pronta: controllala e pubblicala', classe: 'bg-emerald-50 text-emerald-900' },
+  // Approvata e ancora bozza: al «sì» di Nicola mancava qualcosa per la vendita, e l'avviso gli ha detto cosa.
+  approvata: { testo: 'Pronta: completala e pubblicala', classe: 'bg-emerald-50 text-emerald-900' },
   scartata: { testo: 'Non siamo riusciti a scriverla: completala tu', classe: 'bg-rose-50 text-rose-900' },
 };
 
@@ -275,11 +288,29 @@ export function comeStaLaScheda(stato: StatoScheda, statoProdotto: string | null
     // Senza promettere che i clienti lo vedano: per un negozio ancora in verifica, o in prova senza abbonamento,
     // il prodotto pubblicato resta fuori dalla vetrina (collaudo del 9/12). Al negozio in verifica lo dice anche il
     // banner in cima alla pagina; per quello in prova l'etichetta resta comunque vera.
-    if (statoProdotto === 'available') return { testo: 'Pubblicato da te', classe: 'bg-emerald-50 text-emerald-900' };
+    // «In vendita», non «Pubblicato da te»: dal 9/12 sera al «sì» di Nicola il prodotto completo ci va da solo.
+    if (statoProdotto === 'available') return { testo: 'In vendita', classe: 'bg-emerald-50 text-emerald-900' };
     if (statoProdotto === 'pending_approval') return { testo: 'Mandato in verifica prima della vendita', classe: 'bg-amber-50 text-amber-900' };
-    return { testo: 'Pubblicato da te: esaurito', classe: 'bg-cream-100 text-ink-700' };
+    return { testo: 'Non in vendita adesso', classe: 'bg-cream-100 text-ink-700' };
   }
   return COME_STA[stato];
+}
+
+/**
+ * Cosa manca, oltre alle regole del modulo (`daCompletareDopoLaModifica`), perché al «sì» di Nicola il prodotto vada
+ * in vetrina da solo (collaudo del 9/12 sera). I pezzi: con disponibilità 0 il cliente lo vede «Esaurito» e non lo
+ * compra; `null` vuol dire illimitata, e con le varianti la disponibilità sta su ognuna. Il prodotto tolto dallo
+ * staff dopo una segnalazione: lo rifiuta il database, ma la card deve saperlo prima del clic.
+ */
+export function mancaPerLaVetrina(p: {
+  stock?: number | null;
+  has_variants?: boolean | null;
+  tolto_dallo_staff_at?: string | null;
+}): string[] {
+  const mancanti: string[] = [];
+  if (!p.has_variants && typeof p.stock === 'number' && p.stock <= 0) mancanti.push('Disponibilità (pezzi)');
+  if (p.tolto_dallo_staff_at) mancanti.push('il prodotto è stato tolto dalla vendita dallo staff');
+  return mancanti;
 }
 
 /** «al chilo», «ogni 100 g»: l'unità del prezzo detta a parole, per Nicola e per l'AD. */

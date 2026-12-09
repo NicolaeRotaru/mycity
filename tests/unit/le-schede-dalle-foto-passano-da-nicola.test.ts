@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { writeAudit } from '@/lib/audit';
 
 /**
  * 9/12/2026 — LE SCHEDE DALLE FOTO (lib/products/schede-dalle-foto.ts). Il giro: il negozio manda foto, nome e
@@ -60,6 +61,8 @@ const stato = vi.hoisted(() => ({
   insertCheFallisce: [] as string[],
   /** Un grilletto del database finto: riceve la tabella, la riga e i valori nuovi, torna un errore o null. */
   grilletto: null as null | ((tabella: string, riga: Record<string, unknown>, valori: Record<string, unknown>) => { code: string; message: string } | null),
+  /** Cosa risponde il database a negozio_in_vetrina: un negozio in prova vende, ma i clienti non lo vedono. */
+  inVetrina: true as boolean | 'errore',
 }));
 
 const FOTO = 'https://progetto.supabase.co/storage/v1/object/public/products/torta.jpg';
@@ -71,6 +74,12 @@ const SEGRETO = 'segreto-di-prova-abbastanza-lungo';
 /** Un PostgREST finto, piccolo: filtri eq/in veri, letture e scritture sulle righe in memoria. */
 function client() {
   return {
+    async rpc(nome: string, args: Record<string, unknown>) {
+      if (nome !== 'negozio_in_vetrina' || typeof args.p_id !== 'string') return { data: null, error: { code: 'PGRST202', message: `rpc ${nome}` } };
+      return stato.inVetrina === 'errore'
+        ? { data: null, error: { code: '08006', message: 'connessione persa' } }
+        : { data: stato.inVetrina, error: null };
+    },
     from(tabella: string) {
       let filtri: Array<(r: Riga) => boolean> = [];
       let operazione: 'select' | 'update' | 'insert' = 'select';
@@ -228,7 +237,7 @@ function bozzaConScheda(statoScheda: 'da_scrivere' | 'in_attesa', extra: Riga = 
   stato.tabelle.products = [{
     id: PRODOTTO, seller_id: 'negozio-1', name: 'Torta di mele', description: null, price: 3.5, status: 'draft',
     images: [FOTO, FOTO2], attributes: {}, tags: [], category_id: null, has_variants: false, unit: 'pezzo',
-    compare_at_price: null, condition: null, stock: 0,
+    compare_at_price: null, condition: null, stock: 3,
   }];
   stato.tabelle.schede_dalle_foto = [{
     id: SCHEDA, product_id: PRODOTTO, seller_id: 'negozio-1', stato: statoScheda,
@@ -253,6 +262,7 @@ beforeEach(() => {
   stato.primaDiScrivere = {};
   stato.insertCheFallisce = [];
   stato.grilletto = null;
+  stato.inVetrina = true;
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
   process.env.SCHEDE_DALLE_FOTO_SEGRETO = SEGRETO;
 });
@@ -323,12 +333,14 @@ describe('il negozio manda le foto', () => {
     const r = await chiama(negozio.GET, '/api/seller/schede-dalle-foto');
     const scheda = r.corpo.data?.schede?.[0] as { stato: 'da_scrivere'; statoProdotto: string | null };
     expect(scheda.statoProdotto).toBe('available');
-    expect(comeStaLaScheda(scheda.stato, scheda.statoProdotto).testo).toMatch(/^Pubblicato da te/);
+    expect(comeStaLaScheda(scheda.stato, scheda.statoProdotto).testo).toBe('In vendita');
     // Nessuna promessa di vetrina: un negozio in verifica o in prova pubblica, ma i clienti non lo vedono ancora.
     for (const s of ['available', 'sold', 'pending_approval', 'out_of_stock', 'sold_out']) {
       expect(comeStaLaScheda('da_scrivere', s).testo).not.toMatch(/client|vedono|vetrina|online/i);
     }
-    expect(comeStaLaScheda('sold_out' as never, 'sold_out').testo).toMatch(/^Pubblicato da te/);
+    expect(comeStaLaScheda('sold_out' as never, 'sold_out').testo).toBe('Non in vendita adesso');
+    // Il prodotto approvato e messo in vendita da Nicola non l'ha pubblicato il negozio (collaudo del 9/12 sera).
+    expect(comeStaLaScheda('approvata', 'available').testo).not.toMatch(/da te/);
     // Ancora in bozza (o prodotto che non si legge): conta lo stato della scheda.
     expect(comeStaLaScheda('approvata', 'draft')).toEqual(COME_STA.approvata);
     expect(comeStaLaScheda('da_scrivere', null)).toEqual(COME_STA.da_scrivere);
@@ -895,5 +907,132 @@ describe('anteprima e approvazione, su 600 casi', () => {
     // Il conto deve aver guardato qualcosa: quasi tutti i casi arrivano alla scrittura.
     expect(ok200).toBeGreaterThan(500);
     expect(ok200 + ko400 + altri).toBe(600);
+  });
+});
+
+describe('collaudo del 9/12 sera · la vetrina vuole i pezzi e dice la verità sul negozio', () => {
+  it('il modulo manda i pezzi: il prodotto nasce con quella disponibilità', async () => {
+    const r = await chiama(negozio.POST, '/api/seller/schede-dalle-foto', { nome: 'Torta di mele', prezzo: '3,50', pezzi: '4', foto: [FOTO] });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(201);
+    expect(stato.tabelle.products[0]).toMatchObject({ stock: 4, status: 'draft' });
+  });
+
+  it('senza i pezzi (un modulo vecchio) la disponibilità non si inventa', async () => {
+    const r = await chiama(negozio.POST, '/api/seller/schede-dalle-foto', { nome: 'Torta di mele', prezzo: '3,50', foto: [FOTO] });
+    expect(r.status).toBe(201);
+    expect('stock' in stato.tabelle.products[0]).toBe(false);
+  });
+
+  it('pezzi sbagliati: 400 con la frase giusta, e nessun prodotto', async () => {
+    for (const [pezzi, frase] of [['tanti', 'Scrivi quanti pezzi hai'], ['-1', 'meno di zero'], ['2.5', 'numero intero'], ['1000000', 'troppi pezzi']] as const) {
+      stato.tabelle.products = [];
+      const r = await chiama(negozio.POST, '/api/seller/schede-dalle-foto', { nome: 'Torta', prezzo: 3, pezzi, foto: [FOTO] });
+      expect(r.status, pezzi).toBe(400);
+      expect(r.corpo.error?.message, pezzi).toContain(frase);
+      expect(stato.tabelle.products, pezzi).toHaveLength(0);
+    }
+  });
+
+  it('con disponibilità 0 il prodotto resta bozza: in vetrina sarebbe «Esaurito»', async () => {
+    bozzaConScheda('in_attesa', { proposta: PROPOSTA_CASA });
+    conLaCasa();
+    stato.tabelle.products[0].stock = 0;
+    const anteprima = await chiama(pannello.GET, '/api/admin/schede-dalle-foto');
+    expect((anteprima.corpo.data!.schede![0].anteprima as Riga).perVendere).toEqual(['Disponibilità (pezzi)']);
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+    expect(stato.tabelle.products[0]).toMatchObject({ name: PROPOSTA_CASA.name, status: 'draft' });
+    expect(r.corpo.data).toMatchObject({ pubblicato: false, perVendere: ['Disponibilità (pezzi)'] });
+    expect(String(stato.tabelle.notifications[0].body)).toContain('Per metterla in vetrina manca: Disponibilità (pezzi)');
+  });
+
+  it('disponibilità illimitata, o tenuta sulle varianti: va in vendita', async () => {
+    for (const extra of [{ stock: null }, { stock: 0, has_variants: true }]) {
+      bozzaConScheda('in_attesa', { proposta: PROPOSTA_CASA });
+      conLaCasa();
+      Object.assign(stato.tabelle.products[0], extra);
+      stato.tabelle.notifications = [];
+      const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+      expect(r.corpo.data?.pubblicato, JSON.stringify(extra)).toBe(true);
+    }
+  });
+
+  it('negozio in prova o in verifica: va in vendita, ma nessuno promette che i clienti lo vedono', async () => {
+    bozzaConScheda('in_attesa', { proposta: PROPOSTA_CASA });
+    conLaCasa();
+    stato.inVetrina = false;
+    const anteprima = await chiama(pannello.GET, '/api/admin/schede-dalle-foto');
+    expect(anteprima.corpo.data!.schede![0].negozioInVetrina).toBe(false);
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.corpo.data).toMatchObject({ pubblicato: true, visibileAiClienti: false });
+    expect(stato.tabelle.notifications[0]).toMatchObject({ title: 'Il tuo prodotto è in vendita' });
+    const testo = String(stato.tabelle.notifications[0].body);
+    expect(testo).toContain('I clienti la vedranno quando il tuo negozio sarà online');
+    expect(testo).not.toContain('vedono già');
+  });
+
+  it('se il database non risponde sulla vetrina del negozio, l\'avviso non promette niente', async () => {
+    bozzaConScheda('in_attesa', { proposta: PROPOSTA_CASA });
+    conLaCasa();
+    stato.inVetrina = 'errore';
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.corpo.data).toMatchObject({ pubblicato: true, visibileAiClienti: null });
+    const testo = String(stato.tabelle.notifications[0].body);
+    expect(testo).not.toMatch(/vedono già|vedranno|online/);
+    expect(stato.tabelle.notifications[0]).toMatchObject({ title: 'Il tuo prodotto è in vendita' });
+  });
+
+  it('la card sa del prodotto tolto dallo staff prima del clic', async () => {
+    bozzaConScheda('in_attesa', { proposta: PROPOSTA_CASA });
+    conLaCasa();
+    stato.tabelle.products[0].tolto_dallo_staff_at = '2026-12-08T10:00:00.000Z';
+    const r = await chiama(pannello.GET, '/api/admin/schede-dalle-foto');
+    expect((r.corpo.data!.schede![0].anteprima as Riga).perVendere).toEqual(['il prodotto è stato tolto dalla vendita dallo staff']);
+  });
+});
+
+describe('collaudo · le prove che mancavano alla seconda scrittura', () => {
+  const fraLeDueScritture = (cambia: () => void) => {
+    stato.grilletto = (tabella) => {
+      if (tabella === 'products' && !stato.primaDiScrivere.products) {
+        stato.primaDiScrivere.products = cambia;
+        stato.grilletto = null;
+      }
+      return null;
+    };
+  };
+  it('K1 · il negozio nasconde il prodotto fra le due scritture: non si rimette in vetrina', async () => {
+    bozzaConScheda('in_attesa', { proposta: PROPOSTA_CASA });
+    conLaCasa();
+    fraLeDueScritture(() => { stato.tabelle.products[0].status = 'sold'; });
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status).toBe(200);
+    expect(stato.tabelle.products[0].status).toBe('sold');
+    expect(r.corpo.data?.pubblicato).toBe(false);
+  });
+  it('K2 · il negozio riscrive la descrizione fra le due scritture: la sua non va in vetrina senza di lui', async () => {
+    bozzaConScheda('in_attesa', { proposta: PROPOSTA_CASA });
+    conLaCasa();
+    fraLeDueScritture(() => { stato.tabelle.products[0].description = 'La scrivo io, questa descrizione.'; });
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(stato.tabelle.products[0]).toMatchObject({ description: 'La scrivo io, questa descrizione.', status: 'draft' });
+    expect(r.corpo.data?.pubblicato).toBe(false);
+  });
+  it('K3 · un guasto (non una regola) sulla messa in vetrina: resta bozza e il negozio legge «guasto», non «l hai modificata tu»', async () => {
+    bozzaConScheda('in_attesa', { proposta: PROPOSTA_CASA });
+    conLaCasa();
+    stato.grilletto = (tabella, _r, valori) => (tabella === 'products' && valori.status === 'available' ? { code: 'XX000', message: 'connessione persa' } : null);
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(stato.tabelle.products[0].status).toBe('draft');
+    expect(r.corpo.data).toMatchObject({ pubblicato: false, perVendere: ['non è entrata in vetrina per un guasto passeggero'] });
+    expect(String(stato.tabelle.notifications[0].body)).toContain('Non siamo riusciti a metterla in vetrina adesso');
+  });
+  it('K4 · la traccia della modifica dice che il prodotto è andato in vetrina', async () => {
+    vi.mocked(writeAudit).mockClear();
+    bozzaConScheda('in_attesa', { proposta: PROPOSTA_CASA });
+    conLaCasa();
+    await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    const voce = vi.mocked(writeAudit).mock.calls.at(-1)?.[0] as { metadata: { dopo: Record<string, unknown> } };
+    expect(voce.metadata.dopo.status).toBe('available');
   });
 });

@@ -39,6 +39,8 @@ type Scheda = {
   id: string;
   productId: string;
   negozio: string;
+  /** Se il negozio è visibile ai clienti; `null` = non lo so. Un negozio in prova vende, ma nessuno lo vede. */
+  negozioInVetrina: boolean | null;
   nomeScritto: string;
   prezzo: number | null;
   unita: string | null;
@@ -97,7 +99,7 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
       });
       const corpo = (await r.json().catch(() => null)) as {
         ok?: boolean;
-        data?: { negozioAvvisato?: boolean | null; rifiutati?: { motivo: string }[]; tenuti?: string[]; pubblicato?: boolean; perVendere?: string[] };
+        data?: { negozioAvvisato?: boolean | null; rifiutati?: { motivo: string }[]; tenuti?: string[]; pubblicato?: boolean; visibileAiClienti?: boolean | null; perVendere?: string[] };
         error?: { message?: string };
       } | null;
       if (!r.ok || !corpo?.ok) throw new Error(corpo?.error?.message ?? 'Non sono riuscito a salvare la decisione');
@@ -119,7 +121,11 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
           ...rifiutati.map((x) => `Non è entrato: ${x.motivo}`),
         ];
         const vetrina = corpo.data?.pubblicato
-          ? ' Il prodotto è in vetrina.'
+          ? corpo.data?.visibileAiClienti === true
+            ? ' Il prodotto è in vetrina.'
+            : corpo.data?.visibileAiClienti === false
+              ? ' Il prodotto è in vendita, ma il negozio non è ancora online: i clienti non lo vedono.'
+              : ' Il prodotto è in vendita.'
           : ` Resta bozza${(corpo.data?.perVendere ?? []).length > 0 ? ` (${(corpo.data?.perVendere ?? []).join(', ')})` : ''}.`;
         if (dettagli.length > 0 || !corpo.data?.pubblicato) {
           toast.warning(`Scheda approvata.${vetrina}${avviso} ${dettagli.join(' ')}`.trim(), { duration: 12_000 });
@@ -215,7 +221,9 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
           {!a.nienteDaCambiare &&
             (a.perVendere.length === 0 ? (
               <p className="mt-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="va-in-vetrina">
-                Al tuo «Approva» il prodotto va in vetrina da solo, e il negozio riceve l&apos;avviso.
+                {s.negozioInVetrina === false
+                  ? 'Al tuo «Approva» il prodotto va in vendita da solo, ma il negozio non è ancora online: i clienti lo vedranno quando lo sarà. Il negozio riceve l\'avviso.'
+                  : 'Al tuo «Approva» il prodotto va in vetrina da solo, e il negozio riceve l\'avviso.'}
               </p>
             ) : (
               <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="resta-bozza">

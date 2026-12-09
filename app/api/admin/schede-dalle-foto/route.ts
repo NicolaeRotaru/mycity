@@ -15,6 +15,7 @@ import {
   cambiatoDalNegozio,
   caratteristicheDellaProposta,
   DecisioneDiNicola,
+  mancaPerLaVetrina,
   nomeDelNegozio,
   SchedaProposta,
   type BozzaIniziale,
@@ -93,7 +94,7 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
 
   const [prodotti, negozi, categorie] = await Promise.all([
     idProdotti.length
-      ? admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id`).in('id', idProdotti)
+      ? admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id, tolto_dallo_staff_at`).in('id', idProdotti)
       : Promise.resolve({ data: [], error: null }),
     idNegozi.length
       ? admin.from('profiles').select('id, store_name, full_name').in('id', idNegozi)
@@ -106,10 +107,11 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
     });
     return ApiErrors.unavailable('Non riesco a leggere le schede adesso. Riprova fra poco.');
   }
-  type Prodotto = ProductRow & { seller_id: string };
+  type Prodotto = ProductRow & { seller_id: string; tolto_dallo_staff_at?: string | null };
   type Negozio = { id: string; store_name: string | null; full_name: string | null };
   const perProdotto = new Map(((prodotti.data ?? []) as Prodotto[]).map((p) => [p.id, p]));
   const perNegozio = new Map(((negozi.data ?? []) as Negozio[]).map((n) => [n.id, n]));
+  const inVetrina = new Map(await Promise.all(idNegozi.map(async (id) => [id, await negozioVisibile(admin, id)] as const)));
   const tutte = (categorie.data ?? []) as CategoryRow[];
   /** «Alimentari › Dolci», letta come la leggerà l'approvazione: lo slug della principale e il nome della sottocategoria. */
   const categoriaLeggibile = (p: SchedaProposta): string | null => {
@@ -164,17 +166,23 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
           ],
           nienteDaCambiare: Object.keys(esito.update).length === 0,
           // Cosa manca perché al «sì» il prodotto vada in vetrina da solo: vuoto = ci va.
-          perVendere: daCompletareDopoLaModifica({
-            prima: prodotto as unknown as ProductRow,
-            update: { ...esito.update, status: 'available' },
-            categories: tutte,
-          }).mancanti,
+          perVendere: [
+            ...daCompletareDopoLaModifica({
+              prima: prodotto as unknown as ProductRow,
+              update: { ...esito.update, status: 'available' },
+              categories: tutte,
+            }).mancanti,
+            ...mancaPerLaVetrina(prodotto as Prodotto),
+          ],
         }
       : null;
     return {
       id: r.id,
       productId: r.product_id,
       negozio: nomeDelNegozio(perNegozio.get(r.seller_id)),
+      // Se il negozio è visibile ai clienti (negozio_in_vetrina): un negozio in prova o in verifica vende, ma nessuno
+      // lo vede. `null` = non lo so, e la card non promette niente (collaudo del 9/12 sera).
+      negozioInVetrina: inVetrina.get(r.seller_id) ?? null,
       nomeScritto: prodotto?.name ?? '',
       prezzo: prodotto?.price ?? null,
       unita: prodotto?.unit ?? null,
@@ -196,6 +204,20 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
 });
 
 type RigaScheda = { id: string; product_id: string; seller_id: string; proposta: unknown; bozza_iniziale: BozzaIniziale | null };
+
+/**
+ * Il negozio è visibile ai clienti? È la regola pubblica del database (negozio_in_vetrina, migrazioni 709 e 999zm):
+ * dal 24/11 un negozio nuovo nasce in prova, e i suoi prodotti in vendita non li vede nessuno. Se la domanda non
+ * riesce la risposta è `null`, e nessuno promette che i clienti lo vedono (collaudo del 9/12 sera).
+ */
+async function negozioVisibile(admin: ReturnType<typeof getAdminSupabase>, sellerId: string): Promise<boolean | null> {
+  const { data, error } = await admin.rpc('negozio_in_vetrina', { p_id: sellerId });
+  if (error || typeof data !== 'boolean') {
+    if (error) logger.warn('[admin-schede-dalle-foto] vetrina del negozio non letta', { sellerId, message: error.message });
+    return null;
+  }
+  return data;
+}
 
 const nomeCorto = (nome: string | null | undefined) => {
   const pulito = (nome ?? '').trim() || 'il tuo prodotto';
@@ -370,7 +392,11 @@ export const POST = withAdminAuthRateLimit(
     // In vetrina da sola, se la scheda è completa per la vendita. È una seconda scrittura apposta: se il database la
     // rifiuta (un alimento senza allergeni, un prodotto tolto dallo staff) il testo approvato resta nella bozza, e il
     // negozio sa cosa manca. Stessa guardia di prima: ancora bozza, e i campi appena scritti ancora quelli.
-    let perVendere = daCompletareDopoLaModifica({ prima: attuale, update: { ...update, status: 'available' }, categories: categorie }).mancanti;
+    let perVendere = [
+      ...daCompletareDopoLaModifica({ prima: attuale, update: { ...update, status: 'available' }, categories: categorie }).mancanti,
+      // I pezzi: con disponibilità 0 andrebbe in vetrina «Esaurito» (collaudo del 9/12 sera).
+      ...mancaPerLaVetrina(attuale),
+    ];
     let pubblicato = false;
     /** Perché resta bozza, detto al negozio: la frase dopo «Dalle tue foto abbiamo preparato la scheda di «…».». */
     let perchéBozza = perVendere.length > 0 ? `Per metterla in vetrina manca: ${perVendere.join(', ')}. Completala dal tuo pannello e pubblicala.` : '';
@@ -416,20 +442,40 @@ export const POST = withAdminAuthRateLimit(
     if (voce) await writeAudit(voce);
 
     const nomeFinale = typeof update.name === 'string' ? update.name : attuale.name;
+    // «I clienti la vedono già» solo se il database mette il negozio in vetrina: un negozio in prova o in verifica
+    // vende, ma il pubblico non lo vede (collaudo del 9/12 sera). Se non lo so, non lo prometto.
+    const visibileAiClienti = pubblicato ? await negozioVisibile(admin, scheda.seller_id) : false;
     const avvisato = await avvisaIlNegozio(
       admin,
       scheda,
       pubblicato
-        ? {
-            title: 'Il tuo prodotto è in vetrina',
-            body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}» e l'abbiamo messa in vetrina: i clienti la vedono già. Se vuoi cambiare qualcosa, aprila dal tuo pannello.`,
-          }
+        ? visibileAiClienti === true
+          ? {
+              title: 'Il tuo prodotto è in vetrina',
+              body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}» e l'abbiamo messa in vetrina: i clienti la vedono già. Se vuoi cambiare qualcosa, aprila dal tuo pannello.`,
+            }
+          : {
+              title: 'Il tuo prodotto è in vendita',
+              body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}» e l'abbiamo messa in vendita nel tuo negozio.${
+                visibileAiClienti === false ? ' I clienti la vedranno quando il tuo negozio sarà online.' : ''
+              } Se vuoi cambiare qualcosa, aprila dal tuo pannello.`,
+            }
         : {
             title: 'La scheda del tuo prodotto è pronta',
             body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}». ${perchéBozza}`,
           },
     );
 
-    return apiSuccess({ id, stato: 'approvata' as const, changed, rifiutati, tenuti, pubblicato, perVendere, negozioAvvisato: avvisato });
+    return apiSuccess({
+      id,
+      stato: 'approvata' as const,
+      changed,
+      rifiutati,
+      tenuti,
+      pubblicato,
+      visibileAiClienti,
+      perVendere,
+      negozioAvvisato: avvisato,
+    });
   },
 );
