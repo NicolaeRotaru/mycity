@@ -15,6 +15,7 @@ import { Archive,
   ClipboardList,
   Globe,
   PackagePlus,
+  Camera,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { esciEVaiAllAccesso } from '@/lib/auth/uscita';
@@ -46,6 +47,8 @@ const NAV: NavGroup[] = [
     { href: '/admin/preventivi', icon: FileText, label: 'Preventivi col link' },
     // 3/12/2026 — I negozi entrati «Solo MyCity»: quanti prodotti, quando passare, e il modulo per inserirli.
     { href: '/admin/prodotti-da-inserire', icon: PackagePlus, label: 'Prodotti da inserire' },
+    // 9/12/2026 — Le schede che l'AD scrive dalle foto dei negozi: Nicola le approva o le scarta una per una.
+    { href: '/admin/schede-dalle-foto', icon: Camera, label: 'Schede dalle foto' },
     { href: '/admin/agenti', icon: UserPlus, label: 'Agenti' },
     // 27/11/2026 — Gli ordini di servizio che arrivano a SDG quando il titolare conferma (migrazione 999c).
     { href: '/admin/ordini-sdg', icon: ClipboardList, label: 'Ordini di SDG' },

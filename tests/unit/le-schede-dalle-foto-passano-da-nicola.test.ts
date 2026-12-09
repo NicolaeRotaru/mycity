@@ -1,0 +1,382 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+/**
+ * 9/12/2026 — LE SCHEDE DALLE FOTO (lib/products/schede-dalle-foto.ts). Il giro: il negozio manda foto, nome e
+ * prezzo → l'AD scrive la proposta → Nicola approva o scarta in Admin → la bozza del negozio si aggiorna.
+ * Casi (dato → atteso):
+ *
+ * IL NEGOZIO (/api/seller/schede-dalle-foto)
+ *  · foto nostre, «Torta di mele», «3,50» → un prodotto BOZZA del negozio a 3,5 € con le foto, e una scheda
+ *    «da_scrivere» legata al prodotto;
+ *  · anche se il corpo porta `status: 'available'` → il prodotto nasce bozza lo stesso;
+ *  · una foto di un altro sito → 400, nessun prodotto;
+ *  · la tabella delle schede non c'è (999zr non applicata) → 503 e NESSUN prodotto: niente bozze orfane;
+ *  · GET → solo le schede del negozio che chiede.
+ *
+ * L'AD (/api/agenzia/schede-dalle-foto, porta col segreto)
+ *  · segreto non configurato → 503; segreto sbagliato → 401; lo stesso segreto in x-mycity-secret (il proxy
+ *    della sessione cloud) → entra, sbagliato → 401; le altre porte quell'intestazione non la guardano;
+ *  · GET → solo le schede «da_scrivere», con foto e negozio; un prodotto senza foto resta fuori; le regole e i
+ *    campi per categoria arrivano, senza allergeni, ingredienti, bio, origine;
+ *  · POST valido → la scheda passa «in_attesa» con la proposta; il PRODOTTO NON CAMBIA;
+ *  · POST col prezzo dentro la proposta → 400 e la scheda resta «da_scrivere»;
+ *  · POST con una categoria che non esiste, con lo slug di una sottocategoria o una sottocategoria sbagliata → 400
+ *    (la categoria si legge come all'approvazione: slug della principale + nome della sottocategoria);
+ *  · due POST sullo stesso prodotto → il secondo 409, la prima proposta resta.
+ *
+ * NICOLA (/api/admin/schede-dalle-foto)
+ *  · GET → le schede «in_attesa» con foto, prezzo, negozio, categoria leggibile e quante restano da scrivere;
+ *  · «approva» → la bozza prende nome, descrizione, categoria e parole chiave; prezzo e stato NON cambiano
+ *    (resta bozza a 3,5 €); allergeni e «bio» proposti NON entrano; la scheda è «approvata» da Nicola; il
+ *    negozio riceve un avviso col link alla modifica del prodotto;
+ *  · «scarta» → la scheda è «scartata», la bozza resta com'è, nessun avviso;
+ *  · due «approva» di fila → il secondo 409 e la bozza si aggiorna una volta sola;
+ *  · il negozio ha già pubblicato il prodotto → 409, il prodotto non si tocca e la scheda torna «in_attesa».
+ */
+
+type Riga = Record<string, unknown>;
+
+const stato = vi.hoisted(() => ({
+  tabelle: {} as Record<string, Record<string, unknown>[]>,
+  mancanti: [] as string[],
+  utente: 'negozio-1',
+  sequenza: 0,
+}));
+
+const FOTO = 'https://progetto.supabase.co/storage/v1/object/public/products/torta.jpg';
+const FOTO2 = 'https://progetto.supabase.co/storage/v1/object/public/products/torta-2.jpg';
+const PRODOTTO = '11111111-2222-4333-8444-555555555555';
+const SCHEDA = '99999999-2222-4333-8444-555555555555';
+const SEGRETO = 'segreto-di-prova-abbastanza-lungo';
+
+/** Un PostgREST finto, piccolo: filtri eq/in veri, letture e scritture sulle righe in memoria. */
+function client() {
+  return {
+    from(tabella: string) {
+      let filtri: Array<(r: Riga) => boolean> = [];
+      let operazione: 'select' | 'update' | 'insert' = 'select';
+      let valori: Riga | Riga[] = {};
+      let colonne = '*';
+      let conteggio = false;
+      let tetto: number | null = null;
+      const righe = () => (stato.tabelle[tabella] ??= []);
+      const mancante = () => stato.mancanti.includes(tabella);
+      const errMancante = { code: 'PGRST205', message: `Could not find the table 'public.${tabella}' in the schema cache` };
+
+      const esegui = (): { data: unknown; error: unknown; count?: number } => {
+        if (mancante()) return { data: null, error: errMancante };
+        if (operazione === 'insert') {
+          const nuove = (Array.isArray(valori) ? valori : [valori]).map((v) => {
+            const riga: Riga = { id: `${tabella}-${++stato.sequenza}`, ...v };
+            if (tabella === 'schede_dalle_foto') {
+              riga.stato ??= 'da_scrivere';
+              riga.creata_il ??= new Date(2026, 11, 9, 10, stato.sequenza).toISOString();
+            }
+            righe().push(riga);
+            return riga;
+          });
+          return { data: nuove, error: null };
+        }
+        let trovate = righe().filter((r) => filtri.every((f) => f(r)));
+        if (operazione === 'update') {
+          for (const r of trovate) Object.assign(r, valori);
+          return { data: trovate.map((r) => ({ ...r })), error: null };
+        }
+        if (tetto !== null) trovate = trovate.slice(0, tetto);
+        if (conteggio) return { data: null, error: null, count: trovate.length };
+        const conProdotto = colonne.includes('products(');
+        return {
+          data: trovate.map((r) => {
+            const copia: Riga = { ...r };
+            if (conProdotto) copia.products = (stato.tabelle.products ?? []).find((p) => p.id === r.product_id) ?? null;
+            return copia;
+          }),
+          error: null,
+        };
+      };
+
+      const q = {
+        select(c = '*', opz?: { count?: string; head?: boolean }) {
+          colonne = c;
+          if (opz?.head) conteggio = true;
+          return q;
+        },
+        insert(v: Riga | Riga[]) { operazione = 'insert'; valori = v; return q; },
+        update(v: Riga) { operazione = 'update'; valori = v; return q; },
+        eq(col: string, val: unknown) { filtri = [...filtri, (r) => r[col] === val]; return q; },
+        in(col: string, vals: unknown[]) { filtri = [...filtri, (r) => vals.includes(r[col])]; return q; },
+        order() { return q; },
+        limit(n: number) { tetto = n; return q; },
+        single() {
+          const e = esegui();
+          if (e.error) return Promise.resolve(e);
+          const lista = (e.data as Riga[]) ?? [];
+          return Promise.resolve(lista.length === 1 ? { data: lista[0], error: null } : { data: null, error: { code: 'PGRST116', message: 'no rows' } });
+        },
+        maybeSingle() {
+          const e = esegui();
+          if (e.error) return Promise.resolve(e);
+          return Promise.resolve({ data: ((e.data as Riga[]) ?? [])[0] ?? null, error: null });
+        },
+        then(ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
+          return Promise.resolve(esegui()).then(ok, ko);
+        },
+      };
+      return q;
+    },
+  };
+}
+
+vi.mock('@/lib/supabase/server', () => ({ getAdminSupabase: () => client() }));
+vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
+vi.mock('@/lib/audit', () => ({ writeAudit: vi.fn(async () => undefined) }));
+vi.mock('@/lib/rate-limit', () => ({
+  rateLimitAsync: vi.fn(async () => ({ allowed: true, retryAfterSec: 0 })),
+  getClientIp: () => '1.2.3.4',
+}));
+vi.mock('@/lib/api/middleware', () => {
+  const avvolgi = (gestore: (ctx: Record<string, unknown>) => unknown) => (req: Request) =>
+    gestore({ req, user: { id: stato.utente }, profile: { role: 'seller', is_approved: true }, supaUtente: client() });
+  return {
+    withSellerAnchePending: avvolgi,
+    withSellerAnchePendingRateLimit: (_o: unknown, g: (ctx: Record<string, unknown>) => unknown) => avvolgi(g),
+    withAdminAuth: avvolgi,
+    withAdminAuthRateLimit: (_o: unknown, g: (ctx: Record<string, unknown>) => unknown) => avvolgi(g),
+  };
+});
+
+import * as negozio from '@/app/api/seller/schede-dalle-foto/route';
+import * as porta from '@/app/api/agenzia/schede-dalle-foto/route';
+import * as pannello from '@/app/api/admin/schede-dalle-foto/route';
+import { portaColSegreto } from '@/lib/api/porta-col-segreto';
+
+type Rotta = (req: Request) => Promise<Response>;
+const chiama = async (rotta: unknown, url: string, corpo?: unknown, intestazioni: Record<string, string> = {}) => {
+  const r = await (rotta as Rotta)(new Request(`https://mycity.example${url}`, {
+    method: corpo === undefined ? 'GET' : 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https', ...intestazioni },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  }));
+  return { status: r.status, corpo: (await r.json()) as { ok: boolean; data?: Record<string, unknown> & { schede?: Riga[] }; error?: { message: string } } };
+};
+const dallAd = (corpo?: unknown, segreto = SEGRETO) => chiama(corpo === undefined ? porta.GET : porta.POST, '/api/agenzia/schede-dalle-foto', corpo, { 'x-mycity-segreto': segreto });
+
+const CATEGORIE = [
+  { id: 'cat-alimentari', name: 'Alimentari', slug: 'alimentari', parent_id: null },
+  { id: 'cat-dolci', name: 'Dolci', slug: 'dolci', parent_id: 'cat-alimentari' },
+];
+const PROPOSTA = {
+  name: 'Torta di mele della casa',
+  description: 'Torta di mele a fette sottili su una base morbida, come si vede nelle foto: intera, pronta da tagliare.',
+  category_slug: 'alimentari',
+  subcategory_name: 'Dolci',
+  unit: 'pezzo',
+  tags: ['torta', 'mele'],
+  attributes: { allergeni: 'glutine, uova', bio: 'sì', confezione: 'Scatola' },
+};
+
+function bozzaConScheda(statoScheda: 'da_scrivere' | 'in_attesa', extra: Riga = {}) {
+  stato.tabelle.products = [{
+    id: PRODOTTO, seller_id: 'negozio-1', name: 'Torta di mele', description: '', price: 3.5, status: 'draft',
+    images: [FOTO, FOTO2], attributes: {}, tags: [], category_id: null, has_variants: false, unit: 'pezzo',
+    compare_at_price: null, condition: null, stock: 0,
+  }];
+  stato.tabelle.schede_dalle_foto = [{
+    id: SCHEDA, product_id: PRODOTTO, seller_id: 'negozio-1', stato: statoScheda,
+    proposta: statoScheda === 'in_attesa' ? PROPOSTA : null, nota: null,
+    creata_il: '2026-12-09T09:00:00.000Z', proposta_il: statoScheda === 'in_attesa' ? '2026-12-09T10:00:00.000Z' : null,
+    decisa_il: null, decisa_da: null, ...extra,
+  }];
+}
+
+beforeEach(() => {
+  stato.tabelle = {
+    products: [],
+    schede_dalle_foto: [],
+    notifications: [],
+    categories: CATEGORIE.map((c) => ({ ...c })),
+    profiles: [{ id: 'negozio-1', store_name: 'Pane Quotidiano', full_name: 'Titolare' }],
+  };
+  stato.mancanti = [];
+  stato.utente = 'negozio-1';
+  stato.sequenza = 0;
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  process.env.SCHEDE_DALLE_FOTO_SEGRETO = SEGRETO;
+});
+
+describe('il negozio manda le foto', () => {
+  it('nasce una bozza del negozio col suo prezzo e una scheda da scrivere', async () => {
+    const r = await chiama(negozio.POST, '/api/seller/schede-dalle-foto', { nome: 'Torta di mele', prezzo: '3,50', foto: [FOTO, FOTO2] });
+    expect(r.status).toBe(201);
+    expect(stato.tabelle.products).toHaveLength(1);
+    const p = stato.tabelle.products[0];
+    expect(p).toMatchObject({ seller_id: 'negozio-1', name: 'Torta di mele', price: 3.5, status: 'draft', images: [FOTO, FOTO2] });
+    expect(stato.tabelle.schede_dalle_foto).toHaveLength(1);
+    expect(stato.tabelle.schede_dalle_foto[0]).toMatchObject({ product_id: p.id, seller_id: 'negozio-1', stato: 'da_scrivere' });
+  });
+
+  it('lo stato lo decide la rotta: un «available» nel corpo non pubblica niente', async () => {
+    await chiama(negozio.POST, '/api/seller/schede-dalle-foto', { nome: 'Torta', prezzo: 3, foto: [FOTO], status: 'available' });
+    expect(stato.tabelle.products[0]?.status).toBe('draft');
+  });
+
+  it('una foto presa da un altro sito non passa', async () => {
+    const r = await chiama(negozio.POST, '/api/seller/schede-dalle-foto', { nome: 'Torta', prezzo: 3, foto: ['https://example.com/torta.jpg'] });
+    expect(r.status).toBe(400);
+    expect(stato.tabelle.products).toHaveLength(0);
+  });
+
+  it('senza la tabella delle schede non nasce nessuna bozza orfana', async () => {
+    stato.mancanti = ['schede_dalle_foto'];
+    const r = await chiama(negozio.POST, '/api/seller/schede-dalle-foto', { nome: 'Torta', prezzo: 3, foto: [FOTO] });
+    expect(r.status).toBe(503);
+    expect(stato.tabelle.products).toHaveLength(0);
+  });
+
+  it('il negozio vede solo le sue schede', async () => {
+    bozzaConScheda('da_scrivere');
+    stato.tabelle.schede_dalle_foto.push({ id: 'altra', product_id: 'p-2', seller_id: 'negozio-2', stato: 'da_scrivere', creata_il: '2026-12-09T09:00:00.000Z' });
+    const r = await chiama(negozio.GET, '/api/seller/schede-dalle-foto');
+    expect(r.status).toBe(200);
+    expect(r.corpo.data?.attiva).toBe(true);
+    expect((r.corpo.data?.schede ?? []).map((s) => s.id)).toEqual([SCHEDA]);
+    expect(r.corpo.data?.schede?.[0]).toMatchObject({ nome: 'Torta di mele', copertina: FOTO, stato: 'da_scrivere' });
+  });
+});
+
+describe('la porta dell AD', () => {
+  it('senza segreto configurato è chiusa, col segreto sbagliato non entra', async () => {
+    delete process.env.SCHEDE_DALLE_FOTO_SEGRETO;
+    expect((await dallAd()).status).toBe(503);
+    process.env.SCHEDE_DALLE_FOTO_SEGRETO = SEGRETO;
+    expect((await dallAd(undefined, 'sbagliato')).status).toBe(401);
+  });
+
+  it('il segreto messo dal proxy della sessione cloud (x-mycity-secret) apre la porta, se è giusto', async () => {
+    const conProxy = (segreto: string) => chiama(porta.GET, '/api/agenzia/schede-dalle-foto', undefined, { 'x-mycity-secret': segreto });
+    expect((await conProxy(SEGRETO)).status).toBe(200);
+    expect((await conProxy('sbagliato')).status).toBe(401);
+  });
+
+  it('le altre porte, che non lo chiedono, x-mycity-secret non lo guardano', async () => {
+    const req = new Request('https://mycity.example/api/agenzia/altra', { headers: { 'x-forwarded-proto': 'https', 'x-mycity-secret': SEGRETO } });
+    expect((await portaColSegreto(req, { segreto: SEGRETO, nome: 'altra' }))?.status).toBe(401);
+  });
+
+  it('dà solo le schede da scrivere, con foto e negozio, e le regole senza le dichiarazioni del negozio', async () => {
+    bozzaConScheda('da_scrivere');
+    stato.tabelle.products.push({ id: 'senza-foto', seller_id: 'negozio-1', name: 'Pane', price: 2, status: 'draft', images: [] });
+    stato.tabelle.schede_dalle_foto.push(
+      { id: 's-2', product_id: 'senza-foto', seller_id: 'negozio-1', stato: 'da_scrivere', creata_il: '2026-12-09T09:01:00.000Z' },
+      { id: 's-3', product_id: PRODOTTO, seller_id: 'negozio-1', stato: 'scartata', creata_il: '2026-12-08T09:00:00.000Z' },
+    );
+    const r = await dallAd();
+    expect(r.status).toBe(200);
+    const schede = r.corpo.data?.schede as Riga[];
+    expect(schede).toHaveLength(1);
+    expect(schede[0]).toMatchObject({ product_id: PRODOTTO, negozio: 'Pane Quotidiano', nome_scritto_dal_negozio: 'Torta di mele', prezzo: 3.5, foto: [FOTO, FOTO2] });
+    expect((r.corpo.data?.regole as string[]).length).toBeGreaterThan(3);
+    const chiavi = Object.values(r.corpo.data?.campi_per_radice as Record<string, Array<{ key: string }>>).flat().map((c) => c.key);
+    expect(chiavi).toContain('confezione');
+    for (const vietata of ['allergeni', 'ingredienti', 'bio', 'origine', 'senza_glutine']) expect(chiavi).not.toContain(vietata);
+    expect(r.corpo.data?.categorie).toEqual([{ slug: 'alimentari', nome: 'Alimentari', sottocategorie: ['Dolci'] }]);
+  });
+
+  it('la proposta va in attesa di Nicola e il prodotto non cambia', async () => {
+    bozzaConScheda('da_scrivere');
+    const prima = { ...stato.tabelle.products[0] };
+    const r = await dallAd({ product_id: PRODOTTO, proposta: PROPOSTA, nota: 'La seconda foto è un po\' scura.' });
+    expect(r.status).toBe(200);
+    expect(stato.tabelle.schede_dalle_foto[0]).toMatchObject({ stato: 'in_attesa', proposta: PROPOSTA, nota: 'La seconda foto è un po\' scura.' });
+    expect(stato.tabelle.schede_dalle_foto[0].proposta_il).toEqual(expect.any(String));
+    expect(stato.tabelle.products[0]).toEqual(prima);
+  });
+
+  it('una proposta col prezzo dentro si rifiuta', async () => {
+    bozzaConScheda('da_scrivere');
+    const r = await dallAd({ product_id: PRODOTTO, proposta: { ...PROPOSTA, price: 9.9 } });
+    expect(r.status).toBe(400);
+    expect(stato.tabelle.schede_dalle_foto[0].stato).toBe('da_scrivere');
+  });
+
+  it.each([
+    ['una categoria che non esiste', { category_slug: 'inventata' }],
+    ['lo slug di una sottocategoria al posto della principale', { category_slug: 'dolci', subcategory_name: undefined }],
+    ['una sottocategoria che non c\'è nella principale', { subcategory_name: 'Gelati' }],
+  ])('%s si rifiuta: tornerebbe a Nicola una scheda che non entra', async (_caso, cambio) => {
+    bozzaConScheda('da_scrivere');
+    const r = await dallAd({ product_id: PRODOTTO, proposta: { ...PROPOSTA, ...cambio } });
+    expect(r.status).toBe(400);
+    expect(stato.tabelle.schede_dalle_foto[0].stato).toBe('da_scrivere');
+  });
+
+  it('una scheda già scritta non si riscrive', async () => {
+    bozzaConScheda('da_scrivere');
+    expect((await dallAd({ product_id: PRODOTTO, proposta: PROPOSTA })).status).toBe(200);
+    const r = await dallAd({ product_id: PRODOTTO, proposta: { ...PROPOSTA, name: 'Un altro nome per la torta' } });
+    expect(r.status).toBe(409);
+    expect((stato.tabelle.schede_dalle_foto[0].proposta as Riga).name).toBe(PROPOSTA.name);
+  });
+});
+
+describe('Nicola approva o scarta', () => {
+  beforeEach(() => { stato.utente = 'admin-1'; });
+
+  it('vede le schede in attesa con foto, prezzo, negozio e categoria leggibile', async () => {
+    bozzaConScheda('in_attesa');
+    stato.tabelle.schede_dalle_foto.push({ id: 's-2', product_id: 'p-2', seller_id: 'negozio-1', stato: 'da_scrivere' });
+    const r = await chiama(pannello.GET, '/api/admin/schede-dalle-foto');
+    expect(r.status).toBe(200);
+    expect(r.corpo.data?.daScrivere).toBe(1);
+    expect(r.corpo.data?.schede?.[0]).toMatchObject({
+      id: SCHEDA, negozio: 'Pane Quotidiano', nomeScritto: 'Torta di mele', prezzo: 3.5, foto: [FOTO, FOTO2],
+      categoria: 'Alimentari › Dolci', proposta: PROPOSTA,
+    });
+  });
+
+  it('«approva» scrive la scheda nella bozza, senza toccare prezzo, stato e dichiarazioni, e avvisa il negozio', async () => {
+    bozzaConScheda('in_attesa');
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+    const p = stato.tabelle.products[0];
+    expect(p).toMatchObject({ name: PROPOSTA.name, description: PROPOSTA.description, category_id: 'cat-dolci', price: 3.5, status: 'draft' });
+    expect(p.tags).toEqual(['torta', 'mele']);
+    const attributi = (p.attributes ?? {}) as Riga;
+    expect(attributi.allergeni).toBeUndefined();
+    expect(attributi.bio).toBeUndefined();
+    expect(stato.tabelle.schede_dalle_foto[0]).toMatchObject({ stato: 'approvata', decisa_da: 'admin-1' });
+    expect(stato.tabelle.notifications).toHaveLength(1);
+    expect(stato.tabelle.notifications[0]).toMatchObject({ user_id: 'negozio-1', category: 'system', link: `/seller/products/${PRODOTTO}/edit` });
+  });
+
+  it('«scarta» lascia la bozza com è e non avvisa nessuno', async () => {
+    bozzaConScheda('in_attesa');
+    const prima = { ...stato.tabelle.products[0] };
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'scarta' });
+    expect(r.status).toBe(200);
+    expect(stato.tabelle.schede_dalle_foto[0]).toMatchObject({ stato: 'scartata', decisa_da: 'admin-1' });
+    expect(stato.tabelle.products[0]).toEqual(prima);
+    expect(stato.tabelle.notifications).toHaveLength(0);
+  });
+
+  it('due «approva» di fila applicano la scheda una volta sola', async () => {
+    bozzaConScheda('in_attesa');
+    expect((await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' })).status).toBe(200);
+    stato.tabelle.products[0].description = 'Il negozio ha già corretto la descrizione a mano dopo l\'avviso.';
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status).toBe(409);
+    expect(stato.tabelle.products[0].description).toBe('Il negozio ha già corretto la descrizione a mano dopo l\'avviso.');
+    expect(stato.tabelle.notifications).toHaveLength(1);
+  });
+
+  it('se il negozio l ha già pubblicato la scheda non si applica e torna in attesa', async () => {
+    bozzaConScheda('in_attesa');
+    stato.tabelle.products[0].status = 'available';
+    stato.tabelle.products[0].description = 'Scritta dal negozio.';
+    const r = await chiama(pannello.POST, '/api/admin/schede-dalle-foto', { id: SCHEDA, azione: 'approva' });
+    expect(r.status).toBe(409);
+    expect(stato.tabelle.products[0]).toMatchObject({ status: 'available', description: 'Scritta dal negozio.', name: 'Torta di mele' });
+    expect(stato.tabelle.schede_dalle_foto[0]).toMatchObject({ stato: 'in_attesa', decisa_da: null });
+    expect(stato.tabelle.notifications).toHaveLength(0);
+  });
+});

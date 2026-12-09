@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { AlertTriangle, Trash2 } from 'lucide-react';
@@ -16,6 +17,7 @@ import { friendlyError } from '@/lib/errors';
 import { DOVE_SI_FA, MESSAGGIO_SERVIZI_NON_ANCORA_ATTIVI, mancanoLeColonneDelServizio, type DoveSiFa } from '@/lib/products/servizio';
 import { queryKeys } from '@/lib/queries/keys';
 import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
+import { PERCORSO_MANDA_LE_FOTO } from '@/lib/products/schede-dalle-foto';
 import { colonnaDelRecessoPresente } from '@/lib/ordini/recesso';
 import { useConsegnaVeloceDelNegozio } from '@/lib/queries/consegna-veloce-del-negozio';
 import { trackProductPublished } from '@/lib/analytics/events';
@@ -348,6 +350,18 @@ function NewProductInner() {
             : 'Compila la scheda: nome, foto, prezzo e descrizione.'}
         className="mb-0"
       />
+
+      {/* 9/12/2026 — Chi ha solo le foto le manda: la scheda la scrive l'AD e la approva Nicola (lib/products/schede-dalle-foto.ts). */}
+      {!fromId && (
+        <Link
+          href={PERCORSO_MANDA_LE_FOTO}
+          className="block rounded-xl border border-cream-200 bg-cream-50 p-4 text-sm text-ink-800 hover:border-primary-300"
+        >
+          <span className="font-semibold text-ink-900">Hai solo le foto?</span>{' '}
+          Mandacele con nome e prezzo: la scheda la scriviamo noi, tu la controlli e la pubblichi.{' '}
+          <span className="font-semibold text-primary-700 underline">Manda le foto</span>
+        </Link>
+      )}
 
       {/* AI spenta al lancio (carta #209): niente creazione da foto né da link. */}
       {!fromId && AI_NEGOZI_ACCESA && (
