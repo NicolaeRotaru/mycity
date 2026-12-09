@@ -44,6 +44,7 @@ const FUORI_DALL_EXPORT: Record<string, string> = {
   catalog_ai_jobs: 'lavorazioni tecniche del catalogo, non dati della persona',
   invoice_sequences: 'contatore del numero di fattura, non un dato della persona',
   inviti_agente: 'link d invito creati da Admin: il legame è l admin che li ha creati, non dati della persona invitata',
+  schede_dalle_foto: 'lavorazione tecnica del catalogo come catalog_ai_jobs: la scheda finisce nel prodotto del negozio, che esce dagli ordini',
 };
 
 /** Ogni tabella creata nelle migrazioni che punta a una persona. */

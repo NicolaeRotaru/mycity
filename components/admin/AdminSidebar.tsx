@@ -15,6 +15,7 @@ import { Archive,
   ClipboardList,
   Globe,
   PackagePlus,
+  Camera,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { esciEVaiAllAccesso } from '@/lib/auth/uscita';
@@ -25,7 +26,7 @@ import { useNotificationsCount } from '@/components/hooks/useNotificationsCount'
 import CampanellaConTendina from '@/components/account/CampanellaConTendina';
 
 /** Chiave su cui agganciare un badge "live" (pallino) calcolato da un conteggio. */
-type BadgeKey = 'disputes' | 'sos' | 'segnalazioni';
+type BadgeKey = 'disputes' | 'sos' | 'segnalazioni' | 'schede';
 type NavItem = { href: string; icon: LucideIcon; label: string; badge?: BadgeKey };
 type NavGroup = { group: string; items: NavItem[] };
 
@@ -46,6 +47,8 @@ const NAV: NavGroup[] = [
     { href: '/admin/preventivi', icon: FileText, label: 'Preventivi col link' },
     // 3/12/2026 — I negozi entrati «Solo MyCity»: quanti prodotti, quando passare, e il modulo per inserirli.
     { href: '/admin/prodotti-da-inserire', icon: PackagePlus, label: 'Prodotti da inserire' },
+    // 9/12/2026 — Le schede che l'AD scrive dalle foto dei negozi: Nicola le approva o le scarta una per una.
+    { href: '/admin/schede-dalle-foto', icon: Camera, label: 'Schede dalle foto', badge: 'schede' },
     { href: '/admin/agenti', icon: UserPlus, label: 'Agenti' },
     // 27/11/2026 — Gli ordini di servizio che arrivano a SDG quando il titolare conferma (migrazione 999c).
     { href: '/admin/ordini-sdg', icon: ClipboardList, label: 'Ordini di SDG' },
@@ -125,21 +128,39 @@ function AdminLogo() {
  * dashboard Today, leggere e cache-condivise via React Query. Servono solo a
  * mostrare/nascondere un pallino quando il valore > 0; refresh ogni 60s.
  */
+/**
+ * Le schede dalle foto che aspettano Nicola. La tabella è chiusa al client del browser (la leggono solo le rotte del
+ * server), quindi il conteggio passa dalla rotta di Admin. Se la lettura non riesce il pallino resta spento: è un
+ * promemoria, la pagina resta la fonte vera.
+ */
+async function schedeDaApprovare(): Promise<number> {
+  try {
+    const r = await fetch('/api/admin/schede-dalle-foto?conteggio=1', { cache: 'no-store' });
+    if (!r.ok) return 0;
+    const corpo = (await r.json().catch(() => null)) as { data?: { daApprovare?: unknown } } | null;
+    const n = corpo?.data?.daApprovare;
+    return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
 function useAdminBadgeCounts(): Record<BadgeKey, number> {
   const { data } = useQuery({
     queryKey: ['admin', 'sidebar-badges'],
     refetchInterval: 60_000,
     queryFn: async () => {
-      const [disputes, sos, segnalazioni] = await Promise.all([
+      const [disputes, sos, segnalazioni, schede] = await Promise.all([
         supabase.from('disputes').select('id', { count: 'exact', head: true }).eq('status', 'open'),
         supabase.from('rider_sos_events').select('id', { count: 'exact', head: true }).is('resolved_at', null),
         // Le stesse «da esaminare» della pagina Segnalazioni.
         supabase.from('segnalazioni').select('id', { count: 'exact', head: true }).in('stato', ['ricevuta', 'in_esame']),
+        schedeDaApprovare(),
       ]);
-      return { disputes: disputes.count ?? 0, sos: sos.count ?? 0, segnalazioni: segnalazioni.count ?? 0 };
+      return { disputes: disputes.count ?? 0, sos: sos.count ?? 0, segnalazioni: segnalazioni.count ?? 0, schede };
     },
   });
-  return { disputes: data?.disputes ?? 0, sos: data?.sos ?? 0, segnalazioni: data?.segnalazioni ?? 0 };
+  return { disputes: data?.disputes ?? 0, sos: data?.sos ?? 0, segnalazioni: data?.segnalazioni ?? 0, schede: data?.schede ?? 0 };
 }
 
 /** Lista di navigazione condivisa (sidebar desktop + drawer mobile). */

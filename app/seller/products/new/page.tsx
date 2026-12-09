@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { AlertTriangle, Trash2 } from 'lucide-react';
@@ -16,6 +17,7 @@ import { friendlyError } from '@/lib/errors';
 import { DOVE_SI_FA, MESSAGGIO_SERVIZI_NON_ANCORA_ATTIVI, mancanoLeColonneDelServizio, type DoveSiFa } from '@/lib/products/servizio';
 import { queryKeys } from '@/lib/queries/keys';
 import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
+import { PERCORSO_MANDA_LE_FOTO } from '@/lib/products/schede-dalle-foto';
 import { colonnaDelRecessoPresente } from '@/lib/ordini/recesso';
 import { useConsegnaVeloceDelNegozio } from '@/lib/queries/consegna-veloce-del-negozio';
 import { trackProductPublished } from '@/lib/analytics/events';
@@ -110,6 +112,25 @@ function NewProductInner() {
       if (error) throw error;
       return colonnaDelRecessoPresente(data);
     },
+    staleTime: 5 * 60_000,
+  });
+
+  /**
+   * 9/12/2026 — Il riquadro «Hai solo le foto?» si mostra solo quando «Manda le foto» è accesa (la migrazione 999zr
+   * è applicata): prima portava a una pagina che diceva «si accende a breve» (revisione del 9/12). Finché non si sa,
+   * resta nascosto.
+   */
+  const { data: mandaLeFotoAccesa = false } = useQuery({
+    queryKey: ['seller', 'schede-dalle-foto', 'accesa'],
+    queryFn: async (): Promise<boolean> => {
+      // Un guasto passeggero si lancia, non diventa «spenta» per cinque minuti: React Query riprova, e intanto
+      // il riquadro resta nascosto dal ripiego `= false` (come per la colonna del recesso qui sopra).
+      const r = await fetch('/api/seller/schede-dalle-foto', { cache: 'no-store' });
+      if (!r.ok) throw new Error(`Manda le foto: risposta ${r.status}`);
+      const corpo = (await r.json().catch(() => null)) as { data?: { attiva?: unknown } } | null;
+      return corpo?.data?.attiva === true;
+    },
+    enabled: !fromId,
     staleTime: 5 * 60_000,
   });
 
@@ -348,6 +369,18 @@ function NewProductInner() {
             : 'Compila la scheda: nome, foto, prezzo e descrizione.'}
         className="mb-0"
       />
+
+      {/* 9/12/2026 — Chi ha solo le foto le manda: la scheda la scrive l'AD e la approva Nicola (lib/products/schede-dalle-foto.ts). */}
+      {!fromId && mandaLeFotoAccesa && (
+        <Link
+          href={PERCORSO_MANDA_LE_FOTO}
+          className="block rounded-xl border border-cream-200 bg-cream-50 p-4 text-sm text-ink-800 hover:border-primary-300"
+        >
+          <span className="font-semibold text-ink-900">Hai solo le foto?</span>{' '}
+          Mandacele con nome e prezzo: la scheda la scriviamo noi, tu la controlli e la pubblichi.{' '}
+          <span className="font-semibold text-primary-700 underline">Manda le foto</span>
+        </Link>
+      )}
 
       {/* AI spenta al lancio (carta #209): niente creazione da foto né da link. */}
       {!fromId && AI_NEGOZI_ACCESA && (

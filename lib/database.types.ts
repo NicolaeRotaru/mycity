@@ -3140,6 +3140,48 @@ export interface Database {
         };
         Relationships: [];
       };
+      schede_dalle_foto: {
+        Row: {
+          id: string;
+          product_id: string;
+          seller_id: string;
+          stato: string;
+          proposta: Json | null;
+          bozza_iniziale: Json | null;
+          nota: string | null;
+          creata_il: string;
+          proposta_il: string | null;
+          decisa_il: string | null;
+          decisa_da: string | null;
+        };
+        Insert: {
+          id?: string;
+          product_id: string;
+          seller_id: string;
+          stato?: string;
+          proposta?: Json | null;
+          bozza_iniziale?: Json | null;
+          nota?: string | null;
+          creata_il?: string;
+          proposta_il?: string | null;
+          decisa_il?: string | null;
+          decisa_da?: string | null;
+        };
+        Update: {
+          id?: string;
+          product_id?: string;
+          seller_id?: string;
+          stato?: string;
+          proposta?: Json | null;
+          bozza_iniziale?: Json | null;
+          nota?: string | null;
+          creata_il?: string;
+          proposta_il?: string | null;
+          decisa_il?: string | null;
+          decisa_da?: string | null;
+        };
+        Relationships: [];
+      };
       segnalazioni: {
         Row: {
           id: string;
