@@ -37,9 +37,10 @@ const CHIAVE = ['seller', 'schede-dalle-foto'] as const;
 
 const ID_NOME = 'dalle-foto-nome';
 const ID_PREZZO = 'dalle-foto-prezzo';
+const ID_PEZZI = 'dalle-foto-pezzi';
 
 /** Porta la pagina e il cursore sul primo campo sbagliato, nell'ordine in cui si vedono. */
-function vaiAlPrimoErrore(errori: { foto?: string; nome?: string; prezzo?: string }) {
+function vaiAlPrimoErrore(errori: { foto?: string; nome?: string; prezzo?: string; pezzi?: string }) {
   if (typeof document === 'undefined') return;
   const bersaglio = errori.foto
     ? (document.querySelector('#image-dropzone button, #image-dropzone input') as HTMLElement | null)
@@ -47,7 +48,9 @@ function vaiAlPrimoErrore(errori: { foto?: string; nome?: string; prezzo?: strin
       ? document.getElementById(ID_NOME)
       : errori.prezzo
         ? document.getElementById(ID_PREZZO)
-        : null;
+        : errori.pezzi
+          ? document.getElementById(ID_PEZZI)
+          : null;
   const contenitore = errori.foto ? document.getElementById('image-dropzone') : bersaglio;
   contenitore?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   bersaglio?.focus({ preventScroll: true });
@@ -69,13 +72,15 @@ export default function MandaLeFotoPage() {
   const [nome, setNome] = useState('');
   const [prezzo, setPrezzo] = useState('');
   const [unita, setUnita] = useState<ProductUnit>('pezzo');
+  // Parte da 1 come il modulo normale: senza pezzi il prodotto andrebbe in vetrina «Esaurito» (collaudo del 9/12 sera).
+  const [pezzi, setPezzi] = useState('1');
   const [carico, setCarico] = useState(false);
   const [mando, setMando] = useState(false);
-  const [errori, setErrori] = useState<{ foto?: string; nome?: string; prezzo?: string }>({});
+  const [errori, setErrori] = useState<{ foto?: string; nome?: string; prezzo?: string; pezzi?: string }>({});
 
   async function manda(e: React.FormEvent) {
     e.preventDefault();
-    const letto = FotoDelNegozio.safeParse({ nome, prezzo, unita, foto });
+    const letto = FotoDelNegozio.safeParse({ nome, prezzo, unita, foto, pezzi });
     if (!letto.success) {
       const nuovi: typeof errori = {};
       for (const problema of letto.error.issues) {
@@ -101,6 +106,7 @@ export default function MandaLeFotoPage() {
       setNome('');
       setPrezzo('');
       setUnita('pezzo');
+      setPezzi('1');
       await client.invalidateQueries({ queryKey: CHIAVE });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Invio non riuscito. Riprova.');
@@ -114,7 +120,7 @@ export default function MandaLeFotoPage() {
       <SellerPageTitle
         eyebrow="Catalogo"
         title="Manda le foto"
-        sub="Fai le foto al prodotto, scrivi come si chiama e quanto costa. La scheda la scriviamo noi: tu la controlli e la pubblichi."
+        sub="Fai le foto al prodotto, scrivi come si chiama, quanto costa e quanti pezzi hai. La scheda la scriviamo noi e la controlla MyCity: se è completa, va in vendita da sola."
         className="mb-0"
       />
 
@@ -194,12 +200,27 @@ export default function MandaLeFotoPage() {
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
             </Select>
+            <Input
+              id={ID_PEZZI}
+              label="Quanti pezzi hai"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={pezzi}
+              onChange={(e) => {
+                setPezzi(e.target.value);
+                if (errori.pezzi) setErrori((v) => ({ ...v, pezzi: undefined }));
+              }}
+              hint="Quanti ne puoi vendere adesso. Lo cambi quando vuoi dal tuo pannello."
+              error={errori.pezzi}
+            />
             <Button type="submit" loading={mando} disabled={mando || carico} fullWidth size="lg">
               Manda le foto
             </Button>
             <p className="text-xs text-ink-500">
-              Il prodotto resta in bozza: i clienti non lo vedono finché non lo pubblichi tu. Allergeni e ingredienti
-              li scrivi tu, perché sono una tua dichiarazione.
+              Quando la scheda è approvata, se è completa il prodotto va in vendita da solo e ti arriva un avviso. Puoi
+              cambiarla o toglierla dalla vendita quando vuoi. Allergeni e ingredienti li scrivi tu, perché sono una tua
+              dichiarazione: finché mancano, un alimento resta in bozza.
             </p>
           </form>
 

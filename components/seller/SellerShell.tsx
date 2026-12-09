@@ -34,7 +34,7 @@ type NavGroup = { group: string; items: NavItem[] };
 export { categorieSpenteDelCampanello } from '@/components/account/CampanellaConTendina';
 
 /**
- * Seller shell — sidebar scura (ink-900) + topbar bianca sticky + Copilot.
+ * Seller shell — sidebar scura (ink-900) + topbar bianca sticky + «Scrivi all'AD» (fino al 9/12/2026 il Copilot).
  * Mirroring delle convenzioni di components/admin/AdminSidebar (logout via
  * supabase.auth.signOut + router, attivo via usePathname). La global chrome
  * (Navbar/Footer/MobileTabBar) si nasconde su /seller esattamente come su /admin.
@@ -137,6 +137,8 @@ function vociDelGuscio(menu: MenuDelGuscio, sellerId: string | null | undefined)
 }
 
 const COPILOT_HREF = '/seller/products/ai-batch';
+/** 9/12/2026 — La pagina da cui il negozio scrive all'AD (components/seller/ScriviAllAd.tsx). */
+export const PERCORSO_SCRIVI_ALL_AD = '/seller/scrivi-all-ad';
 
 function isActive(pathname: string, href: string): boolean {
   if (href === '/seller/dashboard') {
@@ -234,8 +236,9 @@ export default function SellerShell({ children, menu = 'completo' }: { children:
   const todo = useSellerTodoCount(sdg || !completo ? null : profile?.id ?? null);
   // La ricerca e «Pubblica prodotto» portano ai prodotti: solo a chi li può aprire.
   const conProdotti = menu !== 'solo_account';
-  // Copilot e AI Studio sono strumenti del negozio approvato (`PERCORSI_SOLO_DA_APPROVATO`).
-  const conCopilot = AI_NEGOZI_ACCESA && completo;
+  // 9/12/2026 — Al posto del Copilot (spento con l'AI dei negozi, carta #209) c'è «Scrivi all'AD»: Nicola, «l'ai
+  // deve essere quella di AD». Strumento del negozio approvato, come era il Copilot; SDG è di Nicola e non scrive a sé.
+  const conAd = completo && !sdg;
   const { etichetta: piano } = usePianoDelNegozio(menu !== 'solo_account');
 
   const storeName = profile?.store_name || profile?.full_name || profile?.email || userEmail || 'Negozio';
@@ -341,13 +344,14 @@ export default function SellerShell({ children, menu = 'completo' }: { children:
           </button>
         </div>
 
-        {/* Copilot — gestisci parlando (spento con l'AI dei negozi, carta #209) */}
-        {conCopilot && (
+        {/* Scrivi all'AD — l'assistente del negozio è l'AD (lib/ad/richieste-dei-negozi.ts): prepara il lavoro, Nicola lo approva. */}
+        {conAd && (
         <div className={`shrink-0 px-3 pb-1 pt-3 ${collapsed ? 'lg:px-2.5' : ''}`}>
           <Link
-            href={COPILOT_HREF}
+            href={PERCORSO_SCRIVI_ALL_AD}
             prefetch={false}
-            title="Copilot — gestisci parlando"
+            title="Scrivi all'AD — il direttore digitale di MyCity"
+            aria-current={pathname === PERCORSO_SCRIVI_ALL_AD ? 'page' : undefined}
             className={`flex w-full items-center gap-2.5 rounded-lg bg-gradient-to-br from-primary-600 to-secondary-600 px-3.5 py-3 text-left text-white shadow-warm hover:from-primary-700 hover:to-secondary-700 ${
               collapsed ? 'lg:justify-center lg:px-2.5' : ''
             }`}
@@ -357,8 +361,8 @@ export default function SellerShell({ children, menu = 'completo' }: { children:
             </span>
             {!collapsed && (
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-extrabold">Copilot</span>
-                <span className="block text-xs text-white/80">Gestisci parlando</span>
+                <span className="block text-sm font-extrabold">Scrivi all&apos;AD</span>
+                <span className="block text-xs text-white/80">Chiedi, e lo prepara lui</span>
               </span>
             )}
           </Link>
@@ -516,16 +520,17 @@ export default function SellerShell({ children, menu = 'completo' }: { children:
         </div>
       </div>
 
-      {/* Copilot FAB — sempre raggiungibile */}
-      {conCopilot && pathname !== COPILOT_HREF && (
+      {/* Scrivi all'AD — sempre raggiungibile, anche dal telefono col menu chiuso (prima era il Copilot) */}
+      {conAd && pathname !== PERCORSO_SCRIVI_ALL_AD && (
         <Link
-          href={COPILOT_HREF}
-          aria-label="Chiedi al Copilot"
-          title="Chiedi al Copilot"
+          href={PERCORSO_SCRIVI_ALL_AD}
+          prefetch={false}
+          aria-label="Scrivi all'AD"
+          title="Scrivi all'AD"
           className="fixed bottom-6 right-6 z-overlay inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-primary-600 to-secondary-600 px-4 py-3.5 text-sm font-bold text-white shadow-warm-xl hover:from-primary-700 hover:to-secondary-700"
         >
           <Sparkles size={19} aria-hidden />
-          <span className="hidden sm:inline">Copilot</span>
+          <span className="hidden sm:inline">Scrivi all&apos;AD</span>
         </Link>
       )}
     </div>

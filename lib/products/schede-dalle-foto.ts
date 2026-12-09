@@ -20,13 +20,17 @@ import { leggiPrezzo } from '@/app/seller/products/import/csv';
  *
  * Il giro, in quattro passi:
  *  1. Il negozio, da «Manda le foto» (/seller/products/dalle-foto), carica le foto, scrive il nome in una o due
- *     parole e il prezzo. Nasce un prodotto in BOZZA, invisibile ai clienti, e una scheda «da_scrivere».
+ *     parole, il prezzo e quanti pezzi ha. Nasce un prodotto in BOZZA, invisibile ai clienti, e una scheda
+ *     «da_scrivere».
  *  2. L'AD, col piano Max di Nicola, legge le schede da scrivere (GET /api/agenzia/schede-dalle-foto, porta chiusa
  *     dal segreto SCHEDE_DALLE_FOTO_SEGRETO), guarda le foto e manda la sua proposta (POST, stessa porta). La
- *     scheda passa a «in_attesa». Il prodotto non cambia.
- *  3. Nicola, in Admin → «Schede dalle foto», guarda foto e proposta e preme «Approva» o «Scarta».
- *  4. Approvata, la proposta entra nella bozza del negozio (nome, descrizione, categoria, caratteristiche, tag),
- *     e il negozio riceve un avviso: controlla, scrive allergeni e ingredienti, e pubblica lui.
+ *     scheda passa a «in_attesa». Il prodotto non cambia. Prima di salvarla, la porta passa la proposta dal
+ *     controllo della scheda (lib/products/controllo-della-scheda.ts): un problema nel testo dell'AD torna all'AD.
+ *  3. Nicola, in Admin → «Da approvare», guarda foto e proposta e preme «Approva» o «Scarta».
+ *  4. Approvata, la proposta entra nella bozza del negozio (nome, descrizione, categoria, caratteristiche, tag).
+ *     Se il prodotto è completo per la vendita (pezzi compresi) e il controllo non trova niente, va in vendita da
+ *     solo (Nicola, 9/12 sera: «io approvo tutto e tu glielo metti da solo»). Altrimenti resta bozza. In tutti e
+ *     due i casi il negozio riceve un avviso che dice cosa è successo e cosa gli resta da fare.
  *
  * PERCHÉ COSÌ E NON COI PULSANTI DELL'IA. Nicola non paga l'API di Claude (9/12, 02:50), e il sito non può usare
  * il suo abbonamento: Anthropic non permette di far passare dal piano Max le richieste dei propri utenti. Qui il
@@ -34,7 +38,7 @@ import { leggiPrezzo } from '@/app/seller/products/import/csv';
  * scheda arriva al negozio senza che Nicola l'abbia approvata. È la regola che tiene questo giro dalla parte
  * giusta: non si toglie l'approvazione per «fare prima».
  *
- * L'AD NON SCRIVE MAI: il prezzo (lo decide il negozio), lo stato (resta bozza: pubblica il negozio), gli allergeni
+ * L'AD NON SCRIVE MAI: il prezzo (lo decide il negozio), lo stato (lo decide l'«Approva» di Nicola), gli allergeni
  * e gli ingredienti (sono la dichiarazione del negozio, regolamento 1169/2011). La porta rifiuta una proposta che
  * contiene prezzo o stato (`PropostaDellAd` è stretta); allergeni e ingredienti li toglie `resolveAiPatch`, come
  * per ogni proposta dell'assistente.
@@ -77,6 +81,18 @@ export const FotoDelNegozio = z.object({
   // L'unità del prezzo la sceglie il negozio insieme al prezzo: «3,50» al pezzo o al chilo è un'altra cosa
   // (collaudo del 9/12). L'AD non la propone.
   unita: z.enum(PRODUCT_UNITS).default('pezzo'),
+  // Quanti pezzi ha il negozio (collaudo del 9/12 sera): senza, il prodotto nasceva con disponibilità 0 e al «sì» di
+  // Nicola andava in vetrina «Esaurito». Il modulo parte da 1, come il modulo normale. Assente = non lo dice, e il
+  // prodotto resta bozza finché non lo scrive lui.
+  pezzi: z.preprocess(
+    (v) => (typeof v === 'string' ? (v.trim() === '' ? undefined : Number(v.trim())) : v),
+    z
+      .number({ invalid_type_error: 'Scrivi quanti pezzi hai, per esempio 5.' })
+      .int('Scrivi un numero intero di pezzi, per esempio 5.')
+      .min(0, 'I pezzi non possono essere meno di zero.')
+      .max(100_000, 'Sembrano troppi pezzi: controlla il numero.')
+      .optional(),
+  ),
   // Che le foto siano davvero nel nostro archivio lo controlla il server (schede-dalle-foto-server.ts): il
   // controllo legge la variabile del database, che nel browser non c'è.
   foto: z
@@ -262,7 +278,8 @@ const PREZZO_PER: Record<string, string> = {
 export const COME_STA: Record<StatoScheda, { testo: string; classe: string }> = {
   da_scrivere: { testo: 'Arrivata: la stiamo scrivendo', classe: 'bg-cream-100 text-ink-700' },
   in_attesa: { testo: 'Scritta: la stiamo controllando', classe: 'bg-amber-50 text-amber-900' },
-  approvata: { testo: 'Pronta: controllala e pubblicala', classe: 'bg-emerald-50 text-emerald-900' },
+  // Approvata e ancora bozza: al «sì» di Nicola mancava qualcosa per la vendita, e l'avviso gli ha detto cosa.
+  approvata: { testo: 'Pronta: completala e pubblicala', classe: 'bg-emerald-50 text-emerald-900' },
   scartata: { testo: 'Non siamo riusciti a scriverla: completala tu', classe: 'bg-rose-50 text-rose-900' },
 };
 
@@ -275,11 +292,29 @@ export function comeStaLaScheda(stato: StatoScheda, statoProdotto: string | null
     // Senza promettere che i clienti lo vedano: per un negozio ancora in verifica, o in prova senza abbonamento,
     // il prodotto pubblicato resta fuori dalla vetrina (collaudo del 9/12). Al negozio in verifica lo dice anche il
     // banner in cima alla pagina; per quello in prova l'etichetta resta comunque vera.
-    if (statoProdotto === 'available') return { testo: 'Pubblicato da te', classe: 'bg-emerald-50 text-emerald-900' };
+    // «In vendita», non «Pubblicato da te»: dal 9/12 sera al «sì» di Nicola il prodotto completo ci va da solo.
+    if (statoProdotto === 'available') return { testo: 'In vendita', classe: 'bg-emerald-50 text-emerald-900' };
     if (statoProdotto === 'pending_approval') return { testo: 'Mandato in verifica prima della vendita', classe: 'bg-amber-50 text-amber-900' };
-    return { testo: 'Pubblicato da te: esaurito', classe: 'bg-cream-100 text-ink-700' };
+    return { testo: 'Non in vendita adesso', classe: 'bg-cream-100 text-ink-700' };
   }
   return COME_STA[stato];
+}
+
+/**
+ * Cosa manca, oltre alle regole del modulo (`daCompletareDopoLaModifica`), perché al «sì» di Nicola il prodotto vada
+ * in vetrina da solo (collaudo del 9/12 sera). I pezzi: con disponibilità 0 il cliente lo vede «Esaurito» e non lo
+ * compra; `null` vuol dire illimitata, e con le varianti la disponibilità sta su ognuna. Il prodotto tolto dallo
+ * staff dopo una segnalazione: lo rifiuta il database, ma la card deve saperlo prima del clic.
+ */
+export function mancaPerLaVetrina(p: {
+  stock?: number | null;
+  has_variants?: boolean | null;
+  tolto_dallo_staff_at?: string | null;
+}): string[] {
+  const mancanti: string[] = [];
+  if (!p.has_variants && typeof p.stock === 'number' && p.stock <= 0) mancanti.push('Disponibilità (pezzi)');
+  if (p.tolto_dallo_staff_at) mancanti.push('il prodotto è stato tolto dalla vendita dallo staff');
+  return mancanti;
 }
 
 /** «al chilo», «ogni 100 g»: l'unità del prezzo detta a parole, per Nicola e per l'AD. */

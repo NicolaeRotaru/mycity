@@ -377,7 +377,7 @@ function NewProductInner() {
           className="block rounded-xl border border-cream-200 bg-cream-50 p-4 text-sm text-ink-800 hover:border-primary-300"
         >
           <span className="font-semibold text-ink-900">Hai solo le foto?</span>{' '}
-          Mandacele con nome e prezzo: la scheda la scriviamo noi, tu la controlli e la pubblichi.{' '}
+          Mandacele con nome, prezzo e pezzi: la scheda la scriviamo noi e, se è completa, va in vendita da sola.{' '}
           <span className="font-semibold text-primary-700 underline">Manda le foto</span>
         </Link>
       )}

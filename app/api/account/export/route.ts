@@ -185,6 +185,11 @@ const scarica = withAuthRateLimit(
     // è la verità (non una lettura caduta che renda il file «incompleto»).
     buoni_regalo_in_attesa: tutta((da, a) => admin.from('gift_card_in_attesa').select('id, amount_cents, recipient_name, recipient_email, message, created_at').eq('buyer_id', userId).order('id').range(da, a))
       .then((l): Lettura => (['42P01', 'PGRST205'].includes(String((l.error as { code?: unknown } | null)?.code)) ? { data: [], error: null, alTetto: false } : l)),
+    // 9/12/2026 — Le richieste che il negozio scrive all'AD (migrazione 999zs): il suo testo, lo stato e cosa è entrato
+    // nella vetrina. Senza la proposta interna, la fotografia e le note fra l'AD e Nicola. Finché la migrazione non è
+    // applicata la tabella non c'è: lì non c'è niente di suo, come per i buoni in attesa qui sopra.
+    richieste_all_ad: tutta((da, a) => admin.from('richieste_negozi').select('id, testo, stato, esito, creata_il, decisa_il').eq('seller_id', userId).order('id').range(da, a))
+      .then((l): Lettura => (['42P01', 'PGRST205'].includes(String((l.error as { code?: unknown } | null)?.code)) ? { data: [], error: null, alTetto: false } : l)),
     domande_sui_prodotti: tutta((da, a) => admin
       .from('product_questions')
       .select('*')

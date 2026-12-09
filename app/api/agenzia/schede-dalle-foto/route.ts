@@ -6,8 +6,13 @@ import { portaColSegreto } from '@/lib/api/porta-col-segreto';
 import { logger } from '@/lib/logger';
 import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
 import { fotoDelProdotto } from '@/lib/products/schede-dalle-foto-server';
+import { controllaLaScheda, fraseDelProblema, testiDelProdotto } from '@/lib/products/controllo-della-scheda';
+import { categoriaAlimentare } from '@/lib/products/prontoPerLaVendita';
+import { findLabelForKey } from '@/lib/category-attributes';
+import type { CategoryRow } from '@/lib/products/aiPatch';
 import {
   campiPerLAd,
+  caratteristicheDellaProposta,
   nomeDelNegozio,
   prezzoPer,
   PropostaDellAd,
@@ -176,7 +181,9 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   // La categoria si controlla qui, come la leggerà l'approvazione (categoriaDellaProposta in aiPatch): lo slug di una
   // principale e il nome di una sua sottocategoria. Una proposta che non entrerebbe torna all'AD, non a Nicola.
-  const { data: categorie, error: erroreCategorie } = await admin.from('categories').select('id, name, slug, parent_id');
+  const { data: categorie, error: erroreCategorie } = await admin
+    .from('categories')
+    .select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari');
   if (erroreCategorie) {
     logger.error('[agenzia-schede-dalle-foto] categorie non lette', { message: erroreCategorie.message });
     return ApiErrors.unavailable('Riprova fra poco.');
@@ -186,11 +193,55 @@ export async function POST(req: Request): Promise<NextResponse> {
   if (!radice) {
     return ApiErrors.invalidRequest(`Proposta non valida: «${proposta.category_slug}» non è lo slug di una categoria principale.`);
   }
+  let categoriaScelta = radice.id;
   if (proposta.subcategory_name) {
     const nome = proposta.subcategory_name.trim().toLowerCase();
-    if (!elenco.some((c) => c.parent_id === radice.id && c.name.trim().toLowerCase() === nome)) {
+    const sotto = elenco.find((c) => c.parent_id === radice.id && c.name.trim().toLowerCase() === nome);
+    if (!sotto) {
       return ApiErrors.invalidRequest(`Proposta non valida: in «${radice.name}» non c'è la sottocategoria «${proposta.subcategory_name}».`);
     }
+    categoriaScelta = sotto.id;
+  }
+
+  // Il controllo della scheda (9/12 sera, lib/products/controllo-della-scheda.ts): un testo dell'AD con una promessa,
+  // un allergene, un contatto o un prodotto vietato torna all'AD, che lo riscrive prima che arrivi a Nicola. Le
+  // parole del negozio (il suo nome breve, i suoi campi) restano sue: una sua promessa non è colpa dell'AD.
+  const [{ data: prodottoLetto, error: erroreProdotto }, { data: schedaLetta, error: erroreScheda }] = await Promise.all([
+    admin.from('products').select('name, description, tags, attributes').eq('id', product_id).maybeSingle(),
+    admin.from('schede_dalle_foto').select('bozza_iniziale').eq('product_id', product_id).maybeSingle(),
+  ]);
+  if (erroreProdotto || erroreScheda) {
+    if (erroreScheda && tabellaNonAncoraCreata(erroreScheda)) {
+      return ApiErrors.unavailable('La tabella delle schede non c\'è ancora: va applicata la migrazione 999zr.');
+    }
+    logger.error('[agenzia-schede-dalle-foto] prodotto non letto per il controllo', {
+      product_id,
+      message: erroreProdotto?.message ?? erroreScheda?.message,
+    });
+    return ApiErrors.unavailable('Riprova fra poco.');
+  }
+  const delNegozio = prodottoLetto as { name?: string | null; description?: string | null; tags?: unknown; attributes?: unknown } | null;
+  const bozza = (schedaLetta as { bozza_iniziale?: { name?: string | null } | null } | null)?.bozza_iniziale;
+  const problemi = controllaLaScheda({
+    testi: testiDelProdotto({
+      prodotto: { ...proposta, attributes: caratteristicheDellaProposta(proposta) },
+      campiDellAd: new Set(['name', 'description', 'tags', 'attributes']),
+      etichetta: findLabelForKey,
+    }),
+    scrittoDalNegozio: [
+      bozza?.name ?? '',
+      delNegozio?.name ?? '',
+      delNegozio?.description ?? '',
+      ...(Array.isArray(delNegozio?.tags) ? (delNegozio.tags as unknown[]).map(String) : []),
+      ...Object.values((delNegozio?.attributes as Record<string, unknown> | null) ?? {}).map(String),
+    ],
+    alimento: categoriaAlimentare(elenco as unknown as CategoryRow[], categoriaScelta),
+  }).filter((p) => p.colpa === 'ad');
+  if (problemi.length > 0) {
+    return ApiErrors.invalidRequest(
+      `Il controllo della scheda l'ha fermata: ${problemi.map(fraseDelProblema).join('; ')}. Riscrivi quei campi e rimandala.`,
+      { problemi: problemi.map(fraseDelProblema) },
+    );
   }
 
   const { data: salvata, error } = await admin
