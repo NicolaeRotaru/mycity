@@ -3050,6 +3050,54 @@ export interface Database {
         };
         Relationships: [];
       };
+      richieste_negozi: {
+        Row: {
+          id: string;
+          seller_id: string;
+          testo: string;
+          stato: string;
+          proposta: Json | null;
+          prima: Json | null;
+          nota_ad: string | null;
+          nota_nicola: string | null;
+          esito: Json | null;
+          creata_il: string;
+          proposta_il: string | null;
+          decisa_il: string | null;
+          decisa_da: string | null;
+        };
+        Insert: {
+          id?: string;
+          seller_id: string;
+          testo: string;
+          stato?: string;
+          proposta?: Json | null;
+          prima?: Json | null;
+          nota_ad?: string | null;
+          nota_nicola?: string | null;
+          esito?: Json | null;
+          creata_il?: string;
+          proposta_il?: string | null;
+          decisa_il?: string | null;
+          decisa_da?: string | null;
+        };
+        Update: {
+          id?: string;
+          seller_id?: string;
+          testo?: string;
+          stato?: string;
+          proposta?: Json | null;
+          prima?: Json | null;
+          nota_ad?: string | null;
+          nota_nicola?: string | null;
+          esito?: Json | null;
+          creata_il?: string;
+          proposta_il?: string | null;
+          decisa_il?: string | null;
+          decisa_da?: string | null;
+        };
+        Relationships: [];
+      };
       rider_reviews: {
         Row: {
           id: string;
@@ -3137,54 +3185,6 @@ export interface Database {
           origine?: string;
           ricevuta_il?: string;
           aggiornata_il?: string;
-        };
-        Relationships: [];
-      };
-      richieste_negozi: {
-        Row: {
-          id: string;
-          seller_id: string;
-          testo: string;
-          stato: string;
-          proposta: Json | null;
-          prima: Json | null;
-          nota_ad: string | null;
-          nota_nicola: string | null;
-          esito: Json | null;
-          creata_il: string;
-          proposta_il: string | null;
-          decisa_il: string | null;
-          decisa_da: string | null;
-        };
-        Insert: {
-          id?: string;
-          seller_id: string;
-          testo: string;
-          stato?: string;
-          proposta?: Json | null;
-          prima?: Json | null;
-          nota_ad?: string | null;
-          nota_nicola?: string | null;
-          esito?: Json | null;
-          creata_il?: string;
-          proposta_il?: string | null;
-          decisa_il?: string | null;
-          decisa_da?: string | null;
-        };
-        Update: {
-          id?: string;
-          seller_id?: string;
-          testo?: string;
-          stato?: string;
-          proposta?: Json | null;
-          prima?: Json | null;
-          nota_ad?: string | null;
-          nota_nicola?: string | null;
-          esito?: Json | null;
-          creata_il?: string;
-          proposta_il?: string | null;
-          decisa_il?: string | null;
-          decisa_da?: string | null;
         };
         Relationships: [];
       };
