@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { monta, testoVisibile } from './aiuti/monta-componente';
-import { accendi, attendi } from './aiuti/schermo';
+import { accendi, attendi, clicca } from './aiuti/schermo';
 import type { StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
 
 /**
@@ -18,7 +18,7 @@ import type { StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
 const globali = globalThis as Record<string, unknown>;
 afterEach(() => {
   document.body.innerHTML = '';
-  for (const k of ['__DATI_QUERY__', '__ESITO_QUERY__', '__OPZIONI_QUERY__']) globali[k] = undefined;
+  for (const k of ['__DATI_QUERY__', '__ESITO_QUERY__', '__OPZIONI_QUERY__', '__RILETTURE__']) globali[k] = undefined;
 });
 
 const base: StatoPerIlNegozio = {
@@ -98,6 +98,16 @@ describe('il riquadro del sito dal pulsante', () => {
       expect(testo, JSON.stringify(stato)).toBe('');
       s.smonta();
     }
+  }, 60000);
+
+  it('lo stato non si legge: lo dice e lascia riprovare, e «Riprova» chiede di rileggere', async () => {
+    globali.__RILETTURE__ = [];
+    const { s, testo, pulsanti, nomi } = await aSchermo(null);
+    expect(testo).toContain('Non riesco a leggere il tuo sito adesso. Riprova fra poco.');
+    expect(nomi).toEqual(['Riprova']);
+    clicca(pulsanti[0]);
+    expect(globali.__RILETTURE__).toEqual([['seller', 'sito-generato']]);
+    s.smonta();
   }, 60000);
 
   it('niente sigle né codici in nessuno stato', async () => {

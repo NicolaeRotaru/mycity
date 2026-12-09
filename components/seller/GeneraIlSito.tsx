@@ -57,14 +57,20 @@ export default function GeneraIlSito() {
 
   if (isLoading || !data) return null;
   const s = data.stato;
-  // Pulsante non ancora acceso, o negozio che il sito lo riceve dall'ordine: questa pagina mostra il resto.
+  // Lo stato non si legge: si dice e si lascia riprovare, invece di un riquadro fermo fino a quando si ricarica la pagina.
   if (!s) {
     return (
-      <section className="mb-f2 rounded-2xl border border-cream-300 bg-white p-f3 shadow-warm" aria-live="polite">
+      <section className="mb-f2 rounded-2xl border border-cream-300 bg-white p-f3 shadow-warm" aria-live="polite" data-testid="genera-il-sito-non-letto">
         <p className="text-sm text-ink-700">{data.errore}</p>
+        <div className="mt-f2">
+          <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => qc.invalidateQueries({ queryKey: CHIAVE_SITO_GENERATO })}>
+            Riprova
+          </Button>
+        </div>
       </section>
     );
   }
+  // Pulsante non ancora acceso, o negozio che il sito lo riceve dall'ordine: questa pagina mostra il resto.
   if (!s.acceso || !s.puoGenerare) return null;
 
   const inCorso = s.stato === 'in_corso';
@@ -74,8 +80,9 @@ export default function GeneraIlSito() {
 
   return (
     <section className="mb-f2 rounded-2xl border border-cream-300 bg-white p-f3 shadow-warm" aria-labelledby="genera-il-sito" data-testid="genera-il-sito">
-      <h2 id="genera-il-sito" className="inline-flex items-center gap-f1 text-sm font-bold text-ink-900">
-        <Sparkles size={16} className="text-primary-700" aria-hidden /> Il tuo sito, scritto dall’AD
+      {/* Come il riquadro di chi il sito l'ha già ricevuto (SitoConsegnato): il titolo del riquadro principale è text-xl. */}
+      <h2 id="genera-il-sito" className="inline-flex items-center gap-f1 text-xl font-bold text-ink-900">
+        <Sparkles size={20} className="shrink-0 text-primary-700" aria-hidden /> Il tuo sito, scritto dall’AD
       </h2>
       <p className="mt-f1 text-sm text-ink-700">
         L’AD scrive un sito fino a {s.pagine} pagine con i dati della tua vetrina, e lo mette online appena è pronto.

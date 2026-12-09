@@ -27,7 +27,10 @@
 --      fascia         la fascia dell'ultima richiesta: «business» (5 pagine) per la versione
 --                     gratis, «premium» (7 pagine) per l'abbonamento. La fascia del sito
 --                     online sta dentro il sito stesso (sito->>'fascia').
---      nome_attivita  il nome del negozio all'ultima richiesta: fa l'indirizzo del sito.
+--      nome_attivita  il nome del sito ONLINE: fa il suo indirizzo e il titolo. Cambia solo
+--                     quando arriva un sito nuovo «pronto» (o se online non c'è ancora niente).
+--      nome_richiesto il nome mandato all'AD con la corsa in corso. Se il negozio ha cambiato
+--                     nome, il sito di prima resta al suo indirizzo finché il nuovo non è pronto.
 --    Il negozio legge solo la sua riga. Scrive solo il server: le righe nascono dalla funzione
 --    qui sotto; il server (service_role) può solo aggiornarle, mai cancellarle.
 --
@@ -94,6 +97,7 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS public.siti_dal_pulsante (
   seller_id uuid PRIMARY KEY REFERENCES public.profiles (id) ON DELETE CASCADE,
   nome_attivita text NOT NULL,
+  nome_richiesto text,
   fascia text NOT NULL,
   sito jsonb,
   sito_stato text NOT NULL DEFAULT 'da_collegare',
@@ -117,6 +121,10 @@ ALTER TABLE public.siti_dal_pulsante ADD CONSTRAINT siti_dal_pulsante_fascia_amm
 ALTER TABLE public.siti_dal_pulsante DROP CONSTRAINT IF EXISTS siti_dal_pulsante_nome_giusto;
 ALTER TABLE public.siti_dal_pulsante ADD CONSTRAINT siti_dal_pulsante_nome_giusto
   CHECK (char_length(btrim(nome_attivita)) BETWEEN 1 AND 120);
+
+ALTER TABLE public.siti_dal_pulsante DROP CONSTRAINT IF EXISTS siti_dal_pulsante_nome_richiesto_giusto;
+ALTER TABLE public.siti_dal_pulsante ADD CONSTRAINT siti_dal_pulsante_nome_richiesto_giusto
+  CHECK (nome_richiesto IS NULL OR char_length(btrim(nome_richiesto)) BETWEEN 1 AND 120);
 
 ALTER TABLE public.siti_dal_pulsante DROP CONSTRAINT IF EXISTS siti_dal_pulsante_errore_corto;
 ALTER TABLE public.siti_dal_pulsante ADD CONSTRAINT siti_dal_pulsante_errore_corto
@@ -310,10 +318,14 @@ BEGIN
 
   INSERT INTO public.richieste_sito_dal_pulsante (seller_id, lavoro, abbonato, chiesta_il)
   VALUES (p_seller, p_lavoro, p_abbonato, p_adesso);
-  -- Il sito online, se c'è, non si tocca: resta online finché il nuovo non è pronto.
+  -- Il sito online, se c'è, non si tocca: resta online finché il nuovo non è pronto. Anche il suo
+  -- nome: se il negozio l'ha cambiato, il nome nuovo aspetta in `nome_richiesto` e passa al sito
+  -- solo col sito nuovo. Altrimenti il sito di prima finirebbe sotto l'indirizzo nuovo, col nome
+  -- vecchio scritto dentro, e ci resterebbe se il nuovo va storto.
   UPDATE public.siti_dal_pulsante
      SET sito_stato = 'in_corso', lavoro_sito = p_lavoro, sito_errore = NULL,
-         nome_attivita = p_nome, fascia = p_fascia
+         nome_richiesto = p_nome, fascia = p_fascia,
+         nome_attivita = CASE WHEN sito IS NULL THEN p_nome ELSE nome_attivita END
    WHERE seller_id = p_seller;
 
   RETURN jsonb_build_object(
@@ -357,7 +369,7 @@ DECLARE
   v_righe integer;
 BEGIN
   UPDATE public.siti_dal_pulsante
-     SET sito_stato = 'da_collegare', lavoro_sito = NULL, sito_errore = v_motivo
+     SET sito_stato = 'da_collegare', lavoro_sito = NULL, sito_errore = v_motivo, nome_richiesto = NULL
    WHERE lavoro_sito = p_lavoro AND sito_stato = 'in_corso';
   GET DIAGNOSTICS v_righe = ROW_COUNT;
   IF v_righe = 0 THEN

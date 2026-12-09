@@ -254,6 +254,13 @@ const scarica = withAuthRateLimit(
     inviti_ricevuti_da_un_negozio: tutta((da, a) => admin.from('collaboratori_del_negozio').select('seller_id, email, stato, invitato_il, accettato_il').eq('collaboratore_id', userId).order('id').range(da, a)),
     vendite_al_banco: tutta((da, a) => admin.from('vendite_al_banco').select('*').eq('seller_id', userId).order('giorno').order('origine').range(da, a)),
     strumenti_usati: tutta((da, a) => admin.from('strumenti_usati_dal_negozio').select('*').eq('seller_id', userId).order('strumento').range(da, a)),
+    // 09/12/2026 — Il sito dal pulsante «Genera il mio sito» (migrations/999zt): il sito online e l'ultima richiesta,
+    // i siti di prima finiti in archivio, e le richieste fatte (quando, se con l'abbonamento, se sono partite). Senza
+    // il codice del lavoro mandato all'AD: è un codice tecnico, non un dato della persona. Prima della migrazione le
+    // tabelle non ci sono: la sezione esce dichiarata come non letta, come le altre.
+    sito_dal_pulsante: tutta((da, a) => admin.from('siti_dal_pulsante').select('seller_id, nome_attivita, nome_richiesto, fascia, sito, sito_stato, sito_errore, sito_il, creato_il, aggiornato_il').eq('seller_id', userId).order('seller_id').range(da, a)),
+    siti_dal_pulsante_in_archivio: tutta((da, a) => admin.from('siti_dal_pulsante_archivio').select('nome_attivita, sito, online_dal, archiviato_il').eq('seller_id', userId).order('id').range(da, a)),
+    richieste_di_sito_dal_pulsante: tutta((da, a) => admin.from('richieste_sito_dal_pulsante').select('chiesta_il, giorno, abbonato, stato, motivo').eq('seller_id', userId).order('id').range(da, a)),
   };
 
   /**

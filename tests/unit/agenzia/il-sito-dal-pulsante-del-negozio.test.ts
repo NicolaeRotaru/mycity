@@ -65,14 +65,15 @@ const rpc = vi.fn(async (nome: string, a: Record<string, unknown>) => {
     let r = righe.find((x) => x.seller_id === a.p_seller);
     if (r?.sito_stato === 'in_corso') return { data: { ...conto(a.p_abbonato), esito: 'in_corso' }, error: null };
     if (!r) { r = { seller_id: a.p_seller, sito: null, sito_il: null }; righe.push(r); }
-    Object.assign(r, { nome_attivita: a.p_nome, fascia: a.p_fascia, sito_stato: 'in_corso', lavoro_sito: a.p_lavoro, sito_errore: null, aggiornato_il: new Date().toISOString() });
+    // Come la 999zt: il nome nuovo aspetta in `nome_richiesto`; quello del sito online cambia solo se online non c'è niente.
+    Object.assign(r, { nome_attivita: r.sito ? r.nome_attivita : a.p_nome, nome_richiesto: a.p_nome, fascia: a.p_fascia, sito_stato: 'in_corso', lavoro_sito: a.p_lavoro, sito_errore: null, aggiornato_il: new Date().toISOString() });
     stato.usati += 1; stato.oggi += 1;
     return { data: { ...conto(a.p_abbonato), esito: 'presa' }, error: null };
   }
   if (nome === 'sito_dal_pulsante_non_partito') {
     const r = righe.find((x) => x.lavoro_sito === a.p_lavoro && x.sito_stato === 'in_corso');
     if (!r) return { data: false, error: null };
-    Object.assign(r, { sito_stato: 'da_collegare', lavoro_sito: null, sito_errore: a.p_motivo });
+    Object.assign(r, { sito_stato: 'da_collegare', lavoro_sito: null, sito_errore: a.p_motivo, nome_richiesto: null });
     stato.usati -= 1; stato.oggi -= 1;
     return { data: true, error: null };
   }
@@ -285,6 +286,41 @@ describe('④ la risposta dell’AD', () => {
     await statoPerIlNegozio(NEGOZIO);
     expect(riga()?.sito_stato).toBe('in_corso');
     expect(riga()?.sito).toEqual(PRIMO);
+  });
+
+  it('il negozio ha cambiato nome: il sito di prima resta al suo indirizzo mentre l’AD scrive e se il nuovo va storto; il nome nuovo arriva col sito nuovo', async () => {
+    const VECCHIO = 'https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e';
+    const NUOVO = 'https://www.mycity-marketplace.com/sito/forno-nuovo-0de1905e';
+    const profilo = (stato.db.tabelle.profiles as Riga[])[0];
+
+    // Il sito di prima è online; il negozio cambia nome e preme «Rifai il sito».
+    stato.db.tabelle.siti_dal_pulsante = [{ seller_id: NEGOZIO, nome_attivita: 'Forno di Prova', nome_richiesto: null, fascia: 'business', sito: PRIMO, sito_stato: 'pronto', lavoro_sito: null, sito_errore: null, sito_il: '2026-12-01T10:00:00.000Z', aggiornato_il: new Date().toISOString() }];
+    profilo.store_name = 'Forno Nuovo';
+    const premuto = await generaIlSito(NEGOZIO);
+    expect(premuto.esito).toBe('partito');
+    expect(riga()?.nome_attivita).toBe('Forno di Prova');
+    expect(riga()?.nome_richiesto).toBe('Forno Nuovo');
+    expect(premuto.esito === 'partito' && premuto.stato.indirizzo).toBe(VECCHIO);
+    expect(stato.avviati[0].prima).toMatchObject({ nome: 'Forno Nuovo' });
+    const lavoro = riga()?.lavoro_sito as string;
+
+    // Il nuovo va storto: il sito di prima resta dov'era, col suo nome.
+    stato.lavori[lavoro] = { stato: 'pronta', venditore: VENDITORE_DEL_PULSANTE, risultato: sitoBuono({ come_arrivare: 'Chiamateci allo 0523 123456.' }) };
+    const storto = await statoPerIlNegozio(NEGOZIO);
+    expect(riga()?.sito_stato).toBe('errore');
+    expect(riga()?.nome_attivita).toBe('Forno di Prova');
+    expect(riga()?.nome_richiesto).toBeNull();
+    expect(storto?.indirizzo).toBe(VECCHIO);
+
+    // Riprova, e questa volta il sito è giusto: sito e nome nuovi vanno online insieme.
+    expect((await generaIlSito(NEGOZIO)).esito).toBe('partito');
+    const secondo = riga()?.lavoro_sito as string;
+    stato.lavori[secondo] = { stato: 'pronta', venditore: VENDITORE_DEL_PULSANTE, risultato: sitoBuono() };
+    const giusto = await statoPerIlNegozio(NEGOZIO);
+    expect(riga()?.sito_stato).toBe('pronto');
+    expect(riga()?.nome_attivita).toBe('Forno Nuovo');
+    expect(riga()?.nome_richiesto).toBeNull();
+    expect(giusto?.indirizzo).toBe(NUOVO);
   });
 
   it('dopo 45 minuti senza risposta la corsa va in errore, così il negozio può riprovare', async () => {

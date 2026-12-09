@@ -59,10 +59,14 @@ QUESTA VOLTA il lavoro non arriva da un abbonamento confermato con SDG: il negoz
 export type StatoSito = StatoDellaRichiesta;
 export type { StatoPerIlNegozio };
 
-/** La riga della 999zt, come la legge il server. */
+/**
+ * La riga della 999zt, come la legge il server. `nome_attivita` è il nome del sito ONLINE (fa il suo indirizzo);
+ * `nome_richiesto` quello mandato all'AD con la corsa in corso, che passa al sito solo col sito nuovo.
+ */
 export type RigaSitoDalPulsante = {
   seller_id: string;
   nome_attivita: string;
+  nome_richiesto: string | null;
   fascia: Abbonamento;
   sito: BozzaSitoOrdine | null;
   sito_stato: StatoSito;
@@ -71,7 +75,7 @@ export type RigaSitoDalPulsante = {
   sito_il: string | null;
   aggiornato_il: string;
 };
-export const COLONNE_SITO_DAL_PULSANTE = 'seller_id, nome_attivita, fascia, sito, sito_stato, lavoro_sito, sito_errore, sito_il, aggiornato_il';
+export const COLONNE_SITO_DAL_PULSANTE = 'seller_id, nome_attivita, nome_richiesto, fascia, sito, sito_stato, lavoro_sito, sito_errore, sito_il, aggiornato_il';
 
 /** Il conto del database: le richieste partite nel mese del negozio e nel giorno di tutti, coi tetti. */
 export type Conto = { usati: number; tetto: number; oggi: number; tetto_giorno: number };
@@ -174,16 +178,19 @@ export async function aggiornaIlSitoDelPulsante(admin: SupabaseClient, riga: Rig
   try {
     const r = await leggiLavoro(lavoro);
     let cambio: Partial<RigaSitoDalPulsante> | null = null;
+    // Il nome con cui il lavoro è partito: il sito nuovo si controlla con quello, e lo porta online.
+    const nomeNuovo = riga.nome_richiesto?.trim() || riga.nome_attivita;
     if (r.stato === 'pronta' && r.venditore === VENDITORE_DEL_PULSANTE) {
-      const esito = sitoDallaRisposta(r.risultato, riga.fascia, riga.nome_attivita);
-      // Solo un sito che regge i controlli prende il posto di quello online: con un errore `sito` non si tocca.
+      const esito = sitoDallaRisposta(r.risultato, riga.fascia, nomeNuovo);
+      // Solo un sito che regge i controlli prende il posto di quello online: con un errore `sito` e il suo nome
+      // (`nome_attivita`, che fa l'indirizzo) non si toccano.
       cambio = esito.ok
-        ? { sito: esito.sito, sito_stato: 'pronto', sito_errore: null, sito_il: new Date(adesso).toISOString() }
-        : { sito_stato: 'errore', sito_errore: esito.motivo.slice(0, 400) };
+        ? { sito: esito.sito, nome_attivita: nomeNuovo, nome_richiesto: null, sito_stato: 'pronto', sito_errore: null, sito_il: new Date(adesso).toISOString() }
+        : { sito_stato: 'errore', sito_errore: esito.motivo.slice(0, 400), nome_richiesto: null };
     } else if (r.stato === 'errore') {
-      cambio = { sito_stato: 'errore', sito_errore: `l’AD non è riuscito a finire: ${r.errore ?? 'senza motivo'}`.slice(0, 400) };
+      cambio = { sito_stato: 'errore', sito_errore: `l’AD non è riuscito a finire: ${r.errore ?? 'senza motivo'}`.slice(0, 400), nome_richiesto: null };
     } else if (adesso - Date.parse(riga.aggiornato_il) > ATTESA_MASSIMA_PEZZO_MS) {
-      cambio = { sito_stato: 'errore', sito_errore: 'l’AD non ha risposto in 45 minuti' };
+      cambio = { sito_stato: 'errore', sito_errore: 'l’AD non ha risposto in 45 minuti', nome_richiesto: null };
     }
     if (!cambio) return riga;
     const { error } = await admin
@@ -342,9 +349,12 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
       const prima = { nome, lavoro: 'sito-dal-pulsante', fascia };
       const partito = await avviaLavoro(lavoro, VENDITORE_DEL_PULSANTE, `Sito dal pulsante · ${nome}`.slice(0, 120), prima, job);
       if (partito.ok) {
+        // Come la 999zt: il nome nuovo aspetta in `nome_richiesto`; il sito online, se c'è, tiene il suo.
+        const vecchia = letta.riga;
         const riga: RigaSitoDalPulsante = {
-          ...(letta.riga ?? { seller_id: sellerId, sito: null, sito_il: null }),
-          nome_attivita: nome, fascia, sito_stato: 'in_corso', lavoro_sito: lavoro, sito_errore: null, aggiornato_il: new Date(adesso).toISOString(),
+          seller_id: sellerId, sito: vecchia?.sito ?? null, sito_il: vecchia?.sito_il ?? null,
+          nome_attivita: vecchia?.sito ? vecchia.nome_attivita : nome, nome_richiesto: nome,
+          fascia, sito_stato: 'in_corso', lavoro_sito: lavoro, sito_errore: null, aggiornato_il: new Date(adesso).toISOString(),
         };
         return { esito: 'partito', stato: statoDallaRiga(sellerId, riga, abbonato, conto) };
       }

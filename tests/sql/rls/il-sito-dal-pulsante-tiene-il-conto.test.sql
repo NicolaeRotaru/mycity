@@ -15,6 +15,8 @@
 --   ⑤ il secondo clic trova la corsa del primo e non scrive una seconda richiesta;
 --   ⑥ una corsa che n8n non prende torna «da_collegare» col motivo e il conto non scende;
 --   ⑦ il sito online resta mentre l'AD scrive e quando sbaglia; sostituito, va in archivio;
+--     se il negozio ha cambiato nome, il sito di prima tiene il suo (e il suo indirizzo) finché il
+--     nuovo non è pronto, e in archivio entra col nome con cui era online;
 --   ⑧ il negozio legge solo la sua riga; nessuno scrive dal browser; il server non cancella niente.
 -- Le date fisse (novembre 2026) passano dalla funzione interna `sito_dal_pulsante_prendi`, che
 -- prende l'ora come argomento: così la prova regge in qualunque giorno del mese giri la CI.
@@ -151,8 +153,8 @@ BEGIN
   INSERT INTO esiti VALUES ('⑥ la corsa che n8n non prende si rimette',
     public.sito_dal_pulsante_non_partito(l1, 'l''AD non è partito: n8n non risponde') = true, 'risposta: vero');
   SELECT * INTO riga FROM public.siti_dal_pulsante WHERE seller_id = e;
-  INSERT INTO esiti VALUES ('⑥ la riga torna «da_collegare» col motivo e senza codice',
-    riga.sito_stato = 'da_collegare' AND riga.sito_errore LIKE '%n8n non risponde%' AND riga.lavoro_sito IS NULL,
+  INSERT INTO esiti VALUES ('⑥ la riga torna «da_collegare» col motivo, senza codice e senza nome in attesa',
+    riga.sito_stato = 'da_collegare' AND riga.sito_errore LIKE '%n8n non risponde%' AND riga.lavoro_sito IS NULL AND riga.nome_richiesto IS NULL,
     format('%s · %s · %s', riga.sito_stato, riga.sito_errore, coalesce(riga.lavoro_sito::text, 'nessun codice')));
   r := public.conto_sito_dal_pulsante(e, false);
   INSERT INTO esiti VALUES ('⑥ il conto del mese torna a zero', (r->>'usati')::int = 0, r::text);
@@ -177,13 +179,21 @@ BEGIN
   INSERT INTO esiti VALUES ('⑦ se il nuovo va storto, il sito di prima resta online',
     riga.sito_stato = 'errore' AND riga.sito->>'sottotitolo' = 'Il primo', format('%s · %s', riga.sito_stato, riga.sito->>'sottotitolo'));
 
-  r := public.chiedi_sito_dal_pulsante(e, false, l5, 'Bar Clic', 'business');
-  UPDATE public.siti_dal_pulsante SET sito = secondo, sito_stato = 'pronto', sito_il = now()
+  -- Il negozio ha cambiato nome: il nome nuovo aspetta, il sito di prima tiene il suo indirizzo.
+  r := public.chiedi_sito_dal_pulsante(e, false, l5, 'Bar Clic Nuovo', 'business');
+  SELECT * INTO riga FROM public.siti_dal_pulsante WHERE seller_id = e;
+  INSERT INTO esiti VALUES ('⑦ col nome cambiato, mentre l AD scrive il sito di prima tiene il suo nome',
+    r->>'esito' = 'presa' AND riga.nome_attivita = 'Bar Clic' AND riga.nome_richiesto = 'Bar Clic Nuovo',
+    format('online: %s · in attesa: %s', riga.nome_attivita, riga.nome_richiesto));
+  -- Il nuovo è pronto: il server porta online sito e nome insieme (lib/agenzia/sito-dal-pulsante.ts).
+  UPDATE public.siti_dal_pulsante SET sito = secondo, nome_attivita = nome_richiesto, nome_richiesto = NULL, sito_stato = 'pronto', sito_il = now()
    WHERE lavoro_sito = l5 AND sito_stato = 'in_corso';
   SELECT count(*) INTO n FROM public.siti_dal_pulsante_archivio WHERE seller_id = e AND sito->>'sottotitolo' = 'Il primo' AND online_dal < now();
   INSERT INTO esiti VALUES ('⑦ quando il nuovo è pronto, quello di prima va in archivio col giorno in cui era andato online', n = 1, n || ' in archivio');
-  SELECT sito->>'sottotitolo' INTO v FROM public.siti_dal_pulsante WHERE seller_id = e;
-  INSERT INTO esiti VALUES ('⑦ online c è il nuovo', v = 'Il secondo', v);
+  SELECT nome_attivita INTO v FROM public.siti_dal_pulsante_archivio WHERE seller_id = e AND sito->>'sottotitolo' = 'Il primo';
+  INSERT INTO esiti VALUES ('⑦ in archivio entra col nome con cui era online', v = 'Bar Clic', v);
+  SELECT sito->>'sottotitolo' || ' · ' || nome_attivita INTO v FROM public.siti_dal_pulsante WHERE seller_id = e;
+  INSERT INTO esiti VALUES ('⑦ online c è il nuovo, col nome nuovo', v = 'Il secondo · Bar Clic Nuovo', v);
 
   UPDATE public.siti_dal_pulsante SET sito = NULL, sito_stato = 'errore', sito_errore = 'spento a mano' WHERE seller_id = e;
   SELECT count(*) INTO n FROM public.siti_dal_pulsante_archivio WHERE seller_id = e;
