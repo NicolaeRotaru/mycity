@@ -50,6 +50,8 @@ const stato = vi.hoisted(() => ({
   ultimaRpc: null as null | Record<string, unknown>,
   /** La risposta della funzione che si perde per strada: «prima» che il database scriva, o «dopo». */
   rispostaPersa: null as null | 'prima' | 'dopo',
+  /** Tabelle su cui le letture (non le scritture) falliscono: un database che non risponde. */
+  letturaCheFallisce: [] as string[],
 }));
 
 const FOCACCIA = '11111111-2222-4333-8444-555555555555';
@@ -143,6 +145,9 @@ function client() {
         // Come la libreria vera: un `head` su una tabella che non c'è torna SENZA errore.
         if (mancante() && operazione === 'select' && conteggio) return { data: null, error: null, count: undefined };
         if (mancante()) return { data: null, error: errMancante };
+        if (operazione === 'select' && stato.letturaCheFallisce.includes(tabella)) {
+          return { data: null, error: { code: '08006', message: 'connessione persa' } };
+        }
         if (operazione === 'insert') {
           const nuove = (Array.isArray(valori) ? valori : [valori]).map((v) => {
             const riga: Riga = { id: `${tabella}-${++stato.sequenza}`, ...v };
@@ -306,6 +311,7 @@ beforeEach(() => {
   stato.grilletto = null;
   stato.ultimaRpc = null;
   stato.rispostaPersa = null;
+  stato.letturaCheFallisce = [];
   vi.stubEnv('SCHEDE_DALLE_FOTO_SEGRETO', SEGRETO);
 });
 
@@ -518,6 +524,12 @@ describe('Nicola decide', () => {
     expect(tab('products')).toEqual(prima);
     expect(laRichiesta().stato).toBe('approvata');
     expect(tab('notifications')[0].body).toBe(messaggio);
+    // Anche senza prodotti cambiati l'esito è scritto, e il negozio legge «Fatto» col messaggio dell'AD.
+    stato.utente = 'negozio-1';
+    const sua = ((await dalNegozio()).corpo.data as { richieste: Array<{ id: string; stato: string; messaggio: string | null; decisaIl: string | null }> })
+      .richieste.find((x) => x.id === RICHIESTA)!;
+    expect(sua).toMatchObject({ stato: 'approvata', messaggio });
+    expect(sua.decisaIl).not.toBeNull();
   });
 });
 
@@ -1085,6 +1097,28 @@ describe('l\'«Approva» scrive tutto o niente', () => {
       .richieste.find((x) => x.id === RICHIESTA)!;
     expect(laRichiesta()).toMatchObject({ stato: 'approvata', esito: null });
     expect(sua).toMatchObject({ stato: 'in_attesa', messaggio: null, decisaIl: null });
+  });
+
+  it('risposta persa, richiesta che non torna indietro e rilettura che non risponde: «non so», mai «approvata»', async () => {
+    stato.tabelle.richieste_negozi = [dueProdotti()];
+    stato.rispostaPersa = 'prima';
+    let scritture = 0;
+    stato.grilletto = (tabella) => (tabella === 'richieste_negozi' && ++scritture > 1 ? { code: '08006', message: 'connessione persa' } : null);
+    stato.letturaCheFallisce = ['richieste_negozi'];
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(503);
+    expect(r.corpo.error?.message).toMatch(/Non so se il lavoro è entrato/);
+    expect(tab('notifications')).toHaveLength(0);
+  });
+
+  it('un 42883 nato dentro la funzione non si spaccia per «manca la funzione»', async () => {
+    stato.tabelle.richieste_negozi = [dueProdotti()];
+    stato.grilletto = (tabella) => (tabella === 'products' ? { code: '42883', message: 'operator does not exist: text = integer' } : null);
+    const r = await daNicola({ id: RICHIESTA, azione: 'approva' });
+    expect(r.status).toBe(503);
+    expect(r.corpo.error?.message).toMatch(/Non è entrato niente/);
+    expect(r.corpo.error?.message).not.toMatch(/999zs|Manca la funzione/);
+    expect(laRichiesta()).toMatchObject({ stato: 'in_attesa', esito: null });
   });
 
   it('la funzione non c\'è ancora (999zs vecchia): 503 che lo dice, niente scritto, torna in attesa', async () => {

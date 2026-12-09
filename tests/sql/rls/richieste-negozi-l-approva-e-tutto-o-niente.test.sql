@@ -5,7 +5,7 @@
 --
 -- La funzione public.applica_richiesta_negozio scrive il lavoro approvato in una transazione sola.
 -- Si prova sul database vero, coi grilletti veri (non quelli finti delle prove unitarie):
--- ① il lavoro valido entra intero: tre prodotti (anche nome, descrizione, categoria e stato), la
+-- ① il lavoro valido entra intero: tre prodotti (anche nome, descrizione, categoria, stato e disponibilità), la
 --    descrizione del negozio e l'esito
 -- ② il prodotto tolto dallo staff (grilletto 999k) rifiuta: niente a metà, nemmeno l'esito,
 --    e l'errore esce col suo codice, le sue parole e il prodotto nel DETAIL
@@ -98,19 +98,19 @@ BEGIN
         jsonb_build_object('id', F1, 'cambi', '{"price":4}'::jsonb, 'attesi', '{"price":3.5}'::jsonb),
         jsonb_build_object('id', F3, 'cambi', '{"tags":["pane","semola"]}'::jsonb, 'attesi', '{"tags":[]}'::jsonb),
         jsonb_build_object('id', F6,
-          'cambi', jsonb_build_object('name', 'Sciarpa a righe', 'description', 'Sciarpa di lana merino a righe', 'category_id', ACCESSORI, 'status', 'draft'),
-          'attesi', '{"name":"Sciarpa","description":"Sciarpa di lana","category_id":null,"status":"available"}'::jsonb)),
+          'cambi', jsonb_build_object('name', 'Sciarpa a righe', 'description', 'Sciarpa di lana merino a righe', 'category_id', ACCESSORI, 'status', 'draft', 'stock', 5),
+          'attesi', '{"name":"Sciarpa","description":"Sciarpa di lana","category_id":null,"status":"available","stock":4}'::jsonb)),
       '{"cambi":{"store_description":"Forno di quartiere: pane e focacce ogni mattina."},"attesi":{"store_description":"Un forno di quartiere dal 1980."}}'::jsonb,
       ESITO_PROVA);
     SELECT price INTO prezzo FROM public.products WHERE id = F1;
     SELECT tags INTO parole FROM public.products WHERE id = F3;
     SELECT store_description INTO descr FROM public.profiles WHERE id = NEG;
     SELECT esito INTO esito_scritto FROM public.richieste_negozi WHERE id = 'e0a50000-0000-0000-0000-0000000000a1';
-    SELECT name, description, category_id, status INTO sciarpa FROM public.products WHERE id = F6;
+    SELECT name, description, category_id, status, stock INTO sciarpa FROM public.products WHERE id = F6;
     INSERT INTO esiti VALUES ('① il lavoro valido entra intero',
       prezzo = 4 AND parole = ARRAY['pane','semola'] AND descr LIKE 'Forno di quartiere:%' AND esito_scritto = ESITO_PROVA
         AND sciarpa.name = 'Sciarpa a righe' AND sciarpa.description = 'Sciarpa di lana merino a righe'
-        AND ACCESSORI IS NOT NULL AND sciarpa.category_id = ACCESSORI AND sciarpa.status = 'draft'
+        AND ACCESSORI IS NOT NULL AND sciarpa.category_id = ACCESSORI AND sciarpa.status = 'draft' AND sciarpa.stock = 5
         AND ris = '{"prodotti":3,"negozio":true}'::jsonb,
       format('prezzo %s, parole %s, sciarpa %s, esito %s, risposta %s', prezzo, parole, sciarpa, esito_scritto IS NOT NULL, ris));
   EXCEPTION WHEN OTHERS THEN
