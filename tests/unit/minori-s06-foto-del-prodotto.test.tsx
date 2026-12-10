@@ -165,4 +165,36 @@ describe('10/12 — la stessa foto non sale due volte (i cinque controlli della 
     await act(async () => { await vi.waitFor(() => expect(rilasci).toHaveLength(2)); });
     root.unmount();
   });
+
+  it('due foto caricate insieme: ognuna tiene la sua impronta, e la seconda ricaricata da sola si riconosce', async () => {
+    const { toast } = await import('sonner');
+    const { default: ProductImagesField } = await import('@/components/seller/ProductImagesField');
+    let ultime: string[] = [];
+    function Contenitore() {
+      const [v, setV] = useState<string[]>([]);
+      ultime = v;
+      return createElement(ProductImagesField, { value: v, onChange: setV });
+    }
+    const div = document.createElement('div');
+    const root = createRoot(div);
+    await act(async () => { root.render(createElement(Contenitore)); });
+    const input = div.querySelector('input[aria-label="Carica le foto del prodotto"]') as HTMLInputElement;
+    const scegli = async (files: File[]) => {
+      Object.defineProperty(input, 'files', { value: files, configurable: true });
+      await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    };
+
+    await scegli([new File(['prima'], 'a.jpg', { type: 'image/jpeg' }), new File(['seconda'], 'b.jpg', { type: 'image/jpeg' })]);
+    await act(async () => { await vi.waitFor(() => expect(rilasci).toHaveLength(1)); });
+    await act(async () => { rilasci[0](['https://x/a.jpg', 'https://x/b.jpg']); });
+    expect(ultime).toEqual(['https://x/a.jpg', 'https://x/b.jpg']);
+
+    vi.mocked(toast.warning).mockClear();
+    await scegli([new File(['seconda'], 'b-di-nuovo.jpg', { type: 'image/jpeg' })]);
+    await act(async () => {
+      await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining("c'è già fra le foto")));
+    });
+    expect(rilasci).toHaveLength(1);
+    root.unmount();
+  });
 });

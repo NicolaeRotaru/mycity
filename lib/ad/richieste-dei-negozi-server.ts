@@ -243,15 +243,14 @@ export function pianoDelLavoro(opts: {
         prezzo: { valore: prezzo, dellAd: 'price' in update, unita: (finale.unit as string | null | undefined) ?? null },
         pezzi: { valore: pezzi, dellAd: 'stock' in update },
       });
-      // I controlli del prodotto nel suo negozio (10/12): la categoria di cibo e gli allergeni evidenti. Fermano una
-      // categoria scelta dall'AD, o un lavoro che mette il prodotto in vendita: lì va davanti ai clienti per noi. Su un
+      // I controlli del prodotto nel suo negozio (10/12): la categoria di cibo e gli allergeni evidenti. Fermano un
+      // cambio di categoria, o un lavoro che mette il prodotto in vendita: lì va davanti ai clienti per noi. Su un
       // prodotto già in vendita il resto era già così, e un cambio di prezzo non si blocca per quello. Prezzo e doppioni
       // no: qui il negozio ha chiesto lui il cambio, e li ha davanti.
       const nelNegozio = controllaNelNegozio({
         prodotto: { ...finale, id: product_id },
         alimento: categoriaAlimentare(categorie, (finale.category_id as string | null | undefined) ?? null),
-        categoriaDellAd: 'category_id' in update,
-      }).filter((p) => p.colpa === 'ad' || mettiInVendita);
+      }).filter((p) => mettiInVendita || (p.regola === 'categoria' && 'category_id' in update));
       for (const p of [...trovati.filter(fermaQui), ...nelNegozio]) problemi.push(`il controllo della scheda ha trovato ${fraseDelProblema(p)}`);
     }
     if (cambi.length === 0 && problemi.length === 0) problemi.push('la modifica non cambia niente: il prodotto è già così');

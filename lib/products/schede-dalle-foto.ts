@@ -9,7 +9,7 @@ import {
   type AiProductPatch,
 } from '@/lib/products/aiPatch';
 import { PRODUCT_UNITS } from '@/lib/products/schema';
-import { PEZZI_MASSIMI } from '@/lib/products/controllo-della-scheda';
+import { PEZZI_MASSIMI } from '@/lib/products/pezzi-massimi';
 import { leggiPrezzo } from '@/app/seller/products/import/csv';
 
 /**
@@ -85,8 +85,15 @@ export const FotoDelNegozio = z.object({
   // Quanti pezzi ha il negozio (collaudo del 9/12 sera): senza, il prodotto nasceva con disponibilità 0 e al «sì» di
   // Nicola andava in vetrina «Esaurito». Il modulo parte da 1, come il modulo normale. Si devono scrivere, da 1 al
   // tetto del controllo della scheda: vuoti o a parole («tre») il prodotto nasceva con zero (secondo collaudo del 9/12).
-  pezzi: z.preprocess(
-    (v) => (typeof v === 'string' ? (v.trim() === '' ? undefined : Number(v.trim().replace(',', '.'))) : v),
+  // «1.000» e «1,000» sono mille, non uno: la cifra dopo il separatore non è un decimale (collaudo del 10/12). «1,5»
+  // resta un numero con la virgola, e la regola dei pezzi interi lo ferma.
+  pezzi: z.preprocess((v) => {
+    if (typeof v !== 'string') return v;
+    const t = v.trim();
+    if (t === '') return undefined;
+    if (/^\d{1,3}([.,]\d{3})+$/.test(t)) return Number(t.replace(/[.,]/g, ''));
+    return Number(t.replace(',', '.'));
+  },
     z
       .number({ invalid_type_error: 'Scrivi quanti pezzi hai, in cifre: per esempio 5.', required_error: 'Scrivi quanti pezzi hai, per esempio 5.' })
       .int('Scrivi un numero intero di pezzi, per esempio 5.')

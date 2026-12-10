@@ -19,7 +19,7 @@ import {
   controllaLaScheda,
   controllaNelNegozio,
   fraseDelProblema,
-  PERCHE,
+  fraseDelProblemaPerIlNegozio,
   testiDelProdotto,
   type AltroProdottoDelNegozio,
   type ProblemaDellaScheda,
@@ -280,12 +280,11 @@ function controlloDelProdotto(opts: {
     },
     pezzi: { valore: attuale.stock, dellAd: false },
   });
-  // Il prodotto nel suo negozio (10/12): categoria di cibo, allergeni evidenti, prezzo fuori scala, doppioni. La
-  // categoria è colpa dell'AD solo se l'ha scelta lui; il resto è una domanda per il negozio.
+  // Il prodotto nel suo negozio (10/12): categoria di cibo, allergeni evidenti, prezzo fuori scala, doppioni. Sono
+  // domande per il negozio: il prodotto resta bozza, l'«Approva» resta acceso.
   const nelNegozio = controllaNelNegozio({
     prodotto: { ...finale, id: attuale.id },
     alimento,
-    categoriaDellAd: 'category_id' in update,
     altri: opts.altri,
   });
   return [...nelTesto, ...nelNegozio];
@@ -305,17 +304,22 @@ function sottocategoriaDegliAlimenti(categorie: CategoryRow[], categoryId: unkno
 }
 
 /**
- * Perché il prodotto resta bozza dopo il controllo, detto al negozio. Una riga per cosa trovata, senza doppioni. Un
- * vietato non si pubblica da soli: lo guarda una persona di MyCity (collaudo del 9/12 sera, il messaggio di prima
- * diceva insieme «non si vende» e «pubblicala tu»).
+ * Perché il prodotto resta bozza, detto al negozio: cosa manca per la vetrina e cosa ha trovato il controllo, tutte e
+ * due le cose. Prima, se mancava qualcosa, le domande del controllo si perdevano: su un alimento dalle foto mancano
+ * quasi sempre gli allergeni, e il dubbio sul prezzo non arrivava mai (collaudo del 10/12). Una frase per cosa trovata,
+ * senza doppioni. Con un vietato non si dice «pubblicala tu», e non si promette una persona che non c'è.
  */
-function perchéIlControllo(problemi: ProblemaDellaScheda[]): string {
-  const voci = [...new Set(problemi.map((p) => `«${p.trovato}» (${p.campo}): ${p.dettaglio ?? PERCHE[p.regola]}`))];
-  const vietato = problemi.some((p) => p.regola === 'vietato');
-  const poi = vietato
-    ? "Prima della vendita la deve guardare una persona di MyCity: se pensi che sia un errore, scrivicelo da «Scrivi all'AD»."
-    : 'Guardala dal tuo pannello: se va bene, pubblicala tu.';
-  return `Non l'abbiamo messa in vendita da sola, perché nella scheda c'è ${voci.join('; ')}. ${poi}`;
+function perchéResta(mancano: readonly string[], problemi: ProblemaDellaScheda[]): string {
+  const voci = [...new Set(problemi.map(fraseDelProblemaPerIlNegozio))];
+  const parti: string[] = [];
+  if (mancano.length > 0) parti.push(`Per metterla in vetrina manca: ${mancano.join(', ')}.`);
+  if (voci.length > 0) parti.push(`${mancano.length > 0 ? 'Guarda anche questo' : "Non l'abbiamo messa in vendita da sola"}: ${voci.join('; ')}.`);
+  if (problemi.some((p) => p.regola === 'vietato')) {
+    parti.push("Se pensi che sia un errore, scrivicelo da «Scrivi all'AD».");
+  } else {
+    parti.push(mancano.length > 0 ? 'Completala dal tuo pannello e pubblicala.' : 'Guardala dal tuo pannello: se va bene, pubblicala tu.');
+  }
+  return parti.join(' ');
 }
 
 /**
@@ -539,11 +543,8 @@ export const POST = withAdminAuthRateLimit(
     ];
     let pubblicato = false;
     /** Perché resta bozza, detto al negozio: la frase dopo «Dalle tue foto abbiamo preparato la scheda di «…».». */
-    let perchéBozza = perVendere.length > 0 ? `Per metterla in vetrina manca: ${perVendere.join(', ')}. Completala dal tuo pannello e pubblicala.` : '';
-    if (perVendere.length === 0 && problemi.length > 0) {
-      perVendere = problemi.map(fraseDelProblema);
-      perchéBozza = perchéIlControllo(problemi);
-    }
+    let perchéBozza = perVendere.length > 0 || problemi.length > 0 ? perchéResta(perVendere, problemi) : '';
+    if (problemi.length > 0) perVendere = [...perVendere, ...problemi.map(fraseDelProblema)];
     if (perVendere.length === 0) {
       let pubblica = admin
         .from('products')

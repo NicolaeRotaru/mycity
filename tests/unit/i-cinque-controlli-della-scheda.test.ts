@@ -39,12 +39,30 @@ describe('① un alimento nella categoria sbagliata', () => {
     }
   });
 
-  it('fuori da una categoria di cibo è una domanda; la colpa è dell\'AD se la categoria l\'ha scelta lui', () => {
+  it('i falsi allarmi del collaudo del 10/12: colori in fondo al nome, cosmetici, attrezzi da cucina', () => {
+    for (const nome of [
+      'Maglione panna', 'Cappotto doppiopetto panna', 'Sciarpa nocciola', 'Pantalone avena', 'Felpa senape', 'Borsa cioccolato',
+      'Latte detergente viso', 'Burro di karité puro', 'Olio di mandorle dolci', 'Gelatiera', 'Yogurtiera', 'Spaghettiera',
+      'Bistecchiera in ghisa', 'Scatola per biscotti', 'Barattolo da marmellata', 'Tavolo in noce',
+    ]) {
+      expect(sembraUnAlimento(nome), nome).toBeNull();
+    }
+  });
+
+  it('una confezione con dentro cibo è cibo; le parole in cima che non contano si saltano', () => {
+    expect(sembraUnAlimento('Box degustazione formaggi')).toBe('formaggi');
+    expect(sembraUnAlimento('Cesto natalizio con panettone')).toBe('panettone');
+    expect(sembraUnAlimento('Bomboniera con confetti alla mandorla')).toBe('confetti');
+    expect(sembraUnAlimento('Vasetto di miele millefiori')).toBe('miele');
+    expect(sembraUnAlimento('Il nuovo pane di segale')).toBe('pane');
+    expect(sembraUnAlimento("L'olio extravergine del frantoio")).toBe('olio extravergine');
+  });
+
+  it('fuori da una categoria di cibo è sempre una domanda per il negozio, mai un blocco', () => {
     const prodotto = { id: 'p', name: 'Gutturnio frizzante', category_id: 'cat-casa' };
     expect(controllaNelNegozio({ prodotto, alimento: false })).toEqual([
       expect.objectContaining({ regola: 'categoria', trovato: 'gutturnio', colpa: 'negozio' }),
     ]);
-    expect(controllaNelNegozio({ prodotto, alimento: false, categoriaDellAd: true })[0].colpa).toBe('ad');
   });
 
   it('dentro una categoria di cibo, senza categoria, o per un servizio non si guarda', () => {
@@ -98,6 +116,27 @@ describe('② un allergene evidente che manca fra quelli scritti dal negozio', (
     expect(kefir('latte', {}, 'Besciamella con noce moscata')).toEqual([]);
   });
 
+  it('i consigli d\'uso non dicono di cosa è fatto: «ideale per panini», «perfetto con la piadina» (collaudo del 10/12)', () => {
+    const provolone = (description: string) =>
+      controllaNelNegozio({
+        prodotto: { id: 'p', name: 'Provolone dolce', description, category_id: 'cat-formaggi', attributes: { allergeni: 'latte' } },
+        alimento: true,
+      }).map((p) => p.trovato);
+    expect(provolone('Stagionato tre mesi, ideale per panini e taglieri.')).toEqual([]);
+    expect(provolone('Perfetto con la piadina calda. Da gustare con un bicchiere di vino.')).toEqual([]);
+    // Un ingrediente vero, invece, conta ancora.
+    expect(provolone('Provolone con pezzi di noci.')).toEqual(['noci']);
+  });
+
+  it('i vini col nome del vitigno o della zona portano i solfiti; la grappa no; il vitello tonnato porta il pesce', () => {
+    const famiglie = (name: string, allergeni = 'latte') =>
+      controllaNelNegozio({ prodotto: { id: 'p', name, category_id: 'c', attributes: { allergeni } }, alimento: true }).map((p) => p.trovato);
+    expect(famiglie('Barolo DOCG 2019')).toEqual(['barolo']);
+    expect(famiglie('Franciacorta brut')).toEqual(['franciacorta']);
+    expect(famiglie('Grappa di Gutturnio')).toEqual([]);
+    expect(famiglie('Vitello tonnato', 'uova')).toEqual(['tonnato']);
+  });
+
   it('il vino porta i solfiti', () => {
     expect(kefir('Nessuno dei 14 allergeni', {}, 'Gutturnio frizzante').map((p) => p.dettaglio)).toEqual([
       "di solito contiene solfiti, e fra gli allergeni scritti non c'è: va controllato",
@@ -148,19 +187,31 @@ describe('④ un prezzo fuori scala nel negozio', () => {
     controllaNelNegozio({ prodotto: { id: 'p', name: 'Tagliere grande', category_id: 'cat-casa', price, unit: 'pezzo', ...extra }, alimento: false, altri: lista })
       .filter((p) => p.regola === 'prezzo');
 
-  it('cinque volte sopra o sotto la mediana dei simili è una domanda; dentro la scala no', () => {
-    expect(prezzo(200)[0]).toMatchObject({ trovato: '200,00 €', colpa: 'negozio' });
-    expect(prezzo(200)[0].dettaglio).toContain('costano intorno a 22,00 €');
-    expect(prezzo(3)).toHaveLength(1);
-    expect(prezzo(109)).toEqual([]);
-    expect(prezzo(4.5)).toEqual([]);
+  it('dieci volte sopra o sotto la mediana dei simili è una domanda; dentro la scala no', () => {
+    expect(prezzo(220)[0]).toMatchObject({ trovato: '220,00 €', colpa: 'negozio' });
+    expect(prezzo(220)[0].dettaglio).toContain('costano intorno a 22,00 €');
+    expect(prezzo(2.2)).toHaveLength(1);
+    expect(prezzo(219)).toEqual([]);
+    expect(prezzo(2.3)).toEqual([]);
+  });
+
+  it('simili vuol dire con la stessa parola di testa: il mestolo non si confronta con le pentole', () => {
+    const casalinghi = [
+      { id: 'a', name: 'Pentola in acciaio 24 cm', category_id: 'cat-casa', price: 45, unit: 'pezzo' },
+      { id: 'b', name: 'Pentola a pressione', category_id: 'cat-casa', price: 60, unit: 'pezzo' },
+      { id: 'c', name: 'Pentole antiaderenti, set da 3', category_id: 'cat-casa', price: 80, unit: 'pezzo' },
+    ];
+    const mestolo = { id: 'p', name: 'Mestolo in legno', category_id: 'cat-casa', price: 4.5, unit: 'pezzo' };
+    expect(controllaNelNegozio({ prodotto: mestolo, alimento: false, altri: casalinghi }).filter((p) => p.regola === 'prezzo')).toEqual([]);
+    const pentola = { ...mestolo, name: 'Pentola piccola', price: 4.5 };
+    expect(controllaNelNegozio({ prodotto: pentola, alimento: false, altri: casalinghi }).filter((p) => p.regola === 'prezzo')).toHaveLength(1);
   });
 
   it('altra unità, altra sottocategoria, meno di tre simili, o il prodotto stesso: niente confronto', () => {
-    expect(prezzo(200, { unit: 'kg' })).toEqual([]);
-    expect(prezzo(200, { category_id: 'cat-altro' })).toEqual([]);
-    expect(prezzo(200, {}, altri.slice(0, 2))).toEqual([]);
-    expect(prezzo(200, {}, [...altri.slice(0, 2), { id: 'p', name: 'Tagliere grande', category_id: 'cat-casa', price: 21, unit: 'pezzo' }])).toEqual([]);
+    expect(prezzo(300, { unit: 'kg' })).toEqual([]);
+    expect(prezzo(300, { category_id: 'cat-altro' })).toEqual([]);
+    expect(prezzo(300, {}, altri.slice(0, 2))).toEqual([]);
+    expect(prezzo(300, {}, [...altri.slice(0, 2), { id: 'p', name: 'Tagliere grande', category_id: 'cat-casa', price: 21, unit: 'pezzo' }])).toEqual([]);
   });
 });
 
@@ -173,6 +224,11 @@ describe('⑤ un doppione nel negozio', () => {
     expect(p).toMatchObject({ campo: 'nome', colpa: 'negozio' });
     expect(p.dettaglio).toBe("nel negozio c'è già un prodotto con questo nome (in vendita): forse è lo stesso");
     expect(doppione('Torta della Nonna', [{ id: 'x', name: 'Torta della nonna', status: 'sold_out' }])[0].dettaglio).toContain('(esaurito)');
+    expect(doppione('Torta della Nonna', [{ id: 'x', name: 'Torta della nonna', status: 'sold' }])[0].dettaglio).toContain('(venduto)');
+  });
+
+  it('una bozza non è un doppione: «Elimina» nel pannello mette in bozza, e il panettone dell\'anno scorso aspetta lì', () => {
+    expect(doppione('Panettone classico', [{ id: 'x', name: 'Panettone classico', status: 'draft' }])).toEqual([]);
   });
 
   it('nomi diversi, o il prodotto stesso, non sono doppioni', () => {
@@ -193,6 +249,18 @@ describe('i falsi allarmi dei due collaudi del 9/12 sera non scattano più', () 
       ['Pecorino stagionato, un formaggio deciso', true, ['Pecorino']],
     ];
     for (const [testo, alimento, negozio] of normali) expect(parole(testo, alimento, negozio), testo).toEqual([]);
+  });
+
+  it('le varianti trovate dal collaudo del 10/12: parole in mezzo, colori senza «color», materiali', () => {
+    for (const testo of [
+      'Pistola professionale per silicone', 'Pistola in metallo per cartucce di silicone', 'Borsa in pelle tabacco',
+      'Giacca tabacco', 'Bottoni in imitazione corno', 'Erbe medicinali in vaso', 'Fucile affilacoltelli in acciaio',
+    ]) {
+      expect(parole(testo), testo).toEqual([]);
+    }
+    // «Uovo di Pasqua» scritto dall'AD non è un allergene inventato.
+    expect(parole('Uovo di Pasqua al cioccolato fondente', true)).toEqual([]);
+    expect(parole('Con uova fresche di giornata', true)).toEqual(['allergeni:uova']);
   });
 
   it('le cose vere restano ferme', () => {
@@ -235,9 +303,12 @@ describe('il modulo «Manda le foto» e le regole dell\'AD (secondo collaudo del
   it('i pezzi si devono scrivere, in cifre, da 1 a 10.000', () => {
     expect(FotoDelNegozio.safeParse({ ...base, pezzi: '4' })).toMatchObject({ success: true, data: { pezzi: 4 } });
     expect(FotoDelNegozio.safeParse({ ...base, pezzi: '10000' }).success).toBe(true);
-    for (const pezzi of [undefined, '', 'tre', '0', '-2', '10001', '1,5']) {
+    for (const pezzi of [undefined, '', 'tre', '0', '-2', '10001', '1,5', '20.000']) {
       expect(FotoDelNegozio.safeParse({ ...base, pezzi }).success, String(pezzi)).toBe(false);
     }
+    // «1.000» e «1,000» sono mille, non uno (collaudo del 10/12).
+    expect(FotoDelNegozio.safeParse({ ...base, pezzi: '1.000' })).toMatchObject({ success: true, data: { pezzi: 1000 } });
+    expect(FotoDelNegozio.safeParse({ ...base, pezzi: '1,000' })).toMatchObject({ success: true, data: { pezzi: 1000 } });
   });
 
   it('le regole dell\'AD non ammettono diciture viste in foto, e non dicono più che pubblica il negozio', () => {

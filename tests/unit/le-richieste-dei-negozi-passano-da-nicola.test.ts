@@ -1231,4 +1231,64 @@ describe('10/12 · il controllo della scheda nelle richieste dei negozi', () => 
     stato.tabelle.richieste_negozi = [richiesta()];
     expect((await dallAd(PROPOSTA)).status).toBe(200);
   });
+
+  // Le prove che il collaudo del 10/12 ha chiesto: le mutazioni P1, P2, P4, P9, P10 e P14 passavano senza che una
+  // prova se ne accorgesse.
+  it('una parola del negozio che non si vende ferma il lavoro che mette il prodotto in vendita', async () => {
+    Object.assign(laFocaccia(), { status: 'draft', name: 'Tabacco da pipa artigianale' });
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { status: 'available' } }] });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toMatch(/tabacco/);
+  });
+
+  it('la stessa parola del negozio non ferma un cambio di prezzo, se il prodotto resta in bozza', async () => {
+    Object.assign(laFocaccia(), { status: 'draft', name: 'Tabacco da pipa artigianale' });
+    stato.tabelle.richieste_negozi = [richiesta()];
+    expect((await dallAd(PROPOSTA)).status).toBe(200);
+  });
+
+  it('una parola che il negozio ha chiesto lui, su un prodotto che resta in bozza, non ferma il lavoro', async () => {
+    Object.assign(laFocaccia(), { status: 'draft' });
+    stato.tabelle.richieste_negozi = [richiesta({ testo: 'Nella descrizione scrivi che in negozio abbiamo anche i sigari toscani' })];
+    const descrizione = "Focaccia all'olio, morbida dentro. In negozio trovi anche i sigari toscani.";
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { description: descrizione } }] });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+  });
+
+  it('un alimento con un allergene evidente che manca non va in vendita da una richiesta', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { status: 'draft', name: 'Focaccia al formaggio', category_id: 'cat-pane', attributes: DICH });
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { status: 'available' } }] });
+    expect(r.status).toBe(400);
+    expect(r.corpo.error?.message).toContain('di solito contiene latte');
+  });
+
+  it('lo stesso alimento, se resta in bozza, accetta un cambio di prezzo', async () => {
+    conAlberi();
+    Object.assign(laFocaccia(), { status: 'draft', name: 'Focaccia al formaggio', category_id: 'cat-pane', attributes: DICH });
+    stato.tabelle.richieste_negozi = [richiesta()];
+    expect((await dallAd(PROPOSTA)).status, 'bozza').toBe(200);
+  });
+
+  it('un prodotto con le varianti non ha bisogno dei pezzi per andare in vendita', async () => {
+    Object.assign(laFocaccia(), { status: 'draft', stock: 0, has_variants: true, name: 'Tagliere di noce' });
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { status: 'available' } }] });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+  });
+
+  it('un prodotto già in vendita ed esaurito accetta un cambio di prezzo', async () => {
+    Object.assign(laFocaccia(), { status: 'available', stock: 0 });
+    stato.tabelle.richieste_negozi = [richiesta()];
+    expect((await dallAd(PROPOSTA)).status).toBe(200);
+  });
+
+  it('lo zafferano a 5 centesimi al grammo non è un errore di battitura', async () => {
+    Object.assign(laFocaccia(), { name: 'Zafferano in pistilli', unit: 'g', price: 0.06 });
+    stato.tabelle.richieste_negozi = [richiesta()];
+    const r = await dallAd({ ...PROPOSTA, prodotti: [{ product_id: FOCACCIA, cambia: { price: 0.05 } }] });
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+  });
 });

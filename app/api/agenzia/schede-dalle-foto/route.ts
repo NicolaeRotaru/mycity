@@ -6,7 +6,7 @@ import { portaColSegreto } from '@/lib/api/porta-col-segreto';
 import { logger } from '@/lib/logger';
 import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
 import { fotoDelProdotto } from '@/lib/products/schede-dalle-foto-server';
-import { controllaLaScheda, controllaNelNegozio, fraseDelProblema, testiDelProdotto } from '@/lib/products/controllo-della-scheda';
+import { controllaLaScheda, fraseDelProblema, testiDelProdotto } from '@/lib/products/controllo-della-scheda';
 import { categoriaAlimentare } from '@/lib/products/prontoPerLaVendita';
 import { findLabelForKey } from '@/lib/category-attributes';
 import type { CategoryRow } from '@/lib/products/aiPatch';
@@ -207,7 +207,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   // un allergene, un contatto o un prodotto vietato torna all'AD, che lo riscrive prima che arrivi a Nicola. Le
   // parole del negozio (il suo nome breve, i suoi campi) restano sue: una sua promessa non è colpa dell'AD.
   const [{ data: prodottoLetto, error: erroreProdotto }, { data: schedaLetta, error: erroreScheda }] = await Promise.all([
-    admin.from('products').select('name, description, tags, attributes, tipo').eq('id', product_id).maybeSingle(),
+    admin.from('products').select('name, description, tags, attributes').eq('id', product_id).maybeSingle(),
     admin.from('schede_dalle_foto').select('bozza_iniziale').eq('product_id', product_id).maybeSingle(),
   ]);
   if (erroreProdotto || erroreScheda) {
@@ -220,10 +220,7 @@ export async function POST(req: Request): Promise<NextResponse> {
     });
     return ApiErrors.unavailable('Riprova fra poco.');
   }
-  const delNegozio = prodottoLetto as
-    | { name?: string | null; description?: string | null; tags?: unknown; attributes?: unknown; tipo?: string | null }
-    | null;
-  const alimento = categoriaAlimentare(elenco as unknown as CategoryRow[], categoriaScelta);
+  const delNegozio = prodottoLetto as { name?: string | null; description?: string | null; tags?: unknown; attributes?: unknown } | null;
   const bozza = (schedaLetta as { bozza_iniziale?: { name?: string | null } | null } | null)?.bozza_iniziale;
   const problemi = controllaLaScheda({
     testi: testiDelProdotto({
@@ -238,17 +235,8 @@ export async function POST(req: Request): Promise<NextResponse> {
       ...(Array.isArray(delNegozio?.tags) ? (delNegozio.tags as unknown[]).map(String) : []),
       ...Object.values((delNegozio?.attributes as Record<string, unknown> | null) ?? {}).map(String),
     ],
-    alimento,
+    alimento: categoriaAlimentare(elenco as unknown as CategoryRow[], categoriaScelta),
   }).filter((p) => p.colpa === 'ad');
-  // Un alimento nella categoria che l'AD ha scelto e che non è di cibo (10/12): allergeni e ingredienti non verrebbero
-  // chiesti. La categoria l'ha scelta l'AD, quindi torna a lui. Gli altri controlli del negozio li fa l'«Approva».
-  problemi.push(
-    ...controllaNelNegozio({
-      prodotto: { id: product_id, name: proposta.name, category_id: categoriaScelta, tipo: delNegozio?.tipo ?? null },
-      alimento,
-      categoriaDellAd: true,
-    }).filter((p) => p.regola === 'categoria'),
-  );
   if (problemi.length > 0) {
     return ApiErrors.invalidRequest(
       `Il controllo della scheda l'ha fermata: ${problemi.map(fraseDelProblema).join('; ')}. Riscrivi quei campi e rimandala.`,

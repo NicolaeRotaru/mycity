@@ -1,4 +1,7 @@
 import { attributoSpuntato } from '@/lib/category-attributes';
+import { PEZZI_MASSIMI } from '@/lib/products/pezzi-massimi';
+
+export { PEZZI_MASSIMI };
 
 /**
  * IL CONTROLLO DELLA SCHEDA — 9/12/2026 sera. Nicola: «il controllo deve essere su tutto del singolo prodotto».
@@ -69,7 +72,7 @@ export type TestoDaControllare = {
 
 export const PERCHE: Record<RegolaDelControllo, string> = {
   vietato:
-    'è una parola che fa guardare il prodotto a una persona di MyCity prima della vendita (armi, farmaci, tabacco, droghe, falsi, articoli per adulti non si vendono)',
+    'su MyCity non si vendono armi, farmaci, tabacco, droghe, falsi e articoli per adulti, quindi il prodotto non va in vendita da solo',
   contatti: 'i contatti fuori da MyCity non vanno nella scheda: il cliente compra e scrive dal sito',
   promessa: "è una promessa che l'AD non può controllare: la può scrivere solo il negozio",
   allergeni: 'allergeni e ingredienti li scrive solo il negozio, perché sono una sua dichiarazione',
@@ -100,20 +103,27 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 type Eccezione = { prima?: RegExp; dopo?: RegExp };
 const ECCEZIONI: Readonly<Record<string, Eccezione>> = Object.freeze({
+  // Anche con qualche parola in mezzo: «Pistola professionale per silicone», «Pistola in metallo per cartucce di
+  // silicone» (collaudo del 10/12).
   'pistol*': {
-    dopo: /^\s+(per|da|a|ad|termica|termiche|sparapunti|sparachiodi|incollatrice|graffatrice|silicone|colla|lavaggio|spruzzo|aria|soffiante|giocattolo|verniciatura)\b/,
+    dopo: /^\s+(per|da|a|ad|termica|termiche|sparapunti|sparachiodi|incollatrice|graffatrice|silicone|colla|lavaggio|spruzzo|aria|soffiante|giocattolo|verniciatura)\b|^(\s+[a-z]+){1,4}\s+(per|da|di)\s+(cartucc[a-z]*\s+(di\s+)?)?(silicone|silicon[a-z]*|sigillant[a-z]*|colla|vernic[a-z]*|pittura|schiuma|aria|acqua|lavaggio|grasso|rivetti|chiodi|punti)\b/,
   },
+  'fucil*': { dopo: /^\s+(affila[a-z]*|per affilare|da cucina|da macellaio)\b/ },
   'farmac*': { prima: /(porta|portapillole|borsa|borsello|astuccio|scatola|scatolina|contenitore|organizer|armadietto)\s*(per\s+(i\s+)?|dei\s+|da\s+)?$/ },
   'medicinal*': {
-    prima: /(porta|astuccio|scatola|contenitore|organizer|armadietto)\s*(per\s+(i\s+)?|dei\s+|da\s+)?$/,
-    dopo: /^\s+(da giardino|aromatic)/,
+    prima: /(porta|astuccio|scatola|contenitore|organizer|armadietto|erbe|erba|piante|pianta|piantine)\s*(per\s+(i\s+)?|dei\s+|da\s+)?$/,
+    dopo: /^\s+(da giardino|aromatic|in vaso)/,
   },
   'sigarett*': { prima: /((^|\s)a|pantalon[ei]|jeans|gonna|taglio|modello|linea)\s*$/ },
   // «sigar*» trova anche «sigaretta»: le stesse scuse del pantalone a sigaretta.
   'sigar*': { prima: /((^|\s)a|pantalon[ei]|jeans|gonna|taglio|modello|linea)\s*$/ },
-  'tabacc*': { prima: /(color|colore|colori|tinta|tonalita|marrone)\s*$/, dopo: /^\s+(scuro|chiaro)\b/ },
+  // Il colore anche senza «color»: «Borsa in pelle tabacco», «Giacca tabacco» (collaudo del 10/12).
+  'tabacc*': {
+    prima: /(color|colore|colori|tinta|tonalita|marrone|pelle|camoscio|cuoio|scamosciat[a-z]*|velluto|suede|giacca|giubbotto|cappotto|borsa|borsetta|zaino|cintura|scarpe|scarpa|stivali|stivaletti|mocassini|sneakers|portafoglio|pantalon[ei]|maglion[ei]|divano|poltrona)\s*$/,
+    dopo: /^\s+(scuro|chiaro)\b/,
+  },
   'replica': { prima: /(modellino|modello)\s*$/, dopo: /^\s+in scala\b/ },
-  'imitazion*': { dopo: /^\s+(pelle|legno|marmo|pietra|cuoio)\b/ },
+  'imitazion*': { dopo: /^\s+(pelle|legno|marmo|pietra|cuoio|corno|osso|madreperla|tartaruga|pelliccia|coccodrillo|rettile|pitone|perla|perle)\b/ },
   'ecologic*': { prima: /(pelle|ecopelle|similpelle|pelliccia|cuoio)\s*$/ },
   'previen*': {
     dopo: /^\s+(la |il |lo |l'|i |le |gli )?(corrosione|ruggine|graffi|macchie|pieghe|cattivi odori|odori|muffa|calcare|umidita|scivolamenti|furti|ammaccature|urti)\b/,
@@ -246,7 +256,7 @@ export const FAMIGLIE_DI_ALLERGENI: readonly Famiglia[] = Object.freeze([
   { nome: 'arachidi', parole: ['arachid*', 'noccioline'] },
   {
     nome: 'pesce',
-    parole: ['pesce', 'pesci', 'acciug*', 'alici', 'tonno', 'salmone', 'baccala', 'merluzzo', 'sgombro', 'sardin*'],
+    parole: ['pesce', 'pesci', 'acciug*', 'alici', 'tonno', 'tonnat*', 'salmone', 'baccala', 'merluzzo', 'sgombro', 'sardin*'],
   },
   { nome: 'crostacei', parole: ['crostacei', 'gamber*', 'scampi', 'aragost*', 'granchi*'] },
   { nome: 'molluschi', parole: ['mollusch*', 'cozze', 'vongole', 'calamar*', 'polpo', 'polpi', 'seppi*', 'ostrich*'] },
@@ -258,8 +268,13 @@ export const FAMIGLIE_DI_ALLERGENI: readonly Famiglia[] = Object.freeze([
     parole: [
       'solfiti', 'anidride solforosa', 'vino', 'vini', 'spumante', 'prosecco', 'champagne', 'gutturnio', 'ortrugo',
       'malvasia', 'lambrusco', 'bonarda', 'barbera', 'chianti', 'monterosso val d\'arda', 'frutta secca solforata',
+      // I vini col nome del vitigno o della zona (collaudo del 10/12: Barolo e Franciacorta passavano).
+      'barolo', 'barbaresco', 'nebbiolo', 'franciacorta', 'chardonnay', 'pinot', 'sauvignon', 'merlot', 'cabernet',
+      'sangiovese', 'brunello', 'amarone', 'valpolicella', 'montepulciano', 'primitivo', 'vermentino', 'trebbiano',
+      'verdicchio', 'nero d\'avola', 'ribolla', 'gewurztraminer', 'traminer', 'dolcetto', 'grignolino', 'refosco',
     ],
-    non: /aceto di vino/g,
+    // La grappa si fa col vino, ma distillata non porta solfiti: «Grappa di Gutturnio» (collaudo del 10/12).
+    non: /aceto di vino|grappa\s+(di\s+|del\s+|da\s+)?[a-z']+/g,
   },
   { nome: 'lupini', parole: ['lupini', 'lupino'] },
 ]);
@@ -357,8 +372,11 @@ export function controllaLaScheda(opts: {
       if (trovato && !trovaVoce(delNegozio, voce)) aggiungi({ campo, regola: 'promessa', trovato: mostra(trovato), colpa: 'ad' });
     }
     if (opts.alimento) {
+      // I modi di dire che non portano l'allergene non sono un'invenzione dell'AD: «Uovo di Pasqua», «burro di cacao»,
+      // «noce moscata» (collaudo del 10/12).
+      const senzaModiDiDire = FAMIGLIE_DI_ALLERGENI.reduce((testo, f) => (f.non ? testo.replace(f.non, ' ') : testo), t);
       for (const voce of ALLERGENI) {
-        const trovato = trovaVoce(t, voce);
+        const trovato = trovaVoce(senzaModiDiDire, voce);
         if (!trovato || trovaVoce(delNegozio, voce)) continue;
         // «Formaggio» per il pecorino che il negozio ha scritto: la famiglia del latte l'ha già detta lui. Vale solo per
         // le parole che dicono il tipo di prodotto, non per un ingrediente: «frumento» per il «pane» resta un'invenzione.
@@ -386,8 +404,6 @@ export function controllaLaScheda(opts: {
   return problemi;
 }
 
-/** Oltre questo numero di pezzi è quasi sempre un errore: lo stesso tetto del modulo «Manda le foto». */
-export const PEZZI_MASSIMI = 10_000;
 
 // ─── I controlli del prodotto nel suo negozio (10/12, Nicola: «fai le prime 5») ───────────────────────────────────
 //
@@ -410,50 +426,106 @@ const PAROLE_DEL_CIBO: readonly string[] = Object.freeze([
     'caffe macinato', 'budino', 'budini', 'pasticcin*', 'cannoli', 'bigne', 'zuppa', 'minestr*', 'insalat*',
     'polenta', 'salsicc*', 'carne', 'bistecc*', 'pollo', 'formaggio', 'pasta', 'dolci', 'dolce tipico', 'merenda',
     'snack', 'succo', 'succhi', 'sciroppo', 'aceto balsamico', 'amaretti', 'cantucci', 'panforte', 'strudel',
+    // Trovati mancanti dal collaudo del 10/12.
+    'confetti', 'colomba pasquale', 'propoli', 'bresaola', 'robiola', 'fontina', 'lardo', 'speck', 'strolghino',
+    'arancin*', 'tigell*', 'crescentin*', 'chisolin*', 'castagnaccio',
   ]),
 ]);
 
-/** Il nome comincia con un oggetto: «Tagliere per il pane», «Candela al profumo di vaniglia», «Corso di pasta fresca». */
+/**
+ * Il nome comincia con un oggetto o con un servizio: «Tagliere per il pane», «Candela al profumo di vaniglia», «Corso
+ * di pasta fresca». Allora non è un alimento, qualunque parola venga dopo.
+ */
 const NON_CIBO_IN_TESTA = new Set([
   'tagliere', 'taglieri', 'coltello', 'coltelli', 'stampo', 'stampi', 'teglia', 'teglie', 'piatto', 'piatti',
-  'alzata', 'alzatina', 'contenitore', 'contenitori', 'scatola', 'scatole', 'libro', 'libri', 'ricettario',
-  'candela', 'candele', 'sapone', 'saponi', 'profumo', 'profumatore', 'diffusore', 'tazza', 'tazze', 'tazzina',
+  'alzata', 'alzatina', 'contenitore', 'contenitori', 'libro', 'libri', 'ricettario',
+  'candela', 'candele', 'sapone', 'saponi', 'saponetta', 'profumo', 'profumatore', 'diffusore', 'tazza', 'tazze', 'tazzina',
   'tazzine', 'bicchiere', 'bicchieri', 'calice', 'calici', 'grattugia', 'formaggiera', 'portatorte', 'tovaglia',
   'tovaglie', 'tovaglioli', 'grembiule', 'calamita', 'magnete', 'cuscino', 'peluche', 'gioco', 'giocattolo',
-  'puzzle', 'quadro', 'stampa', 'poster', 'cartolina', 'sacchetto', 'sacchetti', 'borsa', 'shopper', 'macchina',
+  'puzzle', 'quadro', 'stampa', 'poster', 'cartolina', 'borsa', 'shopper', 'macchina',
   'moka', 'caffettiera', 'bollitore', 'frullatore', 'impastatrice', 'forno', 'fornetto', 'apribottiglie',
-  'cavatappi', 'decanter', 'vaso', 'ciotola', 'ciotole', 'insalatiera', 'vassoio', 'barattolo vuoto', 'etichette',
+  'cavatappi', 'decanter', 'vaso', 'ciotola', 'ciotole', 'insalatiera', 'etichette',
   'adesivo', 'adesivi', 't-shirt', 'maglietta', 'felpa', 'shampoo', 'balsamo', 'lozione', 'scrub', 'maschera',
   'corso', 'corsi', 'laboratorio', 'lezione', 'lezioni', 'workshop', 'degustazione', 'buono', 'gift',
-  'abbonamento', 'servizio', 'cesta vuota', 'pinza', 'pinze', 'mestolo', 'frusta', 'setaccio', 'mattarello',
-  'spremiagrumi', 'pentola', 'padella', 'tegame', 'casseruola', 'portapane', 'cestino', 'tostapane', 'portauova',
+  'abbonamento', 'servizio', 'pinza', 'pinze', 'mestolo', 'frusta', 'setaccio', 'mattarello',
+  'spremiagrumi', 'pentola', 'padella', 'tegame', 'casseruola', 'portapane', 'tostapane', 'portauova',
 ]);
 
-/** Davanti alla parola del cibo: «coltello DA pane», «porta formaggi», «al profumo di», «biscotti AL burro». */
-const PRIMA_DEL_CIBO_CHE_NON_E_CIBO =
-  /(^|\s)(per|da|porta|a forma di|al profumo di|profumo di|aroma di|al gusto di|fantasia|motivo|stampa|al|alla|allo|ai|alle|agli|all'|con|in|legno|color|colore|tinta|finitura|essenza|effetto)\s*(il |la |lo |i |le |gli |l'|un |una |di |del |della |dei |delle )?$/;
+/**
+ * Il nome comincia con una confezione: «Box di formaggi», «Cesto natalizio con panettone», «Scatola per biscotti».
+ * Dentro può esserci cibo, o no: decide la parola dopo, a meno che non dica a cosa serve la confezione («per», «da»).
+ */
+const CONTENITORI = new Set([
+  'box', 'cesto', 'cesta', 'cestino', 'cestini', 'confezione', 'confezioni', 'scatola', 'scatole', 'scatolina',
+  'vasetto', 'vasetti', 'barattolo', 'barattoli', 'bottiglia', 'bottiglie', 'sacchetto', 'sacchetti', 'sacchettino',
+  'pacco', 'pacchetto', 'kit', 'selezione', 'assortimento', 'vassoio', 'tris', 'bomboniera', 'bomboniere',
+]);
+
+/** Le parole in cima al nome che non dicono ancora cos'è: articoli, numeri e quantità, aggettivi di testa. */
+const TESTA_DA_SALTARE =
+  /^(il|lo|la|i|gli|le|l'|un|uno|una|un'|nuov[oaie]|mini|maxi|super|gran|grande|piccol[oaie]|antic[oaie]|antichi|ver[oaie]|tipic[oaie]|tipici|tradizional[ei]|classic[oaie]|classici|fresc[oaie]|freschi|artigianal[ei]|\d+([.,]\d+)?|kg|g|gr|grammi|etto|etti|l|lt|litri|ml|cl|pz|pezzi|x)$/;
+
+/** Il nome senza le parole di testa che non contano: «Il nuovo pane di segale» → «pane di segale». */
+function dallaParolaDiTesta(t: string): string {
+  const parole = t.split(/[\s,]+/).filter(Boolean);
+  while (parole.length > 1 && TESTA_DA_SALTARE.test(parole[0])) parole.shift();
+  // «L'olio», «un'arancia»: l'articolo attaccato.
+  if (parole.length > 0) parole[0] = parole[0].replace(/^(l|un|dell|all)'/, '');
+  return parole.join(' ');
+}
+
+/**
+ * Davanti alla parola del cibo, in un nome che non comincia con una confezione: conta solo se è la prima parola o se
+ * viene dopo un «di» («Crema di nocciole»). Una parola del cibo in mezzo o in fondo è quasi sempre un colore, un
+ * profumo o un uso: «Maglione panna», «Sapone al latte», «Coltello da pane» (collaudo del 10/12: 20 falsi allarmi su
+ * 107 prodotti che non erano cibo, con la regola di prima). Senza lookbehind: il lookahead dice quali parole tenere.
+ */
+const PRIMA_DEL_CIBO_CHE_NON_E_CIBO = /(^|\s)(?!(di|d'|del|dello|della|dei|degli|delle)\s*$)[a-z0-9'-]+\s*$/;
+
+/** Davanti alla parola del cibo, in una confezione: «Scatola PER biscotti», «Barattolo DA marmellata». */
+const PRIMA_DEL_CIBO_NELLA_CONFEZIONE = /(^|\s)(per|da|porta|a forma di)\s*(il |la |lo |i |le |gli |l'|un |una )?$/;
 
 /** Dopo la parola del cibo: «pasta modellabile», «torta di pannolini», «noce moscata» (che resta una spezia). */
 const DOPO_IL_CIBO_CHE_NON_E_CIBO =
   /^\s+(modellabil\w*|da modellare|di sale|polimeric\w*|abrasiv\w*|termic\w*|di pannolini|di asciugamani|di calzini)\b/;
 
+/** Un nome da cosmetico, anche se comincia con un alimento: «Latte detergente», «Burro di karité», «Olio di mandorle dolci». */
+const COSMETICO =
+  /(^|\s)(detergent[a-z]*|struccant[a-z]*|idratant[a-z]*|emollient[a-z]*|lenitiv[a-z]*|corpo|viso|mani|piedi|capelli|labbra|karite|solar[ei]|abbronzant[a-z]*|doposole|massaggio|cosmetic[a-z]*|bagnoschiuma|docciaschiuma|deodorant[a-z]*|mandorle dolci|olio essenziale|oli essenziali|per il bagno|sali da bagno|bava di lumaca)(\s|$)/;
+
+/** «Gelatiera», «yogurtiera», «bistecchiera»: l'attrezzo, non il cibo. */
+const ATTREZZO = /ier[ae]$/;
+
 /** La parola che fa sembrare il nome un alimento, o null. */
 export function sembraUnAlimento(nome: string): string | null {
-  const t = normalizza(nome);
-  const testa = t.split(/[\s,]+/)[0] ?? '';
+  const intero = normalizza(nome);
+  if (COSMETICO.test(intero)) return null;
+  const t = dallaParolaDiTesta(intero);
+  const testa = t.split(' ')[0] ?? '';
   if (NON_CIBO_IN_TESTA.has(testa) || NON_CIBO_IN_TESTA.has(t.split(' ').slice(0, 2).join(' '))) return null;
+  const prima = CONTENITORI.has(testa) ? PRIMA_DEL_CIBO_NELLA_CONFEZIONE : PRIMA_DEL_CIBO_CHE_NON_E_CIBO;
   // Fra le parole trovate vince la prima del nome: «Pane di segale» è pane.
-  let prima: { parola: string; dove: number } | null = null;
+  let trovata: { parola: string; dove: number } | null = null;
   for (const parola of PAROLE_DEL_CIBO) {
-    const trovata = trovaVoce(t, parola, { prima: PRIMA_DEL_CIBO_CHE_NON_E_CIBO, dopo: DOPO_IL_CIBO_CHE_NON_E_CIBO });
-    const dove = trovata ? t.indexOf(trovata) : -1;
-    if (trovata && (!prima || dove < prima.dove)) prima = { parola: trovata, dove };
+    const presa = trovaVoce(t, parola, { prima, dopo: DOPO_IL_CIBO_CHE_NON_E_CIBO });
+    if (!presa || ATTREZZO.test(presa)) continue;
+    const dove = t.indexOf(presa);
+    if (!trovata || dove < trovata.dove) trovata = { parola: presa, dove };
   }
-  return prima?.parola ?? null;
+  return trovata?.parola ?? null;
 }
 
 /** Il nome per confrontare due prodotti: senza accenti, senza punteggiatura, spazi singoli. */
 const nomeDaConfrontare = (nome: string) => normalizza(nome).replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * La radice della parola di testa, per dire se due prodotti sono simili: «Torta della nonna» e «Torte al cioccolato»
+ * sono tutte e due «tort», «Trapano» e «Scala» no (collaudo del 10/12).
+ */
+function radiceDiTesta(nome: string): string {
+  const testa = dallaParolaDiTesta(nomeDaConfrontare(nome)).split(' ')[0] ?? '';
+  return testa.length > 3 ? testa.replace(/[aeiou]$/, '') : testa;
+}
 
 export type AltroProdottoDelNegozio = {
   id: string;
@@ -471,10 +543,27 @@ function mediana(valori: number[]): number {
   return ordinati.length % 2 ? ordinati[mezzo] : (ordinati[mezzo - 1] + ordinati[mezzo]) / 2;
 }
 
-/** Quante volte più alto o più basso dei prodotti simili un prezzo diventa una domanda. */
-export const PREZZO_FUORI_SCALA = 5;
+/**
+ * Quante volte più alto o più basso dei prodotti simili un prezzo diventa una domanda. Una virgola sbagliata sposta il
+ * prezzo di dieci volte o più; fra prodotti simili e onesti la torta intera costa sette volte la fetta (collaudo del
+ * 10/12: a cinque volte, un prodotto onesto su quattro diventava una domanda).
+ */
+export const PREZZO_FUORI_SCALA = 10;
 /** Sotto questi prodotti simili il confronto non dice niente. */
 export const PRODOTTI_SIMILI_MINIMI = 3;
+
+/** Gli stati di un prodotto che il cliente vede, o ha visto. Una bozza no: «Elimina» nel pannello mette in bozza. */
+const STATO_DEL_GEMELLO: Readonly<Record<string, string>> = Object.freeze({
+  available: 'in vendita',
+  out_of_stock: 'esaurito',
+  sold_out: 'esaurito',
+  sold: 'venduto',
+  pending_approval: 'in attesa di approvazione',
+});
+
+/** I consigli d'uso non dicono di cosa è fatto il prodotto: «ideale per panini», «perfetto con la piadina». */
+const CONSIGLI_D_USO =
+  /(ideal[ei]|ottim[oaie]|perfett[oaie]|indicat[oaie]|consigliat[oaie]|buonissim[oaie]|squisit[oaie])\s+(per|con|da|su|sul|sulla|sui|sulle|nel|nella|nei|nelle|in|a|al|alla)\b[^.;:!?\n]*|(da (gustare|abbinare|accompagnare|servire|mangiare|spalmare|provare)|si abbina|accompagna|abbinat[oaie]|accompagnat[oaie])\b[^.;:!?\n]*/g;
 
 const euro = (n: number) => `${n.toFixed(2).replace('.', ',')} €`;
 
@@ -491,8 +580,6 @@ export function controllaNelNegozio(opts: {
   };
   /** Vero se la categoria del prodotto è di cibo (categoriaAlimentare). */
   alimento: boolean;
-  /** Vero se la categoria l'ha scelta l'AD: allora un alimento nella categoria sbagliata è colpa sua. */
-  categoriaDellAd?: boolean;
   /** Gli altri prodotti dello stesso negozio. Senza, prezzo e doppione non si guardano. */
   altri?: readonly AltroProdottoDelNegozio[];
 }): ProblemaDellaScheda[] {
@@ -502,9 +589,11 @@ export function controllaNelNegozio(opts: {
   const attributi = (prodotto.attributes && typeof prodotto.attributes === 'object' ? prodotto.attributes : {}) as Record<string, unknown>;
 
   // ① Un alimento nella categoria sbagliata: senza la categoria di cibo, allergeni e ingredienti non vengono chiesti.
+  // È sempre una domanda, anche quando la categoria l'ha scelta l'AD: alla porta un falso allarme lasciava la scheda
+  // ferma per sempre, e all'«Approva» la buttava (collaudo del 10/12). Il prodotto resta bozza, e il negozio sceglie.
   if (!opts.alimento && prodotto.category_id && prodotto.tipo !== 'servizio') {
     const parola = sembraUnAlimento(nome);
-    if (parola) problemi.push({ campo: 'categoria', regola: 'categoria', trovato: parola, colpa: opts.categoriaDellAd ? 'ad' : 'negozio' });
+    if (parola) problemi.push({ campo: 'categoria', regola: 'categoria', trovato: parola, colpa: 'negozio' });
   }
 
   // ② Un allergene evidente che manca fra quelli scritti dal negozio. Se gli allergeni sono vuoti lo dice già il
@@ -512,35 +601,48 @@ export function controllaNelNegozio(opts: {
   const dichiarati = typeof attributi.allergeni === 'string' ? normalizza(attributi.allergeni) : '';
   if (opts.alimento && dichiarati) {
     const ingredienti = typeof attributi.ingredienti === 'string' ? attributi.ingredienti : '';
-    const testo = normalizza([nome, prodotto.description ?? '', ingredienti].join(' \n '));
+    const descrizione = normalizza(prodotto.description ?? '').replace(CONSIGLI_D_USO, ' ');
+    const testo = [normalizza(nome), descrizione, normalizza(ingredienti)].join(' \n ');
     for (const famiglia of FAMIGLIE_DI_ALLERGENI) {
       if (famiglia.nome === 'glutine' && attributoSpuntato(attributi.senza_glutine)) continue;
       const parola = parolaDellaFamiglia(testo, famiglia);
       if (!parola) continue;
       // «Nessuno dei 14 allergeni» non contiene la parola di nessuna famiglia: conta come niente di dichiarato.
       if (parolaDellaFamiglia(dichiarati, { ...famiglia, senza: undefined })) continue;
+      // «uova» per le uova non ripete «di solito contiene uova»: dice solo che fra gli allergeni non c'è.
+      const stessaParola = normalizza(parola).startsWith(famiglia.nome.slice(0, 3));
       problemi.push({
         campo: 'allergeni',
         regola: 'allergene',
         trovato: parola,
         colpa: 'negozio',
-        dettaglio: `di solito contiene ${famiglia.nome}, e fra gli allergeni scritti non c'è: va controllato`,
+        dettaglio: stessaParola
+          ? `fra gli allergeni scritti non c'è ${famiglia.nome}: va controllato`
+          : `di solito contiene ${famiglia.nome}, e fra gli allergeni scritti non c'è: va controllato`,
       });
     }
   }
 
   const altri = (opts.altri ?? []).filter((a) => a.id !== prodotto.id);
 
-  // ④ Un prezzo fuori scala rispetto ai prodotti simili dello stesso negozio (stessa sottocategoria, stessa unità).
+  // ④ Un prezzo fuori scala rispetto ai prodotti simili dello stesso negozio: stessa categoria, stessa unità e stessa
+  // parola di testa. La sola categoria non basta: in «Casalinghi» stanno il mestolo e la pentola (collaudo del 10/12).
   const prezzo = prodotto.price === null || prodotto.price === undefined ? NaN : Number(prodotto.price);
-  if (prodotto.category_id && Number.isFinite(prezzo) && prezzo > 0) {
+  const radice = radiceDiTesta(nome);
+  if (prodotto.category_id && radice && Number.isFinite(prezzo) && prezzo > 0) {
     const simili = altri
-      .filter((a) => a.category_id === prodotto.category_id && (a.unit ?? 'pezzo') === (prodotto.unit ?? 'pezzo'))
+      .filter(
+        (a) =>
+          a.category_id === prodotto.category_id &&
+          (a.unit ?? 'pezzo') === (prodotto.unit ?? 'pezzo') &&
+          typeof a.name === 'string' &&
+          radiceDiTesta(a.name) === radice,
+      )
       .map((a) => Number(a.price))
       .filter((n) => Number.isFinite(n) && n > 0);
     if (simili.length >= PRODOTTI_SIMILI_MINIMI) {
       const mezzo = mediana(simili);
-      if (prezzo > mezzo * PREZZO_FUORI_SCALA || prezzo < mezzo / PREZZO_FUORI_SCALA) {
+      if (prezzo >= mezzo * PREZZO_FUORI_SCALA || prezzo <= mezzo / PREZZO_FUORI_SCALA) {
         problemi.push({
           campo: 'prezzo',
           regola: 'prezzo',
@@ -552,30 +654,40 @@ export function controllaNelNegozio(opts: {
     }
   }
 
-  // ⑤ Un doppione: lo stesso negozio ha già un prodotto con lo stesso nome.
+  // ⑤ Un doppione: lo stesso negozio ha già, in vetrina o venduto, un prodotto con lo stesso nome. Le bozze non
+  // contano: «Elimina» nel pannello mette in bozza, e il panettone dell'anno scorso non è un doppione.
   const daConfrontare = nomeDaConfrontare(nome);
   if (daConfrontare) {
-    const gemello = altri.find((a) => typeof a.name === 'string' && nomeDaConfrontare(a.name) === daConfrontare);
+    const gemello = altri.find(
+      (a) => typeof a.name === 'string' && typeof a.status === 'string' && a.status in STATO_DEL_GEMELLO && nomeDaConfrontare(a.name) === daConfrontare,
+    );
     if (gemello) {
-      const stato =
-        gemello.status === 'available'
-          ? 'in vendita'
-          : gemello.status === 'draft'
-            ? 'in bozza'
-            : gemello.status === 'out_of_stock' || gemello.status === 'sold_out'
-              ? 'esaurito'
-              : 'fra i suoi prodotti';
       problemi.push({
         campo: 'nome',
         regola: 'doppione',
         trovato: nome.trim(),
         colpa: 'negozio',
-        dettaglio: `nel negozio c'è già un prodotto con questo nome (${stato}): forse è lo stesso`,
+        dettaglio: `nel negozio c'è già un prodotto con questo nome (${STATO_DEL_GEMELLO[gemello.status as string]}): forse è lo stesso`,
       });
     }
   }
 
   return problemi;
+}
+
+/**
+ * Lo stesso problema detto al negozio, in una frase che si legge da sola: «nel nome c'è «biscotti»: sembra un
+ * alimento…», «costa 350,00 €, ma gli altri prodotti simili…». Il campo tra parentesi si leggeva come il nome della
+ * categoria (collaudo del 10/12).
+ */
+export function fraseDelProblemaPerIlNegozio(p: ProblemaDellaScheda): string {
+  const perche = p.dettaglio ?? PERCHE[p.regola];
+  if (p.regola === 'prezzo') return `costa ${p.trovato}, ma ${perche}`;
+  if (p.regola === 'doppione') return perche;
+  if (p.regola === 'numeri') return `${p.campo === 'pezzi' ? 'i pezzi sono' : 'il prezzo è'} ${p.trovato}: ${perche}`;
+  const dove: Record<string, string> = { nome: 'nel nome', descrizione: 'nella descrizione', 'parole chiave': 'nelle parole chiave' };
+  const dentro = p.regola === 'categoria' ? 'nel nome' : p.regola === 'allergene' ? 'nella scheda' : (dove[p.campo] ?? `in «${p.campo}»`);
+  return `${dentro} c'è «${p.trovato}»: ${perche}`;
 }
 
 /** «descrizione: «senza glutine» — è una promessa che l'AD non può controllare…»: una riga per Nicola o per l'AD. */

@@ -233,12 +233,15 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
               <p className="mt-1">
                 {a.controlloFerma
                   ? 'Il problema è nel testo dell\'AD: non si può approvare. Scartala, e il negozio completa la bozza lui.'
-                  : 'Il problema è in quello che ha scritto il negozio: al tuo «Approva» la scheda entra, ma il prodotto resta bozza finché il negozio non lo guarda.'}
+                  : // Domande per il negozio o parole sue: non diciamo «l'ha scritto il negozio» quando il nome è dell'AD (collaudo del 10/12).
+                    'Non ferma la scheda: al tuo «Approva» entra, ma il prodotto resta bozza, e l\'avviso dice al negozio cosa guardare.'}
               </p>
             </div>
           )}
-          {!a.nienteDaCambiare && a.controllo.length === 0 &&
+          {/* Il riquadro di cosa manca si vede anche quando il controllo ha trovato qualcosa: le due cose arrivano insieme al negozio (collaudo del 10/12). */}
+          {!a.nienteDaCambiare &&
             (a.perVendere.length === 0 ? (
+              a.controllo.length === 0 && (
               <p className="mt-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="va-in-vetrina">
                 {s.negozioInVetrina === false
                   ? 'Al tuo «Approva» il prodotto va in vendita da solo, ma il negozio non è ancora online: i clienti lo vedranno quando lo sarà. Il negozio riceve l\'avviso.'
@@ -247,6 +250,7 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
                     : // Non sappiamo se il negozio è online (la domanda al database non è riuscita): niente promesse sui clienti.
                       'Al tuo «Approva» il prodotto va in vendita da solo, e il negozio riceve l\'avviso.'}
               </p>
+              )
             ) : (
               <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="resta-bozza">
                 Al tuo «Approva» la scheda entra, ma il prodotto resta bozza: manca {a.perVendere.join(', ')}. L&apos;avviso al negozio gli
