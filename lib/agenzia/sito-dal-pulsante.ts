@@ -157,48 +157,64 @@ async function puoPremere(admin: SupabaseClient, sellerId: string): Promise<Perm
  * Guarda se la corsa «in corso» è tornata: se è pronta e regge i controlli va online; se l'AD ha sbagliato, ha
  * scritto un prezzo o un dato inventato, o non risponde da 45 minuti, la riga lo dice e il sito di prima resta.
  * Restituisce la riga aggiornata. Non lancia mai.
+ *
+ * Regola del 10/12 alle 11:57 (Nicola): una pressione conta solo se il sito arriva. Ogni fine senza sito passa
+ * dalla funzione del database `sito_dal_pulsante_senza_sito`, che nella stessa transazione chiude la corsa e
+ * restituisce la pressione del mese (il posto dei 10 al giorno resta usato). Chiudere due volte (la pagina e il
+ * lavoro a orario insieme) restituisce una volta sola. I 45 minuti valgono qualunque sia il motivo: n8n che non ha
+ * mai ricevuto il lavoro, la rete, l'AD.
  */
 export async function aggiornaIlSitoDelPulsante(admin: SupabaseClient, riga: RigaSitoDalPulsante, adesso = Date.now()): Promise<RigaSitoDalPulsante> {
   const lavoro = riga.lavoro_sito;
   if (riga.sito_stato !== 'in_corso' || !lavoro) return riga;
+  const rileggi = async () => {
+    const ora = await admin.from('siti_dal_pulsante').select(COLONNE_SITO_DAL_PULSANTE).eq('seller_id', riga.seller_id).maybeSingle();
+    return !ora.error && ora.data ? (ora.data as unknown as RigaSitoDalPulsante) : riga;
+  };
   try {
     const r = await leggiLavoro(lavoro);
-    let cambio: Partial<RigaSitoDalPulsante> | null = null;
     // Il nome con cui il lavoro è partito: il sito nuovo si controlla con quello, e lo porta online.
     const nomeNuovo = riga.nome_richiesto?.trim() || riga.nome_attivita;
     // In `sito_errore` va il motivo in parole semplici (MOTIVI); quello tecnico va solo nel log.
+    let senzaSito: string | null = null;
     if (r.stato === 'pronta' && r.venditore === VENDITORE_DEL_PULSANTE) {
       const esito = sitoDallaRisposta(r.risultato, riga.fascia, nomeNuovo);
-      // Solo un sito che regge i controlli prende il posto di quello online: con un errore `sito` e il suo nome
-      // (`nome_attivita`, che fa l'indirizzo) non si toccano.
-      if (!esito.ok) logger.warn('[sito-dal-pulsante] il sito dell’AD non regge i controlli', { sellerId: riga.seller_id, lavoro, motivo: esito.motivo });
-      cambio = esito.ok
-        ? { sito: esito.sito, nome_attivita: nomeNuovo, nome_richiesto: null, sito_stato: 'pronto', sito_errore: null, sito_il: new Date(adesso).toISOString() }
-        : { sito_stato: 'errore', sito_errore: MOTIVI.nonAmmesso, nome_richiesto: null };
+      if (esito.ok) {
+        // Solo un sito che regge i controlli prende il posto di quello online, col suo nome (che fa l'indirizzo).
+        const cambio: Partial<RigaSitoDalPulsante> = { sito: esito.sito, nome_attivita: nomeNuovo, nome_richiesto: null, sito_stato: 'pronto', sito_errore: null, sito_il: new Date(adesso).toISOString() };
+        const { data, error } = await admin
+          .from('siti_dal_pulsante')
+          .update(cambio)
+          .eq('seller_id', riga.seller_id)
+          .eq('lavoro_sito', lavoro)
+          .eq('sito_stato', 'in_corso')
+          .select(COLONNE_SITO_DAL_PULSANTE);
+        if (error) {
+          logger.warn('[sito-dal-pulsante] esito non salvato', { sellerId: riga.seller_id, message: error.message });
+          return riga;
+        }
+        if (Array.isArray(data) && data.length) return data[0] as unknown as RigaSitoDalPulsante;
+        // Nessuna riga toccata: nel frattempo la corsa l'ha chiusa un altro (i 45 minuti, o una corsa nuova). Si
+        // dice alla pagina com'è davvero la riga, non l'esito che non è entrato (collaudo del 10/12).
+        return await rileggi();
+      }
+      logger.warn('[sito-dal-pulsante] il sito dell’AD non regge i controlli', { sellerId: riga.seller_id, lavoro, motivo: esito.motivo });
+      senzaSito = MOTIVI.nonAmmesso;
     } else if (r.stato === 'errore') {
       logger.warn('[sito-dal-pulsante] l’AD non è riuscito a finire', { sellerId: riga.seller_id, lavoro, errore: r.errore ?? null });
-      cambio = { sito_stato: 'errore', sito_errore: MOTIVI.nonFinito, nome_richiesto: null };
+      senzaSito = MOTIVI.nonFinito;
     } else if (adesso - Date.parse(riga.aggiornato_il) > ATTESA_MASSIMA_PEZZO_MS) {
-      logger.warn('[sito-dal-pulsante] l’AD non ha risposto in 45 minuti', { sellerId: riga.seller_id, lavoro });
-      cambio = { sito_stato: 'errore', sito_errore: MOTIVI.fuoriTempo, nome_richiesto: null };
+      logger.warn('[sito-dal-pulsante] il sito non è arrivato in 45 minuti: la pressione torna al negozio', { sellerId: riga.seller_id, lavoro, stato: r.stato });
+      senzaSito = MOTIVI.fuoriTempo;
     }
-    if (!cambio) return riga;
-    const { data, error } = await admin
-      .from('siti_dal_pulsante')
-      .update(cambio)
-      .eq('seller_id', riga.seller_id)
-      .eq('lavoro_sito', lavoro)
-      .eq('sito_stato', 'in_corso')
-      .select(COLONNE_SITO_DAL_PULSANTE);
-    if (error) {
-      logger.warn('[sito-dal-pulsante] esito non salvato', { sellerId: riga.seller_id, message: error.message });
+    if (!senzaSito) return riga;
+    const chiusa = await admin.rpc('sito_dal_pulsante_senza_sito', { p_lavoro: lavoro, p_motivo: senzaSito });
+    if (chiusa.error) {
+      logger.warn('[sito-dal-pulsante] corsa senza sito non chiusa: si riprova al prossimo controllo', { sellerId: riga.seller_id, message: chiusa.error.message });
       return riga;
     }
-    if (Array.isArray(data) && data.length) return data[0] as unknown as RigaSitoDalPulsante;
-    // Nessuna riga toccata: nel frattempo la corsa l'ha chiusa un altro (i 45 minuti, o una corsa nuova). Si dice
-    // alla pagina com'è davvero la riga, non l'esito che non è entrato (collaudo del 10/12).
-    const ora = await admin.from('siti_dal_pulsante').select(COLONNE_SITO_DAL_PULSANTE).eq('seller_id', riga.seller_id).maybeSingle();
-    return !ora.error && ora.data ? (ora.data as unknown as RigaSitoDalPulsante) : riga;
+    // Chiusa adesso o da un altro un attimo prima: in tutti e due i casi la riga vera la dice il database.
+    return await rileggi();
   } catch (e) {
     logger.warn('[sito-dal-pulsante] esito non letto', { sellerId: riga.seller_id, errore: String(e) });
     return riga;
@@ -306,8 +322,9 @@ export async function lavoroPerLAd(sellerId: string, nome: string, fascia: Abbon
 
 /**
  * Il pulsante «Genera il mio sito» (o «Rifai il sito»). Prende la corsa nel database, coi tetti; poi, e solo se
- * l'ha presa, legge i dati del negozio e manda il lavoro a n8n. Se n8n non lo prende, la corsa si rimette
- * «da collegare» col motivo e non conta. Non lancia mai.
+ * l'ha presa, legge i dati del negozio e manda il lavoro a n8n. Se è certo che n8n non l'ha preso, la corsa si
+ * rimette subito «da collegare» col motivo e non conta. Nel dubbio resta in corso: se il sito non arriva entro
+ * 45 minuti, la pressione del mese torna al negozio (regola del 10/12 alle 11:57). Non lancia mai.
  */
 export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()): Promise<EsitoGenera> {
   const sellerId = comeId(sellerIdGrezzo);
@@ -345,10 +362,11 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
       const prima = { nome, lavoro: 'sito-dal-pulsante', fascia };
       const partito = await avviaLavoro(lavoro, VENDITORE_DEL_PULSANTE, `Sito dal pulsante · ${nome}`.slice(0, 120), prima, job);
       // Collaudo del 10/12: n8n che non risponde in tempo può aver preso il lavoro, e l'AD lo scrive lo stesso.
-      // Allora la corsa resta «in corso» e conta, col suo codice: la chiude la lettura dell'esito (pagina o lavoro
-      // a orario), oppure i 45 minuti. Si rimette solo quando n8n dice di no, o la connessione non si apre.
+      // Allora la corsa resta «in corso» col suo codice: la chiude la lettura dell'esito (pagina o lavoro a orario)
+      // oppure, dopo 45 minuti senza sito, il database, che restituisce la pressione del mese (regola del 10/12
+      // alle 11:57). Si rimette subito solo quando è certo che n8n non ha niente (`avviaLavoro`, lib/agenti/n8n.ts).
       if (!partito.ok && partito.forseArrivato) {
-        logger.warn('[sito-dal-pulsante] n8n non ha confermato in tempo: la corsa resta in corso e conta', { sellerId, lavoro, errore: partito.errore ?? null });
+        logger.warn('[sito-dal-pulsante] n8n non ha confermato: la corsa resta in corso fino al sito o ai 45 minuti', { sellerId, lavoro, errore: partito.errore ?? null });
       }
       if (partito.ok || partito.forseArrivato) {
         // Come la 999zt: il nome nuovo aspetta in `nome_richiesto`; il sito online, se c'è, tiene il suo.

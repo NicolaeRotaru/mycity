@@ -60,6 +60,7 @@ vi.mock('@/components/hooks/useProfile', () => ({
 vi.mock('@/components/hooks/useBottomSheetA11y', () => ({ useBottomSheetA11y: () => undefined }));
 
 import { costruisciPreventivo, leggiImpostazioniAgenzia } from '@/lib/agenzia/preventivo';
+import { MOTIVI } from '@/lib/agenzia/sito-dal-pulsante-pagina';
 import PaginaDelServizio from '@/app/seller/servizi/[servizio]/page';
 
 const accesi: Root[] = [];
@@ -110,6 +111,20 @@ describe('il pulsante del sito e «Questo ce l’hai già»', () => {
     const r = await monta();
     expect(r.querySelector('[data-testid="genera-il-sito"]')).not.toBeNull();
     expect(r.textContent).toContain('Il tuo sito è in preparazione');
+  });
+
+  // Ricollaudo del 10/12 (B1-b): con la corsa finita senza sito, il negozio deve leggere il motivo e poter riprovare.
+  it.each([
+    ['errore', MOTIVI.fuoriTempo],
+    ['da_collegare', MOTIVI.nonPartito],
+  ])('col sito suo e la corsa del pulsante in «%s»: il riquadro resta, col motivo e «Riprova»', async (corsa, motivo) => {
+    stato.preventivo = vetrina('https://panequotidiano.it');
+    stato.sito = { stato: corsa, motivo };
+    const r = await monta();
+    const riquadro = r.querySelector('[data-testid="genera-il-sito"]');
+    expect(riquadro).not.toBeNull();
+    expect(riquadro?.textContent).toContain(motivo);
+    expect(Array.from(riquadro?.querySelectorAll('button') ?? []).map((b) => b.textContent)).toContain('Riprova');
   });
 
   it('col sito suo e un sito del pulsante online: il riquadro resta, col link', async () => {

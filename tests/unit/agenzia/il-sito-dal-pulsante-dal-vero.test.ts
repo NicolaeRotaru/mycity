@@ -1,26 +1,32 @@
 import http from 'node:http';
+import https from 'node:https';
 import net, { type AddressInfo } from 'node:net';
-import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
+import tls from 'node:tls';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll, afterEach } from 'vitest';
 import type { DbFinto } from './_supabase-finto';
 import { NEGOZIO, adminFinto, preparaDb, sitoBuono, type Riga } from './_sito-dal-pulsante-finto';
+import { certificato } from '../aiuti/certificati-di-prova';
 
 /**
  * IL SITO DAL PULSANTE, CON UN n8n VERO DAVANTI — 10/12/2026 (collaudo del pulsante «Genera il mio sito»).
  *
- * Qui n8n NON è finto: è un server HTTP locale vero, e il codice ci parla con la sua `fetch` e i suoi 8 secondi di
- * tempo massimo (lib/agenti/n8n.ts). Il database è la finta condivisa (_sito-dal-pulsante-finto.ts).
+ * Qui n8n NON è finto: è un server locale vero (HTTP, HTTPS, o un processo a parte), e il codice ci parla con la sua
+ * `fetch` e i suoi 8 secondi di tempo massimo (lib/agenti/n8n.ts). Il database è la finta condivisa
+ * (_sito-dal-pulsante-finto.ts), che copia la 999zt; i tetti veri li provano i file tests/sql/rls/il-sito-dal-pulsante-*.
  *
- *  ① n8n lento (risponde dopo gli 8 secondi). Il collaudatore l'aveva misurato: tre pressioni, tre lavori veri arrivati
- *     a n8n, e il conto a zero, perché il tempo scaduto si leggeva come «non partito» e la corsa si rimetteva. Adesso:
- *     un lavoro solo, zero richieste di non contarla, il conto sale di 1, e l'esito del lavoro va online.
- *  ② n8n che dice di no (503) o che non si raggiunge (connessione rifiutata): la corsa si rimette e non conta, come prima.
- *  ③ 504 da chi sta davanti a n8n: come il tempo scaduto, il lavoro può essere arrivato. La corsa resta e conta.
- *  ④ il lavoro a orario dei siti (app/api/cron/siti-dei-clienti, ogni 10 minuti) porta online il sito pronto anche se
- *     il negozio non riapre la pagina; prima della 999zt il suo passo è spento e il lavoro resta verde. Parte dalla
- *     corsa più vecchia e si ferma quando il tempo è finito.
- *  ⑤ ricollaudo del 10/12: gli errori in cui n8n di sicuro non ha niente (reset durante il `connect`, connessione
- *     chiusa durante la stretta di mano TLS, certificato non valido) non contano; una risposta che cade a metà del
- *     corpo sì, perché la richiesta è arrivata.
+ * LA REGOLA (Nicola, 10/12 alle 11:57): una pressione conta solo se il sito arriva. Se entro 45 minuti il sito non
+ * arriva, per qualunque motivo, la pressione del mese torna al negozio; il posto nei 10 al giorno resta usato.
+ *
+ *  ① n8n lento (risponde dopo gli 8 secondi): un lavoro solo, la corsa resta in corso, e l'esito va online.
+ *  ② n8n che dice di no (502, 503) o che non si raggiunge (porta chiusa, nome che non si trova, certificato non
+ *     valido, connessione che non si apre): è certo che n8n non ha niente, la corsa si rimette subito e non conta.
+ *  ③ i casi nel dubbio (504, 524, 500, una risposta che cade a metà, un reset dopo che la richiesta è arrivata):
+ *     la corsa resta in corso col suo codice. Non si restituisce subito: si aspetta il sito o i 45 minuti.
+ *  ④ il lavoro a orario dei siti (app/api/cron/siti-dei-clienti, ogni 10 minuti) chiude le corse anche se il
+ *     negozio non riapre la pagina: dalla più vecchia, quante ne può, col tempo che gli lascia il cron.
+ *  ⑤ i due gravi del terzo collaudo, con n8n in un processo a parte: il reset durante la stretta TLS e il tempo
+ *     scaduto mentre la connessione si apre. Contano finché la corsa è in corso; ai 45 minuti la pressione torna.
  */
 
 const stato = vi.hoisted(() => ({
@@ -39,9 +45,9 @@ vi.mock('@/lib/rate-limit', () => ({
   getClientIp: () => '127.0.0.1',
 }));
 vi.mock('@/lib/supabase/server', async () => {
-  const { adminFinto } = await import('./_sito-dal-pulsante-finto');
+  const { adminFinto: finto } = await import('./_sito-dal-pulsante-finto');
   return {
-    getAdminSupabase: () => adminFinto(stato),
+    getAdminSupabase: () => finto(stato),
     getCurrentUser: async () => (stato.utente ? { id: stato.utente } : null),
     getServerSupabase: async () => ({}),
   };
@@ -50,10 +56,16 @@ vi.mock('@/lib/supabase/server', async () => {
 vi.mock('@/lib/agenzia/sito-finito/indirizzo-vercel', () => ({
   assegnaGliIndirizziMancanti: vi.fn(async () => ({ spento: 'manca la chiave SITI_VERCEL_TOKEN su Vercel', assegnati: [], senzaNome: [], daRiprovare: 0, chiaveRifiutata: false })),
 }));
+// Il passo del cron per il pulsante è quello vero; lo si guarda solo per vedere con che tempo e quante corse parte.
+vi.mock('@/lib/agenzia/sito-dal-pulsante', async (importOriginal) => {
+  const vero = await importOriginal<typeof import('@/lib/agenzia/sito-dal-pulsante')>();
+  return { ...vero, aggiornaLeCorseDelPulsante: vi.fn(vero.aggiornaLeCorseDelPulsante) };
+});
 
 /** Il finto n8n: il flusso 14 (avvio) e il 14b (esito), su una porta vera. */
+type Avvio = 'ok' | 'lento' | 'no' | '502' | '500' | '504' | '524' | 'meta' | 'reset';
 const n8n = {
-  avvio: 'ok' as 'ok' | 'lento' | 'no' | '504' | '524' | 'meta',
+  avvio: 'ok' as Avvio,
   arrivati: [] as { lavoro: string; venditore: string }[],
   letti: [] as string[],
   rimandati: 0,
@@ -62,12 +74,15 @@ const n8n = {
 let server: http.Server;
 let porta = 0;
 let portaChiusa = 0;
-/** ⑤ Due server `net` che chiudono prima che parta la richiesta: uno con un reset, uno chiudendo e basta. */
+/** Due server `net` che chiudono prima che parta la richiesta: uno con un reset, uno chiudendo e basta. */
 let reset: net.Server;
 let chiude: net.Server;
 let portaReset = 0;
 let portaChiude = 0;
 const prese = new Set<net.Socket>();
+const DOPO_45_MINUTI = 46 * 60_000;
+/** Le autorità di cui la `fetch` si fida (Node 22.19+; i tipi di @types/node qui non le hanno ancora). */
+const autoritaTls = tls as unknown as { getCACertificates: (quali: 'default') => string[]; setDefaultCACertificates: (certificati: string[]) => void };
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
@@ -102,13 +117,15 @@ beforeAll(async () => {
       };
       if (n8n.avvio === 'lento') setTimeout(() => rispondi(200, { ok: true }), 9_000).unref();
       else if (n8n.avvio === 'no') rispondi(503, { ok: false, errore: 'coda piena' });
-      else if (n8n.avvio === '504') rispondi(504, {});
-      else if (n8n.avvio === '524') rispondi(524, {});
+      else if (['502', '500', '504', '524'].includes(n8n.avvio)) rispondi(Number(n8n.avvio), {});
       else if (n8n.avvio === 'meta') {
-        // La risposta parte e cade a metà del corpo: la richiesta è arrivata, il lavoro può esserci.
+        // La risposta parte e cade a metà del corpo, con un reset (read ECONNRESET): la richiesta è arrivata.
         res.writeHead(200, { 'content-type': 'application/json', 'content-length': '100' });
         res.write('{"ok":tr');
-        setTimeout(() => res.socket?.destroy(), 20).unref();
+        setTimeout(() => res.socket?.resetAndDestroy(), 20).unref();
+      } else if (n8n.avvio === 'reset') {
+        // La richiesta è arrivata tutta, poi la connessione salta senza risposta (read ECONNRESET).
+        req.socket.resetAndDestroy();
       } else rispondi(200, { ok: true });
     });
   });
@@ -134,13 +151,15 @@ afterAll(async () => {
   await new Promise<void>((ok) => chiude.close(() => ok()));
 });
 
-// La `fetch` vera, ma solo verso 127.0.0.1 (tests/unit/_setup.ts): ogni altro indirizzo resta vietato.
-vi.stubGlobal('fetch', (globalThis as Record<string, unknown>).__RETE_LOCALE__);
+// La `fetch` vera, ma solo verso 127.0.0.1 e i nomi `.invalid` (tests/unit/_setup.ts): ogni altro indirizzo resta vietato.
+const reteLocale = (globalThis as Record<string, unknown>).__RETE_LOCALE__ as typeof fetch;
+vi.stubGlobal('fetch', reteLocale);
 
 process.env.N8N_SCHEDA_SEGRETO = 'segreto-di-prova-lungo-almeno-24-caratteri';
 process.env.CRON_SECRET = 'segreto-del-cron';
 
 const { generaIlSito, statoPerIlNegozio, aggiornaLeCorseDelPulsante, VENDITORE_DEL_PULSANTE } = await import('@/lib/agenzia/sito-dal-pulsante');
+const { MOTIVI } = await import('@/lib/agenzia/sito-dal-pulsante-pagina');
 const { avviaLavoro } = await import('@/lib/agenti/n8n');
 const cron = await import('@/app/api/cron/siti-dei-clienti/route');
 
@@ -158,10 +177,55 @@ beforeEach(() => {
   n8n.rimandati = 0;
   n8n.esiti = {};
   process.env.N8N_SCHEDA_URL = `http://127.0.0.1:${porta}`;
+  vi.mocked(aggiornaLeCorseDelPulsante).mockClear();
 });
 
 const riga = () => (stato.db.tabelle.siti_dal_pulsante as Riga[]).find((r) => r.seller_id === NEGOZIO);
 const chiamate = (nome: string) => stato.chiamate.filter((c) => c.nome === nome);
+const lavoroDiProva = { flusso: 'f', compito: 'c', dati: {}, schema: {} };
+
+/**
+ * La forma dell'errore che la `fetch` vera dà davvero, per il caso che la prova vuole provare: così la prova non
+ * passa per il motivo sbagliato (un certificato scritto male darebbe un altro codice, magari anche lui «sicuro»).
+ */
+async function formaDellErrore(url: string): Promise<string> {
+  try {
+    const r = await fetch(url, { method: 'POST', body: '{"lavoro":"forma"}', signal: AbortSignal.timeout(8000) });
+    await r.text();
+    return `nessun errore (${r.status})`;
+  } catch (e) {
+    const c = (e as { cause?: { code?: string; syscall?: string } }).cause;
+    return `${c?.code ?? (e as Error).name}/${c?.syscall ?? '-'}`;
+  }
+}
+
+/** La pressione certa che non è arrivata: risposta subito, corsa rimessa, niente conto, niente posto del giorno. */
+async function nonPartitoENonConta() {
+  expect((await generaIlSito(NEGOZIO)).esito).toBe('non_partito');
+  expect(chiamate('sito_dal_pulsante_non_partito')).toHaveLength(1);
+  expect(stato.usati).toBe(0);
+  expect(riga()).toMatchObject({ sito_stato: 'da_collegare', lavoro_sito: null });
+}
+
+/** La pressione nel dubbio: la corsa resta in corso col suo codice, conta, e nessuno la restituisce subito. */
+async function restaInCorso() {
+  expect((await generaIlSito(NEGOZIO)).esito).toBe('partito');
+  expect(chiamate('sito_dal_pulsante_non_partito')).toHaveLength(0);
+  expect(chiamate('sito_dal_pulsante_senza_sito')).toHaveLength(0);
+  expect(stato.usati).toBe(1);
+  expect(riga()?.sito_stato).toBe('in_corso');
+  expect(riga()?.lavoro_sito).toMatch(/^[0-9a-f-]{36}$/);
+  return String(riga()?.lavoro_sito);
+}
+
+/** Ai 45 minuti senza sito la pressione del mese torna; il posto del giorno resta usato. */
+async function aiQuarantacinqueMinutiTorna(lavoro: string) {
+  const s = await statoPerIlNegozio(NEGOZIO, Date.now() + DOPO_45_MINUTI);
+  expect(chiamate('sito_dal_pulsante_senza_sito')).toEqual([{ nome: 'sito_dal_pulsante_senza_sito', a: { p_lavoro: lavoro, p_motivo: MOTIVI.fuoriTempo } }]);
+  expect(stato.usati).toBe(0);
+  expect(stato.oggi).toBe(1);
+  expect(s).toMatchObject({ stato: 'errore', motivo: MOTIVI.fuoriTempo, conto: { usati: 0, rimasti: 10 } });
+}
 
 describe('① n8n lento: il tempo scaduto non è «non partito»', () => {
   it('tre pressioni contro un n8n che risponde dopo 9 secondi: un lavoro solo, zero rimesse, il conto sale di 1, e l’esito va online', async () => {
@@ -185,11 +249,12 @@ describe('① n8n lento: il tempo scaduto non è «non partito»', () => {
     expect(s?.stato).toBe('pronto');
     expect(s?.online).toBe(true);
     expect(s?.conto).toMatchObject({ usati: 1, tetto: 10, rimasti: 9 });
+    expect(chiamate('sito_dal_pulsante_senza_sito')).toHaveLength(0);
   }, 40_000);
 
   it('l’avvio dice da sé che il lavoro può essere arrivato; gli ordini di SDG, che guardano solo `ok`, non cambiano', async () => {
     n8n.avvio = 'lento';
-    const r = await avviaLavoro('9b7c0000-0000-4000-8000-000000000001', VENDITORE_DEL_PULSANTE, 'x', {}, { flusso: 'f', compito: 'c', dati: {}, schema: {} });
+    const r = await avviaLavoro('9b7c0000-0000-4000-8000-000000000001', VENDITORE_DEL_PULSANTE, 'x', {}, lavoroDiProva);
     expect(r).toMatchObject({ ok: false, forseArrivato: true });
   }, 40_000);
 });
@@ -203,84 +268,127 @@ describe('la rete vera vale solo per il server della prova', () => {
     await expect(fetch(`http://127.0.0.1:${porta}/rimando`)).rejects.toThrow();
     expect(n8n.rimandati).toBe(0);
   });
+
+  it('nemmeno se chi chiama chiede di seguirlo', async () => {
+    await expect(fetch(`http://127.0.0.1:${porta}/rimando`, { redirect: 'follow' })).rejects.toThrow();
+    expect(n8n.rimandati).toBe(0);
+  });
 });
 
-describe('② n8n che dice di no, o che non si raggiunge: la corsa si rimette e non conta', () => {
-  it('503 da n8n', async () => {
-    n8n.avvio = 'no';
-    expect((await generaIlSito(NEGOZIO)).esito).toBe('non_partito');
+describe('② quando è certo che n8n non ha niente, la corsa si rimette subito e non conta', () => {
+  it.each([['no', 503], ['502', 502]] as const)('n8n risponde %s (%i): non partito, conto a zero, posto del giorno libero', async (modo, _codice) => {
+    n8n.avvio = modo;
+    await nonPartitoENonConta();
     expect(n8n.arrivati).toHaveLength(1);
-    expect(chiamate('sito_dal_pulsante_non_partito')).toHaveLength(1);
-    expect(stato.usati).toBe(0);
-    expect(riga()).toMatchObject({ sito_stato: 'da_collegare', lavoro_sito: null });
+    expect(stato.oggi).toBe(0);
   });
 
-  it('connessione rifiutata (n8n spento): il lavoro di sicuro non è arrivato', async () => {
+  it('connessione rifiutata (n8n spento)', async () => {
     process.env.N8N_SCHEDA_URL = `http://127.0.0.1:${portaChiusa}`;
-    const r = await avviaLavoro('9b7c0000-0000-4000-8000-000000000002', VENDITORE_DEL_PULSANTE, 'x', {}, { flusso: 'f', compito: 'c', dati: {}, schema: {} });
-    expect(r.ok).toBe(false);
-    expect(r.forseArrivato).toBeUndefined();
-    expect((await generaIlSito(NEGOZIO)).esito).toBe('non_partito');
-    expect(chiamate('sito_dal_pulsante_non_partito')).toHaveLength(1);
-    expect(stato.usati).toBe(0);
+    expect(await formaDellErrore(process.env.N8N_SCHEDA_URL)).toBe('ECONNREFUSED/connect');
+    await nonPartitoENonConta();
   });
-});
 
-describe('③ 504 e 524 da chi sta davanti a n8n', () => {
-  it.each(['504', '524'] as const)('%s: il lavoro può essere arrivato, la corsa resta in corso e conta', async (codice) => {
-    n8n.avvio = codice;
-    expect((await generaIlSito(NEGOZIO)).esito).toBe('partito');
-    expect(n8n.arrivati).toHaveLength(1);
-    expect(chiamate('sito_dal_pulsante_non_partito')).toHaveLength(0);
-    expect(stato.usati).toBe(1);
-    expect(riga()?.sito_stato).toBe('in_corso');
+  it('il nome di n8n non si trova (un indirizzo `.invalid`, che per regola non esiste)', async () => {
+    process.env.N8N_SCHEDA_URL = 'http://n8n-che-non-esiste.invalid';
+    expect(await formaDellErrore(process.env.N8N_SCHEDA_URL)).toBe('ENOTFOUND/getaddrinfo');
+    await nonPartitoENonConta();
   });
-});
 
-describe('⑤ quando n8n di sicuro non ha niente, la pressione non conta; quando la richiesta è arrivata, sì', () => {
-  const lavoroDiProva = { flusso: 'f', compito: 'c', dati: {}, schema: {} };
-
-  it('reset durante il `connect` (connect ECONNRESET): non partito, conto a zero', async () => {
+  it('reset durante il `connect` (stesso processo: connect ECONNRESET)', async () => {
     process.env.N8N_SCHEDA_URL = `http://127.0.0.1:${portaReset}`;
     const r = await avviaLavoro('9b7c0000-0000-4000-8000-000000000003', VENDITORE_DEL_PULSANTE, 'x', {}, lavoroDiProva);
     expect(r).toEqual({ ok: false, errore: 'n8n non risponde' });
-    expect((await generaIlSito(NEGOZIO)).esito).toBe('non_partito');
-    expect(chiamate('sito_dal_pulsante_non_partito')).toHaveLength(1);
-    expect(stato.usati).toBe(0);
-    expect(riga()).toMatchObject({ sito_stato: 'da_collegare', lavoro_sito: null });
+    await nonPartitoENonConta();
   });
 
-  it('https verso un server che chiude prima della stretta di mano TLS: non partito, conto a zero', async () => {
+  it('https verso un server che chiude prima della stretta di mano TLS', async () => {
     process.env.N8N_SCHEDA_URL = `https://127.0.0.1:${portaChiude}`;
     const r = await avviaLavoro('9b7c0000-0000-4000-8000-000000000004', VENDITORE_DEL_PULSANTE, 'x', {}, lavoroDiProva);
     expect(r).toEqual({ ok: false, errore: 'n8n non risponde' });
-    expect((await generaIlSito(NEGOZIO)).esito).toBe('non_partito');
-    expect(chiamate('sito_dal_pulsante_non_partito')).toHaveLength(1);
-    expect(stato.usati).toBe(0);
-  });
-
-  it('certificato non valido (la forma misurata della fetch di Node: cause.code DEPTH_ZERO_SELF_SIGNED_CERT): non partito', async () => {
-    const certificato = Object.assign(new Error('self-signed certificate'), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
-    vi.stubGlobal('fetch', async () => { throw new TypeError('fetch failed', { cause: certificato }); });
-    try {
-      const r = await avviaLavoro('9b7c0000-0000-4000-8000-000000000005', VENDITORE_DEL_PULSANTE, 'x', {}, lavoroDiProva);
-      expect(r).toEqual({ ok: false, errore: 'n8n non risponde' });
-    } finally {
-      vi.stubGlobal('fetch', (globalThis as Record<string, unknown>).__RETE_LOCALE__);
-    }
-  });
-
-  it('la risposta cade a metà del corpo: la richiesta è arrivata, la corsa resta e conta', async () => {
-    n8n.avvio = 'meta';
-    expect((await generaIlSito(NEGOZIO)).esito).toBe('partito');
-    expect(n8n.arrivati).toHaveLength(1);
-    expect(chiamate('sito_dal_pulsante_non_partito')).toHaveLength(0);
-    expect(stato.usati).toBe(1);
-    expect(riga()?.sito_stato).toBe('in_corso');
+    await nonPartitoENonConta();
   });
 });
 
-describe('④ il lavoro a orario porta online il sito anche se il negozio non riapre la pagina', () => {
+describe('② bis — i certificati, con un server HTTPS vero', () => {
+  const autorita = certificato({ cn: 'Autorità di prova', autorita: true });
+  const caDiSistema = autoritaTls.getCACertificates('default');
+  let https_: https.Server | null = null;
+  let ricevuti = 0;
+  afterEach(async () => {
+    autoritaTls.setDefaultCACertificates(caDiSistema);
+    if (https_) {
+      https_.closeAllConnections();
+      await new Promise<void>((ok) => https_!.close(() => ok()));
+      https_ = null;
+    }
+  });
+  /** Un n8n su HTTPS col certificato dato; `fidata` = l'autorità di prova è fra quelle di cui la fetch si fida. */
+  const accendi = async (c: ReturnType<typeof certificato>, fidata: boolean) => {
+    autoritaTls.setDefaultCACertificates(fidata ? [...caDiSistema, autorita.cert] : caDiSistema);
+    ricevuti = 0;
+    https_ = https.createServer({ key: c.key, cert: c.cert }, (req, res) => {
+      req.resume();
+      req.on('end', () => { ricevuti += 1; res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}'); });
+    });
+    https_.on('tlsClientError', () => undefined);
+    await new Promise<void>((ok) => https_!.listen(0, '127.0.0.1', () => ok()));
+    process.env.N8N_SCHEDA_URL = `https://127.0.0.1:${(https_.address() as AddressInfo).port}`;
+  };
+
+  it.each([
+    ['autofirmato', () => certificato({ cn: '127.0.0.1', ip: '127.0.0.1' }), false, 'DEPTH_ZERO_SELF_SIGNED_CERT/-'],
+    ['di un’autorità sconosciuta', () => certificato({ cn: '127.0.0.1', ip: '127.0.0.1', firmatoDa: autorita }), false, 'UNABLE_TO_VERIFY_LEAF_SIGNATURE/-'],
+    ['per un altro nome (autorità fidata)', () => certificato({ cn: 'altro.example', dns: 'altro.example', firmatoDa: autorita }), true, 'ERR_TLS_CERT_ALTNAME_INVALID/-'],
+  ] as const)('certificato %s: n8n non riceve niente, la corsa si rimette e non conta', async (_caso, fai, fidata, forma) => {
+    await accendi(fai(), fidata);
+    expect(await formaDellErrore(String(process.env.N8N_SCHEDA_URL))).toBe(forma);
+    await nonPartitoENonConta();
+    expect(ricevuti).toBe(0);
+  });
+
+  it('controllo: autorità fidata e nome giusto, il lavoro arriva e la corsa parte', async () => {
+    await accendi(certificato({ cn: '127.0.0.1', ip: '127.0.0.1', firmatoDa: autorita }), true);
+    expect((await generaIlSito(NEGOZIO)).esito).toBe('partito');
+    expect(ricevuti).toBe(1);
+  });
+});
+
+describe('③ nel dubbio la corsa resta in corso col suo codice: non si restituisce subito', () => {
+  it.each(['504', '524', '500'] as const)('n8n (o chi gli sta davanti) risponde %s', async (codice) => {
+    n8n.avvio = codice;
+    await restaInCorso();
+    expect(n8n.arrivati).toHaveLength(1);
+  });
+
+  // Contro la «correzione pigra» (D1-g): un ECONNRESET non vuol dire «mai arrivato».
+  it('read ECONNRESET a metà del corpo della risposta: la richiesta è arrivata', async () => {
+    n8n.avvio = 'meta';
+    expect(await formaDellErrore(`http://127.0.0.1:${porta}/scheda-venditore`)).toBe('ECONNRESET/read');
+    n8n.arrivati = [];
+    await restaInCorso();
+    expect(n8n.arrivati).toHaveLength(1);
+  });
+
+  it('read ECONNRESET dopo che n8n ha letto tutta la richiesta: la corsa resta in corso', async () => {
+    n8n.avvio = 'reset';
+    expect(await formaDellErrore(`http://127.0.0.1:${porta}/scheda-venditore`)).toBe('ECONNRESET/read');
+    n8n.arrivati = [];
+    const lavoro = await restaInCorso();
+    expect(n8n.arrivati.map((x) => x.lavoro)).toEqual([lavoro]);
+  });
+
+  it('e se poi l’AD scrive il sito, va online e la pressione conta', async () => {
+    n8n.avvio = 'reset';
+    const lavoro = await restaInCorso();
+    n8n.esiti[lavoro] = { stato: 'pronta', venditore: VENDITORE_DEL_PULSANTE, risultato: sitoBuono() };
+    expect((await statoPerIlNegozio(NEGOZIO))?.stato).toBe('pronto');
+    expect(stato.usati).toBe(1);
+    expect(chiamate('sito_dal_pulsante_senza_sito')).toHaveLength(0);
+  });
+});
+
+describe('④ il lavoro a orario chiude le corse anche se il negozio non riapre la pagina', () => {
   const chiamaIlCron = async () => {
     const r = await cron.GET(new Request('http://localhost/api/cron/siti-dei-clienti?a_mano=1', { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }) as never);
     return { status: r.status, corpo: (await r.json()) as Record<string, unknown> };
@@ -297,26 +405,55 @@ describe('④ il lavoro a orario porta online il sito anche se il negozio non ri
     expect((riga()?.sito as { pagine: unknown[] }).pagine.length).toBeGreaterThan(0);
   });
 
-  /** Due corse in corso: quella del negozio di prova è la più vecchia, ma nella tabella viene per seconda. */
-  const dueCorse = async () => {
+  it('il cron dà al pulsante fino a dieci corse e quasi tutti i suoi due minuti (m3-d)', async () => {
+    await chiamaIlCron();
+    const opzioni = vi.mocked(aggiornaLeCorseDelPulsante).mock.calls[0]?.[1];
+    expect(opzioni?.quante).toBe(10);
+    // Il cron è appena partito: al pulsante resta quasi tutto il tempo (120 secondi meno quel che è passato).
+    expect(opzioni?.entroMs).toBeGreaterThan(100_000);
+    expect(opzioni?.entroMs).toBeLessThanOrEqual(120_000);
+  });
+
+  it('ai 45 minuti senza sito il lavoro a orario restituisce la pressione, anche senza la pagina', async () => {
+    const lavoro = await restaInCorso();
+    (riga() as Riga).aggiornato_il = new Date(Date.now() - DOPO_45_MINUTI).toISOString();
+    const r = await chiamaIlCron();
+    expect(r.corpo.pulsante).toMatchObject({ raccolte: 1, spento: null, guasto: null });
+    expect(chiamate('sito_dal_pulsante_senza_sito')).toEqual([{ nome: 'sito_dal_pulsante_senza_sito', a: { p_lavoro: lavoro, p_motivo: MOTIVI.fuoriTempo } }]);
+    expect(stato.usati).toBe(0);
+    expect(stato.oggi).toBe(1);
+  });
+
+  /**
+   * Tre corse in corso. Nella tabella vengono dalla più nuova alla più vecchia, e il negozio della più nuova ha il
+   * codice più piccolo: così né l'ordine della tabella né l'ordine per negozio danno la stessa risposta dell'età.
+   */
+  const treCorse = async () => {
     expect((await generaIlSito(NEGOZIO)).esito).toBe('partito');
     const vecchia = riga() as Riga;
     vecchia.aggiornato_il = '2026-12-10T08:00:00.000Z';
-    const nuova = { ...vecchia, seller_id: '0de1905e-7000-4000-8000-0000000000bb', lavoro_sito: '9b7c0000-0000-4000-8000-0000000000bb', aggiornato_il: '2026-12-10T09:00:00.000Z' };
-    (stato.db.tabelle.siti_dal_pulsante as Riga[]).unshift(nuova);
+    const media = { ...vecchia, seller_id: '0de1905e-7000-4000-8000-000000000022', lavoro_sito: '9b7c0000-0000-4000-8000-000000000022', aggiornato_il: '2026-12-10T08:30:00.000Z' };
+    const nuova = { ...vecchia, seller_id: '0de1905e-7000-4000-8000-000000000011', lavoro_sito: '9b7c0000-0000-4000-8000-000000000011', aggiornato_il: '2026-12-10T09:00:00.000Z' };
+    (stato.db.tabelle.siti_dal_pulsante as Riga[]).unshift(nuova, media);
     n8n.letti = [];
-    return { vecchia: String(vecchia.lavoro_sito), nuova: String(nuova.lavoro_sito) };
+    return { vecchia: String(vecchia.lavoro_sito), media: media.lavoro_sito, nuova: nuova.lavoro_sito };
   };
 
-  it('parte dalla corsa più vecchia: con posto per una sola, legge quella', async () => {
-    const { vecchia } = await dueCorse();
+  it('parte dalla corsa più vecchia: con posto per una sola, legge quella (m3-c)', async () => {
+    const { vecchia } = await treCorse();
     const r = await aggiornaLeCorseDelPulsante(adminFinto(stato) as never, { quante: 1, entroMs: 60_000 });
     expect(n8n.letti).toEqual([vecchia]);
     expect(r).toMatchObject({ spento: null, guasto: null });
   });
 
+  it('con posto per due legge le due più vecchie, in ordine, e non la terza (m3-e)', async () => {
+    const { vecchia, media } = await treCorse();
+    await aggiornaLeCorseDelPulsante(adminFinto(stato) as never, { quante: 2, entroMs: 60_000 });
+    expect(n8n.letti).toEqual([vecchia, media]);
+  });
+
   it('a tempo finito non legge più niente', async () => {
-    await dueCorse();
+    await treCorse();
     const r = await aggiornaLeCorseDelPulsante(adminFinto(stato) as never, { quante: 10, entroMs: 0 });
     expect(n8n.letti).toEqual([]);
     expect(r).toEqual({ raccolte: 0, spento: null, guasto: null });
@@ -328,4 +465,46 @@ describe('④ il lavoro a orario porta online il sito anche se il negozio non ri
     expect(r.status).toBe(200);
     expect(r.corpo.pulsante).toMatchObject({ raccolte: 0, spento: 'manca la migrazione 999zt', guasto: null });
   });
+});
+
+describe('⑤ i due gravi del terzo collaudo, con n8n in un processo a parte', () => {
+  /**
+   * Il server nello stesso processo nascondeva il primo grave: lì il reset arriva mentre la connessione si apre
+   * (connect ECONNRESET, «sicuro»). Da un processo a parte, con un ritardo da rete vera, la fetch vede
+   * «read ECONNRESET» durante la stretta TLS: dal tipo di errore non si capisce se la richiesta è partita.
+   * Con la regola del 10/12 non importa più: la corsa resta in corso e, senza sito, ai 45 minuti la pressione torna.
+   */
+  const FIGLIO = `
+const net = require('node:net');
+const [modo, ritardo] = process.argv.slice(1);
+const s = net.createServer((sock) => {
+  sock.on('error', () => {});
+  if (modo === 'rst') setTimeout(() => sock.resetAndDestroy(), Number(ritardo));
+});
+s.listen(0, '127.0.0.1', () => process.stdout.write(String(s.address().port) + '\\n'));
+`;
+  const figli: ChildProcess[] = [];
+  afterEach(() => { for (const f of figli.splice(0)) f.kill(); });
+  const accendiIlFiglio = (modo: 'rst' | 'muto', ritardo = 0) => new Promise<number>((ok, no) => {
+    const f = spawn(process.execPath, ['-e', FIGLIO, modo, String(ritardo)], { stdio: ['ignore', 'pipe', 'ignore'] });
+    figli.push(f);
+    f.once('error', no);
+    f.stdout!.once('data', (d) => ok(Number(String(d).trim())));
+  });
+
+  it.each([5, 50])('reset durante la stretta TLS, %i ms dopo la connessione: conta finché è in corso, poi ai 45 minuti torna', async (ritardo) => {
+    process.env.N8N_SCHEDA_URL = `https://127.0.0.1:${await accendiIlFiglio('rst', ritardo)}`;
+    expect(await formaDellErrore(process.env.N8N_SCHEDA_URL)).toBe('ECONNRESET/read');
+    const lavoro = await restaInCorso();
+    await aiQuarantacinqueMinutiTorna(lavoro);
+  }, 30_000);
+
+  it('tempo scaduto mentre la connessione si apre (TLS muto): conta finché è in corso, poi ai 45 minuti torna', async () => {
+    process.env.N8N_SCHEDA_URL = `https://127.0.0.1:${await accendiIlFiglio('muto')}`;
+    const lavoro = await restaInCorso();
+    // Il controllo dei 45 minuti chiede l'esito a n8n: qui n8n è tornato, e del lavoro non sa niente (in corso).
+    process.env.N8N_SCHEDA_URL = `http://127.0.0.1:${porta}`;
+    await aiQuarantacinqueMinutiTorna(lavoro);
+    expect(n8n.letti).toEqual([lavoro]);
+  }, 40_000);
 });

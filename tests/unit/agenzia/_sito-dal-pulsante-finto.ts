@@ -48,6 +48,15 @@ export function rpcFinta(stato: StatoFinto) {
     stato.usati -= 1; stato.oggi -= 1;
     return { data: true, error: null };
   }
+  // Come la 999zt (regola del 10/12 alle 11:57): la corsa finita senza sito restituisce la pressione del mese, il
+  // posto del giorno resta usato. Solo una corsa ancora in corso: la seconda chiusura risponde false.
+  if (nome === 'sito_dal_pulsante_senza_sito') {
+    const r = righe.find((x) => x.lavoro_sito === a.p_lavoro && x.sito_stato === 'in_corso');
+    if (!r) return { data: false, error: null };
+    Object.assign(r, { sito_stato: 'errore', sito_errore: a.p_motivo, nome_richiesto: null });
+    stato.usati -= 1;
+    return { data: true, error: null };
+  }
   return { data: null, error: { message: `funzione ${nome} non prevista` } };
   });
 }

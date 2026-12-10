@@ -4,7 +4,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { monta, testoVisibile } from './aiuti/monta-componente';
 import { accendi, attendi, clicca } from './aiuti/schermo';
-import { MOTIVI, OGGI_FINITO, fraseTettoMese, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
+import { MOTIVI, NON_CONTATO, OGGI_FINITO, fraseTettoMese, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
 
 /**
  * IL PULSANTE «GENERA IL MIO SITO», A SCHERMO — 09/12/2026 (migrazione 999zt).
@@ -183,6 +183,33 @@ describe('il riquadro del sito dal pulsante', () => {
     await attendi();
     expect(testoVisibile(dopo.radice)).toBe('');
     dopo.smonta();
+  }, 60000);
+
+  // Ricollaudo del 10/12 (B3-b): un 503 della lettura è un guasto passeggero, non «non sei un negozio».
+  it('la lettura che risponde 503: il riquadro resta, col motivo e «Riprova»', async () => {
+    const { s } = await aSchermo({});
+    const opzioni = (globali.__OPZIONI_QUERY__ as { queryFn: () => Promise<{ stato: StatoPerIlNegozio | null; errore: string | null }> }[])[0];
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { message: 'Non riesco a leggere il tuo sito adesso. Riprova fra poco.' } }), { status: 503 }));
+    const letto = await opzioni.queryFn();
+    s.smonta();
+    expect(letto).toEqual({ stato: null, errore: 'Non riesco a leggere il tuo sito adesso. Riprova fra poco.' });
+    globali.__DATI_QUERY__ = () => letto;
+    const mod = await monta('components/seller/GeneraIlSito.tsx');
+    const dopo = accendi(mod.default as never, {});
+    await attendi();
+    expect(testoVisibile(dopo.radice)).toContain('Non riesco a leggere il tuo sito adesso.');
+    expect(Array.from(dopo.radice.querySelectorAll('button')).map((b) => testoVisibile(b))).toEqual(['Riprova']);
+    dopo.smonta();
+  }, 60000);
+
+  // Regola del 10/12 alle 11:57: la corsa finita senza sito non conta. Il riquadro lo dice e il conto è già risalito.
+  it('la corsa finita senza sito: «non è arrivato», «non conta», «Riprova», e il conto pieno', async () => {
+    const { s, testo, nomi } = await aSchermo({ stato: 'errore', motivo: MOTIVI.fuoriTempo, conto: { usati: 0, tetto: 10, rimasti: 10, oggiCePosto: true } });
+    expect(testo).toContain('Il sito nuovo non è arrivato in tempo.');
+    expect(testo).toContain(NON_CONTATO);
+    expect(testo).toContain('Puoi generarlo ancora 10 volte su 10 questo mese.');
+    expect(nomi).toEqual(['Riprova']);
+    s.smonta();
   }, 60000);
 
   it('niente sigle né codici in nessuno stato', async () => {

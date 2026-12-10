@@ -41,10 +41,17 @@ const codiceDiRete = (e: unknown): string | null => {
 
 /**
  * Esito dell'avvio. `forseArrivato` (10/12/2026, collaudo del pulsante «Genera il mio sito»): n8n non ha confermato
- * ma il lavoro può averlo preso lo stesso — tempo scaduto, connessione caduta a metà, oppure 504/524, cioè chi sta
- * davanti a n8n ha smesso di aspettare. Misurato: con n8n lento (9 secondi) tre pressioni hanno fatto tre lavori
+ * ma il lavoro può averlo preso lo stesso — tempo scaduto, connessione caduta a metà, una risposta che non è né un
+ * sì né un no sicuro (500, 504, 524…). Misurato: con n8n lento (9 secondi) tre pressioni hanno fatto tre lavori
  * veri, e chi leggeva solo `ok` li credeva non partiti. Il campo è facoltativo: chi guarda solo `ok` (gli ordini
  * di SDG, pezzi-dell-ordine.ts) si comporta come prima.
+ *
+ * Quarto giro (regola di Nicola del 10/12 alle 11:57: una pressione conta solo se il sito arriva). Il dubbio non
+ * costa più niente al negozio: una corsa nel dubbio aspetta i suoi 45 minuti e, se il sito non arriva, il database
+ * restituisce la pressione. Qui si dice «di sicuro non arrivato» solo quando è certo, per restituire subito senza
+ * aspettare: la porta chiusa, il nome che non si trova, il certificato, la connessione che non si apre, e le
+ * risposte che dicono no (4xx — il flusso 14 risponde 401 al segreto sbagliato e 400 al lavoro storto — 502 e 503).
+ * Sbagliare nell'altra direzione farebbe buttare un sito vero: nel dubbio, si aspetta.
  */
 export type EsitoAvvio = { ok: boolean; errore?: string; forseArrivato?: true };
 
@@ -59,7 +66,8 @@ export async function avviaLavoro(lavoro: string, venditore: string, nome: strin
     const corpo = oggetto(comeJson(await r.text()));
     if (r.ok && corpo?.ok === true) return { ok: true };
     const errore = corpo?.errore ? String(corpo.errore).slice(0, 200) : `n8n ha risposto ${r.status}${corpo ? '' : ' senza conferma'}`;
-    return r.status === 504 || r.status === 524 ? { ok: false, errore, forseArrivato: true } : { ok: false, errore };
+    const diceDiNo = (r.status >= 400 && r.status < 500) || r.status === 502 || r.status === 503;
+    return diceDiNo ? { ok: false, errore } : { ok: false, errore, forseArrivato: true };
   } catch (e) {
     // Ricollaudo del 10/12: «mai arrivato» non è solo la connessione rifiutata. Anche un reset durante il `connect`,
     // un certificato non valido o la connessione chiusa durante la stretta di mano TLS fermano la richiesta prima

@@ -19,7 +19,10 @@
 --     se il negozio ha cambiato nome, il sito di prima tiene il suo (e il suo indirizzo) finché il
 --     nuovo non è pronto, e in archivio entra col nome con cui era online;
 --   ⑧ dal browser nessuno legge né scrive (la pagina passa dal server: collaudo del 10/12); le funzioni
---     interne non le chiama nessuno da fuori; il server non cancella niente.
+--     interne non le chiama nessuno da fuori; il server non cancella niente;
+--   ⑨ regola del 10/12 alle 11:57 (Nicola): una pressione conta solo se il sito arriva. Una corsa
+--     finita senza sito restituisce la pressione del mese e tiene il posto del giorno; chiudere due
+--     volte restituisce una volta sola; una chiusura senza sito per un'altra strada è rifiutata.
 -- Le date fisse (novembre 2026) passano dalla funzione interna `sito_dal_pulsante_prendi`, che
 -- prende l'ora come argomento: così la prova regge in qualunque giorno del mese giri la CI.
 -- Due clic DAVVERO insieme, da due sessioni, li prova il file «…-due-clic-insieme».
@@ -41,7 +44,8 @@ SELECT v.id::uuid, v.email, '{"role":"seller"}'::jsonb
     ('5e1e0000-0000-4000-8000-00000000000d', 'piacenza-999zt@test.it'),
     ('5e1e0000-0000-4000-8000-00000000000e', 'clic-999zt@test.it'),
     ('5e1e0000-0000-4000-8000-00000000000f', 'altro-999zt@test.it'),
-    ('5e1e0000-0000-4000-8000-000000000011', 'estate-999zt@test.it')
+    ('5e1e0000-0000-4000-8000-000000000011', 'estate-999zt@test.it'),
+    ('5e1e0000-0000-4000-8000-000000000012', 'restituita-999zt@test.it')
   ) AS v(id, email)
 UNION ALL
 SELECT format('5e1e0000-0000-4000-8000-0000000000%s', lpad(to_hex(n), 2, '0'))::uuid, format('giorno-%s-999zt@test.it', n), '{"role":"seller"}'::jsonb
@@ -52,9 +56,16 @@ CREATE OR REPLACE FUNCTION pg_temp.prendi(chi uuid, abbonato boolean, quando tim
   SELECT public.sito_dal_pulsante_prendi(chi, abbonato, gen_random_uuid(), 'Negozio 999zt',
            CASE WHEN abbonato THEN 'premium' ELSE 'business' END, quando)->>'esito';
 $$;
--- L'AD finisce (qui con un errore): la corsa si chiude e il negozio può premere di nuovo.
+-- L'AD finisce col sito: la corsa si chiude, conta (regola del 10/12: conta solo un sito arrivato),
+-- e il negozio può premere di nuovo.
 CREATE OR REPLACE FUNCTION pg_temp.chiudi(chi uuid) RETURNS void LANGUAGE sql AS $$
-  UPDATE public.siti_dal_pulsante SET sito_stato = 'errore', sito_errore = 'prova' WHERE seller_id = chi AND sito_stato = 'in_corso';
+  UPDATE public.siti_dal_pulsante SET sito = jsonb_build_object('prova', gen_random_uuid()), sito_il = now(), sito_stato = 'pronto'
+   WHERE seller_id = chi AND sito_stato = 'in_corso';
+$$;
+-- L'AD finisce senza sito: la corsa si chiude con la funzione del server, che restituisce la pressione.
+CREATE OR REPLACE FUNCTION pg_temp.senza_sito(chi uuid) RETURNS boolean LANGUAGE sql AS $$
+  SELECT public.sito_dal_pulsante_senza_sito(
+    (SELECT lavoro_sito FROM public.siti_dal_pulsante WHERE seller_id = chi AND sito_stato = 'in_corso'), 'Il sito nuovo non è arrivato.');
 $$;
 -- Un giorno di novembre 2026 alle 10 di Piacenza.
 CREATE OR REPLACE FUNCTION pg_temp.novembre(g int) RETURNS timestamptz LANGUAGE sql AS $$
@@ -195,8 +206,7 @@ BEGIN
   INSERT INTO esiti VALUES ('⑦ mentre l AD scrive il nuovo, il sito di prima resta online',
     r->>'esito' = 'presa' AND riga.sito_stato = 'in_corso' AND riga.sito->>'sottotitolo' = 'Il primo',
     format('%s · %s', riga.sito_stato, riga.sito->>'sottotitolo'));
-  UPDATE public.siti_dal_pulsante SET sito_stato = 'errore', sito_errore = 'la bozza del sito dell’AD ha un prezzo'
-   WHERE lavoro_sito = l4 AND sito_stato = 'in_corso';
+  PERFORM public.sito_dal_pulsante_senza_sito(l4, 'la bozza del sito dell’AD ha un prezzo');
   SELECT * INTO riga FROM public.siti_dal_pulsante WHERE seller_id = e;
   INSERT INTO esiti VALUES ('⑦ se il nuovo va storto, il sito di prima resta online',
     riga.sito_stato = 'errore' AND riga.sito->>'sottotitolo' = 'Il primo', format('%s · %s', riga.sito_stato, riga.sito->>'sottotitolo'));
@@ -222,7 +232,7 @@ BEGIN
   INSERT INTO esiti VALUES ('⑦ anche un sito spento a mano finisce in archivio: non si perde niente', n = 2, n || ' in archivio');
 
   r := public.conto_sito_dal_pulsante(e, false);
-  INSERT INTO esiti VALUES ('⑦ le corse partite contano anche se una è andata storta', (r->>'usati')::int = 3, r::text);
+  INSERT INTO esiti VALUES ('⑦ contano solo le corse col sito: quella andata storta è tornata al negozio', (r->>'usati')::int = 2, r::text);
 END $$;
 
 -- ⑧ — chi legge e chi scrive -------------------------------------------------------------------------
@@ -303,6 +313,12 @@ BEGIN
   INSERT INTO esiti VALUES ('⑧ un visitatore non rimette una corsa', v = 'negato', v);
   v := pg_temp.come(e, 'anon', format('SELECT public.conto_sito_dal_pulsante(%L, false)::text', e));
   INSERT INTO esiti VALUES ('⑧ un visitatore non chiama il conto', v = 'negato', v);
+  v := pg_temp.come(e, 'authenticated', $q$SELECT public.sito_dal_pulsante_senza_sito(gen_random_uuid(), 'x')::text$q$);
+  INSERT INTO esiti VALUES ('⑧ il negozio non si restituisce una pressione da sé', v = 'negato', v);
+  v := pg_temp.come(e, 'anon', $q$SELECT public.sito_dal_pulsante_senza_sito(gen_random_uuid(), 'x')::text$q$);
+  INSERT INTO esiti VALUES ('⑧ un visitatore non restituisce pressioni', v = 'negato', v);
+  v := pg_temp.come(e, 'service_role', $q$SELECT public.sito_dal_pulsante_senza_sito(gen_random_uuid(), 'x')::text$q$);
+  INSERT INTO esiti VALUES ('⑧ il server chiude una corsa senza sito (un codice che non c è: falso)', v = 'false', v);
 
   v := pg_temp.come(e, 'service_role', format($q$SELECT (public.chiedi_sito_dal_pulsante(%L, false, gen_random_uuid(), 'Bar Clic', 'business')->>'esito')$q$, e));
   INSERT INTO esiti VALUES ('⑧ il server chiama la richiesta', v IN ('presa', 'in_corso'), v);
@@ -334,6 +350,77 @@ BEGIN
   INSERT INTO esiti VALUES ('la fascia Base qui non esiste', v = 'rifiutato', v);
   v := pg_temp.rifiutato(format($q$SELECT public.chiedi_sito_dal_pulsante(%L, false, gen_random_uuid(), 'x', 'premium')$q$, f));
   INSERT INTO esiti VALUES ('un negozio gratis non chiede il sito del Premium', v = 'rifiutato', v);
+END $$;
+
+-- ⑨ — conta solo il sito che arriva (Nicola, 10/12 alle 11:57) ---------------------------------------
+DO $$
+DECLARE
+  g constant uuid := '5e1e0000-0000-4000-8000-000000000012';
+  quando constant timestamptz := pg_temp.novembre(28);  -- un giorno senza altre richieste nelle prove qui sopra
+  l uuid;
+  r jsonb;
+  riga record;
+  v text;
+  n int;
+  passate int;
+BEGIN
+  -- Una corsa finita senza sito: la pressione del mese torna, il posto del giorno resta usato.
+  r := public.sito_dal_pulsante_prendi(g, false, gen_random_uuid(), 'Negozio restituito', 'business', quando);
+  SELECT lavoro_sito INTO l FROM public.siti_dal_pulsante WHERE seller_id = g;
+  r := public.sito_dal_pulsante_conto_al(g, false, quando);
+  INSERT INTO esiti VALUES ('⑨ premuto: conta nel mese e nel giorno', (r->>'usati')::int = 1 AND (r->>'oggi')::int = 1, r::text);
+  INSERT INTO esiti VALUES ('⑨ la corsa finita senza sito si chiude', public.sito_dal_pulsante_senza_sito(l, 'Il sito nuovo non è arrivato.') = true, 'risposta: vero');
+  r := public.sito_dal_pulsante_conto_al(g, false, quando);
+  INSERT INTO esiti VALUES ('⑨ la pressione del mese torna al negozio', (r->>'usati')::int = 0, r::text);
+  INSERT INTO esiti VALUES ('⑨ il posto del giorno resta usato (protegge l AD)', (r->>'oggi')::int = 1, r::text);
+  SELECT * INTO riga FROM public.siti_dal_pulsante WHERE seller_id = g;
+  INSERT INTO esiti VALUES ('⑨ la riga va in errore col motivo e tiene il codice del lavoro',
+    riga.sito_stato = 'errore' AND riga.sito_errore = 'Il sito nuovo non è arrivato.' AND riga.lavoro_sito = l AND riga.nome_richiesto IS NULL,
+    format('%s · %s · %s', riga.sito_stato, riga.sito_errore, riga.lavoro_sito));
+  SELECT stato INTO v FROM public.richieste_sito_dal_pulsante WHERE lavoro = l;
+  INSERT INTO esiti VALUES ('⑨ la richiesta resta scritta come restituita, non si cancella', v = 'restituita', v);
+
+  -- Chiudere due volte restituisce una volta sola.
+  INSERT INTO esiti VALUES ('⑨ la seconda chiusura risponde falso', public.sito_dal_pulsante_senza_sito(l, 'di nuovo') = false, 'risposta: falso');
+  r := public.sito_dal_pulsante_conto_al(g, false, quando);
+  SELECT count(*) INTO n FROM public.richieste_sito_dal_pulsante WHERE seller_id = g;
+  INSERT INTO esiti VALUES ('⑨ la seconda chiusura non restituisce niente in più',
+    (r->>'usati')::int = 0 AND (r->>'oggi')::int = 1 AND n = 1, format('%s · %s richieste', r::text, n));
+  SELECT sito_errore INTO v FROM public.siti_dal_pulsante WHERE seller_id = g;
+  INSERT INTO esiti VALUES ('⑨ la seconda chiusura non riscrive il motivo', v = 'Il sito nuovo non è arrivato.', v);
+
+  -- Dieci corse senza sito nello stesso mese: tutte restituite, l undicesima passa.
+  passate := 0;
+  FOR d IN 6..15 LOOP
+    IF pg_temp.prendi(g, false, pg_temp.novembre(d)) = 'presa' THEN passate := passate + 1; END IF;
+    PERFORM pg_temp.senza_sito(g);
+  END LOOP;
+  v := pg_temp.prendi(g, false, pg_temp.novembre(16));
+  INSERT INTO esiti VALUES ('⑨ dieci corse senza sito non consumano il mese: l undicesima passa', passate = 10 AND v = 'presa', format('%s su 10, poi %s', passate, v));
+
+  -- Il posto del giorno resta usato: dieci negozi il 27 novembre, tutti senza sito; l undicesimo trova il tetto.
+  -- (Le loro corse del 25 e del 26, in ③, sono ancora in corso: prima arrivano col sito.)
+  FOR k IN 1..11 LOOP
+    PERFORM pg_temp.chiudi(pg_temp.negozio_del_giorno(k));
+  END LOOP;
+  passate := 0;
+  FOR k IN 1..10 LOOP
+    IF pg_temp.prendi(pg_temp.negozio_del_giorno(k), false, pg_temp.novembre(27)) = 'presa' THEN passate := passate + 1; END IF;
+    PERFORM pg_temp.senza_sito(pg_temp.negozio_del_giorno(k));
+  END LOOP;
+  v := pg_temp.prendi(pg_temp.negozio_del_giorno(11), false, pg_temp.novembre(27));
+  INSERT INTO esiti VALUES ('⑨ dieci corse senza sito tengono i dieci posti del giorno: l undicesima trova il tetto',
+    passate = 10 AND v = 'tetto_giorno', format('%s su 10, poi %s', passate, v));
+
+  -- La guardia: una corsa chiusa senza sito per un altra strada, con la richiesta ancora contata, è rifiutata.
+  PERFORM pg_temp.chiudi(g);
+  PERFORM pg_temp.prendi(g, false, pg_temp.novembre(17));
+  v := pg_temp.rifiutato(format($q$UPDATE public.siti_dal_pulsante SET sito_stato = 'errore', sito_errore = 'a mano' WHERE seller_id = %L$q$, g));
+  INSERT INTO esiti VALUES ('⑨ chiudere in errore saltando la restituzione è rifiutato', v = 'rifiutato', v);
+  v := pg_temp.rifiutato(format($q$UPDATE public.siti_dal_pulsante SET sito_stato = 'da_collegare', lavoro_sito = NULL WHERE seller_id = %L$q$, g));
+  INSERT INTO esiti VALUES ('⑨ rimettere «da collegare» saltando la funzione è rifiutato', v = 'rifiutato', v);
+  SELECT sito_stato INTO v FROM public.siti_dal_pulsante WHERE seller_id = g;
+  INSERT INTO esiti VALUES ('⑨ dopo i rifiuti la corsa è ancora in corso', v = 'in_corso', v);
 END $$;
 
 DO $$

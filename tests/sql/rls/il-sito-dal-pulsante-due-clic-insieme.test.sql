@@ -11,6 +11,9 @@
 --   B. due negozi diversi premono insieme quando nel giorno resta UN posto (9 siti già partiti):
 --      ne passa uno, l'altro trova il tetto del giorno. Senza il lucchetto unico della 999zt i due
 --      negozi non si vedono (ognuno blocca solo la sua riga): passano tutti e due e la prova è ROSSA.
+--   C. la stessa corsa finisce senza sito due volte nello stesso istante (la pagina e il lavoro a
+--      orario insieme): la seconda chiusura aspetta la prima e risponde falso. La pressione torna
+--      una volta sola (regola del 10/12 alle 11:57: conta solo il sito che arriva).
 --
 -- Per vedersi a vicenda i dati di partenza devono essere SCRITTI DAVVERO (commit): la prova li
 -- cancella da sé alla fine, anche se qualcosa va storto, e anche all'inizio (un giro interrotto).
@@ -115,6 +118,26 @@ BEGIN
       ('B. il primo negozio prende l ultimo posto', esito_a = 'presa', esito_a),
       ('B. il secondo negozio trova il tetto del giorno', esito_b = 'tetto_giorno', coalesce(esito_b, '(nessuna risposta)')),
       ('B. nel giorno i siti partiti sono 10, non 11', n = 10, n || ' partiti oggi');
+    -- C. La corsa del negozio «stesso» (presa in A) finisce senza sito, chiusa da due sessioni insieme.
+    PERFORM public.dblink_exec('zt_a', 'BEGIN');
+    SELECT r INTO esito_a FROM public.dblink('zt_a', format(
+      $q$SELECT public.sito_dal_pulsante_senza_sito((SELECT lavoro_sito FROM public.siti_dal_pulsante WHERE seller_id = %L), 'Il sito nuovo non è arrivato.')::text$q$,
+      stesso)) AS t(r text);
+    PERFORM public.dblink_send_query('zt_b', format(
+      $q$SELECT public.sito_dal_pulsante_senza_sito((SELECT lavoro_sito FROM public.siti_dal_pulsante WHERE seller_id = %L), 'di nuovo')::text$q$,
+      stesso));
+    PERFORM pg_sleep(0.5);
+    aspetta := public.dblink_is_busy('zt_b');
+    PERFORM public.dblink_exec('zt_a', 'COMMIT');
+    SELECT r INTO esito_b FROM public.dblink_get_result('zt_b') AS t(r text);
+    PERFORM * FROM public.dblink_get_result('zt_b') AS t(r text);
+    SELECT c INTO n FROM public.dblink('zt_a', format(
+      $q$SELECT count(*)::int FROM public.richieste_sito_dal_pulsante WHERE seller_id = %L AND stato = 'restituita'$q$, stesso)) AS t(c int);
+    INSERT INTO esiti VALUES
+      ('C. la seconda chiusura aspetta la prima', aspetta = 1, format('in attesa dopo mezzo secondo: %s', aspetta = 1)),
+      ('C. la prima chiusura restituisce', esito_a = 'true', esito_a),
+      ('C. la seconda chiusura trova la corsa già chiusa', esito_b = 'false', coalesce(esito_b, '(nessuna risposta)')),
+      ('C. la pressione torna una volta sola', n = 1, n || ' restituite');
   EXCEPTION WHEN OTHERS THEN
     INSERT INTO esiti VALUES ('le due sessioni arrivano in fondo', false, SQLERRM);
   END;

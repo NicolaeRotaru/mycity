@@ -45,8 +45,14 @@
 --
 -- ③ `public.richieste_sito_dal_pulsante` — il registro, una riga per richiesta partita.
 --    `giorno` è il giorno a Piacenza della richiesta, calcolato dal database. Una corsa che non
---    parte (n8n giù) passa a «non_partita»: resta scritta e non conta. Una corsa partita conta
---    anche se poi l'AD sbaglia: il lavoro dell'AD c'è stato.
+--    parte (n8n di sicuro non l'ha presa) passa a «non_partita»: resta scritta e non conta.
+--    REGOLA DEL 10/12 ALLE 11:57 (Nicola): UNA PRESSIONE CONTA SOLO SE IL SITO ARRIVA. Una corsa
+--    che finisce senza sito (l'AD dice errore, il sito non regge i controlli, 45 minuti senza
+--    risposta) passa a «restituita»: non conta più nel mese del negozio, ma il suo posto nei 10 al
+--    giorno resta usato, perché quel tetto protegge l'AD. La restituisce il database, nella stessa
+--    transazione che chiude la corsa (`sito_dal_pulsante_senza_sito`); chiudere due volte non
+--    restituisce due volte. Il grilletto della tabella ① rifiuta una corsa chiusa senza sito per
+--    un'altra strada, con la richiesta ancora contata: dimenticare la restituzione non si può.
 --
 -- ④ Le funzioni (solo il server le chiama):
 --    `chiedi_sito_dal_pulsante(negozio, abbonato, lavoro, nome, fascia)` — in UNA transazione:
@@ -58,8 +64,12 @@
 --      `abbonato` lo decide il server (abbonamento attivo o con il pagamento in ritardo, e SDG
 --      che ha il Premium incluso): la funzione non la può chiamare il browser.
 --    `conto_sito_dal_pulsante(negozio, abbonato)` — il conto di adesso, per la pagina.
---    `sito_dal_pulsante_non_partito(lavoro, motivo)` — n8n non ha preso il lavoro: la richiesta
---      non conta più e la riga torna «da_collegare» col motivo, nella stessa transazione.
+--    `sito_dal_pulsante_non_partito(lavoro, motivo)` — n8n di sicuro non ha preso il lavoro: la
+--      richiesta non conta più (né nel mese né nel giorno) e la riga torna «da_collegare» col
+--      motivo, nella stessa transazione.
+--    `sito_dal_pulsante_senza_sito(lavoro, motivo)` — la corsa è finita senza sito: la pressione
+--      del mese torna al negozio, il posto del giorno resta usato, la riga va in «errore» col
+--      motivo. Solo una corsa ancora in corso: la seconda chiamata risponde false e non tocca niente.
 --    `sito_dal_pulsante_prendi(…, adesso)` — il corpo della prima, con l'ora come argomento.
 --      Esiste perché le prove contano i mesi e i giorni su date fisse; non la chiama nessuno
 --      tranne il proprietario del database (niente permessi a server, negozi o visitatori).
@@ -85,6 +95,7 @@
 --   DROP FUNCTION IF EXISTS public.chiedi_sito_dal_pulsante(uuid, boolean, uuid, text, text);
 --   DROP FUNCTION IF EXISTS public.conto_sito_dal_pulsante(uuid, boolean);
 --   DROP FUNCTION IF EXISTS public.sito_dal_pulsante_non_partito(uuid, text);
+--   DROP FUNCTION IF EXISTS public.sito_dal_pulsante_senza_sito(uuid, text);
 --   DROP FUNCTION IF EXISTS public.sito_dal_pulsante_prendi(uuid, boolean, uuid, text, text, timestamptz);
 --   DROP FUNCTION IF EXISTS public.sito_dal_pulsante_conto_al(uuid, boolean, timestamptz);
 --   DROP FUNCTION IF EXISTS public.sito_dal_pulsante_tetti(boolean);
@@ -183,6 +194,9 @@ COMMENT ON TABLE public.siti_dal_pulsante_archivio IS
 -- Il sito online cambia → quello di prima va in archivio, nella stessa scrittura. Vale per ogni
 -- strada, anche una scrittura a mano: è il database a non perdere niente, non la memoria di chi scrive.
 -- La data di aggiornamento la mette il database (serve ad accorgersi di una corsa ferma da 45 minuti).
+-- La guardia (10/12): una corsa in corso che finisce senza sito («errore» o «da_collegare») con la
+-- richiesta ancora contata è una pressione non restituita. Le due funzioni che chiudono la corsa
+-- sistemano prima la richiesta; una scrittura che salta la restituzione si ferma qui.
 CREATE OR REPLACE FUNCTION public.siti_dal_pulsante_archivia_il_vecchio()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -190,6 +204,12 @@ SECURITY DEFINER
 SET search_path = ''
 AS $fn$
 BEGIN
+  IF OLD.sito_stato = 'in_corso' AND NEW.sito_stato IN ('errore', 'da_collegare')
+     AND EXISTS (SELECT 1 FROM public.richieste_sito_dal_pulsante
+                  WHERE lavoro = OLD.lavoro_sito AND stato = 'partita') THEN
+    RAISE EXCEPTION 'una corsa finita senza sito si chiude con sito_dal_pulsante_senza_sito o sito_dal_pulsante_non_partito'
+      USING ERRCODE = '23514';
+  END IF;
   IF OLD.sito IS NOT NULL AND NEW.sito IS DISTINCT FROM OLD.sito THEN
     INSERT INTO public.siti_dal_pulsante_archivio (seller_id, nome_attivita, sito, online_dal)
     VALUES (OLD.seller_id, OLD.nome_attivita, OLD.sito, OLD.sito_il);
@@ -224,7 +244,7 @@ CREATE TABLE IF NOT EXISTS public.richieste_sito_dal_pulsante (
 
 ALTER TABLE public.richieste_sito_dal_pulsante DROP CONSTRAINT IF EXISTS richieste_sito_dal_pulsante_stato_ammesso;
 ALTER TABLE public.richieste_sito_dal_pulsante ADD CONSTRAINT richieste_sito_dal_pulsante_stato_ammesso
-  CHECK (stato IN ('partita', 'non_partita'));
+  CHECK (stato IN ('partita', 'non_partita', 'restituita'));
 
 ALTER TABLE public.richieste_sito_dal_pulsante DROP CONSTRAINT IF EXISTS richieste_sito_dal_pulsante_motivo_corto;
 ALTER TABLE public.richieste_sito_dal_pulsante ADD CONSTRAINT richieste_sito_dal_pulsante_motivo_corto
@@ -233,9 +253,12 @@ ALTER TABLE public.richieste_sito_dal_pulsante ADD CONSTRAINT richieste_sito_dal
 CREATE UNIQUE INDEX IF NOT EXISTS richieste_sito_dal_pulsante_un_lavoro
   ON public.richieste_sito_dal_pulsante (lavoro);
 
--- I due conti: quello del giorno per tutti i negozi, quello del mese per un negozio.
-CREATE INDEX IF NOT EXISTS richieste_sito_dal_pulsante_per_giorno
-  ON public.richieste_sito_dal_pulsante (giorno) WHERE stato = 'partita';
+-- I due conti: quello del giorno per tutti i negozi (le restituite tengono il posto), quello del
+-- mese per un negozio (solo le partite). L'indice del giorno di una versione di prova contava solo
+-- le partite: se c'era, lascia il posto a quello nuovo (è un indice, nessun dato si perde).
+DROP INDEX IF EXISTS public.richieste_sito_dal_pulsante_per_giorno;
+CREATE INDEX IF NOT EXISTS richieste_sito_dal_pulsante_del_giorno
+  ON public.richieste_sito_dal_pulsante (giorno) WHERE stato IN ('partita', 'restituita');
 CREATE INDEX IF NOT EXISTS richieste_sito_dal_pulsante_per_negozio
   ON public.richieste_sito_dal_pulsante (seller_id, giorno) WHERE stato = 'partita';
 
@@ -274,9 +297,10 @@ BEGIN
     FROM public.richieste_sito_dal_pulsante
    WHERE seller_id = p_seller AND stato = 'partita'
      AND giorno >= v_mese AND giorno < (v_mese + interval '1 month')::date;
+  -- Il giorno conta anche le restituite: il sito non è arrivato, ma l'AD ci ha lavorato (o poteva).
   SELECT count(*) INTO v_oggi_tutti
     FROM public.richieste_sito_dal_pulsante
-   WHERE stato = 'partita' AND giorno = v_oggi;
+   WHERE stato IN ('partita', 'restituita') AND giorno = v_oggi;
   RETURN jsonb_build_object(
     'usati', v_usati, 'tetto', v_tetti.mese,
     'oggi', v_oggi_tutti, 'tetto_giorno', v_tetti.giorno);
@@ -365,8 +389,9 @@ AS $fn$
   SELECT public.sito_dal_pulsante_conto_al(p_seller, p_abbonato, now());
 $fn$;
 
--- n8n non ha preso il lavoro: la richiesta resta scritta ma non conta, e la riga torna
--- «da_collegare» col motivo. Tocca solo la corsa di quel codice, e solo se è ancora in corso.
+-- n8n di sicuro non ha preso il lavoro: la richiesta resta scritta ma non conta, e la riga torna
+-- «da_collegare» col motivo. Tocca solo la corsa di quel codice, e solo se è ancora in corso: la
+-- riga si blocca per prima (FOR UPDATE), così due chiamate insieme non passano tutte e due.
 CREATE OR REPLACE FUNCTION public.sito_dal_pulsante_non_partito(p_lavoro uuid, p_motivo text)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -375,18 +400,49 @@ SET search_path = ''
 AS $fn$
 DECLARE
   v_motivo text := left(coalesce(nullif(btrim(p_motivo), ''), 'Il sito non è partito.'), 400);
-  v_righe integer;
+  v_seller uuid;
 BEGIN
-  UPDATE public.siti_dal_pulsante
-     SET sito_stato = 'da_collegare', lavoro_sito = NULL, sito_errore = v_motivo, nome_richiesto = NULL
-   WHERE lavoro_sito = p_lavoro AND sito_stato = 'in_corso';
-  GET DIAGNOSTICS v_righe = ROW_COUNT;
-  IF v_righe = 0 THEN
+  SELECT seller_id INTO v_seller FROM public.siti_dal_pulsante
+   WHERE lavoro_sito = p_lavoro AND sito_stato = 'in_corso' FOR UPDATE;
+  IF v_seller IS NULL THEN
     RETURN false;
   END IF;
   UPDATE public.richieste_sito_dal_pulsante
      SET stato = 'non_partita', motivo = v_motivo
    WHERE lavoro = p_lavoro AND stato = 'partita';
+  UPDATE public.siti_dal_pulsante
+     SET sito_stato = 'da_collegare', lavoro_sito = NULL, sito_errore = v_motivo, nome_richiesto = NULL
+   WHERE seller_id = v_seller;
+  RETURN true;
+END
+$fn$;
+
+-- La corsa è finita senza sito (regola del 10/12 alle 11:57): la pressione del mese torna al
+-- negozio («restituita»), il posto del giorno resta usato, la riga va in «errore» col motivo e il
+-- sito di prima, se c'è, resta online. Solo una corsa ancora in corso, bloccata per prima: chiudere
+-- due volte (la pagina e il lavoro a orario insieme) restituisce una volta sola. Il codice del
+-- lavoro resta sulla riga: un esito che arriva dopo non trova più la corsa in corso e non entra.
+CREATE OR REPLACE FUNCTION public.sito_dal_pulsante_senza_sito(p_lavoro uuid, p_motivo text)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_motivo text := left(coalesce(nullif(btrim(p_motivo), ''), 'Il sito nuovo non è arrivato.'), 400);
+  v_seller uuid;
+BEGIN
+  SELECT seller_id INTO v_seller FROM public.siti_dal_pulsante
+   WHERE lavoro_sito = p_lavoro AND sito_stato = 'in_corso' FOR UPDATE;
+  IF v_seller IS NULL THEN
+    RETURN false;
+  END IF;
+  UPDATE public.richieste_sito_dal_pulsante
+     SET stato = 'restituita', motivo = v_motivo
+   WHERE lavoro = p_lavoro AND stato = 'partita';
+  UPDATE public.siti_dal_pulsante
+     SET sito_stato = 'errore', sito_errore = v_motivo, nome_richiesto = NULL
+   WHERE seller_id = v_seller;
   RETURN true;
 END
 $fn$;
@@ -412,6 +468,10 @@ REVOKE ALL ON FUNCTION public.sito_dal_pulsante_non_partito(uuid, text) FROM PUB
 REVOKE ALL ON FUNCTION public.sito_dal_pulsante_non_partito(uuid, text) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.sito_dal_pulsante_non_partito(uuid, text) TO service_role;
 
+REVOKE ALL ON FUNCTION public.sito_dal_pulsante_senza_sito(uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sito_dal_pulsante_senza_sito(uuid, text) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.sito_dal_pulsante_senza_sito(uuid, text) TO service_role;
+
 -- ⑤ Regole di accesso e permessi delle tabelle --------------------------------------------------
 -- Prima REVOKE ALL (Supabase dà da solo tutti i permessi su ogni tabella nuova, DELETE e
 -- TRUNCATE compresi), poi solo quello che serve.
@@ -421,7 +481,8 @@ ALTER TABLE public.siti_dal_pulsante_archivio ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.richieste_sito_dal_pulsante ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.siti_dal_pulsante FROM PUBLIC, anon, authenticated, service_role;
--- Il server chiude le corse (pronto, errore): aggiorna e basta. Le righe nascono dalla funzione.
+-- Il server chiude le corse col sito («pronto»): aggiorna e basta. Le righe nascono dalla funzione;
+-- le corse senza sito le chiudono le due funzioni qui sopra (il grilletto rifiuta l'altra strada).
 GRANT SELECT, UPDATE ON TABLE public.siti_dal_pulsante TO service_role;
 
 -- Nessuna lettura dal browser (collaudo del 10/12): la riga porta il codice del lavoro, il motivo

@@ -68,7 +68,7 @@ vi.mock('@/lib/supabase/server', async () => {
 });
 
 const { generaIlSito, statoPerIlNegozio, VENDITORE_DEL_PULSANTE, COMPITO_SITO_DAL_PULSANTE, MESSAGGI } = await import('@/lib/agenzia/sito-dal-pulsante');
-const { fraseDelConto, testoDelPulsante, ogniQuantoRicontrollare, MOTIVI } = await import('@/lib/agenzia/sito-dal-pulsante-pagina');
+const { fraseDelConto, testoDelPulsante, ogniQuantoRicontrollare, MOTIVI, NON_CONTATO } = await import('@/lib/agenzia/sito-dal-pulsante-pagina');
 const { VENDITORE_DEI_PIANI } = await import('@/lib/agenzia/piano-completo-ad');
 const { STANDARD } = await import('@/lib/agenzia/sito-finito/standard');
 const rotta = await import('@/app/api/seller/sito-generato/route');
@@ -179,7 +179,7 @@ describe('③ n8n giù', () => {
     expect(s?.stato).toBe('da_collegare');
     // La stessa frase della risposta del pulsante: il riquadro la mostra una volta sola.
     expect(s?.motivo).toBe(MESSAGGI.nonPartito);
-    expect(s?.motivo).toContain('Non hai consumato nessun tentativo');
+    expect(s?.motivo).toContain(NON_CONTATO);
     expect(s?.conto).toMatchObject({ usati: 0, tetto: 10, rimasti: 10 });
     expect(s && testoDelPulsante(s)).toBe('Riprova');
   });
@@ -325,6 +325,94 @@ describe('④ la risposta dell’AD', () => {
   });
 });
 
+describe('⑦ conta solo il sito che arriva (Nicola, 10/12 alle 11:57)', () => {
+  /** Il negozio preme: la corsa è presa, conta 1 nel mese e 1 nel giorno. Restituisce il codice del lavoro. */
+  const premi = async () => {
+    expect((await generaIlSito(NEGOZIO)).esito).toBe('partito');
+    expect([stato.usati, stato.oggi]).toEqual([1, 1]);
+    return riga()?.lavoro_sito as string;
+  };
+  const restituzioni = () => chiamate('sito_dal_pulsante_senza_sito');
+
+  it.each([
+    ['l’AD dice errore', (l: string) => { stato.lavori[l] = { stato: 'errore', errore: 'routine ferma' }; }, MOTIVI.nonFinito],
+    ['il sito dell’AD non regge i controlli', (l: string) => { stato.lavori[l] = { stato: 'pronta', venditore: VENDITORE_DEL_PULSANTE, risultato: sitoBuono({ come_arrivare: 'Chiamateci allo 0523 123456.' }) }; }, MOTIVI.nonAmmesso],
+    ['45 minuti senza sito (n8n non ha mai avuto il lavoro)', () => { (riga() as Riga).aggiornato_il = new Date(Date.now() - 46 * 60_000).toISOString(); }, MOTIVI.fuoriTempo],
+  ])('%s: la pressione del mese torna, il posto del giorno resta usato, e il riquadro lo dice', async (_caso, finisci, motivo) => {
+    const lavoro = await premi();
+    finisci(lavoro);
+    const s = await statoPerIlNegozio(NEGOZIO);
+    expect(restituzioni()).toHaveLength(1);
+    expect(restituzioni()[0].a).toEqual({ p_lavoro: lavoro, p_motivo: motivo });
+    expect(stato.usati).toBe(0);
+    expect(stato.oggi).toBe(1);
+    // Il conto sale subito, nella stessa lettura che chiude la corsa.
+    expect(s?.conto).toMatchObject({ usati: 0, tetto: 10, rimasti: 10 });
+    expect(s?.stato).toBe('errore');
+    expect(s?.motivo).toBe(motivo);
+    expect(s?.motivo).toContain(NON_CONTATO);
+    expect(s && testoDelPulsante(s)).toBe('Riprova');
+  });
+
+  it('prima dei 45 minuti, senza esito, la corsa resta in corso e conta: nessuna restituzione', async () => {
+    await premi();
+    (riga() as Riga).aggiornato_il = new Date(Date.now() - 44 * 60_000).toISOString();
+    const s = await statoPerIlNegozio(NEGOZIO);
+    expect(restituzioni()).toHaveLength(0);
+    expect(s?.stato).toBe('in_corso');
+    expect(stato.usati).toBe(1);
+  });
+
+  it('il sito che arriva conta: nessuna restituzione', async () => {
+    const lavoro = await premi();
+    stato.lavori[lavoro] = { stato: 'pronta', venditore: VENDITORE_DEL_PULSANTE, risultato: sitoBuono() };
+    const s = await statoPerIlNegozio(NEGOZIO);
+    expect(s?.stato).toBe('pronto');
+    expect(restituzioni()).toHaveLength(0);
+    expect(stato.usati).toBe(1);
+  });
+
+  it('chiusa due volte (due letture insieme, poi una terza): la pressione torna una volta sola', async () => {
+    const lavoro = await premi();
+    stato.lavori[lavoro] = { stato: 'errore', errore: 'routine ferma' };
+    const [a, b] = await Promise.all([statoPerIlNegozio(NEGOZIO), statoPerIlNegozio(NEGOZIO)]);
+    const dopoDue = restituzioni().length;
+    await statoPerIlNegozio(NEGOZIO);
+    expect(stato.usati).toBe(0);
+    expect([a?.conto?.usati, b?.conto?.usati]).toEqual([0, 0]);
+    // La terza lettura trova la corsa già chiusa e non chiede niente al database. Che due chiusure insieme
+    // restituiscano una volta sola lo tiene il database: tests/sql/rls/il-sito-dal-pulsante-due-clic-insieme.test.sql (C).
+    expect(restituzioni().length).toBe(dopoDue);
+    expect(riga()).toMatchObject({ sito_stato: 'errore', sito_errore: MOTIVI.nonFinito });
+  });
+
+  it('mentre si chiude senza sito, un’altra lettura l’ha già chiusa col sito: la pagina dice com’è davvero', async () => {
+    const lavoro = await premi();
+    stato.lavori[lavoro] = () => {
+      // Un'altra lettura, nello stesso istante, ha portato online il sito di questa corsa.
+      Object.assign(riga() as Riga, { sito_stato: 'pronto', sito: sitoBuono(), sito_il: new Date().toISOString() });
+      return { stato: 'errore', errore: 'risposta vecchia' };
+    };
+    const s = await statoPerIlNegozio(NEGOZIO);
+    expect(restituzioni()[0]?.a).toEqual({ p_lavoro: lavoro, p_motivo: MOTIVI.nonFinito });
+    expect(stato.usati).toBe(1);
+    expect(s?.stato).toBe('pronto');
+    expect(s?.motivo).toBeNull();
+  });
+
+  it('il database che non chiude la corsa: resta in corso, e si riprova al controllo dopo', async () => {
+    const lavoro = await premi();
+    stato.lavori[lavoro] = { stato: 'errore', errore: 'routine ferma' };
+    const { adminFinto } = await import('./_sito-dal-pulsante-finto');
+    const { aggiornaIlSitoDelPulsante } = await import('@/lib/agenzia/sito-dal-pulsante');
+    const base = adminFinto(stato);
+    const guasto = { ...base, rpc: async (nome: string, a: Record<string, unknown>) => (nome === 'sito_dal_pulsante_senza_sito' ? { data: null, error: { message: 'guasto' } } : base.rpc(nome, a)) };
+    const x = await aggiornaIlSitoDelPulsante(guasto as never, { ...(riga() as Riga) } as never);
+    expect(x.sito_stato).toBe('in_corso');
+    expect(stato.usati).toBe(1);
+  });
+});
+
 describe('⑤ chi non preme', () => {
   it('chi ha già il sito dal suo ordine di SDG (o dal lavoro consegnato) non preme; un ordine senza il sito sì', async () => {
     stato.db.tabelle.ordini_sdg = [{ seller_id: NEGOZIO, dati_attivita: { servizi: ['sito_web', 'social'] } }];
@@ -415,6 +503,9 @@ describe('⑥ la rotta e le parole della pagina', () => {
     let r = await chiama('POST');
     expect(r.status).toBe(409);
     expect(r.corpo.error?.message).toBe(MESSAGGI.tettoMese(10, false));
+    // Ricollaudo del 10/12 (B2-d): la frase del server è la stessa che il riquadro scrive sotto il pulsante a tetto
+    // pieno. Se si staccano, la pagina aperta da prima la mostrerebbe due volte con parole diverse.
+    expect(r.corpo.error?.message).toBe(fraseDelConto({ conto: { usati: 10, tetto: 10, rimasti: 0, oggiCePosto: true }, online: false, abbonato: false }));
     stato.risposta = { data: { esito: 'tetto_giorno', usati: 2, tetto: 10, oggi: 10, tetto_giorno: 10 }, error: null };
     r = await chiama('POST');
     expect(r.status).toBe(409);
