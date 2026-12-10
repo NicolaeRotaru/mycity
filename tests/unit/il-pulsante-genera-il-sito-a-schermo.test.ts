@@ -1,10 +1,10 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { monta, testoVisibile } from './aiuti/monta-componente';
 import { accendi, attendi, clicca } from './aiuti/schermo';
-import type { StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
+import { MOTIVI, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
 
 /**
  * IL PULSANTE «GENERA IL MIO SITO», A SCHERMO — 09/12/2026 (migrazione 999zt).
@@ -18,7 +18,8 @@ import type { StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
 const globali = globalThis as Record<string, unknown>;
 afterEach(() => {
   document.body.innerHTML = '';
-  for (const k of ['__DATI_QUERY__', '__ESITO_QUERY__', '__OPZIONI_QUERY__', '__RILETTURE__']) globali[k] = undefined;
+  for (const k of ['__DATI_QUERY__', '__ESITO_QUERY__', '__OPZIONI_QUERY__', '__RILETTURE__', '__MUTAZIONI_VERE__', '__MUTAZIONI_IN_VOLO__']) globali[k] = undefined;
+  vi.unstubAllGlobals();
 });
 
 const base: StatoPerIlNegozio = {
@@ -42,13 +43,13 @@ describe('il riquadro del sito dal pulsante', () => {
     const { s, testo, nomi } = await aSchermo({});
     expect(nomi).toEqual(['Genera il mio sito']);
     expect(testo).toContain('fino a 5 pagine');
-    expect(testo).toContain('Puoi generarlo ancora 10 volte questo mese.');
+    expect(testo).toContain('Puoi generarlo ancora 10 volte su 10 questo mese.');
     s.smonta();
   }, 60000);
 
-  it('mentre l’AD scrive: 5-15 minuti, il sito di prima resta online, nessun pulsante, e la pagina ricontrolla ogni 21 secondi', async () => {
+  it('mentre si scrive: 5-15 minuti, il sito di prima resta online, nessun pulsante, e la pagina ricontrolla ogni 21 secondi', async () => {
     const { s, testo, pulsanti } = await aSchermo({ stato: 'in_corso', online: true, indirizzo: INDIRIZZO, conto: { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true } });
-    expect(testo).toContain('L’AD lo sta scrivendo: ci vogliono 5-15 minuti.');
+    expect(testo).toContain('Il tuo sito è in preparazione: ci vogliono 5-15 minuti.');
     expect(testo).toContain('Intanto resta online il sito di prima.');
     expect(pulsanti).toHaveLength(0);
     const opzioni = (globali.__OPZIONI_QUERY__ as { refetchInterval?: (q: unknown) => unknown }[])[0];
@@ -64,12 +65,12 @@ describe('il riquadro del sito dal pulsante', () => {
     expect(testoVisibile(link)).toBe('Apri il tuo sito');
     expect(testo).toContain('Il tuo sito è online');
     expect(nomi).toEqual(['Rifai il sito']);
-    expect(testo).toContain('Puoi rifarlo ancora 9 volte questo mese.');
+    expect(testo).toContain('Puoi rifarlo ancora 9 volte su 10 questo mese.');
     s.smonta();
   }, 60000);
 
   it('andato storto: il motivo in parole semplici, il sito di prima resta online, e «Riprova»', async () => {
-    const motivo = 'L’AD ha scritto una cosa che sul tuo sito non può andare, come un prezzo, un telefono o un orario che non ci hai dato. Per questo il sito nuovo non è andato online.';
+    const motivo = MOTIVI.nonAmmesso;
     const { s, nomi } = await aSchermo({ stato: 'errore', online: true, indirizzo: INDIRIZZO, motivo });
     const allarme = s.radice.querySelector('[role="alert"]');
     expect(testoVisibile(allarme)).toBe(`${motivo} Il sito di prima resta online.`);
@@ -110,10 +111,34 @@ describe('il riquadro del sito dal pulsante', () => {
     s.smonta();
   }, 60000);
 
+  it('la lettura che lancia (rete caduta, tempo scaduto) diventa «non letto» con «Riprova», invece di far sparire il riquadro', async () => {
+    const { s } = await aSchermo({});
+    const opzioni = (globali.__OPZIONI_QUERY__ as { queryFn: () => Promise<unknown> }[])[0];
+    for (const guasto of [new TypeError('fetch failed'), new DOMException('tempo scaduto', 'TimeoutError')]) {
+      vi.stubGlobal('fetch', async () => { throw guasto; });
+      await expect(opzioni.queryFn()).resolves.toEqual({ stato: null, errore: 'Non riesco a leggere il tuo sito adesso. Riprova fra poco.' });
+    }
+    s.smonta();
+  }, 60000);
+
+  it('n8n giù: la risposta del pulsante e il motivo riletto dicono la stessa frase, e si legge una volta sola', async () => {
+    globali.__MUTAZIONI_VERE__ = true;
+    globali.__MUTAZIONI_IN_VOLO__ = [];
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { message: MOTIVI.nonPartito } }), { status: 503 }));
+    const { s, pulsanti } = await aSchermo({ stato: 'da_collegare', motivo: MOTIVI.nonPartito });
+    clicca(pulsanti[0]);
+    await Promise.all(globali.__MUTAZIONI_IN_VOLO__ as Promise<unknown>[]);
+    await attendi();
+    expect(testoVisibile(s.radice).split(MOTIVI.nonPartito).length - 1).toBe(1);
+    s.smonta();
+  }, 60000);
+
   it('niente sigle né codici in nessuno stato', async () => {
-    for (const stato of [{}, { stato: 'in_corso' as const }, { stato: 'pronto' as const, online: true, indirizzo: INDIRIZZO }, { stato: 'da_collegare' as const, motivo: 'L’AD non ha risposto, quindi il sito non è partito. Non hai consumato nessun tentativo.' }]) {
+    for (const stato of [{}, { stato: 'in_corso' as const }, { stato: 'pronto' as const, online: true, indirizzo: INDIRIZZO }, ...Object.values(MOTIVI).map((motivo) => ({ stato: 'errore' as const, motivo }))]) {
       const { s, testo } = await aSchermo(stato);
       expect(testo, JSON.stringify(stato)).not.toMatch(/n8n|AR-\d|business|premium|999z|[0-9a-f]{8}-[0-9a-f]{4}/i);
+      // Collaudo del 10/12: nemmeno la sigla «AD».
+      expect(testo, JSON.stringify(stato)).not.toMatch(/\bAD\b/);
       s.smonta();
     }
   }, 60000);

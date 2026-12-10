@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { nuovoDb, supabaseFinto, type DbFinto } from './_supabase-finto';
+import type { DbFinto } from './_supabase-finto';
+import { NEGOZIO, PRIVATI, preparaDb, sitoBuono, type Riga } from './_sito-dal-pulsante-finto';
 
 /**
  * IL SITO DAL PULSANTE DEL NEGOZIO — 09/12/2026 (Nicola, verso le 23:10; scelte firmate alle 23:15).
@@ -14,7 +15,8 @@ import { nuovoDb, supabaseFinto, type DbFinto } from './_supabase-finto';
  *  ③ con n8n giù la corsa si rimette «da_collegare» col motivo, e il codice chiede al database di non contarla;
  *  ④ una risposta dell'AD con un prezzo o un telefono va in errore e il sito di prima resta online;
  *  ⑤ chi ha già il sito dall'ordine di SDG, o è sospeso, respinto, archiviato, non preme;
- *  ⑥ la rotta risponde con i messaggi in parole semplici, senza codici.
+ *  ⑥ la rotta risponde con i messaggi in parole semplici, senza codici, passando dal middleware VERO (collaudo del
+ *     10/12): il negozio in verifica non vede il riquadro e non preme, l'admin non preme.
  *
  * I TETTI (10 al mese gratis, 20 abbonato, 10 al giorno in tutto), i due clic davvero insieme e «il conto non scende»
  * li tiene il database, e si provano sul database vero: tests/sql/rls/il-sito-dal-pulsante-tiene-il-conto.test.sql e
@@ -22,7 +24,6 @@ import { nuovoDb, supabaseFinto, type DbFinto } from './_supabase-finto';
  * serve a provare cosa fa il CODICE con ogni risposta, non a provare i tetti.
  */
 
-const NEGOZIO = '0de1905e-7000-4000-8000-0000000000aa';
 const SDG_ID = '11111111-1111-1111-1111-5d9000000001';
 
 const stato = vi.hoisted(() => ({
@@ -46,70 +47,32 @@ vi.mock('@/lib/agenti/n8n', () => ({
     stato.avviati.push({ lavoro, venditore, nome, prima, job });
     return stato.esitoAvvio;
   }),
-  leggiLavoro: vi.fn(async (lavoro: string) => stato.lavori[lavoro] ?? { stato: 'in_corso' }),
+  // Un valore, o una funzione: così una prova può cambiare la riga MENTRE l'esito arriva (una corsa chiusa da un altro).
+  leggiLavoro: vi.fn(async (lavoro: string) => {
+    const v = stato.lavori[lavoro];
+    return (typeof v === 'function' ? (v as () => unknown)() : v) ?? { stato: 'in_corso' };
+  }),
 }));
-vi.mock('@/lib/api/middleware', () => ({
-  withSellerAuthRateLimit: (_o: unknown, h: (ctx: { user: { id: string }; req: Request }) => unknown) => (req: Request) => h({ user: { id: stato.utente }, req }),
+// Il middleware è quello VERO (collaudo del 10/12): si fingono solo l'accesso (chi è entrato) e il freno.
+vi.mock('@/lib/rate-limit', () => ({
+  rateLimitAsync: vi.fn(async () => ({ allowed: true, remaining: 99, retryAfterSec: 0, limit: 100 })),
+  getClientIp: () => '127.0.0.1',
 }));
-
-type Riga = Record<string, unknown>;
-/** La finta di `chiedi_sito_dal_pulsante` e delle sue sorelle: le stesse risposte della 999zt. */
-const rpc = vi.fn(async (nome: string, a: Record<string, unknown>) => {
-  stato.chiamate.push({ nome, a });
-  const righe = (stato.db.tabelle.siti_dal_pulsante ??= []) as Riga[];
-  const conto = (abbonato: unknown) => ({ usati: stato.usati, tetto: abbonato ? 20 : 10, oggi: stato.oggi, tetto_giorno: 10 });
-  if (nome === 'attivita_archiviata') return { data: stato.archiviata, error: null };
-  if (nome === 'conto_sito_dal_pulsante') return { data: conto(a.p_abbonato), error: null };
-  if (nome === 'chiedi_sito_dal_pulsante') {
-    if (stato.risposta) return stato.risposta;
-    let r = righe.find((x) => x.seller_id === a.p_seller);
-    if (r?.sito_stato === 'in_corso') return { data: { ...conto(a.p_abbonato), esito: 'in_corso' }, error: null };
-    if (!r) { r = { seller_id: a.p_seller, sito: null, sito_il: null }; righe.push(r); }
-    // Come la 999zt: il nome nuovo aspetta in `nome_richiesto`; quello del sito online cambia solo se online non c'è niente.
-    Object.assign(r, { nome_attivita: r.sito ? r.nome_attivita : a.p_nome, nome_richiesto: a.p_nome, fascia: a.p_fascia, sito_stato: 'in_corso', lavoro_sito: a.p_lavoro, sito_errore: null, aggiornato_il: new Date().toISOString() });
-    stato.usati += 1; stato.oggi += 1;
-    return { data: { ...conto(a.p_abbonato), esito: 'presa' }, error: null };
-  }
-  if (nome === 'sito_dal_pulsante_non_partito') {
-    const r = righe.find((x) => x.lavoro_sito === a.p_lavoro && x.sito_stato === 'in_corso');
-    if (!r) return { data: false, error: null };
-    Object.assign(r, { sito_stato: 'da_collegare', lavoro_sito: null, sito_errore: a.p_motivo, nome_richiesto: null });
-    stato.usati -= 1; stato.oggi -= 1;
-    return { data: true, error: null };
-  }
-  return { data: null, error: { message: `funzione ${nome} non prevista` } };
+vi.mock('@/lib/supabase/server', async () => {
+  const { adminFinto } = await import('./_sito-dal-pulsante-finto');
+  return {
+    getAdminSupabase: () => adminFinto(stato),
+    getCurrentUser: async () => (stato.utente ? { id: stato.utente } : null),
+    getServerSupabase: async () => ({}),
+  };
 });
-vi.mock('@/lib/supabase/server', () => ({ getAdminSupabase: () => ({ ...supabaseFinto(stato.db), rpc }) }));
 
 const { generaIlSito, statoPerIlNegozio, VENDITORE_DEL_PULSANTE, COMPITO_SITO_DAL_PULSANTE, MESSAGGI } = await import('@/lib/agenzia/sito-dal-pulsante');
-const { fraseDelConto, testoDelPulsante, ogniQuantoRicontrollare } = await import('@/lib/agenzia/sito-dal-pulsante-pagina');
+const { fraseDelConto, testoDelPulsante, ogniQuantoRicontrollare, MOTIVI } = await import('@/lib/agenzia/sito-dal-pulsante-pagina');
 const { VENDITORE_DEI_PIANI } = await import('@/lib/agenzia/piano-completo-ad');
 const { STANDARD } = await import('@/lib/agenzia/sito-finito/standard');
 const rotta = await import('@/app/api/seller/sito-generato/route');
 
-// I dati del titolare stanno nel profilo insieme a quelli del negozio: la finta li restituisce TUTTI a chi legge
-// (non guarda le colonne chieste), così la prova vede cosa il codice lascia passare, non cosa chiede.
-const PRIVATI = ['Mario', 'Rossi', 'RSSMRA80A01G535X', 'IT01234567890', 'forno@pec.it', '0523 111222', '333 1234567', 'titolare@esempio.it', 'Via Privata 9'];
-function preparaDb() {
-  const db = nuovoDb();
-  db.tabelle.profiles = [{
-    id: NEGOZIO, role: 'seller', store_name: 'Forno di Prova', approval_status: 'approved', is_approved: true,
-    business_type: 'forno', business_type_detail: 'Forno e panetteria', store_address: 'Via Roma 1, Piacenza', city: 'Piacenza',
-    store_description: 'Pane ogni mattina dal forno a legna. Per ordinare chiamate il 333 1234567 o scrivete a titolare@esempio.it.',
-    store_phone: '0523 111222', full_name: 'Mario Rossi', legal_first_name: 'Mario', legal_last_name: 'Rossi', business_vat_number: 'IT01234567890',
-    business_pec: 'forno@pec.it', business_legal_name: 'Mario Rossi', business_address: 'Via Privata 9', fiscal_code: 'RSSMRA80A01G535X', visibile_senza_abbonamento: false,
-  }];
-  db.tabelle.products = [
-    { seller_id: NEGOZIO, name: 'Pane di grano duro', status: 'available' },
-    { seller_id: NEGOZIO, name: 'Focaccia 3,50 €', status: 'available' },
-    { seller_id: NEGOZIO, name: 'Torta vecchia', status: 'archived' },
-  ];
-  db.tabelle.abbonamenti_servizi = [];
-  db.tabelle.schede_clienti = [];
-  db.tabelle.ordini_sdg = [];
-  db.tabelle.siti_dal_pulsante = [];
-  return db;
-}
 
 beforeEach(() => {
   stato.db = preparaDb();
@@ -127,26 +90,6 @@ beforeEach(() => {
 const riga = () => (stato.db.tabelle.siti_dal_pulsante as Riga[]).find((r) => r.seller_id === NEGOZIO);
 const chiamate = (nome: string) => stato.chiamate.filter((c) => c.nome === nome);
 
-/** Una risposta dell'AD che regge tutti i controlli, nella forma dello standard. */
-const sitoBuono = (piu: Record<string, unknown> = {}) => ({
-  sottotitolo: 'Forno a legna in Via Roma',
-  contenuto: {
-    occhiello: 'pane · focacce · dolci', titolo: 'Il forno a legna di Via Roma', sottotitolo: 'Pane caldo ogni mattina, a due passi dal centro.',
-    momenti_titolo: 'La giornata del forno', momenti_intro: 'Dal primo pane all’ultima focaccia.',
-    momenti: [
-      { titolo: 'Il mattino', testo: 'Il pane esce dal forno ancora caldo.', disegno: 'pane' },
-      { titolo: 'Il pranzo', testo: 'Una focaccia per la pausa.', disegno: 'panino' },
-      { titolo: 'La merenda', testo: 'Qualcosa di dolce per il pomeriggio.', disegno: 'torta' },
-    ],
-    perche: [{ titolo: 'Il forno a legna', testo: 'Il pane ha il profumo di una volta.' }],
-    locale: { titolo: 'Il forno', paragrafi: ['Un forno di quartiere, semplice e accogliente.'] },
-    offerta: [{ categoria: 'Pane', descrizione: 'Il pane di ogni giorno.', voci: ['Pane di grano duro'], disegno: 'pane' }],
-    citta: { titolo: 'Via Roma', paragrafi: ['Una via del centro di Piacenza.'], vicino: ['Piazza Cavalli'] },
-    come_arrivare: 'Siamo in Via Roma, in centro.', novita: null, domande: [], palette: 'crema',
-    ...piu,
-  },
-  da_confermare: [{ voce: 'Orari', perche: 'non li abbiamo' }], fonti: [], note: [],
-});
 
 describe('① il pulsante manda all’AD il lavoro giusto', () => {
   it('versione gratis: venditore di sistema del pulsante, sito del Business (5 pagine), corsa presa nel database prima di partire', async () => {
@@ -227,11 +170,15 @@ describe('③ n8n giù', () => {
     const rimessa = chiamate('sito_dal_pulsante_non_partito');
     expect(rimessa).toHaveLength(1);
     expect(rimessa[0].a.p_lavoro).toBe(presa.p_lavoro);
-    expect(String(rimessa[0].a.p_motivo)).toContain('n8n non risponde');
+    // Nel database va il motivo in parole semplici, lo stesso che legge il negozio; il testo tecnico solo nel log.
+    expect(rimessa[0].a.p_motivo).toBe(MOTIVI.nonPartito);
+    expect(String(rimessa[0].a.p_motivo)).not.toMatch(/n8n|N8N|segreto|\b5\d\d\b/);
     expect(riga()).toMatchObject({ sito_stato: 'da_collegare', lavoro_sito: null });
 
     const s = await statoPerIlNegozio(NEGOZIO);
     expect(s?.stato).toBe('da_collegare');
+    // La stessa frase della risposta del pulsante: il riquadro la mostra una volta sola.
+    expect(s?.motivo).toBe(MESSAGGI.nonPartito);
     expect(s?.motivo).toContain('Non hai consumato nessun tentativo');
     expect(s?.conto).toMatchObject({ usati: 0, tetto: 10, rimasti: 10 });
     expect(s && testoDelPulsante(s)).toBe('Riprova');
@@ -323,12 +270,58 @@ describe('④ la risposta dell’AD', () => {
     expect(giusto?.indirizzo).toBe(NUOVO);
   });
 
+  it('l’AD dice errore: nel database va il motivo semplice, il testo tecnico no', async () => {
+    inCorsoColPrimo();
+    stato.lavori[L] = { stato: 'errore', errore: 'manca N8N_SCHEDA_SEGRETO · n8n ha risposto 503' };
+    const s = await statoPerIlNegozio(NEGOZIO);
+    expect(riga()?.sito_stato).toBe('errore');
+    expect(riga()?.sito_errore).toBe(MOTIVI.nonFinito);
+    expect(riga()?.sito).toEqual(PRIMO);
+    expect(s?.motivo).toBe(MOTIVI.nonFinito);
+    expect(JSON.stringify(stato.db.tabelle.siti_dal_pulsante)).not.toMatch(/N8N|n8n|503/);
+  });
+
+  // Collaudo del 10/12 (T1, T1b): un esito che arriva tardi non va online sopra una corsa già chiusa.
+  const SECONDO = 'Il sito scritto tardi';
+  const tardivo = () => ({ stato: 'pronta', venditore: VENDITORE_DEL_PULSANTE, risultato: sitoBuono({ titolo: SECONDO }) });
+  it('esito tardivo, con la corsa già chiusa in errore (i 45 minuti): non va online, il sito di prima resta', async () => {
+    inCorsoColPrimo();
+    Object.assign((stato.db.tabelle.siti_dal_pulsante as Riga[])[0], { sito_stato: 'errore', sito_errore: MOTIVI.fuoriTempo });
+    stato.lavori[L] = tardivo();
+    const s = await statoPerIlNegozio(NEGOZIO);
+    expect(riga()).toMatchObject({ sito_stato: 'errore', sito: PRIMO });
+    expect(s?.stato).toBe('errore');
+  });
+  it('esito tardivo, con la corsa chiusa da un’altra richiesta MENTRE l’esito arriva: non va online', async () => {
+    inCorsoColPrimo();
+    stato.lavori[L] = () => {
+      // Un'altra pagina, nello stesso istante, chiude la corsa per i 45 minuti.
+      Object.assign((stato.db.tabelle.siti_dal_pulsante as Riga[])[0], { sito_stato: 'errore', sito_errore: MOTIVI.fuoriTempo });
+      return tardivo();
+    };
+    const s = await statoPerIlNegozio(NEGOZIO);
+    expect(riga()).toMatchObject({ sito_stato: 'errore', sito: PRIMO });
+    // E la pagina dice com'è davvero: errore, non un «pronto» che nel database non è entrato.
+    expect(s?.stato).toBe('errore');
+  });
+  it('esito tardivo di una corsa vecchia, mentre ne è partita una nuova: non prende il posto di niente', async () => {
+    inCorsoColPrimo();
+    const NUOVO_LAVORO = '33333333-4444-4555-8666-777777777777';
+    stato.lavori[L] = () => {
+      Object.assign((stato.db.tabelle.siti_dal_pulsante as Riga[])[0], { lavoro_sito: NUOVO_LAVORO });
+      return tardivo();
+    };
+    await statoPerIlNegozio(NEGOZIO);
+    expect(riga()).toMatchObject({ sito_stato: 'in_corso', lavoro_sito: NUOVO_LAVORO, sito: PRIMO });
+  });
+
   it('dopo 45 minuti senza risposta la corsa va in errore, così il negozio può riprovare', async () => {
     inCorsoColPrimo();
     (stato.db.tabelle.siti_dal_pulsante as Riga[])[0].aggiornato_il = new Date(Date.now() - 46 * 60_000).toISOString();
     const s = await statoPerIlNegozio(NEGOZIO);
     expect(riga()?.sito_stato).toBe('errore');
-    expect(s?.motivo).toBe('L’AD non ha finito in tempo.');
+    expect(s?.motivo).toBe(MOTIVI.fuoriTempo);
+    expect(riga()?.sito_errore).toBe(MOTIVI.fuoriTempo);
   });
 });
 
@@ -352,6 +345,8 @@ describe('⑤ chi non preme', () => {
       [{}, true, MESSAGGI.negozioFermo],
       [{ store_name: '   ' }, false, MESSAGGI.senzaNome],
       [{ role: 'buyer' }, false, MESSAGGI.soloNegozi],
+      // Collaudo del 10/12 (T6): l'admin passa dalla porta dei negozi, ma il sito si genera solo per un negozio.
+      [{ role: 'admin' }, false, MESSAGGI.soloNegozi],
     ];
     for (const [cambio, archiviata, messaggio] of casi) {
       stato.db = preparaDb();
@@ -365,7 +360,6 @@ describe('⑤ chi non preme', () => {
 
   it('se non si sa se è archiviato, non parte niente: una corsa sbagliata costa un lavoro dell’AD', async () => {
     stato.archiviata = null;
-    rpc.mockImplementationOnce(async () => ({ data: null, error: { message: 'guasto' } }));
     expect((await generaIlSito(NEGOZIO)).esito).toBe('guasto');
     expect(stato.avviati).toHaveLength(0);
   });
@@ -383,6 +377,38 @@ describe('⑥ la rotta e le parole della pagina', () => {
     const r = await (metodo === 'GET' ? rotta.GET : rotta.POST)(new Request('https://www.mycity-marketplace.com/api/seller/sito-generato', { method: metodo }) as never, undefined as never);
     return { status: r.status, corpo: (await r.json()) as { ok: boolean; data?: Record<string, unknown>; error?: { message: string } } };
   };
+
+  // Collaudo del 10/12 (grave 2): il negozio in verifica entra nelle pagine dei servizi. Col middleware VERO.
+  it('negozio in verifica: la GET risponde «riquadro nascosto», la POST è chiusa, e nessuna corsa parte', async () => {
+    Object.assign((stato.db.tabelle.profiles as Riga[])[0], { is_approved: false, approval_status: 'pending', approval_requested_at: '2026-12-08T10:00:00Z' });
+    const g = await chiama('GET');
+    expect(g.status).toBe(200);
+    expect(g.corpo.data).toMatchObject({ acceso: true, puoGenerare: false, perche: MESSAGGI.nonApprovato, conto: null });
+    const p = await chiama('POST');
+    expect(p.status).toBe(403);
+    expect(chiamate('chiedi_sito_dal_pulsante')).toHaveLength(0);
+    expect(chiamate('conto_sito_dal_pulsante')).toHaveLength(0);
+    expect(stato.avviati).toHaveLength(0);
+  });
+
+  it('admin: entra dalla porta dei negozi ma non preme, e il riquadro non si mostra', async () => {
+    Object.assign((stato.db.tabelle.profiles as Riga[])[0], { role: 'admin' });
+    const g = await chiama('GET');
+    expect(g.status).toBe(200);
+    expect(g.corpo.data).toMatchObject({ puoGenerare: false });
+    const p = await chiama('POST');
+    expect(p.status).toBe(409);
+    expect(p.corpo.error?.message).toBe(MESSAGGI.soloNegozi);
+    expect(chiamate('chiedi_sito_dal_pulsante')).toHaveLength(0);
+    expect(stato.avviati).toHaveLength(0);
+  });
+
+  it('chi non è entrato: 401, e niente letture', async () => {
+    stato.utente = '';
+    expect((await chiama('GET')).status).toBe(401);
+    expect((await chiama('POST')).status).toBe(401);
+    expect(stato.chiamate).toHaveLength(0);
+  });
 
   it('i tetti detti dal database arrivano al negozio in parole semplici, e nessun lavoro parte', async () => {
     stato.risposta = { data: { esito: 'tetto_mese', usati: 10, tetto: 10, oggi: 3, tetto_giorno: 10 }, error: null };
@@ -413,21 +439,23 @@ describe('⑥ la rotta e le parole della pagina', () => {
   });
 
   it('le frasi del riquadro: il conto, il tetto pieno, il pulsante, il controllo ogni 21 secondi solo mentre l’AD scrive', () => {
-    expect(fraseDelConto({ conto: { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true }, online: true, abbonato: false })).toBe('Puoi rifarlo ancora 9 volte questo mese.');
-    expect(fraseDelConto({ conto: { usati: 19, tetto: 20, rimasti: 1, oggiCePosto: true }, online: true, abbonato: true })).toBe('Puoi rifarlo ancora 1 volta questo mese.');
-    expect(fraseDelConto({ conto: { usati: 0, tetto: 10, rimasti: 10, oggiCePosto: true }, online: false, abbonato: false })).toBe('Puoi generarlo ancora 10 volte questo mese.');
+    expect(fraseDelConto({ conto: { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true }, online: true, abbonato: false })).toBe('Puoi rifarlo ancora 9 volte su 10 questo mese.');
+    expect(fraseDelConto({ conto: { usati: 19, tetto: 20, rimasti: 1, oggiCePosto: true }, online: true, abbonato: true })).toBe('Puoi rifarlo ancora 1 volta su 20 questo mese.');
+    expect(fraseDelConto({ conto: { usati: 0, tetto: 10, rimasti: 10, oggiCePosto: true }, online: false, abbonato: false })).toBe('Puoi generarlo ancora 10 volte su 10 questo mese.');
     expect(fraseDelConto({ conto: { usati: 10, tetto: 10, rimasti: 0, oggiCePosto: true }, online: true, abbonato: false })).toMatch(/^Questo mese hai già fatto il sito 10 volte, il massimo della versione gratis/);
     expect(fraseDelConto({ conto: null, online: false, abbonato: false })).toBeNull();
     expect(testoDelPulsante({ stato: 'nessuno', online: false, motivo: null })).toBe('Genera il mio sito');
     expect(testoDelPulsante({ stato: 'pronto', online: true, motivo: null })).toBe('Rifai il sito');
-    expect(testoDelPulsante({ stato: 'errore', online: true, motivo: 'L’AD non ha finito in tempo.' })).toBe('Riprova');
+    expect(testoDelPulsante({ stato: 'errore', online: true, motivo: MOTIVI.fuoriTempo })).toBe('Riprova');
     expect(ogniQuantoRicontrollare({ stato: 'in_corso' })).toBe(21_000);
     expect(ogniQuantoRicontrollare({ stato: 'pronto' })).toBe(false);
     expect(ogniQuantoRicontrollare(null)).toBe(false);
     // Niente sigle né codici in quello che legge il negozio.
     const testi = Object.values(MESSAGGI as Record<string, unknown>).filter((x): x is string => typeof x === 'string');
-    for (const m of [...testi, MESSAGGI.tettoMese(20, true)]) {
+    // Collaudo del 10/12: nemmeno la sigla «AD» (e nemmeno nei motivi che la pagina rilegge).
+    for (const m of [...testi, MESSAGGI.tettoMese(20, true), ...Object.values(MOTIVI)]) {
       expect(m, m).not.toMatch(/n8n|AR-|\bSDG\b.*\d|[0-9a-f]{8}-[0-9a-f]{4}|business|premium|999z/i);
+      expect(m, m).not.toMatch(/\bAD\b/);
     }
   });
 });

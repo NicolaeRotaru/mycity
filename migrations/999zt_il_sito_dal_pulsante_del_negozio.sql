@@ -31,8 +31,12 @@
 --                     quando arriva un sito nuovo «pronto» (o se online non c'è ancora niente).
 --      nome_richiesto il nome mandato all'AD con la corsa in corso. Se il negozio ha cambiato
 --                     nome, il sito di prima resta al suo indirizzo finché il nuovo non è pronto.
---    Il negozio legge solo la sua riga. Scrive solo il server: le righe nascono dalla funzione
---    qui sotto; il server (service_role) può solo aggiornarle, mai cancellarle.
+--    Dal browser non la legge nessuno, nemmeno il negozio: la pagina «Sito web» passa dalla rotta
+--    del server, che gli manda solo quello che gli serve (mai il codice del lavoro, il motivo
+--    tecnico o le note per il team). Scrive solo il server: le righe nascono dalla funzione qui
+--    sotto; il server (service_role) può solo aggiornarle, mai cancellarle.
+--    `sito_errore` porta un motivo in parole semplici, lo stesso che legge il negozio: il testo
+--    tecnico resta nei log del server. Così non esce nemmeno con «scarica i miei dati».
 --
 -- ② `public.siti_dal_pulsante_archivio` — la regola di casa: non si cancella niente, si
 --    archivia. Quando il sito online cambia (o si spegne), quello di prima entra qui da solo,
@@ -151,8 +155,13 @@ ALTER TABLE public.siti_dal_pulsante ADD CONSTRAINT siti_dal_pulsante_sito_giust
 CREATE UNIQUE INDEX IF NOT EXISTS siti_dal_pulsante_un_lavoro_una_riga
   ON public.siti_dal_pulsante (lavoro_sito) WHERE lavoro_sito IS NOT NULL;
 
+-- Il lavoro a orario dei siti (app/api/cron/siti-dei-clienti, ogni dieci minuti) cerca le corse in
+-- corso, dalla più vecchia: così un sito pronto va online anche se il negozio non riapre la pagina.
+CREATE INDEX IF NOT EXISTS siti_dal_pulsante_le_corse_in_corso
+  ON public.siti_dal_pulsante (aggiornato_il) WHERE sito_stato = 'in_corso';
+
 COMMENT ON TABLE public.siti_dal_pulsante IS
-  'Il sito di un negozio senza ordine di SDG, nato dal pulsante «Genera il mio sito» (999zt, 09/12/2026). Il negozio legge la sua riga; scrive solo il server.';
+  'Il sito di un negozio senza ordine di SDG, nato dal pulsante «Genera il mio sito» (999zt, 09/12/2026). La legge e la scrive solo il server.';
 
 -- ② L'archivio dei siti di prima ----------------------------------------------------------------
 
@@ -365,7 +374,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $fn$
 DECLARE
-  v_motivo text := left(coalesce(nullif(btrim(p_motivo), ''), 'l''AD non è partito'), 400);
+  v_motivo text := left(coalesce(nullif(btrim(p_motivo), ''), 'Il sito non è partito.'), 400);
   v_righe integer;
 BEGIN
   UPDATE public.siti_dal_pulsante
@@ -412,16 +421,13 @@ ALTER TABLE public.siti_dal_pulsante_archivio ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.richieste_sito_dal_pulsante ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.siti_dal_pulsante FROM PUBLIC, anon, authenticated, service_role;
-GRANT SELECT ON TABLE public.siti_dal_pulsante TO authenticated;
 -- Il server chiude le corse (pronto, errore): aggiorna e basta. Le righe nascono dalla funzione.
 GRANT SELECT, UPDATE ON TABLE public.siti_dal_pulsante TO service_role;
 
+-- Nessuna lettura dal browser (collaudo del 10/12): la riga porta il codice del lavoro, il motivo
+-- e le note dell'AD per il team. La pagina passa dal server. La policy di lettura di una versione
+-- di prova, se c'era, se ne va: senza permessi e senza policy la tabella la tocca solo il server.
 DROP POLICY IF EXISTS siti_dal_pulsante_il_negozio_legge_il_suo ON public.siti_dal_pulsante;
-CREATE POLICY siti_dal_pulsante_il_negozio_legge_il_suo
-  ON public.siti_dal_pulsante
-  FOR SELECT
-  TO authenticated
-  USING (seller_id = (SELECT auth.uid()));
 
 REVOKE ALL ON TABLE public.siti_dal_pulsante_archivio FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON TABLE public.siti_dal_pulsante_archivio TO service_role;

@@ -94,8 +94,9 @@ export default function PaginaDelServizio() {
       ) : (
         <>
       {/* 09/12/2026 — Nicola: il negozio preme, l'AD scrive il sito e il sito va online qui (migrazione 999zt).
-          Solo per chi non ha un lavoro consegnato né il sito dall'ordine: per loro ci sono i due rami qui sopra. */}
-      {id === 'sito_web' && <GeneraIlSito />}
+          Solo per chi non ha un lavoro consegnato né il sito dall'ordine: per loro ci sono i due rami qui sopra.
+          10/12 (collaudo): nemmeno per chi un sito suo ce l'ha già («Questo ce l'hai già»): lì resta l'Aiuto. */}
+      {id === 'sito_web' && !giaAPosto && <GeneraIlSito />}
       {isLoading && <LoadingState />}
 
       {isError && (

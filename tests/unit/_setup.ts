@@ -53,6 +53,23 @@ const reteVietata = (async (input: unknown) => {
  * chi non fa niente trova la porta chiusa. E siccome questo file gira per OGNI file di
  * prova, quello che un file lascia su `globalThis` non arriva al file dopo.
  */
+/**
+ * 10/12/2026 — LA SOLA ECCEZIONE: UN SERVER ACCESO DALLA PROVA STESSA, SU 127.0.0.1.
+ *
+ * Il collaudo del pulsante «Genera il mio sito» chiedeva di provare cosa succede quando n8n risponde DOPO il tempo
+ * massimo: lo si prova solo con una `fetch` vera e un server vero, perché il tempo scaduto e la connessione rifiutata
+ * sono errori della `fetch` vera, che un finto copierebbe a memoria. Un server acceso dalla prova sulla sua macchina
+ * non è «un servizio di altri»: risponde sempre uguale. La `fetch` vera resta da parte qui, e chi la vuole la prende
+ * con `vi.stubGlobal('fetch', globalThis.__RETE_LOCALE__)`: rifiuta ogni indirizzo che non sia 127.0.0.1.
+ * Prova: tests/unit/agenzia/il-sito-dal-pulsante-dal-vero.test.ts.
+ */
+const fetchVera = globalThis.fetch;
+(globalThis as Record<string, unknown>).__RETE_LOCALE__ = (async (input: unknown, init?: RequestInit) => {
+  const indirizzo = typeof input === 'object' && input !== null && 'url' in input ? String((input as { url: unknown }).url) : String(input);
+  if (new URL(indirizzo).hostname !== '127.0.0.1') return reteVietata(input as never, init);
+  return fetchVera(input as never, init);
+}) as typeof fetch;
+
 globalThis.fetch = reteVietata;
 
 /**

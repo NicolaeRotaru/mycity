@@ -1,7 +1,7 @@
 import { type NextResponse } from 'next/server';
-import { withSellerAuthRateLimit } from '@/lib/api/middleware';
+import { withSellerAnchePendingRateLimit, withSellerAuthRateLimit } from '@/lib/api/middleware';
 import { ApiErrors, apiSuccess } from '@/lib/api/responses';
-import { generaIlSito, statoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante';
+import { MESSAGGI, generaIlSito, statoNascosto, statoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,11 +18,19 @@ export const dynamic = 'force-dynamic';
  *        gratis, 20 con l'abbonamento, 10 al giorno sommando tutti i negozi.
  *
  * Il negozio è sempre quello entrato: l'id viene dall'accesso, mai dalla richiesta. Il POST non legge un corpo.
+ *
+ * 10/12/2026 (collaudo) — Il negozio «in verifica» (modalità demo) apre anche lui la pagina «Sito web». Con la porta
+ * dei soli approvati la GET gli rispondeva 403 col testo dei prodotti, e il riquadro lo mostrava con un «Riprova»
+ * che rifaceva lo stesso 403 per sempre. Adesso la GET usa la porta delle rotte sorelle (preventivo, scheda del
+ * cliente) e a chi non è approvato risponde «riquadro nascosto». La POST resta solo per gli approvati.
  */
 
-export const GET = withSellerAuthRateLimit(
+export const GET = withSellerAnchePendingRateLimit(
   { name: 'seller-sito-generato-stato', max: 40, windowMs: 60_000 },
-  async ({ user }): Promise<NextResponse> => {
+  async ({ user, profile }): Promise<NextResponse> => {
+    if (profile.role !== 'seller' || !profile.is_approved) {
+      return apiSuccess(statoNascosto(MESSAGGI.nonApprovato), { headers: { 'Cache-Control': 'no-store' } });
+    }
     const stato = await statoPerIlNegozio(user.id);
     if (!stato) return ApiErrors.unavailable('Non riesco a leggere il tuo sito adesso. Riprova fra poco.');
     return apiSuccess(stato, { headers: { 'Cache-Control': 'no-store' } });

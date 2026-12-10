@@ -25,11 +25,21 @@ export const CHIAVE_SITO_GENERATO = ['seller', 'sito-generato'] as const;
 
 type Lettura = { stato: StatoPerIlNegozio | null; errore: string | null };
 
-async function leggiStato(): Promise<Lettura> {
-  const r = await fetch('/api/seller/sito-generato', { cache: 'no-store', signal: AbortSignal.timeout(13_000) });
-  const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: StatoPerIlNegozio; error?: { message?: string } } | null;
-  if (r.ok && corpo?.ok && corpo.data) return { stato: corpo.data, errore: null };
-  return { stato: null, errore: corpo?.error?.message ?? 'Non riesco a leggere il tuo sito adesso. Riprova fra poco.' };
+const NON_LETTO = 'Non riesco a leggere il tuo sito adesso. Riprova fra poco.';
+
+/**
+ * Non lancia mai (collaudo del 10/12): con la rete caduta o il tempo massimo scaduto la domanda andava in errore,
+ * `data` restava vuoto e il riquadro spariva. Adesso ogni guasto diventa lo stato «non letto», con «Riprova».
+ */
+export async function leggiStato(): Promise<Lettura> {
+  try {
+    const r = await fetch('/api/seller/sito-generato', { cache: 'no-store', signal: AbortSignal.timeout(13_000) });
+    const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: StatoPerIlNegozio; error?: { message?: string } } | null;
+    if (r.ok && corpo?.ok && corpo.data) return { stato: corpo.data, errore: null };
+    return { stato: null, errore: corpo?.error?.message ?? NON_LETTO };
+  } catch {
+    return { stato: null, errore: NON_LETTO };
+  }
 }
 
 async function premi(): Promise<{ ok: boolean; messaggio: string | null }> {
@@ -82,10 +92,10 @@ export default function GeneraIlSito() {
     <section className="mb-f2 rounded-2xl border border-cream-300 bg-white p-f3 shadow-warm" aria-labelledby="genera-il-sito" data-testid="genera-il-sito">
       {/* Come il riquadro di chi il sito l'ha già ricevuto (SitoConsegnato): il titolo del riquadro principale è text-xl. */}
       <h2 id="genera-il-sito" className="inline-flex items-center gap-f1 text-xl font-bold text-ink-900">
-        <Sparkles size={20} className="shrink-0 text-primary-700" aria-hidden /> Il tuo sito, scritto dall’AD
+        <Sparkles size={20} className="shrink-0 text-primary-700" aria-hidden /> Il tuo sito, scritto per te
       </h2>
       <p className="mt-f1 text-sm text-ink-700">
-        L’AD scrive un sito fino a {s.pagine} pagine con i dati della tua vetrina, e lo mette online appena è pronto.
+        Scriviamo un sito fino a {s.pagine} pagine con i dati della tua vetrina, e lo mettiamo online appena è pronto.
       </p>
 
       <div className="mt-f2 grid gap-f2" aria-live="polite">
@@ -93,7 +103,7 @@ export default function GeneraIlSito() {
           <p className="inline-flex items-start gap-f1 rounded-xl border border-primary-200 bg-primary-50 p-f2 text-sm text-ink-900">
             <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-primary-700" aria-hidden />
             <span>
-              L’AD lo sta scrivendo: ci vogliono 5-15 minuti. Puoi chiudere la pagina, quando torni lo trovi qui.
+              Il tuo sito è in preparazione: ci vogliono 5-15 minuti. Puoi chiudere la pagina, quando torni lo trovi qui.
               {s.online && ' Intanto resta online il sito di prima.'}
             </span>
           </p>
@@ -115,7 +125,8 @@ export default function GeneraIlSito() {
           </div>
         )}
 
-        {avviso && <p role="alert" className="text-sm font-semibold text-ink-900">{avviso}</p>}
+        {/* Con n8n giù la risposta del pulsante e il motivo riletto dicono la stessa frase: si mostra una volta. */}
+        {avviso && avviso !== s.motivo && <p role="alert" className="text-sm font-semibold text-ink-900">{avviso}</p>}
 
         {!inCorso && (
           <div className="flex flex-wrap items-center gap-f2">

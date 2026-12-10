@@ -32,6 +32,13 @@ const FINESTRA = 1000;
 /** Una risposta di Supabase ridotta all'osso: i dati, l'eventuale guasto e se si è fermata al tetto. */
 type Lettura = { data: unknown; error: unknown; alTetto?: boolean };
 
+/**
+ * 10/12/2026 — Una tabella che la sua migrazione non ha ancora creato (42P01 da Postgres, PGRST205 da PostgREST):
+ * lì non c'è niente della persona, e l'elenco vuoto è la verità. Ogni altro guasto resta un guasto.
+ */
+const vuotaSeNonCeAncora = (l: Lettura): Lettura =>
+  ['42P01', 'PGRST205'].includes(String((l.error as { code?: unknown } | null)?.code)) ? { data: [], error: null, alTetto: false } : l;
+
 async function tutta(
   chiedi: (da: number, a: number) => PromiseLike<{ data: unknown; error: unknown }>,
 ): Promise<Lettura> {
@@ -256,11 +263,12 @@ const scarica = withAuthRateLimit(
     strumenti_usati: tutta((da, a) => admin.from('strumenti_usati_dal_negozio').select('*').eq('seller_id', userId).order('strumento').range(da, a)),
     // 09/12/2026 — Il sito dal pulsante «Genera il mio sito» (migrations/999zt): il sito online e l'ultima richiesta,
     // i siti di prima finiti in archivio, e le richieste fatte (quando, se con l'abbonamento, se sono partite). Senza
-    // il codice del lavoro mandato all'AD: è un codice tecnico, non un dato della persona. Prima della migrazione le
-    // tabelle non ci sono: la sezione esce dichiarata come non letta, come le altre.
-    sito_dal_pulsante: tutta((da, a) => admin.from('siti_dal_pulsante').select('seller_id, nome_attivita, nome_richiesto, fascia, sito, sito_stato, sito_errore, sito_il, creato_il, aggiornato_il').eq('seller_id', userId).order('seller_id').range(da, a)),
-    siti_dal_pulsante_in_archivio: tutta((da, a) => admin.from('siti_dal_pulsante_archivio').select('nome_attivita, sito, online_dal, archiviato_il').eq('seller_id', userId).order('id').range(da, a)),
-    richieste_di_sito_dal_pulsante: tutta((da, a) => admin.from('richieste_sito_dal_pulsante').select('chiesta_il, giorno, abbonato, stato, motivo').eq('seller_id', userId).order('id').range(da, a)),
+    // il codice del lavoro mandato all'AD: è un codice tecnico, non un dato della persona. I motivi sono già in parole
+    // semplici (quelli tecnici restano nei log). 10/12 (collaudo): finché la 999zt non è applicata le tabelle non ci
+    // sono, e lì non c'è niente di suo: elenco vuoto, come i buoni in attesa qui sopra (R08-012), non un file «incompleto».
+    sito_dal_pulsante: tutta((da, a) => admin.from('siti_dal_pulsante').select('seller_id, nome_attivita, nome_richiesto, fascia, sito, sito_stato, sito_errore, sito_il, creato_il, aggiornato_il').eq('seller_id', userId).order('seller_id').range(da, a)).then(vuotaSeNonCeAncora),
+    siti_dal_pulsante_in_archivio: tutta((da, a) => admin.from('siti_dal_pulsante_archivio').select('nome_attivita, sito, online_dal, archiviato_il').eq('seller_id', userId).order('id').range(da, a)).then(vuotaSeNonCeAncora),
+    richieste_di_sito_dal_pulsante: tutta((da, a) => admin.from('richieste_sito_dal_pulsante').select('chiesta_il, giorno, abbonato, stato, motivo').eq('seller_id', userId).order('id').range(da, a)).then(vuotaSeNonCeAncora),
   };
 
   /**

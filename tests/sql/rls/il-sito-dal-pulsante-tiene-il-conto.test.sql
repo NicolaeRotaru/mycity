@@ -12,12 +12,14 @@
 --   ② la 21ª di un abbonato è rifiutata, e la 11ª-20ª passano (il suo tetto è 20, non 10);
 --   ③ l'11ª richiesta del giorno, sommando tutti i negozi, è rifiutata; il giorno dopo si riparte;
 --   ④ il mese è quello di Piacenza: le 00:30 del 1° dicembre (23:30 UTC del 30) contano in dicembre;
+--     e con l'ora legale le 00:30 del 1° aprile 2027 (22:30 UTC del 31 marzo) contano in aprile;
 --   ⑤ il secondo clic trova la corsa del primo e non scrive una seconda richiesta;
 --   ⑥ una corsa che n8n non prende torna «da_collegare» col motivo e il conto non scende;
 --   ⑦ il sito online resta mentre l'AD scrive e quando sbaglia; sostituito, va in archivio;
 --     se il negozio ha cambiato nome, il sito di prima tiene il suo (e il suo indirizzo) finché il
 --     nuovo non è pronto, e in archivio entra col nome con cui era online;
---   ⑧ il negozio legge solo la sua riga; nessuno scrive dal browser; il server non cancella niente.
+--   ⑧ dal browser nessuno legge né scrive (la pagina passa dal server: collaudo del 10/12); le funzioni
+--     interne non le chiama nessuno da fuori; il server non cancella niente.
 -- Le date fisse (novembre 2026) passano dalla funzione interna `sito_dal_pulsante_prendi`, che
 -- prende l'ora come argomento: così la prova regge in qualunque giorno del mese giri la CI.
 -- Due clic DAVVERO insieme, da due sessioni, li prova il file «…-due-clic-insieme».
@@ -38,7 +40,8 @@ SELECT v.id::uuid, v.email, '{"role":"seller"}'::jsonb
     ('5e1e0000-0000-4000-8000-00000000000b', 'abbonato-999zt@test.it'),
     ('5e1e0000-0000-4000-8000-00000000000d', 'piacenza-999zt@test.it'),
     ('5e1e0000-0000-4000-8000-00000000000e', 'clic-999zt@test.it'),
-    ('5e1e0000-0000-4000-8000-00000000000f', 'altro-999zt@test.it')
+    ('5e1e0000-0000-4000-8000-00000000000f', 'altro-999zt@test.it'),
+    ('5e1e0000-0000-4000-8000-000000000011', 'estate-999zt@test.it')
   ) AS v(id, email)
 UNION ALL
 SELECT format('5e1e0000-0000-4000-8000-0000000000%s', lpad(to_hex(n), 2, '0'))::uuid, format('giorno-%s-999zt@test.it', n), '{"role":"seller"}'::jsonb
@@ -119,6 +122,25 @@ BEGIN
   INSERT INTO esiti VALUES ('④ le 00:30 del 1° dicembre a Piacenza (23:30 UTC del 30) sono già dicembre: passa', v = 'presa', v);
   SELECT giorno::text INTO v FROM public.richieste_sito_dal_pulsante WHERE seller_id = d ORDER BY chiesta_il DESC LIMIT 1;
   INSERT INTO esiti VALUES ('④ il registro scrive il giorno di Piacenza', v = '2026-12-01', v);
+END $$;
+
+-- ④ con l'ora legale (collaudo del 10/12, M5): Piacenza è a UTC+2 dal 28 marzo 2027.
+DO $$
+DECLARE
+  s constant uuid := '5e1e0000-0000-4000-8000-000000000011';
+  v text;
+  g int;
+BEGIN
+  FOR g IN 1..10 LOOP
+    PERFORM pg_temp.prendi(s, false, (make_timestamp(2027, 3, g, 10, 0, 0) AT TIME ZONE 'Europe/Rome'));
+    PERFORM pg_temp.chiudi(s);
+  END LOOP;
+  v := pg_temp.prendi(s, false, timestamptz '2027-03-31 21:30:00+00');
+  INSERT INTO esiti VALUES ('④ estate: le 23:30 del 31 marzo 2027 a Piacenza sono ancora marzo: tetto del mese', v = 'tetto_mese', v);
+  v := pg_temp.prendi(s, false, timestamptz '2027-03-31 22:30:00+00');
+  INSERT INTO esiti VALUES ('④ estate: le 00:30 del 1° aprile a Piacenza (22:30 UTC del 31 marzo) sono già aprile: passa', v = 'presa', v);
+  SELECT giorno::text INTO v FROM public.richieste_sito_dal_pulsante WHERE seller_id = s ORDER BY chiesta_il DESC LIMIT 1;
+  INSERT INTO esiti VALUES ('④ estate: il registro scrive il 1° aprile', v = '2027-04-01', v);
 END $$;
 
 -- ⑤ ⑥ ⑦ — due clic, n8n giù, il sito di prima ------------------------------------------------------
@@ -243,12 +265,13 @@ DECLARE
 BEGIN
   PERFORM pg_temp.prendi(f, false, pg_temp.novembre(3));
 
+  -- Collaudo del 10/12: la riga porta il codice del lavoro, il motivo e le note dell'AD. Dal browser niente.
   v := pg_temp.come(e, 'authenticated', 'SELECT count(*)::text FROM public.siti_dal_pulsante');
-  INSERT INTO esiti VALUES ('⑧ il negozio vede una riga sola: la sua', v = '1', v);
-  v := pg_temp.come(f, 'authenticated', format('SELECT count(*)::text FROM public.siti_dal_pulsante WHERE seller_id = %L', e));
-  INSERT INTO esiti VALUES ('⑧ un altro negozio non vede la riga del primo', v = '0', v);
-  v := pg_temp.come(f, 'authenticated', format('SELECT count(*)::text FROM public.siti_dal_pulsante WHERE seller_id = %L', f));
-  INSERT INTO esiti VALUES ('⑧ ogni negozio vede la sua', v = '1', v);
+  INSERT INTO esiti VALUES ('⑧ il negozio non legge la tabella dal browser', v = 'negato', v);
+  v := pg_temp.come(f, 'authenticated', format('SELECT lavoro_sito::text FROM public.siti_dal_pulsante WHERE seller_id = %L', f));
+  INSERT INTO esiti VALUES ('⑧ nemmeno la sua riga: il codice del lavoro non esce verso il browser', v = 'negato', v);
+  v := pg_temp.come(f, 'authenticated', format('SELECT sito_errore FROM public.siti_dal_pulsante WHERE seller_id = %L', e));
+  INSERT INTO esiti VALUES ('⑧ un altro negozio non legge la riga del primo', v = 'negato', v);
   v := pg_temp.come('00000000-0000-0000-0000-000000000000', 'anon', 'SELECT count(*)::text FROM public.siti_dal_pulsante');
   INSERT INTO esiti VALUES ('⑧ un visitatore senza accesso non legge niente', v = 'negato', v);
 
@@ -271,6 +294,15 @@ BEGIN
   INSERT INTO esiti VALUES ('⑧ il negozio non rimette una corsa da sé', v = 'negato', v);
   v := pg_temp.come(e, 'anon', format($q$SELECT public.chiedi_sito_dal_pulsante(%L, false, gen_random_uuid(), 'x', 'business')::text$q$, e));
   INSERT INTO esiti VALUES ('⑧ un visitatore non chiama la richiesta', v = 'negato', v);
+  -- Collaudo del 10/12 (M9, M10): la funzione con l'ora scelta e la rimessa, da fuori, non le chiama nessuno.
+  v := pg_temp.come(e, 'authenticated', format($q$SELECT public.sito_dal_pulsante_prendi(%L, false, gen_random_uuid(), 'x', 'business', now() - interval '40 days')::text$q$, e));
+  INSERT INTO esiti VALUES ('⑧ il negozio non chiama la funzione con l ora scelta da lui', v = 'negato', v);
+  v := pg_temp.come(e, 'anon', format($q$SELECT public.sito_dal_pulsante_prendi(%L, false, gen_random_uuid(), 'x', 'business', now() - interval '40 days')::text$q$, e));
+  INSERT INTO esiti VALUES ('⑧ un visitatore non chiama la funzione con l ora scelta da lui', v = 'negato', v);
+  v := pg_temp.come(e, 'anon', $q$SELECT public.sito_dal_pulsante_non_partito(gen_random_uuid(), 'x')::text$q$);
+  INSERT INTO esiti VALUES ('⑧ un visitatore non rimette una corsa', v = 'negato', v);
+  v := pg_temp.come(e, 'anon', format('SELECT public.conto_sito_dal_pulsante(%L, false)::text', e));
+  INSERT INTO esiti VALUES ('⑧ un visitatore non chiama il conto', v = 'negato', v);
 
   v := pg_temp.come(e, 'service_role', format($q$SELECT (public.chiedi_sito_dal_pulsante(%L, false, gen_random_uuid(), 'Bar Clic', 'business')->>'esito')$q$, e));
   INSERT INTO esiti VALUES ('⑧ il server chiama la richiesta', v IN ('presa', 'in_corso'), v);

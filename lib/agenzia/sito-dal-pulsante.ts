@@ -16,7 +16,7 @@ import { COMPITO_SITO, SCHEMA_SITO, datiPerIlSito, sitoDallaRisposta, type Bozza
 import { STANDARD } from './sito-finito/standard';
 import { percorsoDelSito } from './sito-finito/indirizzo';
 import { datiPubbliciDiUnNegozio } from './bozze-in-attesa';
-import type { StatoDellaRichiesta, StatoPerIlNegozio } from './sito-dal-pulsante-pagina';
+import { MOTIVI, motivoPerIlNegozio, type StatoDellaRichiesta, type StatoPerIlNegozio } from './sito-dal-pulsante-pagina';
 
 /**
  * IL SITO DAL PULSANTE DEL NEGOZIO — 09/12/2026 (migrazione 999zt). SOLO LATO SERVER.
@@ -92,27 +92,14 @@ export const MESSAGGI = {
   tettoGiorno: 'Oggi i siti sono finiti: riprova domani.',
   tettoMese: (tetto: number, abbonato: boolean) =>
     `Questo mese hai già fatto il sito ${tetto} volte, il massimo ${abbonato ? 'dell’abbonamento' : 'della versione gratis'}. Dal primo del mese prossimo puoi rifarlo.`,
-  nonPartito: 'L’AD in questo momento non risponde, quindi il sito non è partito. Non hai consumato nessun tentativo: riprova fra qualche minuto.',
+  // La stessa frase che la pagina rilegge in `sito_errore`: il riquadro la mostra una volta sola.
+  nonPartito: MOTIVI.nonPartito,
+  nonApprovato: 'Il sito si genera quando il tuo negozio è approvato.',
   negozioFermo: 'Il tuo negozio in questo momento non è attivo, quindi il sito non si può generare. Scrivici dall’Aiuto.',
   dallOrdine: 'Il tuo sito lo prepariamo noi insieme al tuo abbonamento: lo trovi in questa pagina.',
   senzaNome: 'Prima scrivi il nome del tuo negozio nel profilo: il sito parte da lì.',
   soloNegozi: 'Il sito si genera solo per un negozio.',
 } as const;
-
-/**
- * Il motivo dell'ultima richiesta andata storta, in parole semplici. I motivi veri (`sito_errore`) sono per il
- * team; al negozio si dice cosa è successo e cosa vuol dire per lui.
- */
-export function motivoInParoleSemplici(errore: string | null | undefined): string | null {
-  const e = (errore ?? '').trim();
-  if (!e) return null;
-  if (/non è partito|n8n|collegamento/i.test(e)) return 'L’AD non ha risposto, quindi il sito non è partito. Non hai consumato nessun tentativo.';
-  if (/45 minuti/.test(e)) return 'L’AD non ha finito in tempo.';
-  if (/prezzo|contatto|orario|nome di persona|google|gioco|tabacco/i.test(e)) {
-    return 'L’AD ha scritto una cosa che sul tuo sito non può andare, come un prezzo, un telefono o un orario che non ci hai dato. Per questo il sito nuovo non è andato online.';
-  }
-  return 'L’AD non è riuscito a finire il sito.';
-}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const comeId = (v: string) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
@@ -180,30 +167,39 @@ export async function aggiornaIlSitoDelPulsante(admin: SupabaseClient, riga: Rig
     let cambio: Partial<RigaSitoDalPulsante> | null = null;
     // Il nome con cui il lavoro è partito: il sito nuovo si controlla con quello, e lo porta online.
     const nomeNuovo = riga.nome_richiesto?.trim() || riga.nome_attivita;
+    // In `sito_errore` va il motivo in parole semplici (MOTIVI); quello tecnico va solo nel log.
     if (r.stato === 'pronta' && r.venditore === VENDITORE_DEL_PULSANTE) {
       const esito = sitoDallaRisposta(r.risultato, riga.fascia, nomeNuovo);
       // Solo un sito che regge i controlli prende il posto di quello online: con un errore `sito` e il suo nome
       // (`nome_attivita`, che fa l'indirizzo) non si toccano.
+      if (!esito.ok) logger.warn('[sito-dal-pulsante] il sito dell’AD non regge i controlli', { sellerId: riga.seller_id, lavoro, motivo: esito.motivo });
       cambio = esito.ok
         ? { sito: esito.sito, nome_attivita: nomeNuovo, nome_richiesto: null, sito_stato: 'pronto', sito_errore: null, sito_il: new Date(adesso).toISOString() }
-        : { sito_stato: 'errore', sito_errore: esito.motivo.slice(0, 400), nome_richiesto: null };
+        : { sito_stato: 'errore', sito_errore: MOTIVI.nonAmmesso, nome_richiesto: null };
     } else if (r.stato === 'errore') {
-      cambio = { sito_stato: 'errore', sito_errore: `l’AD non è riuscito a finire: ${r.errore ?? 'senza motivo'}`.slice(0, 400), nome_richiesto: null };
+      logger.warn('[sito-dal-pulsante] l’AD non è riuscito a finire', { sellerId: riga.seller_id, lavoro, errore: r.errore ?? null });
+      cambio = { sito_stato: 'errore', sito_errore: MOTIVI.nonFinito, nome_richiesto: null };
     } else if (adesso - Date.parse(riga.aggiornato_il) > ATTESA_MASSIMA_PEZZO_MS) {
-      cambio = { sito_stato: 'errore', sito_errore: 'l’AD non ha risposto in 45 minuti', nome_richiesto: null };
+      logger.warn('[sito-dal-pulsante] l’AD non ha risposto in 45 minuti', { sellerId: riga.seller_id, lavoro });
+      cambio = { sito_stato: 'errore', sito_errore: MOTIVI.fuoriTempo, nome_richiesto: null };
     }
     if (!cambio) return riga;
-    const { error } = await admin
+    const { data, error } = await admin
       .from('siti_dal_pulsante')
       .update(cambio)
       .eq('seller_id', riga.seller_id)
       .eq('lavoro_sito', lavoro)
-      .eq('sito_stato', 'in_corso');
+      .eq('sito_stato', 'in_corso')
+      .select(COLONNE_SITO_DAL_PULSANTE);
     if (error) {
       logger.warn('[sito-dal-pulsante] esito non salvato', { sellerId: riga.seller_id, message: error.message });
       return riga;
     }
-    return { ...riga, ...cambio };
+    if (Array.isArray(data) && data.length) return data[0] as unknown as RigaSitoDalPulsante;
+    // Nessuna riga toccata: nel frattempo la corsa l'ha chiusa un altro (i 45 minuti, o una corsa nuova). Si dice
+    // alla pagina com'è davvero la riga, non l'esito che non è entrato (collaudo del 10/12).
+    const ora = await admin.from('siti_dal_pulsante').select(COLONNE_SITO_DAL_PULSANTE).eq('seller_id', riga.seller_id).maybeSingle();
+    return !ora.error && ora.data ? (ora.data as unknown as RigaSitoDalPulsante) : riga;
   } catch (e) {
     logger.warn('[sito-dal-pulsante] esito non letto', { sellerId: riga.seller_id, errore: String(e) });
     return riga;
@@ -239,7 +235,7 @@ function statoDallaRiga(sellerId: string, riga: RigaSitoDalPulsante | null, abbo
     online,
     indirizzo: percorso ? `${env.appUrl()}${percorso}` : null,
     onlineDal: online ? riga?.sito_il ?? null : null,
-    motivo: riga && (riga.sito_stato === 'errore' || riga.sito_stato === 'da_collegare') ? motivoInParoleSemplici(riga.sito_errore) : null,
+    motivo: riga && (riga.sito_stato === 'errore' || riga.sito_stato === 'da_collegare') ? motivoPerIlNegozio(riga.sito_errore) : null,
     abbonato,
     pagine: paginePerFascia(fasciaDelPulsante(abbonato)),
     conto: conto
@@ -248,10 +244,12 @@ function statoDallaRiga(sellerId: string, riga: RigaSitoDalPulsante | null, abbo
   };
 }
 
-const SPENTO: StatoPerIlNegozio = {
-  acceso: false, puoGenerare: false, perche: MESSAGGI.spento, stato: 'nessuno', online: false, indirizzo: null, onlineDal: null,
+/** Lo stato di chi il riquadro non lo deve vedere: la pagina non lo mostra (`puoGenerare` falso). */
+export const statoNascosto = (perche: string, acceso = true): StatoPerIlNegozio => ({
+  acceso, puoGenerare: false, perche, stato: 'nessuno', online: false, indirizzo: null, onlineDal: null,
   motivo: null, abbonato: false, pagine: paginePerFascia('business'), conto: null,
-};
+});
+const SPENTO: StatoPerIlNegozio = statoNascosto(MESSAGGI.spento, false);
 
 /**
  * Lo stato per la pagina «Sito web»: lo stato dell'ultima richiesta, il sito online e il suo indirizzo, il conto
@@ -343,12 +341,17 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
     if (esito !== 'presa') return { esito: 'guasto', messaggio: MESSAGGI.guasto };
 
     // I dati del negozio si leggono DOPO la presa: un secondo clic non fa una seconda lettura.
-    let motivo: string;
     try {
       const job = await lavoroPerLAd(sellerId, nome, fascia);
       const prima = { nome, lavoro: 'sito-dal-pulsante', fascia };
       const partito = await avviaLavoro(lavoro, VENDITORE_DEL_PULSANTE, `Sito dal pulsante · ${nome}`.slice(0, 120), prima, job);
-      if (partito.ok) {
+      // Collaudo del 10/12: n8n che non risponde in tempo può aver preso il lavoro, e l'AD lo scrive lo stesso.
+      // Allora la corsa resta «in corso» e conta, col suo codice: la chiude la lettura dell'esito (pagina o lavoro
+      // a orario), oppure i 45 minuti. Si rimette solo quando n8n dice di no, o la connessione non si apre.
+      if (!partito.ok && partito.forseArrivato) {
+        logger.warn('[sito-dal-pulsante] n8n non ha confermato in tempo: la corsa resta in corso e conta', { sellerId, lavoro, errore: partito.errore ?? null });
+      }
+      if (partito.ok || partito.forseArrivato) {
         // Come la 999zt: il nome nuovo aspetta in `nome_richiesto`; il sito online, se c'è, tiene il suo.
         const vecchia = letta.riga;
         const riga: RigaSitoDalPulsante = {
@@ -358,15 +361,51 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
         };
         return { esito: 'partito', stato: statoDallaRiga(sellerId, riga, abbonato, conto) };
       }
-      motivo = `l’AD non è partito: ${partito.errore ?? 'n8n non risponde'}`;
+      logger.warn('[sito-dal-pulsante] n8n non ha preso il lavoro: la corsa si rimette e non conta', { sellerId, lavoro, errore: partito.errore ?? null });
     } catch (e) {
-      motivo = `l’AD non è partito: ${String(e instanceof Error ? e.message : e)}`;
+      logger.warn('[sito-dal-pulsante] lavoro non mandato: la corsa si rimette e non conta', { sellerId, lavoro, errore: String(e instanceof Error ? e.message : e) });
     }
-    const rimessa = await admin.rpc('sito_dal_pulsante_non_partito', { p_lavoro: lavoro, p_motivo: motivo.slice(0, 400) });
+    const rimessa = await admin.rpc('sito_dal_pulsante_non_partito', { p_lavoro: lavoro, p_motivo: MOTIVI.nonPartito });
     if (rimessa.error) logger.error('[sito-dal-pulsante] corsa non rimessa: resta in corso fino ai 45 minuti', { sellerId, message: rimessa.error.message });
     return { esito: 'non_partito', messaggio: MESSAGGI.nonPartito };
   } catch (e) {
     logger.warn('[sito-dal-pulsante] pulsante non riuscito', { sellerId, errore: String(e) });
     return { esito: 'guasto', messaggio: MESSAGGI.guasto };
+  }
+}
+
+/**
+ * 10/12/2026 (collaudo) — LE CORSE IN CORSO SI CHIUDONO ANCHE SENZA IL NEGOZIO. Prima il sito andava online solo
+ * quando il negozio riapriva la pagina «Sito web». Lo chiama il lavoro a orario dei siti dei clienti
+ * (app/api/cron/siti-dei-clienti, ogni dieci minuti), dalla corsa più vecchia, finché c'è tempo. Prima della 999zt
+ * la tabella non c'è: `spento`, e il lavoro resta verde. Non lancia mai.
+ */
+export async function aggiornaLeCorseDelPulsante(
+  admin: SupabaseClient,
+  opzioni: { quante?: number; entroMs?: number } = {},
+): Promise<{ raccolte: number; spento: string | null; guasto: string | null }> {
+  const inizio = Date.now();
+  const { quante = 10, entroMs = 120_000 } = opzioni;
+  try {
+    const r = await admin
+      .from('siti_dal_pulsante')
+      .select(COLONNE_SITO_DAL_PULSANTE)
+      .eq('sito_stato', 'in_corso')
+      .order('aggiornato_il', { ascending: true })
+      .limit(quante);
+    if (r.error) {
+      return tabellaNonAncoraCreata(r.error)
+        ? { raccolte: 0, spento: 'manca la migrazione 999zt', guasto: null }
+        : { raccolte: 0, spento: null, guasto: r.error.message };
+    }
+    let raccolte = 0;
+    for (const riga of (r.data ?? []) as unknown as RigaSitoDalPulsante[]) {
+      if (Date.now() - inizio > entroMs) break;
+      const x = await aggiornaIlSitoDelPulsante(admin, riga);
+      if (x.sito_stato !== riga.sito_stato) raccolte += 1;
+    }
+    return { raccolte, spento: null, guasto: null };
+  } catch (e) {
+    return { raccolte: 0, spento: null, guasto: String(e instanceof Error ? e.message : e) };
   }
 }

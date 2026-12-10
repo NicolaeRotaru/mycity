@@ -28,17 +28,37 @@ export type StatoPerIlNegozio = {
   conto: { usati: number; tetto: number; rimasti: number; oggiCePosto: boolean } | null;
 };
 
+/**
+ * I motivi di una richiesta andata storta, in parole semplici e senza sigle (collaudo del 10/12). Sono gli unici
+ * testi che finiscono in `sito_errore`: il motivo tecnico resta nei log del server, così non arriva al negozio e
+ * non esce nemmeno con «scarica i miei dati». La pagina li mostra così come sono.
+ */
+export const MOTIVI = {
+  nonPartito: 'Il sito non è partito: il servizio che lo scrive in questo momento non risponde. Non hai consumato nessun tentativo, riprova fra qualche minuto.',
+  nonAmmesso: 'Il sito nuovo conteneva una cosa che non può andare online, come un prezzo, un telefono o un orario che non ci hai dato. Per questo non l’abbiamo pubblicato.',
+  nonFinito: 'Non siamo riusciti a finire il sito nuovo.',
+  fuoriTempo: 'Il sito nuovo non è stato finito in tempo.',
+} as const;
+
+/** Il motivo da mostrare per quello che sta in `sito_errore`: uno dei MOTIVI, o il più generico. */
+export function motivoPerIlNegozio(errore: string | null | undefined): string | null {
+  const e = (errore ?? '').trim();
+  if (!e) return null;
+  return (Object.values(MOTIVI) as string[]).includes(e) ? e : MOTIVI.nonFinito;
+}
+
 /** Ogni quanto la pagina ricontrolla mentre l'AD scrive: fra i 20 e i 30 secondi chiesti, 21 è di Fibonacci. */
 export const CONTROLLO_OGNI_MS = 21_000;
 
-/** «Puoi rifarlo ancora 9 volte questo mese», o il tetto pieno. `null` se il conto non si legge. */
+/** «Puoi rifarlo ancora 9 volte su 10 questo mese», o il tetto pieno. `null` se il conto non si legge. */
 export function fraseDelConto(s: Pick<StatoPerIlNegozio, 'conto' | 'online' | 'abbonato'>): string | null {
   if (!s.conto) return null;
   const { rimasti, tetto } = s.conto;
   if (rimasti <= 0) {
     return `Questo mese hai già fatto il sito ${tetto} volte, il massimo ${s.abbonato ? 'dell’abbonamento' : 'della versione gratis'}. Dal primo del mese prossimo puoi rifarlo.`;
   }
-  const volte = rimasti === 1 ? '1 volta' : `${rimasti} volte`;
+  // Ogni numero col suo metro: «9 volte su 10», non «9 volte».
+  const volte = `${rimasti === 1 ? '1 volta' : `${rimasti} volte`} su ${tetto}`;
   return s.online ? `Puoi rifarlo ancora ${volte} questo mese.` : `Puoi generarlo ancora ${volte} questo mese.`;
 }
 
