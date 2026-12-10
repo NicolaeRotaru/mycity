@@ -30,8 +30,8 @@ export function corpoLavoro(lavoro: string, venditore: string, nome: string, pri
 }
 
 /**
- * Gli errori di rete dopo i quali n8n di sicuro NON ha il lavoro: la connessione non si è nemmeno aperta.
- * Ogni altro errore (tempo scaduto, connessione caduta a metà) lascia il dubbio.
+ * Gli errori di rete dopo i quali n8n di sicuro NON ha il lavoro: la connessione non si è nemmeno aperta (vedi
+ * anche il `catch` di `avviaLavoro`). Ogni altro errore (tempo scaduto, connessione caduta a metà) lascia il dubbio.
  */
 const MAI_ARRIVATO = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
 const codiceDiRete = (e: unknown): string | null => {
@@ -61,8 +61,18 @@ export async function avviaLavoro(lavoro: string, venditore: string, nome: strin
     const errore = corpo?.errore ? String(corpo.errore).slice(0, 200) : `n8n ha risposto ${r.status}${corpo ? '' : ' senza conferma'}`;
     return r.status === 504 || r.status === 524 ? { ok: false, errore, forseArrivato: true } : { ok: false, errore };
   } catch (e) {
-    const codice = codiceDiRete(e);
-    if (codice && MAI_ARRIVATO.has(codice)) return { ok: false, errore: 'n8n non risponde' };
+    // Ricollaudo del 10/12: «mai arrivato» non è solo la connessione rifiutata. Anche un reset durante il `connect`,
+    // un certificato non valido o la connessione chiusa durante la stretta di mano TLS fermano la richiesta prima
+    // che parta: n8n non ha niente, e contarla esaurirebbe il tetto con zero siti fatti (misurato: TLS rotto, dieci
+    // pressioni, tetto del giorno finito). Resta un dubbio, e lo si accetta: «other side closed» o «read ECONNRESET»
+    // su una connessione già aperta, che con la fetch non si distinguono da una caduta a metà del lavoro.
+    const c = (e as { cause?: { syscall?: unknown; message?: unknown } } | null)?.cause;
+    const codice = codiceDiRete(e) ?? '';
+    const maiArrivato = MAI_ARRIVATO.has(codice)
+      || /^(ERR_TLS_|ERR_SSL_|CERT_|UNABLE_TO_|DEPTH_ZERO_SELF_SIGNED_CERT$|SELF_SIGNED_CERT_IN_CHAIN$)/.test(codice)
+      || c?.syscall === 'connect'
+      || (typeof c?.message === 'string' && c.message.includes('before secure TLS connection was established'));
+    if (maiArrivato) return { ok: false, errore: 'n8n non risponde' };
     return { ok: false, errore: 'n8n non risponde', forseArrivato: true };
   }
 }
