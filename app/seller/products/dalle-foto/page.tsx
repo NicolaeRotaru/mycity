@@ -16,10 +16,11 @@ import { UNIT_OPTIONS, type ProductUnit } from '@/lib/products/schema';
 /**
  * MANDA LE FOTO — 9/12/2026 (lib/products/schede-dalle-foto.ts).
  *
- * Il negozio carica le foto di un prodotto, scrive come si chiama e quanto costa, e preme «Manda le foto». Il
- * prodotto nasce in bozza (i clienti non lo vedono); la scheda (nome curato, descrizione, categoria) la scriviamo
- * noi e la controlla Nicola. Quando è pronta arriva un avviso: il negozio la guarda, aggiunge allergeni e
- * ingredienti se servono, e pubblica lui.
+ * Il negozio carica le foto di un prodotto, scrive come si chiama, quanto costa e quanti pezzi ha, e preme «Manda le
+ * foto». Il prodotto nasce in bozza (i clienti non lo vedono); la scheda (nome curato, descrizione, categoria) la
+ * scriviamo noi e la controlla Nicola. Al suo «sì», se il prodotto è completo e il controllo della scheda non trova
+ * niente, va in vendita da solo; se no resta bozza, e l'avviso dice al negozio cosa completare (allergeni e
+ * ingredienti li scrive sempre lui).
  */
 
 type Scheda = {
