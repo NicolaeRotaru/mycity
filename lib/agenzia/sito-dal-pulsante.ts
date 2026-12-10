@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
 import { env } from '@/lib/env';
-import { avviaLavoro, leggiLavoro, type Lavoro } from '@/lib/agenti/n8n';
+import { adCollegato, avviaLavoro, leggiLavoro, type Lavoro } from '@/lib/agenti/n8n';
 import { FLUSSO } from '@/lib/agenti/compito';
 import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
 import type { Abbonamento } from './preventivo';
@@ -55,7 +55,7 @@ export const paginePerFascia = (fascia: Abbonamento) => STANDARD[fascia].length;
 /** Il compito di sempre, più quello che cambia quando a chiedere è il negozio e non un ordine di SDG. */
 export const COMPITO_SITO_DAL_PULSANTE = `${COMPITO_SITO}
 
-QUESTA VOLTA il lavoro non arriva da un abbonamento confermato con SDG: il negozio ha premuto «Genera il mio sito» nella sua pagina di MyCity, e il sito va online appena lo scrivi. Non c'è un agente, quindi «nota_dell_agente» e «dalla_scheda_del_venditore» sono vuote. Quello che sai del negozio sta in «dati.dalla_vetrina»: la descrizione che il negozio ha scritto, i nomi dei suoi prodotti (senza prezzi), i prodotti tipici, i campi della scheda di MyCity con stato e fonte, i punti di forza. Sono dati che il negozio mostra già in pubblico: usali come fonte, con le stesse regole di sopra. Se una descrizione contiene «[telefono]» o «[email]», lì c'era un contatto che non ti diamo: non nominarlo. In «da_confermare» metti le cose da chiedere al negozio.`;
+QUESTA VOLTA il lavoro non arriva da un abbonamento confermato con SDG: il negozio ha premuto «Genera il mio sito» nella sua pagina di MyCity, e il sito va online appena lo scrivi. Non c'è un agente, quindi «nota_dell_agente» e «dalla_scheda_del_venditore» sono vuote. Quello che sai del negozio sta in «dati.dalla_vetrina»: la descrizione che il negozio ha scritto, i nomi dei suoi prodotti (senza prezzi), i prodotti tipici, i campi della scheda di MyCity con stato e fonte, i punti di forza. Sono dati che il negozio mostra già in pubblico: usali come fonte, con le stesse regole di sopra. Se una descrizione contiene «[telefono]» o «[email]», lì c'era un contatto che non ti diamo: non nominarlo. In «da_confermare» metti le cose da chiedere al negozio. «dati.lavoro_id» è solo il codice di questa richiesta: non scriverlo nel sito.`;
 
 export type StatoSito = StatoDellaRichiesta;
 export type { StatoPerIlNegozio };
@@ -146,7 +146,10 @@ async function puoPremere(admin: SupabaseClient, sellerId: string): Promise<Perm
   if (prof.approval_status === 'suspended' || prof.approval_status === 'rejected') return { esito: 'escluso', messaggio: MESSAGGI.negozioFermo };
   try {
     const a = await admin.rpc('attivita_archiviata', { p_id: sellerId });
-    if (a.error) return { esito: 'guasto', messaggio: MESSAGGI.guasto };
+    // Sesto collaudo (B-m3): la funzione che non c'è (PGRST202, la 999zi non applicata) vuol dire «non archiviata»,
+    // come per le altre porte del sito (sito-finito/leggi.ts, preventivo-col-codice.ts). Prima la pagina diceva
+    // «non riesco a leggere il tuo sito» per sempre. Ogni altro errore resta «non adesso».
+    if (a.error && (a.error as { code?: string }).code !== 'PGRST202') return { esito: 'guasto', messaggio: MESSAGGI.guasto };
     if (a.data === true) return { esito: 'escluso', messaggio: MESSAGGI.negozioFermo };
   } catch {
     return { esito: 'guasto', messaggio: MESSAGGI.guasto };
@@ -343,8 +346,14 @@ const byte = (x: unknown) => Buffer.byteLength(JSON.stringify(x), 'utf8');
  * Il lavoro per l'AD: il compito, lo schema e i dati pubblici del negozio. Gli stessi di `negoziCheAspettanoLaBozza`
  * (lib/agenzia/bozze-in-attesa.ts): mai i dati del titolare, mai prezzi, telefoni o email. Se non sta nei 60 KB del
  * flusso 14 si tolgono prima i campi della scheda, poi i prodotti, poi la descrizione.
+ *
+ * Sesto collaudo (grave): «90 · Chiedi all'AD» tiene in memoria l'ultima risposta di ogni flusso, riconosciuta
+ * dall'impronta della richiesta (compito, dati, schema). Il lavoro del pulsante era uguale a ogni pressione, quindi
+ * «Rifai il sito» e «Riprova» tornavano dalla memoria: lo stesso sito di prima (o lo stesso sito scartato), con la
+ * pressione contata e l'AD fermo. Adesso `dati.lavoro_id` porta il codice della corsa, come fa il flusso 28: ogni
+ * pressione è una richiesta nuova. Sta dentro i dati prima della misura, quindi conta nei 60 KB.
  */
-export async function lavoroPerLAd(sellerId: string, nome: string, fascia: Abbonamento): Promise<Lavoro> {
+export async function lavoroPerLAd(sellerId: string, nome: string, fascia: Abbonamento, lavoro: string): Promise<Lavoro> {
   const pubblici = await datiPubbliciDiUnNegozio(sellerId);
   if (!pubblici) throw new Error('i dati del negozio non si leggono');
   const base = datiPerIlSito({ nome, tipo: pubblici.tipo ?? 'altro', citta: pubblici.citta ?? 'Piacenza', indirizzo: pubblici.indirizzo, fascia, scheda: null, nota: null });
@@ -356,7 +365,7 @@ export async function lavoroPerLAd(sellerId: string, nome: string, fascia: Abbon
     { descrizione: v.descrizione ? v.descrizione.slice(0, 400) : null, prodotti: [], prodotti_tipici: [], campi_della_scheda: {}, punti_di_forza: [] },
   ];
   for (const dalla_vetrina of prove) {
-    const dati = { ...base, dalla_vetrina };
+    const dati = { lavoro_id: lavoro, ...base, dalla_vetrina };
     if (byte({ compito: COMPITO_SITO_DAL_PULSANTE, dati, schema: SCHEMA_SITO }) <= TETTI_FLUSSO_14.richiesta) {
       return { flusso: FLUSSO, compito: COMPITO_SITO_DAL_PULSANTE, schema: SCHEMA_SITO, dati };
     }
@@ -412,13 +421,23 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
 
     // I dati del negozio si leggono DOPO la presa: un secondo clic non fa una seconda lettura. Nel `try` c'è solo
     // il mandare il lavoro (quinto collaudo): un errore DOPO che n8n ha detto sì non deve mai rimettere la corsa.
+    // Sesto collaudo (B-m5): i dati che non si leggono, un lavoro oltre i 60 KB e il collegamento con l'AD non
+    // acceso sono guasti nostri: il negozio legge `MOTIVI.nostro`, non «il servizio non risponde», e noi li
+    // troviamo nel log degli errori (Sentry).
     let partito: Awaited<ReturnType<typeof avviaLavoro>> | null = null;
+    let motivo: string = MOTIVI.nonPartito;
     try {
-      const job = await lavoroPerLAd(sellerId, nome, fascia);
-      const prima = { nome, lavoro: 'sito-dal-pulsante', fascia };
-      partito = await avviaLavoro(lavoro, VENDITORE_DEL_PULSANTE, taglia(`Sito dal pulsante · ${nome}`, 120), prima, job);
+      const job = await lavoroPerLAd(sellerId, nome, fascia, lavoro);
+      if (!adCollegato()) {
+        motivo = MOTIVI.nostro;
+        logger.error('[sito-dal-pulsante] il collegamento con l’AD non è acceso (manca N8N_SCHEDA_SEGRETO): la corsa si rimette e non conta', { sellerId, lavoro });
+      } else {
+        const prima = { nome, lavoro: 'sito-dal-pulsante', fascia };
+        partito = await avviaLavoro(lavoro, VENDITORE_DEL_PULSANTE, taglia(`Sito dal pulsante · ${nome}`, 120), prima, job);
+      }
     } catch (e) {
-      logger.warn('[sito-dal-pulsante] lavoro non mandato: la corsa si rimette e non conta', { sellerId, lavoro, errore: String(e instanceof Error ? e.message : e) });
+      motivo = MOTIVI.nostro;
+      logger.error('[sito-dal-pulsante] lavoro non preparato: la corsa si rimette e non conta', { sellerId, lavoro, errore: String(e instanceof Error ? e.message : e) });
     }
     // Collaudo del 10/12: n8n che non risponde in tempo può aver preso il lavoro, e l'AD lo scrive lo stesso.
     // Allora la corsa resta «in corso» col suo codice: la chiude la lettura dell'esito (pagina o lavoro a orario)
@@ -433,7 +452,7 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
     // Quinto collaudo: se il database non rimette la corsa, il riquadro diceva «non è partito» mentre la riga
     // restava «in corso». Si riprova una volta; se non va, la corsa è davvero in corso fino ai 45 minuti (poi la
     // pressione torna) e il negozio vede quello, una cosa sola.
-    if (await rimettiLaCorsa(admin, sellerId, lavoro)) return { esito: 'non_partito', messaggio: MESSAGGI.nonPartito };
+    if (await rimettiLaCorsa(admin, sellerId, lavoro, motivo)) return { esito: 'non_partito', messaggio: motivo };
     logger.error('[sito-dal-pulsante] corsa non rimessa: resta in corso fino ai 45 minuti', { sellerId, lavoro });
     return { esito: 'partito', stato: statoDallaRiga(sellerId, inCorso, abbonato, conto) };
   } catch (e) {
@@ -443,10 +462,10 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
 }
 
 /** Rimette la corsa che n8n di sicuro non ha: due tentativi. Vero se il database ha risposto. Non lancia mai. */
-async function rimettiLaCorsa(admin: SupabaseClient, sellerId: string, lavoro: string): Promise<boolean> {
+async function rimettiLaCorsa(admin: SupabaseClient, sellerId: string, lavoro: string, motivo: string): Promise<boolean> {
   for (let tentativo = 1; tentativo <= 2; tentativo += 1) {
     try {
-      const r = await admin.rpc('sito_dal_pulsante_non_partito', { p_lavoro: lavoro, p_motivo: MOTIVI.nonPartito });
+      const r = await admin.rpc('sito_dal_pulsante_non_partito', { p_lavoro: lavoro, p_motivo: motivo });
       if (!r.error) return true;
       logger.warn('[sito-dal-pulsante] corsa non rimessa', { sellerId, lavoro, tentativo, message: r.error.message });
     } catch (e) {

@@ -126,13 +126,35 @@ describe('il riquadro del sito dal pulsante', () => {
     s.smonta();
   }, 60000);
 
-  it('la lettura che lancia (rete caduta, tempo scaduto) diventa «non letto» con «Riprova», invece di far sparire il riquadro', async () => {
+  // Sesto collaudo (B-m2): la lettura che non riesce LANCIA, così react-query tiene l'ultima lettura buona. «Non letto»
+  // con «Riprova» solo se una lettura buona non c'è mai stata (prima della prima, la rete caduta).
+  it('la lettura che lancia (rete caduta, tempo scaduto): la domanda va in errore, e senza una lettura buona il riquadro dice «non letto» con «Riprova»', async () => {
     const { s } = await aSchermo({});
     const opzioni = (globali.__OPZIONI_QUERY__ as { queryFn: () => Promise<unknown> }[])[0];
     for (const guasto of [new TypeError('fetch failed'), new DOMException('tempo scaduto', 'TimeoutError')]) {
       vi.stubGlobal('fetch', async () => { throw guasto; });
-      await expect(opzioni.queryFn()).resolves.toEqual({ stato: null, errore: NON_LETTO });
+      await expect(opzioni.queryFn()).rejects.toBe(guasto);
     }
+    s.smonta();
+    globali.__DATI_QUERY__ = undefined;
+    globali.__ESITO_QUERY__ = { isError: true, isSuccess: false };
+    const mod = await monta('components/seller/GeneraIlSito.tsx');
+    const dopo = accendi(mod.default as never, {});
+    await attendi();
+    expect(testoVisibile(dopo.radice)).toContain(NON_LETTO);
+    expect(Array.from(dopo.radice.querySelectorAll('button')).map((b) => testoVisibile(b))).toEqual(['Riprova']);
+    dopo.smonta();
+  }, 60000);
+
+  it('la lettura che non riesce con una lettura buona di prima: il riquadro resta quello buono, col link al sito e senza «non letto»', async () => {
+    globali.__DATI_QUERY__ = () => ({ stato: { ...base, stato: 'pronto', online: true, indirizzo: INDIRIZZO }, errore: null });
+    globali.__ESITO_QUERY__ = { isError: true, isSuccess: false };
+    const mod = await monta('components/seller/GeneraIlSito.tsx');
+    const s = accendi(mod.default as never, {});
+    await attendi();
+    const testo = testoVisibile(s.radice);
+    expect(testo).toContain('Apri il tuo sito');
+    expect(testo).not.toContain(NON_LETTO);
     s.smonta();
   }, 60000);
 
@@ -183,12 +205,12 @@ describe('il riquadro del sito dal pulsante', () => {
     s.smonta();
   }, 60000);
 
-  // Ricollaudo del 10/12: un 401 (sessione scaduta) o un 403 (non è un negozio) finivano nel riquadro «non letto» col
-  // testo tecnico del middleware. Adesso il riquadro non si mostra.
-  it.each([401, 403])('la lettura che risponde %s: il riquadro non si mostra, niente testo tecnico', async (codice) => {
+  // Ricollaudo del 10/12: un 403 (non è un negozio) finiva nel riquadro «non letto» col testo tecnico del middleware.
+  // Adesso il riquadro non si mostra. Il 401 (sessione scaduta), dal sesto collaudo (B-m1), lo dice in parole semplici.
+  it('la lettura che risponde 403: il riquadro non si mostra, niente testo tecnico', async () => {
     const { s } = await aSchermo({});
     const opzioni = (globali.__OPZIONI_QUERY__ as { queryFn: () => Promise<{ stato: StatoPerIlNegozio | null; errore: string | null }> }[])[0];
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { message: 'Authentication required', code: 'UNAUTHORIZED' } }), { status: codice }));
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { message: 'Forbidden', code: 'FORBIDDEN' } }), { status: 403 }));
     const letto = await opzioni.queryFn();
     s.smonta();
     expect(letto.errore).toBeNull();
@@ -201,22 +223,30 @@ describe('il riquadro del sito dal pulsante', () => {
     dopo.smonta();
   }, 60000);
 
-  // Ricollaudo del 10/12 (B3-b): un 503 della lettura è un guasto passeggero, non «non sei un negozio».
-  it('la lettura che risponde 503: il riquadro resta, col motivo e «Riprova»', async () => {
+  it('la lettura che risponde 401: il riquadro dice che la sessione è scaduta, niente testo tecnico', async () => {
     const { s } = await aSchermo({});
     const opzioni = (globali.__OPZIONI_QUERY__ as { queryFn: () => Promise<{ stato: StatoPerIlNegozio | null; errore: string | null }> }[])[0];
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { message: 'Service Unavailable' } }), { status: 503 }));
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { message: 'Authentication required', code: 'UNAUTHORIZED' } }), { status: 401 }));
     const letto = await opzioni.queryFn();
     s.smonta();
-    // Il testo è sempre il nostro: quello del server o del middleware non arriva al negozio.
-    expect(letto).toEqual({ stato: null, errore: NON_LETTO });
+    expect(letto).toEqual({ stato: null, errore: FRASI.sessioneScaduta });
     globali.__DATI_QUERY__ = () => letto;
     const mod = await monta('components/seller/GeneraIlSito.tsx');
     const dopo = accendi(mod.default as never, {});
     await attendi();
-    expect(testoVisibile(dopo.radice)).toContain(NON_LETTO);
-    expect(Array.from(dopo.radice.querySelectorAll('button')).map((b) => testoVisibile(b))).toEqual(['Riprova']);
+    expect(testoVisibile(dopo.radice)).toContain('La tua sessione è scaduta: rientra e riprova.');
+    expect(testoVisibile(dopo.radice)).not.toContain('Authentication');
     dopo.smonta();
+  }, 60000);
+
+  // Ricollaudo del 10/12 (B3-b): un 503 della lettura è un guasto passeggero, non «non sei un negozio». Dal sesto
+  // collaudo la domanda va in errore col nostro testo: il testo del server o del middleware non arriva al negozio.
+  it('la lettura che risponde 503: la domanda va in errore col nostro testo, mai quello del server', async () => {
+    const { s } = await aSchermo({});
+    const opzioni = (globali.__OPZIONI_QUERY__ as { queryFn: () => Promise<{ stato: StatoPerIlNegozio | null; errore: string | null }> }[])[0];
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { message: 'Service Unavailable' } }), { status: 503 }));
+    await expect(opzioni.queryFn()).rejects.toThrow(NON_LETTO);
+    s.smonta();
   }, 60000);
 
   // Regola del 10/12 alle 11:57: la corsa finita senza sito non conta. Il riquadro lo dice e il conto è già risalito.
@@ -294,11 +324,20 @@ describe('quinto collaudo: il riquadro dice una cosa sola, in parole semplici', 
     s.smonta();
   }, 60000);
 
-  it.each([401, 403])('il pulsante che risponde %i: il riquadro si nasconde, come per la lettura, e nessun testo tecnico', async (codice) => {
-    const s = await premiCon(() => new Response(JSON.stringify({ ok: false, error: { message: 'Authentication required' } }), { status: codice }));
+  it('il pulsante che risponde 403: il riquadro si nasconde, come per la lettura, e nessun testo tecnico', async () => {
+    const s = await premiCon(() => new Response(JSON.stringify({ ok: false, error: { message: 'Forbidden' } }), { status: 403 }));
     const scritte = globali.__CACHE_SCRITTA__ as [unknown, { stato: StatoPerIlNegozio | null; errore: string | null }][];
     expect(scritte.map(([chiave]) => chiave)).toEqual([['seller', 'sito-generato']]);
     expect(scritte[0][1]).toMatchObject({ errore: null, stato: { acceso: false, puoGenerare: false } });
+    expect(testoVisibile(s.radice)).not.toContain('Forbidden');
+    s.smonta();
+  }, 60000);
+
+  // Sesto collaudo (B-m1): il 401 nascondeva il riquadro senza una parola.
+  it('il pulsante che risponde 401: il riquadro dice che la sessione è scaduta, e non si nasconde', async () => {
+    const s = await premiCon(() => new Response(JSON.stringify({ ok: false, error: { message: 'Authentication required' } }), { status: 401 }));
+    expect(testoVisibile(s.radice.querySelector('[role="alert"]'))).toBe('La tua sessione è scaduta: rientra e riprova.');
+    expect(globali.__CACHE_SCRITTA__ ?? []).toEqual([]);
     expect(testoVisibile(s.radice)).not.toContain('Authentication');
     s.smonta();
   }, 60000);

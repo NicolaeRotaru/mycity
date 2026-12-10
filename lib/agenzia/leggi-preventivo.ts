@@ -58,7 +58,7 @@ function abbonamentoAttivo(r: { data: unknown; error: { message: string } | null
  */
 export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, opzioni: { pubblico?: boolean } = {}): Promise<Letti> {
   const admin = getAdminSupabase();
-  const [profilo, prodotti, impostazioni, abbonamento, schedaLetta, analisiLetta] = await Promise.all([
+  const [profilo, prodotti, impostazioni, abbonamento, schedaLetta, analisiLetta, sitoDelPulsanteLetto] = await Promise.all([
     admin
       .from('profiles')
       .select('*')
@@ -85,6 +85,9 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
     // 25/11/2026 — Nel link pubblico entra il sito misurato da Google PageSpeed (Nicola: «sì, anche nel
     // link»): è una misura di Google, non un dato da confermare. Dal 25/11 sera anche i social: sono pagine pubbliche.
     admin.from('analisi_negozi').select('sito, canali').eq('id_attivita', idAttivita).maybeSingle(),
+    // 10/12/2026 (sesto collaudo, M1) — Il sito del pulsante «Genera il mio sito» online (999zt): un sito c'è. Solo il
+    // codice, non il sito (fino a 200 KB). Una lettura caduta, o la tabella che non c'è ancora, vale «nessuno».
+    admin.from('siti_dal_pulsante').select('seller_id').eq('seller_id', idAttivita).not('sito', 'is', null).maybeSingle(),
   ]);
   if (profilo.error) throw new Error(`profilo non letto: ${profilo.error.message}`);
   if (!profilo.data) throw new Error('profilo non trovato');
@@ -146,6 +149,7 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
       socials: socialsPerIlConto,
       sitoOggi,
       sitoTrovato,
+      sitoDelPulsante: !sitoDelPulsanteLetto.error && !!sitoDelPulsanteLetto.data,
       profiliTrovati,
     },
     impostazioni: impostazioni.error

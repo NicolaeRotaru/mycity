@@ -12,7 +12,7 @@ import { FASCE, FRASE_PARTNER, LISTINO, servizioDaSlug } from '@/lib/agenzia/pre
 import AbbonamentoUnico from '@/components/seller/AbbonamentoUnico';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
 import AnteprimaServizio from '@/components/seller/AnteprimaServizio';
-import GeneraIlSito, { DOMANDA_DEL_SITO, cosaMostra } from '@/components/seller/GeneraIlSito';
+import GeneraIlSito, { DOMANDA_DEL_SITO, cosaMostra, letturaDaMostrare } from '@/components/seller/GeneraIlSito';
 import AnalisiDelBusiness from '@/components/seller/AnalisiDelBusiness';
 import OffertaSuMisura from '@/components/seller/OffertaSuMisura';
 import SitoConsegnato from '@/components/seller/lavoro-consegnato/SitoConsegnato';
@@ -69,15 +69,20 @@ export default function PaginaDelServizio() {
   const ordine = letto?.ordine ?? null;
   const parteOrdine = parte ? null : parteDellOrdine(id, ordine);
   const voce = LISTINO[id];
-  const riga = p?.righe.find((r) => r.id === id) ?? null;
-  const giaAPosto = !!p && !riga && p.giaAPosto.includes(id);
+  // La stessa domanda del riquadro (una lettura sola): col riquadro visibile la pagina non manda più all'Aiuto per
+  // rifare il sito, perché il riquadro sopra lo rifà (M5).
+  const { data: sitoLetto, isError: sitoNonLetto } = useQuery({ ...DOMANDA_DEL_SITO, enabled: id === 'sito_web' });
+  const letturaSito = letturaDaMostrare(sitoLetto, sitoNonLetto);
+  // 10/12/2026 (sesto collaudo, M1) — Il sito del pulsante online è un sito. Il server lo conta già nel preventivo
+  // (`sitoDelPulsante`, lib/agenzia/leggi-preventivo.ts); qui vale anche quando il sito arriva con la pagina aperta e
+  // il preventivo letto prima: il riquadro diceva «Il tuo sito è online» e, sotto, «non ha ancora un sito web suo».
+  const sitoDelPulsante = id === 'sito_web' && letturaSito?.stato?.online === true;
+  const riga = sitoDelPulsante ? null : (p?.righe.find((r) => r.id === id) ?? null);
+  const giaAPosto = !!p && !riga && (p.giaAPosto.includes(id) || sitoDelPulsante);
   // 10/12/2026 (quinto collaudo del pulsante «Genera il mio sito»). Il riquadro aspetta la vetrina: prima si vedeva
   // «Genera il mio sito» per un attimo anche a chi un sito suo ce l'ha. Se la vetrina non si legge, la scelta
   // prudente è trattarla come «a posto»: il riquadro si mostra solo se ha qualcosa da dire.
   const invitoNascosto = giaAPosto || isError;
-  // La stessa domanda del riquadro (una lettura sola): col riquadro visibile la pagina non manda più all'Aiuto per
-  // rifare il sito, perché il riquadro sopra lo rifà (M5).
-  const { data: letturaSito } = useQuery({ ...DOMANDA_DEL_SITO, enabled: id === 'sito_web' });
   const riquadroVisibile = id === 'sito_web' && !isLoading && cosaMostra(letturaSito, invitoNascosto) === 'riquadro';
 
   return (
@@ -141,7 +146,8 @@ export default function PaginaDelServizio() {
             <Check size={18} className="text-olive-700" aria-hidden /> Questo ce l&apos;hai già
           </p>
           {riquadroVisibile ? (
-            <p className="mt-1 text-sm text-ink-700">Dalla tua vetrina risulta a posto. Se vuoi rifarlo, lo fai dal riquadro qui sopra.</p>
+            // Sesto collaudo (M1): col sito del pulsante «dalla tua vetrina» non era vero (la vetrina non lo mostra).
+            <p className="mt-1 text-sm text-ink-700">Se vuoi rifarlo, lo fai dal riquadro qui sopra.</p>
           ) : (
             <p className="mt-1 text-sm text-ink-700">
               Dalla tua vetrina risulta a posto. Se vuoi rifarlo o migliorarlo,{' '}
@@ -155,7 +161,7 @@ export default function PaginaDelServizio() {
           business (24/11) è la sua analisi vera, coi canali da scrivere. */}
       {p && id === 'analisi' && <AnalisiDelBusiness scheda={scheda} fascia={p.attivo?.fascia ?? null} haPagato={haPagato} letturaFallita={!schedaInLettura && schedaNonLetta} />}
       {p && !giaAPosto && id !== 'analisi' && (
-        <AnteprimaServizio id={id} nome={p.attivita} tipo={p.tipoAttivita} giorno={p.data} nascita={p.nascitaAttivita} scheda={scheda} bozzaAd={bozzaAd} />
+        <AnteprimaServizio id={id} nome={p.attivita} tipo={p.tipoAttivita} giorno={p.data} nascita={p.nascitaAttivita} scheda={scheda} bozzaAd={bozzaAd} pulsanteDelSito={riquadroVisibile} />
       )}
 
       {/* 28/11/2026 — Nicola, su «PROVA - Raquel Cafè»: «perché c'è la scelta dell'abbonamento se il cliente è già

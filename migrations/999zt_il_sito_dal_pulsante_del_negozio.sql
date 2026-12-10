@@ -127,6 +127,10 @@ CREATE TABLE IF NOT EXISTS public.siti_dal_pulsante (
   aggiornato_il timestamptz NOT NULL DEFAULT now()
 );
 
+-- Sesto collaudo (A-m2): sopra la prima versione di prova (senza `nome_richiesto`) la tabella c'era
+-- già, il CREATE qui sopra non faceva niente e il vincolo sotto cadeva. La colonna si aggiunge se manca.
+ALTER TABLE public.siti_dal_pulsante ADD COLUMN IF NOT EXISTS nome_richiesto text;
+
 ALTER TABLE public.siti_dal_pulsante DROP CONSTRAINT IF EXISTS siti_dal_pulsante_stato_ammesso;
 ALTER TABLE public.siti_dal_pulsante ADD CONSTRAINT siti_dal_pulsante_stato_ammesso
   CHECK (sito_stato IN ('da_collegare', 'in_corso', 'pronto', 'errore'));

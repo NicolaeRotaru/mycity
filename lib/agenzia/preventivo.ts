@@ -264,6 +264,13 @@ export type DatiAttivita = {
   sitoOggi?: string[];
   /** 25/11/2026 sera — Un sito noto che il titolare non ci ha scritto: conta come sito, mai «non ce l'hai». */
   sitoTrovato?: boolean;
+  /**
+   * 10/12/2026 (sesto collaudo del pulsante «Genera il mio sito», M1) — Il sito del pulsante è online (migrazione
+   * 999zt, `siti_dal_pulsante`). È un sito: la pagina non dice più «Il tuo sito è online» nel riquadro e, sotto, «non
+   * ha ancora un sito web suo». Conta solo qui, per «cosa manca»: l'offerta su misura non lo guarda (non è un sito
+   * da collegare alla vetrina né da rifare: si rifà dal pulsante).
+   */
+  sitoDelPulsante?: boolean;
   /** 25/11/2026 sera — I profili social trovati in rete dall'analisi (nomi: «Instagram»…), anche se non sono nella vetrina. */
   profiliTrovati?: string[];
 };
@@ -321,7 +328,7 @@ export function cosaManca(d: DatiAttivita): VoceMancante[] {
   }
   if (fotoVideo.length > 0) voci.push({ id: 'foto_video', perche: fotoVideo });
 
-  if (!campoPieno(d.socials, 'website') && !d.sitoTrovato) {
+  if (!campoPieno(d.socials, 'website') && !d.sitoTrovato && !d.sitoDelPulsante) {
     voci.push({ id: 'sito_web', perche: ['La tua attività non ha ancora un sito web suo.'] });
   } else if (d.sitoOggi?.length) {
     // 25/11/2026 — Il sito c'è e Google l'ha misurato: si dice com'è, e l'offerta dice cosa ci aggiungiamo.

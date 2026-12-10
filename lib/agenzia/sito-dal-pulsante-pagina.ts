@@ -49,6 +49,10 @@ export const NON_CONTATO = 'Questa volta non conta nel tuo mese.';
  */
 export const MOTIVI = {
   nonPartito: `Il sito non è partito: il servizio che lo scrive in questo momento non risponde. ${NON_CONTATO}`,
+  // Sesto collaudo (B-m5): i dati del negozio che non si leggono, un lavoro oltre i 60 KB del flusso 14 o il
+  // collegamento con l'AD non acceso sono guasti nostri, non «il servizio non risponde», e riprovare non li
+  // risolve: la frase non lo chiede. Il server li scrive nel log degli errori (logger.error).
+  nostro: `Il sito non è partito per un problema nostro, non tuo. ${NON_CONTATO}`,
   // Quinto collaudo: «un telefono o un orario che non ci hai dato» ingannava. Il controllo (`sitoDallaRisposta`,
   // sito-dell-ordine-ad.ts) scarta QUALUNQUE prezzo, contatto, orario, indirizzo web o nome di persona, anche se
   // il negozio ce l'ha dato: online senza anteprima non va niente di questo.
@@ -76,11 +80,18 @@ export const FRASI = {
   guasto: 'Non riesco a generare il sito adesso. Riprova fra poco.',
   nonApprovato: 'Il sito si genera quando il tuo negozio è approvato.',
   negozioFermo: 'Il tuo negozio in questo momento non è attivo, quindi il sito non si può generare. Scrivici dall’Aiuto.',
-  dallOrdine: 'Il tuo sito lo prepariamo noi insieme al tuo abbonamento: lo trovi in questa pagina.',
+  // Sesto collaudo (B-m7): diceva «lo trovi in questa pagina», ma il riquadro si vede solo quando la pagina NON mostra
+  // il lavoro dell'ordine (per esempio se la sua lettura non riesce): lì il sito non c'era.
+  dallOrdine: 'Il tuo sito lo prepariamo noi insieme al tuo abbonamento, non da questo pulsante.',
   senzaNome: 'Prima scrivi il nome del tuo negozio nel profilo: il sito parte da lì.',
   soloNegozi: 'Il sito si genera solo per un negozio.',
   /** Il freno del middleware (6 pressioni al minuto): solo nel riquadro. */
   troppiClic: 'Hai premuto tante volte di fila: aspetta un minuto e riprova.',
+  /**
+   * Sesto collaudo (B-m1): la sessione scaduta (401), alla pressione o alla lettura. Prima il riquadro spariva senza
+   * dire niente, e il negozio non sapeva perché il pulsante non c'era più.
+   */
+  sessioneScaduta: 'La tua sessione è scaduta: rientra e riprova.',
 } as const;
 
 /** Ogni quanto la pagina ricontrolla mentre l'AD scrive: fra i 20 e i 30 secondi chiesti, 21 è di Fibonacci. */
@@ -124,9 +135,12 @@ export function fraseDelConto(s: Pick<StatoPerIlNegozio, 'conto' | 'online' | 'a
   return s.online ? `Puoi rifarlo ancora ${volte(rimasti)} su ${tetto} questo mese.` : `Puoi generarlo ancora ${volte(rimasti)} su ${tetto} questo mese.`;
 }
 
-/** Il testo del pulsante: «Riprova» dopo un errore, «Rifai il sito» se un sito c'è, altrimenti «Genera il mio sito». */
+/**
+ * Il testo del pulsante: «Riprova» dopo un errore, «Rifai il sito» se un sito c'è, altrimenti «Genera il mio sito».
+ * Dopo un guasto nostro (`MOTIVI.nostro`) non «Riprova»: riprovare non lo risolve (sesto collaudo, B-m5).
+ */
 export function testoDelPulsante(s: Pick<StatoPerIlNegozio, 'stato' | 'online' | 'motivo'>): string {
-  if (s.motivo && (s.stato === 'errore' || s.stato === 'da_collegare')) return 'Riprova';
+  if (s.motivo && s.motivo !== MOTIVI.nostro && (s.stato === 'errore' || s.stato === 'da_collegare')) return 'Riprova';
   return s.online ? 'Rifai il sito' : 'Genera il mio sito';
 }
 
@@ -134,13 +148,46 @@ export function testoDelPulsante(s: Pick<StatoPerIlNegozio, 'stato' | 'online' |
 export const ogniQuantoRicontrollare = (s: Pick<StatoPerIlNegozio, 'stato'> | null | undefined): number | false =>
   s?.stato === 'in_corso' ? CONTROLLO_OGNI_MS : false;
 
+const ORA_DI_PIACENZA = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Rome', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+/** L'ora che segna l'orologio di Piacenza in un istante, scritta come se fosse in UTC (per fare i conti). */
+function orologioDiPiacenza(t: number): number {
+  const p = Object.fromEntries(ORA_DI_PIACENZA.formatToParts(t).map((x) => [x.type, Number(x.value)])) as Record<string, number>;
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) + (((t % 1000) + 1000) % 1000);
+}
+
+/**
+ * Quanto manca alla prossima mezzanotte di Piacenza, in millisecondi. Col cambio dell'ora nella notte (fine marzo,
+ * fine ottobre) la notte dura 23 o 25 ore: si corregge con la differenza fra l'ora di Piacenza di adesso e di allora.
+ */
+export function finoAMezzanottePiacenza(adesso: number): number {
+  const ora = orologioDiPiacenza(adesso);
+  const mezzanotte = (Math.floor(ora / 86_400_000) + 1) * 86_400_000;
+  const prova = adesso + (mezzanotte - ora);
+  return prova - (orologioDiPiacenza(prova) - prova - (ora - adesso)) - adesso;
+}
+
+/** Dopo la mezzanotte di Piacenza la pagina aspetta qualche secondo prima di rileggere: l'orologio del server non è il suo. */
+export const MARGINE_DOPO_MEZZANOTTE_MS = 5_000;
+
 /**
  * Ogni quanto rileggere, guardando tutta la lettura del riquadro. Quinto collaudo (M1): una lettura fallita durante
  * l'attesa lasciava lo stato vuoto, il controllo si spegneva e «Riprova fra poco» non era vero. Adesso, se lo stato
  * non si legge, la pagina riprova da sola ogni 21 secondi finché torna.
+ * Sesto collaudo (B-m4): col pulsante fermo (i 3 di oggi, i siti del giorno di tutti, o il mese) la pagina aperta
+ * restava su «riprova domani» col pulsante spento anche il giorno dopo. Adesso rilegge da sola poco dopo la
+ * mezzanotte di Piacenza, quando i conti del database ripartono (il mese, il primo del mese).
  */
-export const ogniQuantoRileggere = (l: { stato: Pick<StatoPerIlNegozio, 'stato'> | null } | null | undefined): number | false =>
-  l && !l.stato ? CONTROLLO_OGNI_MS : ogniQuantoRicontrollare(l?.stato);
+export const ogniQuantoRileggere = (
+  l: { stato: (Pick<StatoPerIlNegozio, 'stato'> & Partial<Pick<StatoPerIlNegozio, 'conto'>>) | null } | null | undefined,
+  adesso: number = Date.now(),
+): number | false => {
+  if (l && !l.stato) return CONTROLLO_OGNI_MS;
+  if (l?.stato?.stato === 'in_corso') return CONTROLLO_OGNI_MS;
+  if (l?.stato && pulsanteFermo(l.stato.conto ?? null)) return finoAMezzanottePiacenza(adesso) + MARGINE_DOPO_MEZZANOTTE_MS;
+  return false;
+};
 
 /** Le frasi fisse che il riquadro mostra così come arrivano dal pulsante. */
 const FRASI_NOSTRE: ReadonlySet<string> = new Set<string>([...Object.values(FRASI), ...Object.values(MOTIVI), OGGI_FINITO]);

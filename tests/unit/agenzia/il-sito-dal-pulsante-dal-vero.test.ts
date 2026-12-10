@@ -194,6 +194,29 @@ const riga = () => (stato.db.tabelle.siti_dal_pulsante as Riga[]).find((r) => r.
 const chiamate = (nome: string) => stato.chiamate.filter((c) => c.nome === nome);
 const lavoroDiProva = { flusso: 'f', compito: 'c', dati: {}, schema: {} };
 
+// Sesto collaudo (A-m5, sopravvissuti EAI_AGAIN, EHOSTUNREACH, ENETUNREACH in lib/agenti/n8n.ts): ogni codice della
+// connessione che non si apre vale «di sicuro non arrivato» da solo, anche senza `syscall: 'connect'` accanto (il
+// nome che non si risolve per un attimo arriva da `getaddrinfo`).
+describe('il filo con n8n: i codici della connessione che non si apre', () => {
+  it.each(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH'])('%s: «n8n non risponde», di sicuro non arrivato', async (codice) => {
+    vi.stubGlobal('fetch', async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: codice } }); });
+    try {
+      expect(await avviaLavoro('11111111-2222-4333-8444-555555555555', VENDITORE_DEL_PULSANTE, 'Prova', {}, lavoroDiProva)).toEqual({ ok: false, errore: 'n8n non risponde' });
+    } finally {
+      vi.stubGlobal('fetch', reteLocale);
+    }
+  });
+
+  it('controprova: un codice che non è fra questi lascia il dubbio', async () => {
+    vi.stubGlobal('fetch', async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_SOCKET' } }); });
+    try {
+      expect(await avviaLavoro('11111111-2222-4333-8444-555555555555', VENDITORE_DEL_PULSANTE, 'Prova', {}, lavoroDiProva)).toEqual({ ok: false, errore: 'n8n non risponde', forseArrivato: true });
+    } finally {
+      vi.stubGlobal('fetch', reteLocale);
+    }
+  });
+});
+
 /**
  * La forma dell'errore che la `fetch` vera dà davvero, per il caso che la prova vuole provare: così la prova non
  * passa per il motivo sbagliato (un certificato scritto male darebbe un altro codice, magari anche lui «sicuro»).
@@ -436,6 +459,16 @@ describe('④ il lavoro a orario chiude le corse anche se il negozio non riapre 
     expect(r.corpo.pulsante).toMatchObject({ raccolte: 1, spento: null, guasto: null });
     expect(riga()?.sito_stato).toBe('pronto');
     expect((riga()?.sito as { pagine: unknown[] }).pagine.length).toBeGreaterThan(0);
+  });
+
+  // Sesto collaudo (A-m5, sopravvissuto `!pulsante.guasto`): un guasto del passo del pulsante passava verde.
+  it('se il passo del pulsante si guasta, il lavoro a orario risponde 500 e lo dice', async () => {
+    const pulito = await chiamaIlCron();
+    expect(pulito.status, 'controprova: senza guasti il giro è verde').toBe(200);
+    vi.mocked(aggiornaLeCorseDelPulsante).mockResolvedValueOnce({ raccolte: 0, spento: null, guasto: 'guasto finto del pulsante' });
+    const r = await chiamaIlCron();
+    expect(r.status).toBe(500);
+    expect(r.corpo).toMatchObject({ ok: false, guasto: null, pulsante: { guasto: 'guasto finto del pulsante' } });
   });
 
   it('il cron dà al pulsante fino a dieci corse e quasi tutti i suoi due minuti (m3-d)', async () => {

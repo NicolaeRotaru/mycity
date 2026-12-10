@@ -512,6 +512,27 @@ BEGIN
     AND NOT has_sequence_privilege('anon', 'public.siti_dal_pulsante_archivio_id_seq', 'USAGE, SELECT, UPDATE'), 'anon e authenticated');
 END $$;
 
+-- ⑪ Sesto collaudo (A-m5): una funzione che gira coi permessi del proprietario e senza search_path
+-- fissato legge le tabelle che un estraneo mette prima nel percorso. Il controllo è sul catalogo, per
+-- tutte le funzioni della 999zt: una nuova che lo dimentica diventa rossa da sola.
+DO $$
+DECLARE
+  attese constant text[] := ARRAY['siti_dal_pulsante_archivia_il_vecchio', 'sito_dal_pulsante_tetti', 'sito_dal_pulsante_conto_al',
+    'sito_dal_pulsante_prendi', 'chiedi_sito_dal_pulsante', 'conto_sito_dal_pulsante', 'sito_dal_pulsante_non_partito', 'sito_dal_pulsante_senza_sito'];
+  definer int; aperte text;
+BEGIN
+  SELECT count(*), string_agg(p.proname, ', ') FILTER (WHERE NOT coalesce(p.proconfig @> ARRAY['search_path=""'], false))
+    INTO definer, aperte
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'public' AND p.prosecdef AND (p.proname LIKE '%sito_dal_pulsante%' OR p.proname LIKE 'siti_dal_pulsante%');
+  INSERT INTO esiti VALUES ('⑪ ogni funzione della 999zt coi permessi del proprietario ha il search_path vuoto',
+    definer >= 7 AND aperte IS NULL, format('%s funzioni, senza search_path: %s', definer, coalesce(aperte, 'nessuna')));
+  SELECT string_agg(a, ', ') INTO aperte FROM unnest(attese) a
+   WHERE NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                      WHERE n.nspname = 'public' AND p.proname = a AND p.proconfig @> ARRAY['search_path=""']);
+  INSERT INTO esiti VALUES ('⑪ tutte le funzioni della 999zt fissano il search_path', aperte IS NULL, coalesce(aperte, 'tutte'));
+END $$;
+
 DO $$
 DECLARE r record; rossi int;
 BEGIN

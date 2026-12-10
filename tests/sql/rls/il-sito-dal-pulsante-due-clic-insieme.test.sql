@@ -18,8 +18,14 @@
 -- Per vedersi a vicenda i dati di partenza devono essere SCRITTI DAVVERO (commit): la prova li
 -- cancella da sé alla fine, anche se qualcosa va storto, e anche all'inizio (un giro interrotto).
 -- Sono negozi di prova: la cancellazione dell'account porta via le loro righe (ON DELETE CASCADE).
--- Se dblink non c'è, la prova lo dice e non gira (come la N-004).
+-- Se dblink non c'è, la prova lo dice e non gira (come la N-004). In CI no (sesto collaudo, A-m9):
+-- lì una prova saltata usciva verde in silenzio, e nessuno si accorgeva che i due clic non erano
+-- più provati. Con la variabile CI accesa (GitHub la mette sempre) la prova saltata è ROSSA.
 -- =============================================================================
+
+-- La variabile CI del sistema arriva qui da psql (che la legge dalla shell), vuota se non c'è.
+\set ci `printf '%s' "$CI"`
+SELECT set_config('mycity.prova_in_ci', :'ci', false) \gset prova_
 
 BEGIN;
 
@@ -50,8 +56,12 @@ DECLARE
     DELETE FROM auth.users WHERE id::text LIKE '5e1e0001-%';
   $q$;
   chiedi   constant text := $q$SELECT public.chiedi_sito_dal_pulsante(%L, false, gen_random_uuid(), 'Negozio due clic', 'business')->>'esito'$q$;
+  in_ci    constant boolean := coalesce(current_setting('mycity.prova_in_ci', true), '') NOT IN ('', 'false', '0');
 BEGIN
   IF to_regprocedure('public.dblink_connect(text,text)') IS NULL THEN
+    IF in_ci THEN
+      RAISE EXCEPTION 'ROTTA  due clic insieme: in CI la prova non si salta, e in questo Postgres l''estensione dblink non c''è';
+    END IF;
     RAISE INFO 'SALTATA  due clic insieme: l''estensione dblink non c''è in questo Postgres';
     RETURN;
   END IF;
@@ -63,6 +73,9 @@ BEGIN
     PERFORM public.dblink_connect('zt_a', conn);
     PERFORM public.dblink_connect('zt_b', conn);
   EXCEPTION WHEN OTHERS THEN
+    IF in_ci THEN
+      RAISE EXCEPTION 'ROTTA  due clic insieme: in CI la prova non si salta, e la seconda connessione al database non si apre (%)', SQLERRM;
+    END IF;
     RAISE INFO 'SALTATA  due clic insieme: la seconda connessione al database non si apre (%)', SQLERRM;
     RETURN;
   END;

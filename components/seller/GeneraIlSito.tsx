@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -44,21 +44,26 @@ const NASCOSTO: StatoPerIlNegozio = {
   motivo: null, abbonato: false, pagine: 0, conto: null,
 };
 
+const NON_LETTA: Lettura = { stato: null, errore: NON_LETTO };
+
 /**
- * Non lancia mai (collaudo del 10/12): con la rete caduta o il tempo massimo scaduto la domanda andava in errore,
- * `data` restava vuoto e il riquadro spariva. Adesso ogni guasto diventa lo stato «non letto», con «Riprova».
+ * La lettura dello stato. Sesto collaudo (B-m2): una lettura fallita (rete caduta, tempo scaduto, un 503) LANCIA, e
+ * react-query tiene da sé l'ultima lettura buona. Prima ogni guasto diventava «non letto» e prendeva il posto dei
+ * dati buoni: per 21 secondi spariva «Apri il tuo sito» e tornava «scrivici dall'Aiuto». «Non letto» si mostra solo
+ * se una lettura buona non c'è mai stata (`letturaDaMostrare`). Il 403 (non è un negozio) nasconde il riquadro; il
+ * 401 dice che la sessione è scaduta (B-m1), invece di farlo sparire senza una parola.
  */
 export async function leggiStato(): Promise<Lettura> {
-  try {
-    const r = await fetch('/api/seller/sito-generato', { cache: 'no-store', signal: AbortSignal.timeout(13_000) });
-    if (r.status === 401 || r.status === 403) return { stato: NASCOSTO, errore: null };
-    const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: StatoPerIlNegozio } | null;
-    if (r.ok && corpo?.ok && corpo.data) return { stato: corpo.data, errore: null };
-    return { stato: null, errore: NON_LETTO };
-  } catch {
-    return { stato: null, errore: NON_LETTO };
-  }
+  const r = await fetch('/api/seller/sito-generato', { cache: 'no-store', signal: AbortSignal.timeout(13_000) });
+  if (r.status === 401) return { stato: null, errore: FRASI.sessioneScaduta };
+  if (r.status === 403) return { stato: NASCOSTO, errore: null };
+  const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: StatoPerIlNegozio } | null;
+  if (r.ok && corpo?.ok && corpo.data) return { stato: corpo.data, errore: null };
+  throw new Error(NON_LETTO);
 }
+
+/** Quello da mostrare: l'ultima lettura buona; «non letto» solo se non ce n'è mai stata una e l'ultima è fallita. */
+export const letturaDaMostrare = (data: Lettura | undefined, fallita: boolean): Lettura | undefined => data ?? (fallita ? NON_LETTA : undefined);
 
 /** La domanda dello stato, la stessa per il riquadro e per la pagina (che la legge per non contraddirlo). */
 export const DOMANDA_DEL_SITO = { queryKey: CHIAVE_SITO_GENERATO, queryFn: leggiStato, retry: false } as const;
@@ -76,20 +81,23 @@ export function cosaMostra(l: Lettura | undefined, giaAPosto: boolean): CosaMost
   const s = l.stato;
   if (!s) return 'non_letto';
   if (!s.acceso) return 'niente';
-  if (giaAPosto && !s.online && s.stato === 'nessuno') return 'niente';
+  // Sesto collaudo (B-m6): chi non può premere legge perché anche se la vetrina ha un sito suo o non si legge.
   if (!s.puoGenerare) return s.perche ? 'perche' : 'niente';
+  if (giaAPosto && !s.online && s.stato === 'nessuno') return 'niente';
   return 'riquadro';
 }
 
 type Pressione = { ok: boolean; messaggio: string | null; nascondi: boolean };
 
 /**
- * Quinto collaudo: il 401, il 403, il 429 e il 503 del middleware uscivano col loro testo tecnico. Il 401 e il 403
- * nascondono il riquadro, come per la lettura; ogni altra risposta passa da `avvisoDelPulsante`.
+ * Quinto collaudo: il 401, il 403, il 429 e il 503 del middleware uscivano col loro testo tecnico. Il 403 nasconde
+ * il riquadro, come per la lettura; il 401 dice che la sessione è scaduta (sesto collaudo, B-m1); ogni altra
+ * risposta passa da `avvisoDelPulsante`.
  */
 async function premi(): Promise<Pressione> {
   const r = await fetch('/api/seller/sito-generato', { method: 'POST', cache: 'no-store' });
-  if (r.status === 401 || r.status === 403) return { ok: false, messaggio: null, nascondi: true };
+  if (r.status === 401) return { ok: false, messaggio: FRASI.sessioneScaduta, nascondi: false };
+  if (r.status === 403) return { ok: false, messaggio: null, nascondi: true };
   const corpo = (await r.json().catch(() => null)) as { ok?: boolean; error?: { message?: string } } | null;
   if (r.ok && corpo?.ok) return { ok: true, messaggio: null, nascondi: false };
   return { ok: false, messaggio: avvisoDelPulsante(r.status, corpo?.error?.message), nascondi: false };
@@ -101,23 +109,34 @@ async function premi(): Promise<Pressione> {
  * finiva nella vetrina. Adesso il riquadro si nasconde solo se non ha niente da dire: nessun sito del pulsante
  * online e nessuna richiesta mai fatta.
  */
+/**
+ * Sesto collaudo (M2): l'avviso di una pressione vale per lo stato in cui si è premuto. La risposta persa (rete del
+ * telefono, il tempo della funzione scaduto) lasciava «Non riesco a generare il sito adesso» accanto a «in
+ * preparazione» e poi a «Il tuo sito è online». Adesso l'avviso sparisce appena la lettura dice che qualcosa è
+ * cambiato: la corsa partita, finita, il conto delle pressioni.
+ */
+const firmaDello = (s: StatoPerIlNegozio | null | undefined): string =>
+  s ? JSON.stringify([s.stato, s.online, s.onlineDal, s.motivo, s.conto?.usati ?? null, s.conto?.provatiOggi ?? null]) : '';
+
 export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolean }) {
   const qc = useQueryClient();
-  const [avviso, setAvviso] = useState<string | null>(null);
-  const { data, isLoading } = useQuery({
+  const [avviso, setAvviso] = useState<{ testo: string; firma: string } | null>(null);
+  const premutoSu = useRef('');
+  const { data: letta, isLoading, isError } = useQuery({
     ...DOMANDA_DEL_SITO,
-    refetchInterval: (q) => ogniQuantoRileggere(q.state.data),
+    refetchInterval: (q) => ogniQuantoRileggere(letturaDaMostrare(q.state.data, q.state.status === 'error')),
     // Quinto collaudo: la pagina aperta in due schede. Tornando sull'altra si rilegge, anche se l'app di solito non
     // lo fa (QueryProvider): altrimenti mostrava «Genera il mio sito» con la corsa già partita dalla prima.
     refetchOnWindowFocus: 'always',
   });
+  const data = letturaDaMostrare(letta, isError);
   const azione = useMutation({
     mutationFn: premi,
     onSuccess: (r) => {
       if (r.nascondi) qc.setQueryData<Lettura>(CHIAVE_SITO_GENERATO, { stato: NASCOSTO, errore: null });
-      setAvviso(r.ok || r.nascondi ? null : r.messaggio);
+      setAvviso(r.ok || r.nascondi || !r.messaggio ? null : { testo: r.messaggio, firma: premutoSu.current });
     },
-    onError: () => setAvviso(FRASI.guasto),
+    onError: () => setAvviso({ testo: FRASI.guasto, firma: premutoSu.current }),
     onSettled: () => qc.invalidateQueries({ queryKey: CHIAVE_SITO_GENERATO }),
   });
 
@@ -157,6 +176,7 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
   // Ricollaudo del 10/12: l'avviso del pulsante non ripete una frase che il riquadro mostra già (il motivo, la riga
   // sotto il pulsante). Con la pagina aperta da prima e il tetto scattato intanto, la frase usciva due volte.
   const giaDetto = [!inCorso ? s.motivo : null, riga];
+  const avvisoDaMostrare = avviso && avviso.firma === firmaDello(s) && !giaDetto.includes(avviso.testo) ? avviso.testo : null;
 
   return (
     <section className="mb-f2 rounded-2xl border border-cream-300 bg-white p-f3 shadow-warm" aria-labelledby="genera-il-sito" data-testid="genera-il-sito">
@@ -196,12 +216,12 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
         )}
 
         {/* Con n8n giù o col tetto pieno, la risposta del pulsante e lo stato riletto dicono la stessa frase: una volta. */}
-        {avviso && !giaDetto.includes(avviso) && <p role="alert" className="text-sm font-semibold text-ink-900">{avviso}</p>}
+        {avvisoDaMostrare && <p role="alert" className="text-sm font-semibold text-ink-900">{avvisoDaMostrare}</p>}
 
         {!inCorso && (
           <div className="flex flex-wrap items-center gap-f2">
             <Button
-              onClick={() => { setAvviso(null); azione.mutate(); }}
+              onClick={() => { setAvviso(null); premutoSu.current = firmaDello(s); azione.mutate(); }}
               loading={azione.isPending}
               disabled={azione.isPending || fermo}
               icon={s.online || s.motivo ? RefreshCw : Sparkles}
