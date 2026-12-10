@@ -92,11 +92,39 @@ describe('il riquadro del sito dal pulsante', () => {
     s.smonta();
   }, 60000);
 
-  it('il mese finito: lo dice, e il pulsante spento', async () => {
-    const { s, testo, pulsanti } = await aSchermo({ online: true, indirizzo: INDIRIZZO, stato: 'pronto', abbonato: true, pagine: 7, conto: { usati: 20, tetto: 20, rimasti: 0, oggiCePosto: true, provatiOggi: 0, tettoOggi: 3 } });
-    expect(testo).toContain('Questo mese hai già fatto il sito 20 volte: il massimo dell’abbonamento è 20.');
-    expect(testo).toContain('fino a 7 pagine');
+  // Nono collaudo — Nicola, 10/12/2026: «tieni 10 modifiche al mese gratis e nell'abbonamento invece sono
+  // illimitate». Il mese finito c'è solo per la versione gratis: all'abbonato il database manda `tetto: null`.
+  it('il mese finito (versione gratis): lo dice, e il pulsante spento', async () => {
+    const { s, testo, pulsanti } = await aSchermo({ online: true, indirizzo: INDIRIZZO, stato: 'pronto', conto: { usati: 10, tetto: 10, rimasti: 0, oggiCePosto: true, provatiOggi: 0, tettoOggi: 3 } });
+    expect(testo).toContain('Questo mese hai già fatto il sito 10 volte: il massimo della versione gratis è 10.');
+    expect(testo).toContain('fino a 5 pagine');
     expect(pulsanti[0]?.disabled).toBe(true);
+    s.smonta();
+  }, 60000);
+
+  // Al confine: gratis 9, 10 e 11 nel mese; abbonato 30, 100 e 150 nel mese senza blocco, ma fermo alla 4ª del giorno.
+  // Con mese e giorno pieni insieme la pagina dice il motivo vero, una volta sola: per il gratis il mese, che domani
+  // non si sblocca.
+  const MESE_GRATIS = (usati: number) => `Questo mese hai già fatto il sito ${usati} volte: il massimo della versione gratis è 10. Dal primo del mese prossimo puoi rifarlo.`;
+  const GIORNO_NEGOZIO = 'Oggi hai già provato 3 volte: riprova domani.';
+  const ABBONATO_LIBERO = 'Con l’abbonamento puoi rifarlo quando vuoi, fino a 3 volte al giorno.';
+  const gratis = (usati: number, provatiOggi = 0) => ({ usati, tetto: 10, rimasti: Math.max(0, 10 - usati), oggiCePosto: true, provatiOggi, tettoOggi: 3 });
+  const abbonato = (usati: number, provatiOggi = 0, oggiCePosto = true) => ({ usati, tetto: null, rimasti: null, oggiCePosto, provatiOggi, tettoOggi: 3 });
+  it.each([
+    ['gratis al 9º sito del mese', false, gratis(9), 'Puoi rifarlo ancora 1 volta su 10 questo mese.', false, [GIORNO_NEGOZIO]],
+    ['gratis al 10º sito del mese', false, gratis(10), MESE_GRATIS(10), true, ['Puoi rifarlo']],
+    ['gratis all’11º (tornato dall’abbonamento)', false, gratis(11), MESE_GRATIS(11), true, ['Puoi rifarlo']],
+    ['gratis, mese e giorno pieni insieme: il motivo è il mese', false, gratis(10, 3), MESE_GRATIS(10), true, [GIORNO_NEGOZIO, OGGI_FINITO]],
+    ['gratis, 9 su 10 e i 3 di oggi: il motivo è il giorno', false, gratis(9, 3), GIORNO_NEGOZIO, true, ['Questo mese hai già', 'Puoi rifarlo']],
+    ['abbonato al 30º sito del mese', true, abbonato(30), ABBONATO_LIBERO, false, ['questo mese', GIORNO_NEGOZIO]],
+    ['abbonato al 100º, con 2 pressioni oggi', true, abbonato(100, 2), ABBONATO_LIBERO, false, ['questo mese', GIORNO_NEGOZIO]],
+    ['abbonato al 150º e i 3 di oggi: fermo alla 4ª del giorno', true, abbonato(150, 3), GIORNO_NEGOZIO, true, ['questo mese', 'quando vuoi']],
+    ['abbonato, i siti di tutti finiti', true, abbonato(150, 1, false), OGGI_FINITO, true, ['questo mese', 'quando vuoi']],
+  ] as const)('%s: la frase vera, una volta sola', async (_c, abbonatoSi, conto, frase, spento, maiInsieme) => {
+    const { s, testo, pulsanti } = await aSchermo({ online: true, indirizzo: INDIRIZZO, stato: 'pronto', abbonato: abbonatoSi, pagine: abbonatoSi ? 7 : 5, conto });
+    expect(testo.split(frase).length - 1, testo).toBe(1);
+    for (const altra of maiInsieme) expect(testo, `non insieme a «${altra}»`).not.toContain(altra);
+    expect(pulsanti[0]?.disabled).toBe(spento);
     s.smonta();
   }, 60000);
 

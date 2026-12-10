@@ -8,7 +8,10 @@
 --   · nel database, il filtro `sito->pagine->0->>percorso IS NOT NULL` di `haIlSitoDelPulsante`, che usa il preventivo.
 -- Se le due forme non dicono la stessa cosa, il preventivo dice «ce l'hai già» e il riquadro «nessun sito».
 -- Tutte e due si provano sulla stessa tabella di casi: tests/fixtures/sito-online-casi.json. La forma JavaScript la
--- prova tests/unit/agenzia/il-sito-online-ha-una-definizione-sola.test.ts; qui si prova quella del database.
+-- provano tests/unit/agenzia/ottavo-collaudo-il-codice-la-corsa-e-il-sito-online.test.ts (il riquadro e il
+-- preventivo) e tests/unit/agenzia/il-sito-del-cliente-e-online.test.ts (le pagine pubbliche /sito e quelle sul
+-- dominio del negozio); qui si prova quella del database. (Nono collaudo, A-8: il nome di prima era di un file mai
+-- esistito.)
 -- =============================================================================
 
 \set casi `cat "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/tests/fixtures/sito-online-casi.json"`

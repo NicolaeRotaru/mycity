@@ -17,6 +17,7 @@
 
 import type { TipoAttivita } from './tipi-attivita';
 import { datoDi, prodottiTipici, senzaValuta, valoreConfermato, vociSenzaPrezzo, type SchedaCliente } from './scheda-cliente';
+import { eUnIndirizzoNostro } from './indirizzi-nostri';
 
 /*
  * 24/11/2026 — CON LA SCHEDA DI N8N, LA BOZZA E IL PIANO DIVENTANO QUELLI DI QUEL LOCALE.
@@ -95,8 +96,11 @@ function dominioDi(url: string | null | undefined): string | null {
 
 export function bozzaSito(nome: string, tipo: TipoAttivita, scheda?: SchedaCliente | null): BozzaSito {
   const n = nome.trim() || 'La tua attività';
-  // «È l'indirizzo del sito che hai già» è una frase che afferma: solo col sito confermato.
-  const dominio = dominioDi(valoreConfermato(scheda, 'sito_ufficiale'));
+  // «È l'indirizzo del sito che hai già» è una frase che afferma: solo col sito confermato. Nono collaudo (A-4): e solo
+  // se è un sito suo. Un indirizzo nostro (la vetrina, un sito fatto da noi) diceva «mycity-marketplace.com è
+  // l'indirizzo del sito che hai già: lo teniamo, e il sito nuovo va lì».
+  const ufficiale = valoreConfermato(scheda, 'sito_ufficiale');
+  const dominio = ufficiale && !eUnIndirizzoNostro(ufficiale) ? dominioDi(ufficiale) : null;
   const prodotti = prodottiTipici(scheda, 5);
   const menu = datoDi(scheda, 'menu_testo');
   const indirizzo = datoDi(scheda, 'indirizzo');

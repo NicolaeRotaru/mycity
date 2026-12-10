@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { contaComeSitoDelPulsante, eUnIndirizzoDeiNostriSiti, senzaIlNostroSito, sitoScrittoSuo } from '@/lib/agenzia/sito-del-pulsante-conta';
+import { cheIndirizzoNostro, eUnHostNostro, eUnIndirizzoDeiNostriSiti, senzaIlNostroSito, sitoScrittoSuo } from '@/lib/agenzia/indirizzi-nostri';
+import * as conta from '@/lib/agenzia/sito-del-pulsante-conta';
 import { controllaCanali } from '@/lib/agenzia/canali';
 
 /**
@@ -7,7 +8,11 @@ import { controllaCanali } from '@/lib/agenzia/canali';
  *
  * Il negozio può scrivere in «I tuoi canali» l'indirizzo del sito che ha generato col pulsante. Prima valeva come «il
  * sito suo, fatto da altri»: l'offerta proponeva di rifarlo e Google lo misurava. La funzione che lo riconosce è una
- * sola (lib/agenzia/sito-del-pulsante-conta.ts): qui si prova che riconosce i nostri siti e solo quelli.
+ * sola (lib/agenzia/indirizzi-nostri.ts): qui si prova che riconosce i nostri siti e solo quelli.
+ *
+ * Nono collaudo, 10/12/2026: qualunque `/sito/` sul nostro dominio è nostro, anche senza il nome o le 8 cifre (B m-2:
+ * prima valeva come «sito suo» e mostrava «Analizza il mio sito»). E sono nostri solo gli indirizzi veri: il dominio
+ * del marketplace e il progetto su Vercel; `mycity.it` no (A-3).
  */
 describe('ottavo collaudo (M-B): riconoscere un sito fatto da MyCity', () => {
   it.each([
@@ -20,10 +25,14 @@ describe('ottavo collaudo (M-B): riconoscere un sito fatto da MyCity', () => {
     'https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e?da=instagram',
     'https://www.mycity-marketplace.com./sito/forno-di-prova-0de1905e',
     'http://www.mycity-marketplace.com/sito/raquel-cafe-ffb27af9',
-    'https://mycity.it/sito/forno-di-prova-0de1905e',
     'https://mycity-marketplace-git-anteprima-mycity.vercel.app/sito/forno-di-prova-0de1905e',
     'https://www.mycity-marketplace.com/sito/0de1905e',
     '  https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e  ',
+    'https://www.mycity-marketplace.com/sito/',
+    'https://www.mycity-marketplace.com/sito/forno-di-prova',
+    'https://www.mycity-marketplace.com/sito',
+    'https://mycity-git-main-nicola.vercel.app/sito/forno-di-prova-0de1905e',
+    'https://mycity.vercel.app/sito/caffe',
   ])('%s è uno dei nostri siti', (indirizzo) => {
     expect(eUnIndirizzoDeiNostriSiti(indirizzo)).toBe(true);
     expect(sitoScrittoSuo(indirizzo)).toBe(false);
@@ -36,8 +45,10 @@ describe('ottavo collaudo (M-B): riconoscere un sito fatto da MyCity', () => {
     ['un dominio che contiene il nostro', 'https://mycity-marketplace.com.truffa.it/sito/forno-di-prova-0de1905e'],
     ['la vetrina su MyCity', 'https://www.mycity-marketplace.com/store/forno-di-prova'],
     ['la home del marketplace', 'https://www.mycity-marketplace.com/'],
-    ['/sito senza indirizzo', 'https://www.mycity-marketplace.com/sito/'],
-    ['/sito con un pezzo che non finisce con 8 cifre', 'https://www.mycity-marketplace.com/sito/forno-di-prova'],
+    ['un dominio che non sappiamo nostro (mycity.it)', 'https://mycity.it/sito/forno-di-prova-0de1905e'],
+    ['un sito di altri su Vercel sotto /sito/', 'https://forno-rossi.vercel.app/sito/menu-20240101'],
+    ['un progetto Vercel che finisce col nostro nome', 'https://forno-mycity.vercel.app/sito/forno-di-prova-0de1905e'],
+    ['il nostro indirizzo dentro un altro', 'https://evil.it/?u=https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e'],
     ['un sito su Vercel che non sta sotto /sito/', 'https://forno-di-prova.vercel.app/'],
     ['un testo che non è un indirizzo', 'Non ho un sito'],
   ])('%s non è uno dei nostri siti', (_c, indirizzo) => {
@@ -52,10 +63,43 @@ describe('ottavo collaudo (M-B): riconoscere un sito fatto da MyCity', () => {
     expect(sitoScrittoSuo('https://www.fornodiprova.it')).toBe(true);
   });
 
-  it('con l’interruttore acceso il nostro indirizzo conta come sito del pulsante, il sito suo no', () => {
-    expect(contaComeSitoDelPulsante('https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e')).toBe(true);
-    expect(contaComeSitoDelPulsante('https://www.fornodiprova.it')).toBe(false);
-    expect(contaComeSitoDelPulsante('')).toBe(false);
+  it('l’indirizzo scritto non dice mai «sito del pulsante»: lo dice solo la riga del negozio (nono collaudo, G-1)', () => {
+    expect('contaComeSitoDelPulsante' in conta, 'la funzione che contava l’indirizzo scritto come sito del pulsante non c’è più').toBe(false);
+    expect('IL_SITO_DEL_PULSANTE_CONTA' in conta, 'l’interruttore non c’è più: il sito del pulsante conta sempre (Nicola, 10/12 alle 22:10)').toBe(false);
+  });
+
+  it.each([
+    ['https://www.mycity-marketplace.com/store/0de1905e-1111-4222-8333-444455556666', 'vetrina'],
+    ['https://www.mycity-marketplace.com/', 'vetrina'],
+    ['https://www.mycity-marketplace.com/negozio/forno-di-prova-0de1905e', 'vetrina'],
+    ['https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e', 'sito'],
+    ['https://mycity-abc123-nicola.vercel.app/store/x', 'vetrina'],
+    ['https://www.fornodiprova.it/store/x', null],
+  ])('%s → %s', (indirizzo, atteso) => {
+    expect(cheIndirizzoNostro(indirizzo)).toBe(atteso);
+  });
+
+  it.each([
+    ['mycity-marketplace.com', true],
+    ['www.mycity-marketplace.com', true],
+    ['WWW.MYCITY-MARKETPLACE.COM.', true],
+    ['mycity.vercel.app', true],
+    ['mycity-phi.vercel.app', true],
+    ['mycity-git-main-nicola.vercel.app', true],
+    ['mycity-abc123-nicolaerotarus-projects.vercel.app', true],
+    ['mycity-palestra.vercel.app', true],
+    // Un'altra pubblicazione della nostra squadra su Vercel (il nome della squadra nell'indirizzo): è nostra anche
+    // se non comincia con «mycity» (la stessa regola che vieta di darla a un cliente, sito-finito/dominio.ts).
+    ['pannello-git-main-nicolaerotarus-projects.vercel.app', true],
+    ['mycity.it', false],
+    ['notmycity-marketplace.com', false],
+    ['mycity-marketplace.com.evil.it', false],
+    ['mycityx.vercel.app', false],
+    ['forno-mycity.vercel.app', false],
+    ['mycity-x.evil.vercel.app', false],
+    ['vercel.app', false],
+  ])('l’host %s è nostro: %s (A-3)', (host, atteso) => {
+    expect(eUnHostNostro(host)).toBe(atteso);
   });
 
   it('i canali senza il nostro indirizzo: il resto resta, l’originale non si tocca', () => {

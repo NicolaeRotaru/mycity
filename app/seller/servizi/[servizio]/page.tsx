@@ -14,7 +14,6 @@ import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
 import AnteprimaServizio from '@/components/seller/AnteprimaServizio';
 import GeneraIlSito, { DOMANDA_DEL_SITO, cosaMostra, letturaDaMostrare } from '@/components/seller/GeneraIlSito';
 import { GIA_A_POSTO, pulsanteFermo } from '@/lib/agenzia/sito-dal-pulsante-pagina';
-import { IL_SITO_DEL_PULSANTE_CONTA } from '@/lib/agenzia/sito-del-pulsante-conta';
 import AnalisiDelBusiness from '@/components/seller/AnalisiDelBusiness';
 import OffertaSuMisura from '@/components/seller/OffertaSuMisura';
 import SitoConsegnato from '@/components/seller/lavoro-consegnato/SitoConsegnato';
@@ -78,10 +77,10 @@ export default function PaginaDelServizio() {
   // 10/12/2026 (sesto collaudo, M1) — Il sito del pulsante online è un sito. Il server lo conta già nel preventivo
   // (`p.sitoDelPulsante`, lib/agenzia/sito-del-pulsante-conta.ts); la lettura del riquadro serve quando il sito arriva
   // con la pagina aperta e il preventivo letto prima. Settimo collaudo (m-a): il sì del server vale anche quando la
-  // lettura del riquadro non riesce o il negozio non è approvato. Ottavo collaudo (medio latente): anche la lettura del
-  // riquadro passa dall'interruttore. Spento, la pagina dice quello che dicono la dashboard, l'Analisi e il link
-  // pubblico; il riquadro continua a dire «Il tuo sito è online», perché è vero.
-  const sitoDelPulsante = id === 'sito_web' && (p?.sitoDelPulsante === true || (IL_SITO_DEL_PULSANTE_CONTA && letturaSito?.stato?.online === true));
+  // lettura del riquadro non riesce o il negozio non è approvato. Decisione di Nicola del 10/12/2026 alle 22:10: il sito
+  // del pulsante conta dappertutto, senza interruttore. Nono collaudo (G-1): tutte e due le strade leggono la riga del
+  // negozio nel database, mai l'indirizzo scritto in «I tuoi canali».
+  const sitoDelPulsante = id === 'sito_web' && (p?.sitoDelPulsante === true || letturaSito?.stato?.online === true);
   const riga = sitoDelPulsante ? null : (p?.righe.find((r) => r.id === id) ?? null);
   const giaAPosto = !!p && !riga && (p.giaAPosto.includes(id) || sitoDelPulsante);
   // 10/12/2026 (quinto collaudo del pulsante «Genera il mio sito»). Il riquadro aspetta la vetrina: prima si vedeva

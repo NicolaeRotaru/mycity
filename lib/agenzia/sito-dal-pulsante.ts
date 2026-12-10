@@ -17,14 +17,16 @@ import { STANDARD } from './sito-finito/standard';
 import { percorsoDelSito } from './sito-finito/indirizzo';
 import { haLePagine } from './sito-del-pulsante-conta';
 import { datiPubbliciDiUnNegozio } from './bozze-in-attesa';
-import { FRASI, MOTIVI, OGGI_FINITO, fraseTettoMese, fraseTettoNegozio, motivoPerIlNegozio, type StatoDellaRichiesta, type StatoPerIlNegozio } from './sito-dal-pulsante-pagina';
+import { FRASI, MOTIVI, OGGI_FINITO, fraseTettoMese, fraseTettoNegozio, motivoPerIlNegozio, tettoDelMese, type StatoDellaRichiesta, type StatoPerIlNegozio } from './sito-dal-pulsante-pagina';
 
 /**
  * IL SITO DAL PULSANTE DEL NEGOZIO — 09/12/2026 (migrazione 999zt). SOLO LATO SERVER.
  *
  * Nicola, 9/12 verso le 23:10: «se il venditore preme il pulsante genera sito web, l'informazione passa prima da
  * n8n che attiva AD e poi AD genera il sito e lo mette nella [pagina «Sito web»] del venditore». Scelte firmate
- * alle 23:15: 10 volte al mese con la versione gratis, 20 con l'abbonamento; 10 siti al giorno in tutto; il sito
+ * alle 23:15: 10 volte al mese con la versione gratis; con l'abbonamento, dal 10/12/2026, nessun tetto del mese
+ * (Nicola: «tieni 10 modifiche al mese gratis e nell'abbonamento invece sono illimitate»; prima erano 20); 10 siti
+ * al giorno in tutto; il sito
  * va online subito, senza anteprima da approvare (la regola del 28/11 per i siti dei clienti). Il 10/12 alle 13:14:
  * ogni negozio preme al massimo 3 volte al giorno, contando anche le pressioni restituite.
  *
@@ -83,7 +85,7 @@ export const COLONNE_SITO_DAL_PULSANTE = 'seller_id, nome_attivita, nome_richies
  * Il conto del database: le richieste partite nel mese del negozio, quelle del giorno di tutti e quelle del negozio
  * oggi (restituite comprese), coi tetti.
  */
-export type Conto = { usati: number; tetto: number; oggi: number; tetto_giorno: number; oggi_negozio: number; tetto_negozio_giorno: number };
+export type Conto = { usati: number; tetto: number | null; oggi: number; tetto_giorno: number; oggi_negozio: number; tetto_negozio_giorno: number };
 
 
 export type EsitoGenera =
@@ -284,8 +286,12 @@ async function rigaAggiornata(admin: SupabaseClient, sellerId: string, adesso: n
 /** I campi del sito che /sito non mostra a nessuno: le note per il team, le cose da chiedere al negozio, le fonti. */
 const SOLO_PER_IL_TEAM = new Set(['note', 'daConfermare', 'fonti']);
 
-/** Il testo ridotto alle sole cifre esadecimali: spazi, trattini di ogni tipo e caratteri invisibili non contano. */
-const soloCifre = (t: string) => t.toLowerCase().replace(/[^0-9a-f]/g, '');
+/**
+ * Il testo ridotto alle sole cifre esadecimali: spazi, trattini di ogni tipo e caratteri invisibili non contano.
+ * Nono collaudo (A-5): prima si riducono le forme larghe alle normali (NFKC). Le cifre a larghezza piena («３ｆ２ａ…»,
+ * quelle delle tastiere giapponesi e cinesi) si leggono come le nostre, e il codice scritto così passava.
+ */
+const soloCifre = (t: string) => t.normalize('NFKC').toLowerCase().replace(/[^0-9a-f]/g, '');
 
 /**
  * Ottavo collaudo (A3, A4) — IL CODICE DELLA CORSA NEI TESTI CHE /sito MOSTRA.
@@ -317,7 +323,10 @@ function contoDalDatabase(v: unknown): Conto | null {
   const n = (k: string) => (typeof o?.[k] === 'number' && Number.isFinite(o[k]) ? (o[k] as number) : null);
   const usati = n('usati'); const tetto = n('tetto'); const oggi = n('oggi'); const giorno = n('tetto_giorno');
   const oggiNegozio = n('oggi_negozio'); const tettoNegozio = n('tetto_negozio_giorno');
-  if (usati === null || tetto === null || oggi === null || giorno === null || oggiNegozio === null || tettoNegozio === null) return null;
+  // Il tetto del mese è `null` per l'abbonato (Nicola, 10/12/2026: nessun tetto del mese). Un `null` scritto si
+  // accetta; un tetto che manca o non è un numero no, come gli altri campi.
+  const senzaTettoDelMese = o?.tetto === null;
+  if (usati === null || (tetto === null && !senzaTettoDelMese) || oggi === null || giorno === null || oggiNegozio === null || tettoNegozio === null) return null;
   return { usati, tetto, oggi, tetto_giorno: giorno, oggi_negozio: oggiNegozio, tetto_negozio_giorno: tettoNegozio };
 }
 
@@ -338,7 +347,7 @@ function statoDallaRiga(sellerId: string, riga: RigaSitoDalPulsante | null, abbo
     pagine: paginePerFascia(fasciaDelPulsante(abbonato)),
     conto: conto
       ? {
-          usati: conto.usati, tetto: conto.tetto, rimasti: Math.max(0, conto.tetto - conto.usati), oggiCePosto: conto.oggi < conto.tetto_giorno,
+          usati: conto.usati, tetto: conto.tetto, rimasti: conto.tetto === null ? null : Math.max(0, conto.tetto - conto.usati), oggiCePosto: conto.oggi < conto.tetto_giorno,
           provatiOggi: conto.oggi_negozio, tettoOggi: conto.tetto_negozio_giorno,
         }
       : null,
@@ -455,7 +464,12 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
       return { esito: 'gia_in_corso', stato: statoDallaRiga(sellerId, inCorsoOra, abbonato, conto) };
     }
     // Le volte vere, non il tetto (quinto collaudo): chi torna alla versione gratis con 15 siti nel mese legge 15.
-    if (esito === 'tetto_mese') return { esito: 'tetto_mese', messaggio: MESSAGGI.tettoMese(conto?.usati ?? conto?.tetto ?? (abbonato ? 20 : 10), conto?.tetto ?? (abbonato ? 20 : 10), abbonato) };
+    // Il tetto del mese c'è solo per la versione gratis (Nicola, 10/12/2026). Se il database ferma un abbonato
+    // per il mese senza dire il numero, non se ne inventa uno: si dice che qualcosa non va da parte nostra.
+    if (esito === 'tetto_mese') {
+      const tettoMese = conto?.tetto ?? tettoDelMese(abbonato);
+      return { esito: 'tetto_mese', messaggio: tettoMese === null ? MESSAGGI.guasto : MESSAGGI.tettoMese(conto?.usati ?? tettoMese, tettoMese, abbonato) };
+    }
     if (esito === 'tetto_negozio_giorno') return { esito: 'tetto_negozio_giorno', messaggio: MESSAGGI.tettoNegozio(conto?.oggi_negozio ?? conto?.tetto_negozio_giorno ?? 3) };
     if (esito === 'tetto_giorno') return { esito: 'tetto_giorno', messaggio: MESSAGGI.tettoGiorno };
     if (esito !== 'presa') return { esito: 'guasto', messaggio: MESSAGGI.guasto };
@@ -510,7 +524,11 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
   }
 }
 
-/** Rimette la corsa che n8n di sicuro non ha: due tentativi. Vero se il database ha risposto. Non lancia mai. */
+/**
+ * Rimette la corsa che n8n di sicuro non ha: due tentativi. Vero se il database ha risposto. Non lancia mai.
+ * La pressione rimessa non conta da nessuna parte: né nel mese, né nei 3 al giorno del negozio, né nei 10 di tutti.
+ * Lo ha deciso Nicola il 10/12/2026 alle 22:10: una pressione che n8n non ha preso non è una prova del negozio.
+ */
 async function rimettiLaCorsa(admin: SupabaseClient, sellerId: string, lavoro: string, motivo: string): Promise<boolean> {
   for (let tentativo = 1; tentativo <= 2; tentativo += 1) {
     try {

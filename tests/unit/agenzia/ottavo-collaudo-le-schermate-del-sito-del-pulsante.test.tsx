@@ -107,7 +107,8 @@ beforeEach(() => {
 });
 afterEach(() => { for (const r of accesi.splice(0)) act(() => r.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 
-const ONLINE_ABB: StatoPerIlNegozio = { ...ONLINE, abbonato: true, conto: { ...CONTO, tetto: 20, usati: 1, rimasti: 19, provatiOggi: 1 } };
+// Nicola, 10/12/2026: con l'abbonamento il mese non ha tetto (`tetto` e `rimasti` null), restano 3 al giorno.
+const ONLINE_ABB: StatoPerIlNegozio = { ...ONLINE, abbonato: true, conto: { ...CONTO, tetto: null, usati: 1, rimasti: null, provatiOggi: 1 } };
 const IN_CORSO: StatoPerIlNegozio = { ...BASE, stato: 'in_corso', conto: { ...CONTO, usati: 1, rimasti: 9, provatiOggi: 1 } };
 
 async function prepara(n: Negozio, sito: unknown) {
@@ -226,12 +227,22 @@ describe('M-B — l’indirizzo del sito del pulsante scritto in «I tuoi canali
     expect(p.offerta.proposte.map((x) => x.id)).not.toEqual(expect.arrayContaining(['sito-rifatto']));
     expect(p.offerta.proposte.find((x) => x.id === 'analisi')?.perche).toBe('Ci hai dato 1 canale da seguire.');
   });
-  it('senza la riga del pulsante, l’indirizzo scritto basta: vale come sito del pulsante (interruttore acceso)', async () => {
+  // Nono collaudo (G-1, decisione di Nicola del 10/12 alle 22:10): la prova del sito del pulsante è solo la riga del
+  // negozio. Questa prova all'ottavo giro diceva il contrario («l'indirizzo scritto basta») e uccideva la mutazione
+  // che oggi è la cura: un /sito/… scritto può essere il sito di un altro negozio o quello nato con l'ordine.
+  it('senza la riga del pulsante, l’indirizzo scritto non basta: non è il sito del pulsante, e il sito nuovo si propone', async () => {
     await prepara({ website: INDIRIZZO }, BASE);
     const p = srv.preventivo as { sitoDelPulsante: boolean; giaAPosto: string[]; offerta: { proposte: Array<{ id: string }> } };
+    expect(p.sitoDelPulsante).toBe(false);
+    expect(p.giaAPosto).not.toContain('sito_web');
+    expect(p.offerta.proposte.some((x) => x.id === 'sito-rifatto'), 'non si propone di rifare un sito fatto da noi').toBe(false);
+    expect(p.offerta.proposte.some((x) => x.id === 'sito-nuovo'), 'il sito nuovo sì').toBe(true);
+  });
+  it('controprova: con la riga del pulsante online è il sito del pulsante, già a posto', async () => {
+    await prepara({ website: INDIRIZZO, sitoDelPulsante: true }, ONLINE);
+    const p = srv.preventivo as { sitoDelPulsante: boolean; giaAPosto: string[] };
     expect(p.sitoDelPulsante).toBe(true);
     expect(p.giaAPosto).toContain('sito_web');
-    expect(p.offerta.proposte.some((x) => x.id === 'sito-nuovo' || x.id === 'sito-rifatto')).toBe(false);
   });
   it('il nostro indirizzo trovato dal flusso 16 nella scheda non è un sito suo: niente proposte per rifarlo', async () => {
     const proposteSulSitoSuo = async (valore: string) => {
@@ -244,7 +255,7 @@ describe('M-B — l’indirizzo del sito del pulsante scritto in «I tuoi canali
     expect(await proposteSulSitoSuo(INDIRIZZO)).toEqual([]);
     expect((await proposteSulSitoSuo('https://www.fornodiprova.it')).length, 'controprova: il sito suo trovato dal flusso 16 ha le sue proposte').toBeGreaterThan(0);
   });
-  it('12 voci: il nostro indirizzo scritto vale come sito del pulsante, non «Hai scritto l’indirizzo del tuo sito»', async () => {
+  it('12 voci: con la riga del pulsante, il nostro indirizzo scritto è il sito del pulsante, non «Hai scritto l’indirizzo del tuo sito»', async () => {
     await prepara({ sitoDelPulsante: true, website: INDIRIZZO }, ONLINE);
     const v = await vocesito();
     expect(v.stato).toBe('si');

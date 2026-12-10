@@ -4,9 +4,10 @@
 -- Nicola, 9/12/2026 verso le 23:10: «se il venditore preme il pulsante genera sito web,
 -- l'informazione passa prima da n8n che attiva AD e poi AD genera il sito e lo mette nella
 -- [pagina «Sito web»] del venditore». Scelte firmate alle 23:15:
---  · un negozio genera il sito al massimo 10 volte al mese con la versione gratis, 20 con
---    l'abbonamento attivo (come nel listino). Il mese e il giorno si contano a Piacenza
---    (fuso Europe/Rome);
+--  · un negozio genera il sito al massimo 10 volte al mese con la versione gratis; con
+--    l'abbonamento, attivo o col pagamento in ritardo, il mese non ha tetto (Nicola, 10/12/2026:
+--    «tieni 10 modifiche al mese gratis e nell'abbonamento invece sono illimitate»; prima erano
+--    20 al mese). Il mese e il giorno si contano a Piacenza (fuso Europe/Rome);
 --  · in tutto il pulsante fa partire al massimo 10 siti al giorno, sommando tutti i negozi;
 --  · (10/12 alle 13:14) un negozio preme al massimo 3 volte al giorno, contando anche le pressioni
 --    restituite: un negozio col sito sempre scartato non riempie da solo i 10 posti di tutti;
@@ -70,7 +71,9 @@
 --    `conto_sito_dal_pulsante(negozio, abbonato)` — il conto di adesso, per la pagina.
 --    `sito_dal_pulsante_non_partito(lavoro, motivo)` — n8n di sicuro non ha preso il lavoro: la
 --      richiesta non conta più (né nel mese né nel giorno) e la riga torna «da_collegare» col
---      motivo, nella stessa transazione.
+--      motivo, nella stessa transazione. Quindi non conta nemmeno nei 3 al giorno del negozio:
+--      lo ha deciso Nicola il 10/12/2026 alle 22:10 (una pressione che n8n non ha preso non è
+--      una prova del negozio).
 --    `sito_dal_pulsante_senza_sito(lavoro, motivo)` — la corsa è finita senza sito: la pressione
 --      del mese torna al negozio, il posto del giorno resta usato, la riga va in «errore» col
 --      motivo. Solo una corsa ancora in corso: la seconda chiamata risponde false e non tocca niente.
@@ -78,8 +81,11 @@
 --      Esiste perché le prove contano i mesi e i giorni su date fisse; non la chiama nessuno
 --      tranne il proprietario del database (niente permessi a server, negozi o visitatori).
 --
--- I tetti stanno in un posto solo, `sito_dal_pulsante_tetti`: 10 al mese gratis, 20 con
--- l'abbonamento, 10 al giorno in tutto, 3 al giorno per negozio. Si cambiano qui, con una migrazione nuova.
+-- I tetti stanno in un posto solo, `sito_dal_pulsante_tetti`: 10 al mese gratis, nessun tetto del
+-- mese con l'abbonamento (`mese` è NULL: Nicola, 10/12/2026), 10 al giorno in tutto, 3 al giorno per
+-- negozio. I due tetti del giorno valgono anche per gli abbonati.
+-- Si cambiano qui, con una migrazione nuova. Il codice ha la copia per la frase quando il conto non
+-- si legge (`TETTO_DEL_MESE` in lib/agenzia/sito-dal-pulsante-pagina.ts): una prova le tiene uguali.
 --
 -- Il sito funziona anche prima di questa migrazione: la rotta /api/seller/sito-generato
 -- risponde che la funzione non è accesa e la pagina «Sito web» non mostra il pulsante.
@@ -274,19 +280,22 @@ CREATE INDEX IF NOT EXISTS richieste_sito_dal_pulsante_del_negozio
   ON public.richieste_sito_dal_pulsante (seller_id, giorno) WHERE stato IN ('partita', 'restituita');
 
 COMMENT ON TABLE public.richieste_sito_dal_pulsante IS
-  'Le richieste del pulsante «Genera il mio sito», per i tetti: 10 al mese gratis, 20 con l''abbonamento, 10 al giorno in tutto, 3 al giorno per negozio (999zt).';
+  'Le richieste del pulsante «Genera il mio sito», per i tetti: 10 al mese gratis, nessun tetto del mese con l''abbonamento, 10 al giorno in tutto, 3 al giorno per negozio anche per gli abbonati (999zt; tetto del mese deciso da Nicola il 10/12/2026).';
 
 -- ④ Le funzioni ---------------------------------------------------------------------------------
 
 -- I tetti, in un posto solo. Una versione di prova aveva due tetti invece di tre: cambiare le
 -- colonne di una funzione chiede di ricrearla (nessun dato dentro, le altre la chiamano per nome).
+-- Il mese: 10 con la versione gratis; con l'abbonamento `mese` è NULL, cioè nessun tetto del mese
+-- (Nicola, 10/12/2026: «tieni 10 modifiche al mese gratis e nell'abbonamento invece sono
+-- illimitate»; erano 20). Rilanciare il file su un database che ha la versione con 20 la sostituisce.
 DROP FUNCTION IF EXISTS public.sito_dal_pulsante_tetti(boolean);
 CREATE FUNCTION public.sito_dal_pulsante_tetti(p_abbonato boolean, OUT mese integer, OUT giorno integer, OUT negozio_giorno integer)
 LANGUAGE sql
 IMMUTABLE
 SET search_path = ''
 AS $fn$
-  SELECT CASE WHEN p_abbonato THEN 20 ELSE 10 END, 10, 3;
+  SELECT CASE WHEN p_abbonato THEN NULL ELSE 10 END, 10, 3;
 $fn$;
 
 -- Il conto a un'ora data: quante richieste partite ha il negozio nel mese di Piacenza, quante ce
@@ -361,7 +370,9 @@ BEGIN
   IF v_stato = 'in_corso' THEN
     RETURN v_conto || jsonb_build_object('esito', 'in_corso');
   END IF;
-  IF (v_conto->>'usati')::int >= (v_conto->>'tetto')::int THEN
+  -- Il tetto del mese c'è solo per la versione gratis: per l'abbonato `tetto` è null e si passa
+  -- dritti ai due tetti del giorno, che valgono per tutti (Nicola, 10/12/2026).
+  IF (v_conto->>'tetto') IS NOT NULL AND (v_conto->>'usati')::int >= (v_conto->>'tetto')::int THEN
     RETURN v_conto || jsonb_build_object('esito', 'tetto_mese');
   END IF;
   -- Prima i 3 del negozio, poi i 10 di tutti: a chi ha già provato 3 volte si dice la cosa sua.
@@ -414,8 +425,9 @@ AS $fn$
   SELECT public.sito_dal_pulsante_conto_al(p_seller, p_abbonato, now());
 $fn$;
 
--- n8n di sicuro non ha preso il lavoro: la richiesta resta scritta ma non conta, e la riga torna
--- «da_collegare» col motivo. Tocca solo la corsa di quel codice, e solo se è ancora in corso: la
+-- n8n di sicuro non ha preso il lavoro: la richiesta resta scritta ma non conta (né nel mese, né nei
+-- 3 al giorno del negozio, né nei 10 di tutti: deciso da Nicola il 10/12/2026 alle 22:10), e la riga
+-- torna «da_collegare» col motivo. Tocca solo la corsa di quel codice, e solo se è ancora in corso: la
 -- riga si blocca per prima (FOR UPDATE), così due chiamate insieme non passano tutte e due.
 CREATE OR REPLACE FUNCTION public.sito_dal_pulsante_non_partito(p_lavoro uuid, p_motivo text)
 RETURNS boolean

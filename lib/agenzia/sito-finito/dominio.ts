@@ -1,4 +1,5 @@
 import { slugify } from '@/lib/store-site';
+import { eUnNomeDelMarketplaceSuVercel } from '@/lib/agenzia/indirizzi-nostri';
 
 /**
  * L'INDIRIZZO TUTTO SUO: nome.vercel.app — 29/11/2026.
@@ -28,9 +29,9 @@ export function pulisciHost(host: string | null | undefined): string {
  *  - tutto ciò che contiene il nome della squadra su Vercel (gli indirizzi delle singole pubblicazioni:
  *    `mycity-<codice>-nicolaerotarus-projects.vercel.app`).
  */
-function eDelMarketplace(nome: string): boolean {
-  return nome === 'mycity' || nome.startsWith('mycity-') || nome.includes('nicolaerotarus-projects');
-}
+// Nono collaudo (A-3), 10/12/2026: la regola vive in lib/agenzia/indirizzi-nostri.ts, dove la usa anche chi riconosce
+// gli indirizzi nostri scritti come «sito» dal negozio. Una regola sola: quello che non diamo a un cliente è nostro.
+const eDelMarketplace = eUnNomeDelMarketplaceSuVercel;
 
 /**
  * Questo host è l'indirizzo del sito di un cliente? Vero solo per `<un nome>.vercel.app` che non sia uno degli

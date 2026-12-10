@@ -8,7 +8,7 @@ import {
   sitoDaRifare,
   type RisultatoSito,
 } from './analisi';
-import { eUnIndirizzoDeiNostriSiti } from './sito-del-pulsante-conta';
+import { eUnIndirizzoNostro } from './indirizzi-nostri';
 
 /**
  * L'ANALISI DEL SITO CON GOOGLE PAGESPEED, IN UN POSTO SOLO — 25/11/2026.
@@ -33,10 +33,11 @@ export async function analizzaSitoConGoogle(
   sito: string,
   opzioni: { adesso?: Date; fetchFn?: typeof fetch } = {},
 ): Promise<EsitoSito> {
-  // 10/12/2026 (ottavo collaudo, M-B) — Un sito fatto da noi (/sito/…) non si misura per il negozio: i voti di Google
-  // servirebbero solo a vendergli il rifacimento di un sito che abbiamo scritto noi. Si risponde prima di leggere o
-  // scrivere qualunque cosa, quindi il tentativo del giorno resta.
-  if (eUnIndirizzoDeiNostriSiti(sito)) return { ok: false, motivo: 'sito-nostro' };
+  // 10/12/2026 (ottavo collaudo, M-B; nono, M-3) — Un indirizzo nostro (un sito fatto da noi sotto /sito/, o la vetrina
+  // sul marketplace) non si misura per il negozio: i voti di Google servirebbero solo a vendergli il rifacimento di una
+  // pagina che abbiamo fatto noi, e si salverebbero come misura del «suo sito». Si risponde prima di leggere o scrivere
+  // qualunque cosa, quindi il tentativo del giorno resta.
+  if (eUnIndirizzoNostro(sito)) return { ok: false, motivo: 'sito-nostro' };
   const adesso = opzioni.adesso ?? new Date();
   const fetchFn = opzioni.fetchFn ?? fetch;
 

@@ -6,10 +6,14 @@
 --   tests/sql/harness/run.sh   mycity_test
 --
 -- Nicola, 9/12/2026 verso le 23:15: un negozio genera il sito al massimo 10 volte al mese con la
--- versione gratis e 20 con l'abbonamento; in tutto il pulsante fa partire al massimo 10 siti al
--- giorno; mese e giorno si contano a Piacenza. Qui si prova, sul database vero, che:
---   ① l'11ª richiesta del mese di un negozio gratis è rifiutata (e le prime 10 passano);
---   ② la 21ª di un abbonato è rifiutata, e la 11ª-20ª passano (il suo tetto è 20, non 10);
+-- versione gratis; in tutto il pulsante fa partire al massimo 10 siti al giorno; mese e giorno si
+-- contano a Piacenza. Il 10/12/2026 Nicola ha tolto il tetto del mese all'abbonamento («tieni 10
+-- modifiche al mese gratis e nell'abbonamento invece sono illimitate»; prima erano 20). Qui si
+-- prova, sul database vero, che:
+--   ① l'11ª richiesta del mese di un negozio gratis è rifiutata (e la 9ª e la 10ª passano); la
+--     funzione dei tetti dice 10, 10 e 3 per il gratis e nessun tetto del mese per l'abbonato;
+--   ② l'abbonato passa la 30ª, la 31ª e oltre nel mese (anche con più di 100 richieste nel mese),
+--     ma la 4ª del giorno è rifiutata col tetto del negozio: i 3 al giorno valgono anche per lui;
 --   ③ l'11ª richiesta del giorno, sommando tutti i negozi, è rifiutata; il giorno dopo si riparte;
 --   ④ il mese è quello di Piacenza: le 00:30 del 1° dicembre (23:30 UTC del 30) contano in dicembre;
 --     e con l'ora legale le 00:30 del 1° aprile 2027 (22:30 UTC del 31 marzo) contano in aprile;
@@ -25,8 +29,8 @@
 --     volte restituisce una volta sola; una chiusura senza sito per un'altra strada è rifiutata;
 --   ⑩ (Nicola, 10/12 alle 13:14) un negozio preme al massimo 3 volte al giorno, contando le
 --     restituite: la 4ª è rifiutata col suo tetto, un altro negozio passa; una pressione rimessa
---     subito (non_partita) non conta nei 3 e libera il posto del giorno di tutti; le sequenze delle
---     due tabelle nuove non le usa nessuno da fuori.
+--     subito (non_partita) non conta nei 3 (deciso da Nicola il 10/12/2026 alle 22:10) e libera il
+--     posto del giorno di tutti; le sequenze delle due tabelle nuove non le usa nessuno da fuori.
 -- Le date fisse (novembre 2026) passano dalla funzione interna `sito_dal_pulsante_prendi`, che
 -- prende l'ora come argomento: così la prova regge in qualunque giorno del mese giri la CI.
 -- Due clic DAVVERO insieme, da due sessioni, li prova il file «…-due-clic-insieme».
@@ -90,11 +94,24 @@ DECLARE
   d constant uuid := '5e1e0000-0000-4000-8000-00000000000d';
   v text;
   passate int;
+  r jsonb;
 BEGIN
-  -- ① Gratis: dieci richieste in dieci giorni di novembre, poi l'undicesima.
+  -- I tetti, dalla funzione sola (Nicola, 10/12/2026: 10 gratis, nessun tetto del mese per l'abbonato).
+  SELECT format('%s %s %s', coalesce(mese::text, 'nessuno'), giorno, negozio_giorno) INTO v FROM public.sito_dal_pulsante_tetti(false);
+  INSERT INTO esiti VALUES ('① i tetti della versione gratis: 10 al mese, 10 al giorno in tutto, 3 al giorno per negozio', v = '10 10 3', v);
+  SELECT format('%s %s %s', coalesce(mese::text, 'nessuno'), giorno, negozio_giorno) INTO v FROM public.sito_dal_pulsante_tetti(true);
+  INSERT INTO esiti VALUES ('① i tetti dell abbonamento: nessuno al mese, 10 al giorno in tutto, 3 al giorno per negozio', v = 'nessuno 10 3', v);
+
+  -- ① Gratis: dieci richieste in dieci giorni di novembre, poi l'undicesima. Al confine: la 9ª, la 10ª, l'11ª.
   passate := 0;
   FOR g IN 2..11 LOOP
-    IF pg_temp.prendi(a, false, pg_temp.novembre(g)) = 'presa' THEN passate := passate + 1; END IF;
+    v := pg_temp.prendi(a, false, pg_temp.novembre(g));
+    IF v = 'presa' THEN passate := passate + 1; END IF;
+    IF g = 10 THEN
+      INSERT INTO esiti VALUES ('① gratis: la 9ª richiesta del mese passa', v = 'presa', v);
+    ELSIF g = 11 THEN
+      INSERT INTO esiti VALUES ('① gratis: la 10ª richiesta del mese passa', v = 'presa', v);
+    END IF;
     PERFORM pg_temp.chiudi(a);
   END LOOP;
   INSERT INTO esiti VALUES ('① gratis: le prime 10 richieste del mese passano', passate = 10, passate || ' su 10');
@@ -104,19 +121,45 @@ BEGIN
   INSERT INTO esiti VALUES ('① gratis: il mese dopo si riparte', v = 'presa', v);
   PERFORM pg_temp.chiudi(a);
 
-  -- ② Abbonato: venti richieste in venti giorni, poi la ventunesima.
+  -- ② Abbonato: nessun tetto del mese (Nicola, 10/12/2026). Trenta richieste, due al giorno dal 2 al 16
+  -- novembre (sotto i 3 al giorno del negozio); poi il 17 la 31ª, la 32ª e la 33ª, e la 34ª è la 4ª del giorno.
   passate := 0;
-  FOR g IN 2..21 LOOP
-    v := pg_temp.prendi(b, true, pg_temp.novembre(g));
+  FOR k IN 1..30 LOOP
+    v := pg_temp.prendi(b, true, pg_temp.novembre(2 + (k - 1) / 2) + ((k - 1) % 2) * interval '1 hour');
     IF v = 'presa' THEN passate := passate + 1; END IF;
-    IF g = 12 THEN
-      INSERT INTO esiti VALUES ('② abbonato: l 11ª richiesta del mese passa', v = 'presa', v);
+    IF k = 11 THEN
+      INSERT INTO esiti VALUES ('② abbonato: l 11ª richiesta del mese passa (il tetto gratis non vale per lui)', v = 'presa', v);
+    ELSIF k = 21 THEN
+      INSERT INTO esiti VALUES ('② abbonato: la 21ª richiesta del mese passa (il vecchio tetto di 20 non c è più)', v = 'presa', v);
     END IF;
     PERFORM pg_temp.chiudi(b);
   END LOOP;
-  INSERT INTO esiti VALUES ('② abbonato: le prime 20 richieste del mese passano', passate = 20, passate || ' su 20');
-  v := pg_temp.prendi(b, true, pg_temp.novembre(22));
-  INSERT INTO esiti VALUES ('② abbonato: la 21ª richiesta del mese è rifiutata col tetto del mese', v = 'tetto_mese', v);
+  INSERT INTO esiti VALUES ('② abbonato: le prime 30 richieste del mese passano', passate = 30, passate || ' su 30');
+  FOR k IN 31..33 LOOP
+    v := pg_temp.prendi(b, true, pg_temp.novembre(17) + (k - 31) * interval '1 hour');
+    INSERT INTO esiti VALUES (format('② abbonato: la %sª richiesta del mese passa', k), v = 'presa', v);
+    PERFORM pg_temp.chiudi(b);
+  END LOOP;
+  v := pg_temp.prendi(b, true, pg_temp.novembre(17) + interval '3 hours');
+  INSERT INTO esiti VALUES ('② abbonato: la 34ª del mese, 4ª del giorno, è rifiutata col tetto del negozio', v = 'tetto_negozio_giorno', v);
+  r := public.sito_dal_pulsante_conto_al(b, true, pg_temp.novembre(17));
+  INSERT INTO esiti VALUES ('② abbonato: il conto dice 33 nel mese e nessun tetto del mese (null)', (r->>'usati')::int = 33 AND r->'tetto' = 'null'::jsonb, r::text);
+
+  -- ② Abbonato oltre 100 nel mese: 120 richieste partite il 5 ottobre 2026 (scritte qui, nella transazione
+  -- della prova), poi tre pressioni il 20 ottobre passano e la quarta no. Date passate: nessun giorno di CI ci cade.
+  INSERT INTO public.richieste_sito_dal_pulsante (seller_id, lavoro, abbonato, chiesta_il)
+  SELECT b, gen_random_uuid(), true, (make_timestamp(2026, 10, 5, 9, 0, 0) AT TIME ZONE 'Europe/Rome') + n * interval '1 minute'
+    FROM generate_series(1, 120) AS n;
+  FOR k IN 121..123 LOOP
+    v := pg_temp.prendi(b, true, (make_timestamp(2026, 10, 20, 10, 0, 0) AT TIME ZONE 'Europe/Rome') + (k - 121) * interval '1 hour');
+    INSERT INTO esiti VALUES (format('② abbonato: la %sª richiesta del mese passa', k), v = 'presa', v);
+    PERFORM pg_temp.chiudi(b);
+  END LOOP;
+  v := pg_temp.prendi(b, true, (make_timestamp(2026, 10, 20, 13, 0, 0) AT TIME ZONE 'Europe/Rome'));
+  INSERT INTO esiti VALUES ('② abbonato: la 124ª del mese, 4ª del giorno, è rifiutata col tetto del negozio', v = 'tetto_negozio_giorno', v);
+  -- Controprova: la stessa storia per un negozio gratis si fermerebbe al mese.
+  v := public.sito_dal_pulsante_prendi(b, false, gen_random_uuid(), 'Negozio 999zt', 'business', (make_timestamp(2026, 10, 21, 10, 0, 0) AT TIME ZONE 'Europe/Rome'))->>'esito';
+  INSERT INTO esiti VALUES ('② controprova: con 123 nel mese, da gratis la richiesta è rifiutata col tetto del mese', v = 'tetto_mese', v);
 
   -- ③ Il giorno, sommando tutti i negozi: dieci negozi diversi il 25 novembre, poi un undicesimo.
   passate := 0;
@@ -463,6 +506,7 @@ BEGIN
   INSERT INTO esiti VALUES ('⑩ il giorno dopo il negozio riparte', v = 'presa', v);
 
   -- Una pressione rimessa subito (n8n di sicuro non l ha avuta): non conta nei 3 e libera il posto di tutti.
+  -- Lo ha deciso Nicola il 10/12/2026 alle 22:10: le pressioni che non partono perché n8n è spento non contano.
   prima := (public.sito_dal_pulsante_conto_al(j, false, quando)->>'oggi')::int;
   PERFORM pg_temp.prendi(j, false, quando);
   SELECT lavoro_sito INTO l FROM public.siti_dal_pulsante WHERE seller_id = j;

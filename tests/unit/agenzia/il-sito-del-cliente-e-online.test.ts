@@ -317,7 +317,7 @@ const rpc = async (nome: string) => {
   return db.archiviata;
 };
 vi.mock('@/lib/supabase/server', () => ({ getAdminSupabase: () => ({ from: (t: string) => catena(t), rpc }) }));
-const { leggiSitoDelCliente, eventiDelPiano } = await import('@/lib/agenzia/sito-finito/leggi');
+const { leggiSitoDelCliente, leggiSitoPerDominio, eventiDelPiano } = await import('@/lib/agenzia/sito-finito/leggi');
 
 const PIANO = { origine: 'ad', contenuti: [
   { data: '2026-12-13', inCitta: 'Manufatto in Piazza Duomo', fonteEvento: 'https://www.comune.piacenza.it/natale' },
@@ -456,6 +456,34 @@ describe('il sito dal pulsante del negozio', () => {
     expect(await leggiSitoDelCliente('caffe-rosa-ffb27af9')).toEqual({ stato: 'altrove', percorso: '/sito/raquel-cafe-ffb27af9' });
     db.pulsante = { data: null, error: { message: 'relation "public.siti_dal_pulsante" does not exist' } };
     expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('nessuno');
+  });
+});
+
+// Nono collaudo (A-7), 10/12/2026: il sito sul dominio tutto suo del negozio (`nome.vercel.app`) usa la stessa
+// definizione di «online» degli altri. Nessuna prova chiamava `leggiSitoPerDominio`: il collaudatore 8-A ha cambiato
+// `if (!haPagine(o.sito))` in `if (!o.sito)` e le prove restavano verdi. Qui i 12 casi della tabella comune.
+describe('il sito sul dominio tutto suo del negozio', () => {
+  const DOMINIO = 'raquel-cafe.vercel.app';
+  const { pagine: _p, ...SITO_SENZA_PAGINE } = ordine().sito as Record<string, unknown>;
+  beforeEach(() => { db.ordini = { data: [ordine()], error: null }; db.profilo = { data: profilo(), error: null }; db.pulsante = { data: [], error: null }; db.filtri = []; db.archiviata = { data: false, error: null }; });
+
+  it('controprova: l’ordine col sito pronto e con quel dominio è online, alla radice del dominio', async () => {
+    const r = await leggiSitoPerDominio(DOMINIO);
+    if (r.stato !== 'online') throw new Error(r.stato);
+    expect(r.dati.base).toBe('');
+    expect(db.filtri).toContain(`ordini_sdg.eq(sito_dominio,${DOMINIO})`);
+    expect(db.filtri).toContain('ordini_sdg.eq(sito_stato,pronto)');
+  });
+  it.each(CASI_ONLINE.map((c) => [c.caso, c.sito, c.online] as const))('A-7, «%s»: il dominio lo serve solo se è online per il riquadro', async (_c, sito, online) => {
+    db.ordini = { data: [ordine({ sito: sito === null ? null : { ...SITO_SENZA_PAGINE, ...(sito as object) } })], error: null };
+    expect((await leggiSitoPerDominio(DOMINIO)).stato).toBe(online ? 'online' : 'nessuno');
+  });
+  it('un indirizzo del marketplace non è il dominio di un negozio, e non legge niente', async () => {
+    for (const host of ['mycity.vercel.app', 'mycity-git-main-nicolaerotarus-projects.vercel.app', 'www.mycity-marketplace.com']) {
+      db.filtri = [];
+      expect((await leggiSitoPerDominio(host)).stato, host).toBe('nessuno');
+      expect(db.filtri, host).toEqual([]);
+    }
   });
 });
 

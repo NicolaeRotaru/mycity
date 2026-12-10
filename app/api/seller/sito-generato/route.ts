@@ -12,11 +12,14 @@ export const dynamic = 'force-dynamic';
  * Nicola, 9/12 verso le 23:10: il negozio preme il pulsante, il lavoro passa da n8n all'AD, l'AD scrive il sito e
  * il sito va online nella pagina «Sito web». La logica sta in lib/agenzia/sito-dal-pulsante.ts; qui c'è la porta.
  *
- * GET  — lo stato: l'ultima richiesta, il sito online e il suo indirizzo, «usati X su Y questo mese» e se oggi c'è
- *        ancora posto. Fa anche il controllo dell'esito (la pagina lo chiama ogni 21 secondi mentre l'AD scrive).
+ * GET  — lo stato: l'ultima richiesta, il sito online e il suo indirizzo, «usati X su Y questo mese» (per
+ *        l'abbonato solo le pressioni di oggi: il mese non ha tetto) e se oggi c'è ancora posto. Fa anche il
+ *        controllo dell'esito (la pagina lo chiama ogni 21 secondi mentre l'AD scrive).
  * POST — genera (o rifà) il sito. I tetti li tiene il database, in una transazione sola: 10 al mese con la versione
- *        gratis, 20 con l'abbonamento, 10 al giorno sommando tutti i negozi, 3 al giorno per negozio (Nicola, 10/12
- *        alle 13:14, contando anche le pressioni restituite).
+ *        gratis, nessun tetto del mese con l'abbonamento (Nicola, 10/12/2026: «tieni 10 modifiche al mese gratis e
+ *        nell'abbonamento invece sono illimitate»), 10 al giorno sommando tutti i negozi, 3 al giorno per negozio
+ *        anche per gli abbonati (Nicola, 10/12 alle 13:14, contando anche le pressioni restituite, non quelle che
+ *        n8n non ha preso: deciso il 10/12 alle 22:10).
  *
  * Il negozio è sempre quello entrato: l'id viene dall'accesso, mai dalla richiesta. Il POST non legge un corpo.
  *

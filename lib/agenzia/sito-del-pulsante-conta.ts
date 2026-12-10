@@ -1,11 +1,9 @@
 import type { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
 import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
-import { leggiIndirizzo } from './sito-finito/indirizzo';
-import { IL_SITO_DEL_PULSANTE_CONTA } from './sito-del-pulsante-interruttore';
 
 /**
- * IL SITO DEL PULSANTE CONTA COME SITO DEL NEGOZIO? — settimo e ottavo collaudo, 10/12/2026.
+ * IL SITO DEL PULSANTE CONTA COME SITO DEL NEGOZIO — settimo, ottavo e nono collaudo, 10/12/2026.
  *
  * Il pulsante «Genera il mio sito» (migrazione 999zt) mette online un sito del negozio. Il sesto giro lo contava solo
  * sulla pagina «Sito web» del negozio gratis. Le altre schermate continuavano a dire «non hai ancora un sito»:
@@ -15,12 +13,17 @@ import { IL_SITO_DEL_PULSANTE_CONTA } from './sito-del-pulsante-interruttore';
  * - il primo numero dell'Analisi.
  * Adesso tutte leggono la stessa risposta, calcolata qui.
  *
- * La scelta di contarlo è una riga sola, in lib/agenzia/sito-del-pulsante-interruttore.ts.
+ * DECISIONE DI NICOLA, 10/12/2026 alle 22:10: il sito del pulsante conta come «il negozio ha un sito» dappertutto,
+ * preventivo e offerta compresi (la fascia consigliata resta calcolata com'era). Prima c'era un
+ * interruttore per spegnerlo (lib/agenzia/sito-del-pulsante-interruttore.ts, ottavo collaudo): non serve più, e con
+ * lui sono spariti i rami che esistevano solo a interruttore spento.
+ *
+ * Nono collaudo (G-1): l'unica prova del sito del pulsante è la riga del negozio nel database. Un indirizzo
+ * `/sito/…` scritto in «I tuoi canali» non basta: può essere il sito di un altro negozio, o di un ordine.
  *
  * Fuori da qui esce solo il sì o il no: mai l'indirizzo del sito né lo stato della corsa (il link pubblico è
  * aperto a chiunque abbia il codice).
  */
-export { IL_SITO_DEL_PULSANTE_CONTA };
 
 type Admin = ReturnType<typeof getAdminSupabase>;
 
@@ -54,7 +57,6 @@ export function haLePagine(sito: unknown): boolean {
  * pulsante su tutte le schermate.
  */
 export async function haIlSitoDelPulsante(admin: Admin, sellerId: string): Promise<boolean> {
-  if (!IL_SITO_DEL_PULSANTE_CONTA) return false;
   const r = await admin.from('siti_dal_pulsante').select('seller_id').eq('seller_id', sellerId).not('sito->pagine->0->>percorso', 'is', null).maybeSingle();
   if (r.error && !tabellaNonAncoraCreata(r.error)) {
     logger.warn('[sito-del-pulsante] non so se il negozio ha il sito del pulsante: vale «no»', { sellerId, message: r.error.message, code: (r.error as { code?: string }).code ?? null });
@@ -62,61 +64,8 @@ export async function haIlSitoDelPulsante(admin: Admin, sellerId: string): Promi
   return !r.error && !!r.data;
 }
 
-/** Dove MyCity serve i siti dei negozi: il dominio del marketplace e le anteprime di Vercel. */
-const DOMINI_DEI_NOSTRI_SITI = ['mycity-marketplace.com', 'mycity.it', 'vercel.app'];
-
 /**
- * Ottavo collaudo (M-B) — È L'INDIRIZZO DI UN SITO FATTO DA MYCITY?
- *
- * I siti fatti da noi stanno a `/sito/<nome>-<8 cifre>`, sul dominio del marketplace o su un'anteprima di Vercel:
- * quello del pulsante e quello nato con un ordine. Il negozio può scriverne l'indirizzo in «I tuoi canali», e il
- * modulo lo accetta. Prima quell'indirizzo valeva «il sito suo, fatto da altri». L'offerta proponeva di rifarlo
- * («Rifacciamo il tuo sito completo… Col Business lo rifacciamo per intero»), e «Analizza il mio sito» faceva
- * misurare a Google il sito scritto da noi per venderne il rifacimento.
- *
- * Questa è la funzione sola che lo riconosce: la usano il preventivo, l'offerta, le 12 voci, l'Analisi e la misura
- * di Google. Un sito di un altro dominio con un percorso simile («forno.it/sito/menu-20240101») non è nostro.
+ * Gli indirizzi nostri scritti come «sito» (la vetrina, un sito fatto da noi): la domanda sola sta in
+ * lib/agenzia/indirizzi-nostri.ts. Qui si ripete per chi la cercava in questo file.
  */
-export function eUnIndirizzoDeiNostriSiti(indirizzo: unknown): boolean {
-  if (typeof indirizzo !== 'string') return false;
-  const t = indirizzo.trim();
-  if (!t) return false;
-  let url: URL;
-  try {
-    url = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
-  } catch {
-    return false;
-  }
-  const host = url.hostname.toLowerCase().replace(/\.$/, '');
-  if (!DOMINI_DEI_NOSTRI_SITI.some((d) => host === d || host.endsWith(`.${d}`))) return false;
-  const [primo, pezzo] = url.pathname.split('/').filter(Boolean);
-  if (primo?.toLowerCase() !== 'sito' || !pezzo) return false;
-  try {
-    return leggiIndirizzo(decodeURIComponent(pezzo)) !== null;
-  } catch {
-    return false;
-  }
-}
-
-/** Il sito scritto in «I tuoi canali» è un sito suo, fatto da altri? Vuoto, o un indirizzo dei nostri siti: no. */
-export function sitoScrittoSuo(website: unknown): boolean {
-  return typeof website === 'string' && website.trim() !== '' && !eUnIndirizzoDeiNostriSiti(website);
-}
-
-/**
- * L'indirizzo scritto in «I tuoi canali» conta come sito del pulsante? Sì se è uno dei nostri siti e l'interruttore
- * è acceso. Spento, non conta come niente: né sito suo né sito del pulsante.
- */
-export function contaComeSitoDelPulsante(website: unknown): boolean {
-  return IL_SITO_DEL_PULSANTE_CONTA && eUnIndirizzoDeiNostriSiti(website);
-}
-
-/**
- * I canali del negozio senza il nostro indirizzo come sito suo: per chi conta il sito suo (il preventivo e l'offerta).
- * Il resto dei canali resta com'è; l'oggetto originale non si tocca.
- */
-export function senzaIlNostroSito<T>(socials: T): T {
-  if (!socials || typeof socials !== 'object') return socials;
-  const { website, ...resto } = socials as Record<string, unknown>;
-  return (eUnIndirizzoDeiNostriSiti(website) ? resto : socials) as T;
-}
+export { cheIndirizzoNostro, eUnIndirizzoNostro, eUnIndirizzoDeiNostriSiti, eLaVetrinaSuMyCity, sitoScrittoSuo, senzaIlNostroSito } from './indirizzi-nostri';

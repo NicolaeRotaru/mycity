@@ -35,7 +35,7 @@ export function rpcFinta(stato: StatoFinto) {
     return { data: null, error: { message: `guasto finto di ${nome}` } };
   }
   const righe = (stato.db.tabelle.siti_dal_pulsante ??= []) as Riga[];
-  const conto = (abbonato: unknown) => ({ usati: stato.usati, tetto: abbonato ? 20 : 10, oggi: stato.oggi, tetto_giorno: 10, oggi_negozio: stato.oggiNegozio ?? 0, tetto_negozio_giorno: 3 });
+  const conto = (abbonato: unknown) => ({ usati: stato.usati, tetto: abbonato ? null : 10, oggi: stato.oggi, tetto_giorno: 10, oggi_negozio: stato.oggiNegozio ?? 0, tetto_negozio_giorno: 3 });
   // `null` = non si sa: la domanda al database cade.
   if (nome === 'attivita_archiviata') return stato.archiviata === null ? { data: null, error: { message: 'guasto' } } : { data: stato.archiviata, error: null };
   if (nome === 'conto_sito_dal_pulsante') return { data: conto(a.p_abbonato), error: null };

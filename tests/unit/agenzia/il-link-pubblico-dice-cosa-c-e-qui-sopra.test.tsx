@@ -8,8 +8,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
  * migliorarlo, lo diciamo nel preventivo». Col solo sito del pulsante il preventivo sul sito non diceva niente. Adesso
  * la frase guarda il riquadro dell'offerta con la stessa regola che lo disegna (`proposteMostrate`):
  *  · il riquadro ha qualcosa per questo servizio → «Cosa possiamo aggiungere lo trovi qui sopra.»;
- *  · non ha niente, ed è il sito del pulsante → «È il sito che hai generato… Se vuoi rifarlo, lo rifai dalla pagina
- *    «Sito web» del tuo pannello MyCity.»;
+ *  · non ha niente, ed è il sito del pulsante → «È il sito che hai generato… Il pulsante per rifarlo è nella pagina
+ *    «Sito web» del tuo pannello MyCity.» (nono collaudo, B m-1: dice dove, non quando);
  *  · non ha niente → «Dai tuoi dati risulta a posto: qui non c'è niente da aggiungere.»
  * Il preventivo è quello vero (database finto → leggiPreventivo), poi gli si aggiunge o toglie una proposta.
  */
@@ -70,7 +70,8 @@ describe('ottavo collaudo (B m-2): la frase di «Questo ce l’hai già» nel li
     // «Qui sopra» solo se il riquadro dell'offerta qui sopra c'è davvero.
     expect(html.includes('id="offerta-su-misura"'), 'il riquadro dell’offerta e la frase dicono la stessa cosa').toBe(frase === QUI_SOPRA);
     // La strada per rifarlo si legge per intero: una frase vuota farebbe passare il confronto sopra.
-    if (sitoDelPulsante && frase !== QUI_SOPRA) expect(testo).toContain('Se vuoi rifarlo, lo rifai dalla pagina «Sito web» del tuo pannello MyCity.');
+    // Nono collaudo (B m-1): dice dove sta il pulsante, non quando si può premere (oggi può essere fermo).
+    if (sitoDelPulsante && frase !== QUI_SOPRA) expect(testo).toContain('Il pulsante per rifarlo è nella pagina «Sito web» del tuo pannello MyCity.');
   });
 
   it('una proposta che si aggiunge solo salendo di una fascia: il riquadro c’è, e la frase dice «qui sopra»', async () => {

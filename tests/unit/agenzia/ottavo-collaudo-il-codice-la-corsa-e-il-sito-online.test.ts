@@ -221,6 +221,10 @@ describe('ottavo collaudo (M-B): la misura di Google non parte su un sito fatto 
   it.each([
     'https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e',
     'https://mycity-marketplace-git-anteprima.vercel.app/sito/forno-di-prova-0de1905e/menu',
+    // Nono collaudo (M-3): la vetrina del negozio su MyCity non è un sito suo. (B m-2): nemmeno un /sito/ a metà.
+    'https://www.mycity-marketplace.com/store/0de1905e-7000-4000-8000-0000000000bb',
+    'https://www.mycity-marketplace.com/sito/',
+    'https://www.mycity-marketplace.com/sito/forno-di-prova',
   ])('%s: nessuna lettura, nessun tentativo del giorno consumato, nessuna chiamata a Google', async (indirizzo) => {
     const letture: string[] = [];
     const finto = { from: (t: string) => { letture.push(t); throw new Error('non doveva leggere'); }, rpc: () => { throw new Error('non doveva scrivere'); } };
@@ -229,5 +233,11 @@ describe('ottavo collaudo (M-B): la misura di Google non parte su un sito fatto 
     expect(e).toEqual({ ok: false, motivo: 'sito-nostro' });
     expect(letture).toEqual([]);
     expect(google).not.toHaveBeenCalled();
+  });
+  it('controprova: un sito suo fatto da altri si misura (la lettura del giorno parte)', async () => {
+    const letture: string[] = [];
+    const finto = { from: (t: string) => { letture.push(t); throw new Error('lettura finta'); }, rpc: () => { throw new Error('scrittura finta'); } };
+    await analizzaSitoConGoogle(finto as never, NEGOZIO, 'https://www.fornodiprova.it', { fetchFn: vi.fn(async () => new Response('{}')) as never }).catch(() => null);
+    expect(letture).toEqual(['analisi_negozi']);
   });
 });

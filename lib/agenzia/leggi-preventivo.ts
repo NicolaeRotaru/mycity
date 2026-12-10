@@ -18,7 +18,8 @@ import { leggiGiudizioSito, offertaSuMisura } from '@/lib/agenzia/offerta-su-mis
 import { conLAnalisi, schedaEPagellaAperte, schedaPerIlSito, statoCheApre } from '@/lib/agenzia/scheda-dopo-abbonamento';
 import { primoMeseAncoraScontato } from '@/lib/agenzia/abbonamento-contanti';
 import { abbonamentoIncluso } from '@/lib/agenzia/abbonamento-di-sdg';
-import { contaComeSitoDelPulsante, eUnIndirizzoDeiNostriSiti, haIlSitoDelPulsante, senzaIlNostroSito } from '@/lib/agenzia/sito-del-pulsante-conta';
+import { haIlSitoDelPulsante } from '@/lib/agenzia/sito-del-pulsante-conta';
+import { cheIndirizzoNostro, eUnIndirizzoNostro, senzaIlNostroSito } from '@/lib/agenzia/indirizzi-nostri';
 
 /**
  * IL PREVENTIVO LETTO DAL DATABASE — una funzione sola per la dashboard (/api/seller/preventivo) e
@@ -114,17 +115,18 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
   const p = profilo.data as Record<string, unknown>;
   const personalizzazione = p.store_customization as { socials?: unknown } | null | undefined;
   const socials = personalizzazione?.socials ?? null;
-  // 10/12/2026 (ottavo collaudo, M-B) — L'indirizzo di un sito fatto da noi scritto in «I tuoi canali» non è il sito suo:
-  // niente «rifacciamo il tuo sito», niente voti di Google, niente «ci hai scritto il sito, lo leggiamo». Vale come sito
-  // del pulsante, se l'interruttore è acceso (lib/agenzia/sito-del-pulsante-conta.ts).
-  const sitoScritto = (socials as { website?: unknown } | null)?.website;
-  const sitoDelPulsante = rigaDelPulsante || contaComeSitoDelPulsante(sitoScritto);
+  // 10/12/2026 (ottavo collaudo, M-B; nono collaudo, G-1 e M-3) — Un indirizzo nostro scritto in «I tuoi canali» (la
+  // vetrina, un sito fatto da noi) non è il sito suo: niente «rifacciamo il tuo sito», niente voti di Google, niente «ci
+  // hai scritto il sito, lo leggiamo». E non è nemmeno il sito del pulsante: quello lo dice solo la riga del negozio
+  // nel database (decisione di Nicola del 10/12 alle 22:10, lib/agenzia/sito-del-pulsante-conta.ts).
+  const indirizzoNostroScritto = cheIndirizzoNostro((socials as { website?: unknown } | null)?.website);
+  const sitoDelPulsante = rigaDelPulsante;
   // 25/11/2026 — Il sito che ha già, misurato da Google: se c'è, il preventivo parla del suo sito. Un
   // sito misurato è un sito che esiste, anche se nei canali della vetrina non è ancora scritto. Ottavo collaudo: la
   // misura di un sito fatto da noi (fatta prima di questa regola) non conta come sito suo.
   const analisi = analisiLetta.error ? null : (analisiLetta.data as { sito?: unknown; canali?: unknown } | null);
   const sitoMisuratoLetto = leggiRisultatoSito(analisi?.sito);
-  const sitoMisurato = sitoMisuratoLetto && !eUnIndirizzoDeiNostriSiti(sitoMisuratoLetto.url) ? sitoMisuratoLetto : null;
+  const sitoMisurato = sitoMisuratoLetto && !eUnIndirizzoNostro(sitoMisuratoLetto.url) ? sitoMisuratoLetto : null;
   const canaliLetti = leggiAnalisiCanali(analisi?.canali);
   const schedaLettaIntera = schedaLetta.error ? null : leggiSchedaSalvata((schedaLetta.data as { scheda?: unknown } | null)?.scheda);
   // 25/11/2026 — La scheda del cliente vale solo dopo l'abbonamento (Nicola): prima, dell'offerta su
@@ -138,7 +140,7 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
   // confermato o se la scheda è aperta: prima dell'abbonamento un dato non confermato non decide frasi pubbliche.
   // Non entra fra i canali «che ci hai scritto»: il titolare non l'ha scritto (dal collaudo).
   const sitoUfficiale = sitoUfficialeDi(aperta ? schedaLettaIntera : soloConfermati(schedaLettaIntera));
-  const sitoTrovato = !!sitoMisurato || (!!sitoUfficiale && !eUnIndirizzoDeiNostriSiti(sitoUfficiale));
+  const sitoTrovato = !!sitoMisurato || (!!sitoUfficiale && !eUnIndirizzoNostro(sitoUfficiale));
   // I profili trovati dall'analisi: mai «nessun profilo» se c'è, ma nemmeno «ci hai scritto Instagram».
   const profiliTrovati = (['instagram', 'facebook', 'tiktok'] as const)
     .filter((k) => ['fatta', 'privato'].includes(canaliLetti?.canali[k]?.stato ?? ''))
@@ -159,6 +161,7 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
       sitoOggi,
       sitoTrovato,
       sitoDelPulsante,
+      indirizzoNostroScritto,
       profiliTrovati,
     },
     impostazioni: impostazioni.error

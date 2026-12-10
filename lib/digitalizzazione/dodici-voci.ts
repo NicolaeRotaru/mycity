@@ -14,7 +14,8 @@
  *    motivo non valgono un profilo social, una pagina su Amazon o eBay, un Linktree, la scheda su
  *    Google Maps o un link di WhatsApp scritti al posto del sito (collaudo del 4/12, sera: con
  *    facebook.com/… il riquadro diceva «Un sito tuo · Ce l'hai»). Vale il sito dell'attività, anche
- *    quello fatto da noi su /sito/…;
+ *    quello fatto da noi: ma quello lo dicono i dati (il sito dell'ordine, la riga del pulsante), non
+ *    l'indirizzo scritto (nono collaudo, G-1: un /sito/… scritto può essere di un altro negozio);
  *  · «leggere i dati delle vendite» conta quando ci sono vendite da leggere;
  *  · le vendite online, ai privati e in generale, contano per l'Unione europea solo sopra l'1%
  *    dell'incasso dell'anno, che noi non conosciamo: le misura il negozio;
@@ -47,7 +48,7 @@
  */
 
 import { indirizzoWebPubblico, linkGoogleMaps } from '@/lib/indirizzi-pubblici';
-import { contaComeSitoDelPulsante, eUnIndirizzoDeiNostriSiti } from '@/lib/agenzia/sito-del-pulsante-conta';
+import { eLaVetrinaSuMyCity as vetrinaSuMyCity, eUnIndirizzoDeiNostriSiti } from '@/lib/agenzia/indirizzi-nostri';
 
 export const VOCI = [
   'sito',
@@ -163,9 +164,6 @@ const TITOLI: Record<Voce, string> = {
 
 const pieno = (v: string | null | undefined) => typeof v === 'string' && v.trim() !== '';
 
-/** I domini di MyCity: un indirizzo lì è la vetrina, salvo i siti fatti da noi sotto /sito/. */
-const DOMINI_MYCITY = ['mycity-marketplace.com', 'mycity.it'];
-
 function leggiIndirizzo(indirizzo: string): URL | null {
   try {
     return new URL(/^https?:\/\//i.test(indirizzo.trim()) ? indirizzo.trim() : `https://${indirizzo.trim()}`);
@@ -177,11 +175,13 @@ function leggiIndirizzo(indirizzo: string): URL | null {
 const sulDominio = (host: string, d: string) => host === d || host.endsWith(`.${d}`);
 const host = (url: URL) => url.hostname.toLowerCase().replace(/\.$/, '');
 
-/** È la vetrina del negozio su MyCity, e non un sito suo? */
+/**
+ * È la vetrina del negozio su MyCity, e non un sito suo? Nono collaudo (M-3): la domanda è quella sola di
+ * lib/agenzia/indirizzi-nostri.ts, la stessa del preventivo, dell'offerta, dell'Analisi e della misura di Google.
+ * Ogni pagina del marketplace fuori da `/sito` vale la vetrina; `mycity.it` non è un indirizzo nostro.
+ */
 export function eLaVetrinaSuMyCity(indirizzo: string): boolean {
-  const url = leggiIndirizzo(indirizzo);
-  if (!url) return false;
-  return DOMINI_MYCITY.some((d) => sulDominio(host(url), d)) && !url.pathname.startsWith('/sito/');
+  return vetrinaSuMyCity(indirizzo);
 }
 
 /** I social: un loro indirizzo è un profilo, non un sito (e vale come social). */
@@ -257,18 +257,22 @@ export function haGiaVenduto(ordiniDiSempre: unknown, ordiniUltimi30: number): b
   return ordiniUltimi30 > 0 ? true : null;
 }
 
+/** Nono collaudo (G-1): un sito fatto da noi scritto nella casella «Sito web», che non è il sito del pulsante del negozio. */
+export const FRASE_NOSTRO_NON_TUO = 'L’indirizzo che hai scritto è un sito fatto da MyCity, ma non risulta generato da te: non conta come sito tuo.';
+
 export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
   const f = s.fondamenta ?? null;
   const sitoScritto = pieno(s.sitoWeb);
   const illeggibile = sitoScritto && !eUnIndirizzoWeb(s.sitoWeb as string);
   const vetrina = sitoScritto && !illeggibile && eLaVetrinaSuMyCity(s.sitoWeb as string);
   // 10/12/2026 (ottavo collaudo, M-B) — L'indirizzo di un sito fatto da noi (/sito/…) scritto in «I tuoi canali» non è
-  // il sito suo: vale come sito del pulsante se l'interruttore è acceso (lib/agenzia/sito-del-pulsante-conta.ts).
+  // il sito suo. Nono collaudo (G-1): non è nemmeno il sito del pulsante, che lo dice solo la riga nel database
+  // (`s.sitoDelPulsante`, dal preventivo). Può essere il sito di un altro negozio.
   const nostroScritto = sitoScritto && !illeggibile && eUnIndirizzoDeiNostriSiti(s.sitoWeb);
   const altroServizio = sitoScritto && !illeggibile && !vetrina && !nostroScritto && nonEUnSitoSuo(s.sitoWeb as string);
   const sitoSuoScritto = sitoScritto && !illeggibile && !vetrina && !altroServizio && !nostroScritto;
   const sitoNostro = pieno(s.sitoFattoDaNoi) && !nonEUnSitoSuo(s.sitoFattoDaNoi as string);
-  const sitoDelPulsante = s.sitoDelPulsante === true || contaComeSitoDelPulsante(s.sitoWeb);
+  const sitoDelPulsante = s.sitoDelPulsante === true;
   const haSito = sitoSuoScritto || sitoNostro || sitoDelPulsante;
   // Un profilo social scritto al posto del sito è comunque un profilo social.
   const haSocial = s.social.some(pieno) || (sitoScritto && eUnProfiloSocial(s.sitoWeb as string));
@@ -329,16 +333,17 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
               : 'Il sito che hai generato con il pulsante «Genera il mio sito» è online.',
         }
       : nostroScritto
-        // Solo con l'interruttore spento: il sito fatto da noi non conta, e la frase non lo chiama «vetrina».
-        ? { stato: abbonato ? 'a_meta' : 'con_abbonamento', spiegazione: `L’indirizzo che hai scritto è un sito fatto da MyCity, che per ora non conta come sito tuo.${abbonato ? '' : ' Il sito arriva con l’abbonamento Base.'}` }
+        // Nono collaudo (G-1): un sito fatto da noi senza la riga del pulsante del negozio. Non conta, e la frase non
+        // lo chiama «vetrina» né «il tuo sito del pulsante».
+        ? { stato: abbonato ? 'a_meta' : 'con_abbonamento', spiegazione: `${FRASE_NOSTRO_NON_TUO}${abbonato ? '' : ' Il sito arriva con l’abbonamento Base.'}` }
       : altroServizio
-        ? { stato: abbonato ? 'a_meta' : 'con_abbonamento', spiegazione: `L’indirizzo che hai scritto come sito è una pagina dentro un altro servizio (un social, un marketplace, le mappe), che non conta come sito.${abbonato ? ' Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi.' : ' Il sito arriva con l’abbonamento Base.'}` }
+        ? { stato: abbonato ? 'a_meta' : 'con_abbonamento', spiegazione: `L’indirizzo che hai scritto come sito è una pagina dentro un altro servizio (un social, un marketplace, le mappe), che non conta come sito.${abbonato ? ' Scrivi in «I tuoi canali» l’indirizzo del tuo sito.' : ' Il sito arriva con l’abbonamento Base.'}` }
         : abbonato
           ? { stato: 'a_meta', spiegazione: vetrina
               ? 'L’indirizzo che hai scritto è la tua vetrina su MyCity, che non conta come sito. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.'
               : illeggibile
-                ? 'Quello che hai scritto come sito non è un indirizzo web, come www.ilmionegozio.it. Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi.'
-                : 'Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi: così conta.' }
+                ? 'Quello che hai scritto come sito non è un indirizzo web, come www.ilmionegozio.it. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.'
+                : 'Scrivi in «I tuoi canali» l’indirizzo del tuo sito, se ne hai uno fatto da altri: così conta.' }
           : { stato: 'con_abbonamento', spiegazione: 'La vetrina su MyCity non conta come sito: è una pagina dentro il marketplace. Il sito arriva con l’abbonamento Base.' },
     social: haSocial
       ? { stato: 'si', spiegazione: 'Hai almeno un profilo social in «I tuoi canali».' }

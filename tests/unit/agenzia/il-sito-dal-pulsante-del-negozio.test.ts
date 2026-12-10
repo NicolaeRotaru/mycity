@@ -18,7 +18,8 @@ import { NEGOZIO, PRIVATI, preparaDb, sitoBuono, type Riga } from './_sito-dal-p
  *  ⑥ la rotta risponde con i messaggi in parole semplici, senza codici, passando dal middleware VERO (collaudo del
  *     10/12): il negozio in verifica non vede il riquadro e non preme, l'admin non preme.
  *
- * I TETTI (10 al mese gratis, 20 abbonato, 10 al giorno in tutto), i due clic davvero insieme e «il conto non scende»
+ * I TETTI (10 al mese gratis; con l'abbonamento nessun tetto del mese, Nicola il 10/12/2026 — prima erano 20 —; 3 al
+ * giorno per negozio e 10 al giorno in tutto, abbonati compresi), i due clic davvero insieme e «il conto non scende»
  * li tiene il database, e si provano sul database vero: tests/sql/rls/il-sito-dal-pulsante-tiene-il-conto.test.sql e
  * il-sito-dal-pulsante-due-clic-insieme.test.sql. Qui la funzione del database è una finta che ne copia le risposte:
  * serve a provare cosa fa il CODICE con ogni risposta, non a provare i tetti.
@@ -533,11 +534,53 @@ describe('⑥ la rotta e le parole della pagina', () => {
     stato.risposta = { data: { esito: 'tetto_mese', usati: 15, tetto: 10, oggi: 3, tetto_giorno: 10, oggi_negozio: 1, tetto_negozio_giorno: 3 }, error: null };
     r = await chiama('POST');
     expect(r.corpo.error?.message).toBe('Questo mese hai già fatto il sito 15 volte: il massimo della versione gratis è 10. Dal primo del mese prossimo puoi rifarlo.');
+    // Nono collaudo: il database dice «tetto del mese» senza il conto (una risposta tagliata). La frase usa la copia
+    // del tetto nel codice: 10 per la versione gratis (Nicola, 10/12/2026).
+    stato.risposta = { data: { esito: 'tetto_mese' }, error: null };
+    r = await chiama('POST');
+    expect(r.corpo.error?.message).toBe('Questo mese hai già fatto il sito 10 volte: il massimo della versione gratis è 10. Dal primo del mese prossimo puoi rifarlo.');
     stato.risposta = { data: { esito: 'tetto_giorno', usati: 2, tetto: 10, oggi: 10, tetto_giorno: 10, oggi_negozio: 1, tetto_negozio_giorno: 3 }, error: null };
     r = await chiama('POST');
     expect(r.status).toBe(409);
     expect(r.corpo.error?.message).toBe('Oggi i siti sono finiti: riprova domani.');
     expect(stato.avviati).toHaveLength(0);
+  });
+
+  // Nono collaudo — Nicola, 10/12/2026: «tieni 10 modifiche al mese gratis e nell'abbonamento invece sono
+  // illimitate». Il database manda `tetto: null` all'abbonato; il server lo porta alla pagina com'è, senza inventare
+  // un numero del mese. Restano le 3 pressioni al giorno.
+  it('l’abbonato: il conto arriva senza tetto del mese, e la riga dice «quando vuoi, fino a 3 volte al giorno»', async () => {
+    stato.db.tabelle.abbonamenti_servizi = [{ seller_id: NEGOZIO, stato: 'past_due', fascia: 'premium' }];
+    stato.usati = 120; stato.oggiNegozio = 1;
+    const g = await chiama('GET');
+    expect(g.status).toBe(200);
+    const s = g.corpo.data as Parameters<typeof fraseDelConto>[0];
+    expect(s.conto).toEqual({ usati: 120, tetto: null, rimasti: null, oggiCePosto: true, provatiOggi: 1, tettoOggi: 3 });
+    expect(pulsanteFermo(s.conto)).toBe(false);
+    expect(fraseDelConto(s)).toBe('Con l’abbonamento puoi generarlo quando vuoi, fino a 3 volte al giorno.');
+    // La quarta del giorno: il database risponde col tetto del negozio, e il negozio legge il motivo vero.
+    stato.risposta = { data: { esito: 'tetto_negozio_giorno', usati: 120, tetto: null, oggi: 4, tetto_giorno: 10, oggi_negozio: 3, tetto_negozio_giorno: 3 }, error: null };
+    const r = await chiama('POST');
+    expect(r.status).toBe(409);
+    expect(r.corpo.error?.message).toBe('Oggi hai già provato 3 volte: riprova domani.');
+    // Un «tetto del mese» per l'abbonato senza numero (un database fuori passo): nessun numero inventato.
+    stato.risposta = { data: { esito: 'tetto_mese', usati: 120, tetto: null, oggi: 4, tetto_giorno: 10, oggi_negozio: 1, tetto_negozio_giorno: 3 }, error: null };
+    const m = await chiama('POST');
+    expect(m.corpo.error?.message).toBe(MESSAGGI.guasto);
+    expect(m.corpo.error?.message).not.toMatch(/\d+ volte|massimo/);
+    expect(stato.avviati).toHaveLength(0);
+  });
+
+  it('un conto senza il campo del tetto, o col tetto scritto male, non si legge: la pagina non mostra numeri', async () => {
+    for (const tetto of [undefined, '10', Number.NaN]) {
+      stato.risposta = { data: { esito: 'in_corso', usati: 1, ...(tetto === undefined ? {} : { tetto }), oggi: 1, tetto_giorno: 10, oggi_negozio: 1, tetto_negozio_giorno: 3 }, error: null };
+      const r = await generaIlSito(NEGOZIO);
+      expect(r.esito === 'gia_in_corso' && r.stato.conto, String(tetto)).toBeNull();
+    }
+    // Controprova: il `null` scritto dal database è l'abbonato, e il conto si legge.
+    stato.risposta = { data: { esito: 'in_corso', usati: 1, tetto: null, oggi: 1, tetto_giorno: 10, oggi_negozio: 1, tetto_negozio_giorno: 3 }, error: null };
+    const r = await generaIlSito(NEGOZIO);
+    expect(r.esito === 'gia_in_corso' && r.stato.conto).toEqual({ usati: 1, tetto: null, rimasti: null, oggiCePosto: true, provatiOggi: 1, tettoOggi: 3 });
   });
 
   it('partito → 200 con lo stato «in corso»; n8n giù → 503 col messaggio; lo stato non porta mai il codice del lavoro', async () => {
@@ -559,7 +602,9 @@ describe('⑥ la rotta e le parole della pagina', () => {
   it('le frasi del riquadro: il conto, il tetto pieno, il pulsante, il controllo ogni 21 secondi solo mentre l’AD scrive', () => {
     const libero = { provatiOggi: 0, tettoOggi: 3 };
     expect(fraseDelConto({ conto: { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true, ...libero }, online: true, abbonato: false })).toBe('Puoi rifarlo ancora 9 volte su 10 questo mese.');
-    expect(fraseDelConto({ conto: { usati: 19, tetto: 20, rimasti: 1, oggiCePosto: true, ...libero }, online: true, abbonato: true })).toBe('Puoi rifarlo ancora 1 volta su 20 questo mese.');
+    // L'abbonato non ha un tetto del mese (Nicola, 10/12/2026): niente «N volte su M questo mese», a 30 come a 120.
+    expect(fraseDelConto({ conto: { usati: 30, tetto: null, rimasti: null, oggiCePosto: true, ...libero }, online: true, abbonato: true })).toBe('Con l’abbonamento puoi rifarlo quando vuoi, fino a 3 volte al giorno.');
+    expect(fraseDelConto({ conto: { usati: 120, tetto: null, rimasti: null, oggiCePosto: true, provatiOggi: 2, tettoOggi: 3 }, online: false, abbonato: true })).toBe('Con l’abbonamento puoi generarlo quando vuoi, fino a 3 volte al giorno.');
     expect(fraseDelConto({ conto: { usati: 0, tetto: 10, rimasti: 10, oggiCePosto: true, ...libero }, online: false, abbonato: false })).toBe('Puoi generarlo ancora 10 volte su 10 questo mese.');
     expect(fraseDelConto({ conto: { usati: 10, tetto: 10, rimasti: 0, oggiCePosto: true, ...libero }, online: true, abbonato: false })).toBe('Questo mese hai già fatto il sito 10 volte: il massimo della versione gratis è 10. Dal primo del mese prossimo puoi rifarlo.');
     // Le volte vere, non il tetto: l'abbonato tornato alla versione gratis con 15 siti nel mese.
@@ -578,7 +623,7 @@ describe('⑥ la rotta e le parole della pagina', () => {
     // Niente sigle né codici in quello che legge il negozio.
     const testi = Object.values(MESSAGGI as Record<string, unknown>).filter((x): x is string => typeof x === 'string');
     // Collaudo del 10/12: nemmeno la sigla «AD» (e nemmeno nei motivi che la pagina rilegge).
-    for (const m of [...testi, MESSAGGI.tettoMese(20, 20, true), MESSAGGI.tettoNegozio(3), ...Object.values(MOTIVI), ...Object.values(FRASI)]) {
+    for (const m of [...testi, MESSAGGI.tettoMese(10, 10, false), MESSAGGI.tettoNegozio(3), ...Object.values(MOTIVI), ...Object.values(FRASI)]) {
       expect(m, m).not.toMatch(/n8n|AR-|\bSDG\b.*\d|[0-9a-f]{8}-[0-9a-f]{4}|business|premium|999z/i);
       expect(m, m).not.toMatch(/\bAD\b/);
     }
@@ -720,6 +765,10 @@ describe('⑧ quinto collaudo (10/12)', () => {
       expect(pulsanteFermo(conto({ rimasti: 0 }))).toBe(true);
       expect(pulsanteFermo(conto({}))).toBe(false);
       expect(pulsanteFermo(null)).toBe(false);
+      // L'abbonato (Nicola, 10/12/2026): nessun tetto del mese, lo fermano solo i due tetti del giorno.
+      expect(pulsanteFermo(conto({ usati: 100, tetto: null, rimasti: null }))).toBe(false);
+      expect(pulsanteFermo(conto({ usati: 100, tetto: null, rimasti: null, provatiOggi: 3 }))).toBe(true);
+      expect(pulsanteFermo(conto({ usati: 100, tetto: null, rimasti: null, oggiCePosto: false }))).toBe(true);
       // Il motivo dice solo il fatto: «puoi riprovare» lo dice (o no) la riga sotto il pulsante.
       for (const m of Object.values(MOTIVI)) expect(m).not.toMatch(/riprov/i);
     });

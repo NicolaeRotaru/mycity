@@ -37,6 +37,63 @@ function passoGiusto(passo: Passo | undefined, comando: string): string | null {
   return null;
 }
 
+/**
+ * Nono collaudo (A-6), 10/12/2026: la guardia restava verde con tre modi di non far girare rls-locale, che stanno fuori
+ * dal lavoro o dai suoi passi:
+ *  · un filtro `paths` (o `paths-ignore`, `branches-ignore`) sugli eventi, che esclude il commit;
+ *  · `needs` verso un lavoro con `if: false`: se quello si salta, rls-locale si salta con lui;
+ *  · una `strategy.matrix` vuota: zero combinazioni, zero esecuzioni.
+ * Adesso gli eventi push e pull_request hanno solo `branches` (con main, e i rami claude/** per il push), e il lavoro
+ * ha esattamente le chiavi che gli servono: niente needs, strategy, if, continue-on-error, defaults, container.
+ */
+const CHIAVI_DEL_LAVORO = ['env', 'name', 'runs-on', 'services', 'steps', 'timeout-minutes'];
+function lavoroCheGiraSempre(ci: Flusso): string[] {
+  const motivi: string[] = [];
+  const on = (ci.on ?? ci[true as unknown as string]) as Record<string, unknown> | undefined;
+  for (const [evento, rami] of [['push', ['main', 'claude/**']], ['pull_request', ['main']]] as const) {
+    const e = on?.[evento] as Record<string, unknown> | null | undefined;
+    if (e === undefined) { motivi.push(`manca l’evento ${evento}`); continue; }
+    if (e === null) continue;
+    const chiavi = Object.keys(e).sort();
+    if (chiavi.join(',') !== 'branches') motivi.push(`l’evento ${evento} ha filtri in più: ${chiavi.join(', ')}`);
+    const branches = Array.isArray(e.branches) ? e.branches : [];
+    for (const r of rami) if (!branches.includes(r)) motivi.push(`l’evento ${evento} non parte su ${r}`);
+  }
+  const lavoro = ci.jobs['rls-locale'];
+  if (!lavoro) return [...motivi, 'il lavoro rls-locale non c’è più'];
+  const chiavi = Object.keys(lavoro).sort();
+  if (chiavi.join(',') !== CHIAVI_DEL_LAVORO.join(',')) motivi.push(`il lavoro rls-locale ha le chiavi ${chiavi.join(', ')}, non ${CHIAVI_DEL_LAVORO.join(', ')}`);
+  if (ci.defaults !== undefined) motivi.push('una shell cambiata per tutto il file');
+  return motivi;
+}
+
+describe('nono collaudo (A-6): niente fuori dal lavoro può impedire a rls-locale di girare', () => {
+  const testo = readFileSync('.github/workflows/ci.yml', 'utf8');
+  const leggi = () => yaml.load(testo) as Flusso;
+
+  it('il file vero: gli eventi senza filtri, il lavoro con le sue chiavi e basta', () => {
+    expect(lavoroCheGiraSempre(leggi())).toEqual([]);
+  });
+
+  it.each([
+    ['un filtro paths sul push', (ci: Flusso) => { (ci.on as Record<string, Record<string, unknown>>).push.paths = ['docs/**']; }],
+    ['un filtro paths sulla richiesta di unione', (ci: Flusso) => { (ci.on as Record<string, Record<string, unknown>>).pull_request.paths = ['docs/**']; }],
+    ['un paths-ignore', (ci: Flusso) => { (ci.on as Record<string, Record<string, unknown>>).push['paths-ignore'] = ['tests/**']; }],
+    ['un branches-ignore', (ci: Flusso) => { (ci.on as Record<string, Record<string, unknown>>).push['branches-ignore'] = ['claude/**']; }],
+    ['il push solo su main', (ci: Flusso) => { (ci.on as Record<string, Record<string, unknown>>).push.branches = ['main']; }],
+    ['needs verso un lavoro con if: false', (ci: Flusso) => { ci.jobs.mai = { if: false, 'runs-on': 'ubuntu-latest', steps: [{ run: 'true' }] }; ci.jobs['rls-locale'].needs = ['mai']; }],
+    ['una strategy.matrix vuota', (ci: Flusso) => { ci.jobs['rls-locale'].strategy = { matrix: { x: [] } }; }],
+    ['un if sul lavoro', (ci: Flusso) => { ci.jobs['rls-locale'].if = 'false'; }],
+    ['continue-on-error sul lavoro', (ci: Flusso) => { ci.jobs['rls-locale']['continue-on-error'] = true; }],
+    ['un container che cambia dove gira', (ci: Flusso) => { ci.jobs['rls-locale'].container = 'busybox'; }],
+    ['una shell cambiata per tutto il file', (ci: Flusso) => { ci.defaults = { run: { shell: 'true {0}' } }; }],
+  ] as const)('controprova: %s si vede', (_c, cambia) => {
+    const ci = leggi();
+    cambia(ci);
+    expect(lavoroCheGiraSempre(ci).length).toBeGreaterThan(0);
+  });
+});
+
 describe('settimo collaudo (A-m3): le prove del pulsante nel lavoro dei controlli sul database', () => {
   const ci = yaml.load(readFileSync('.github/workflows/ci.yml', 'utf8')) as Flusso;
   const lavoro = ci.jobs['rls-locale'];

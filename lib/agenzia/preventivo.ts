@@ -271,6 +271,11 @@ export type DatiAttivita = {
    * (lib/agenzia/sito-del-pulsante-conta.ts) e vale anche per l'offerta su misura.
    */
   sitoDelPulsante?: boolean;
+  /**
+   * Nono collaudo (G-1, M-3) — Un indirizzo nostro scritto nella casella «Sito web»: la vetrina, o un sito fatto da
+   * noi che non è il suo sito del pulsante. Non conta come sito, e la riga del sito lo dice (lib/agenzia/indirizzi-nostri.ts).
+   */
+  indirizzoNostroScritto?: 'sito' | 'vetrina' | null;
   /** 25/11/2026 sera — I profili social trovati in rete dall'analisi (nomi: «Instagram»…), anche se non sono nella vetrina. */
   profiliTrovati?: string[];
 };
@@ -306,6 +311,15 @@ const PROFILI_SOCIAL = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['
 /** I canali che l'analisi legge (24/11/2026): i social, la scheda Google su Maps e il sito. */
 const CANALI_DA_ANALIZZARE = [...PROFILI_SOCIAL, ['google_maps', 'la scheda Google'], ['website', 'il sito']] as const;
 
+/**
+ * Nono collaudo (G-1, M-3) — Cosa ha scritto nella casella «Sito web», quando è un indirizzo nostro e il sito del
+ * pulsante non c'è. Senza l'indirizzo: il link del preventivo è aperto a chiunque abbia il codice.
+ */
+export const FRASE_INDIRIZZO_NOSTRO = {
+  sito: 'L’indirizzo che hai scritto in «I tuoi canali» è un sito fatto da MyCity, ma non risulta generato da te.',
+  vetrina: 'L’indirizzo che hai scritto in «I tuoi canali» è la tua vetrina su MyCity, che non conta come sito.',
+} as const;
+
 /** Quello che manca all'attività, nell'ordine del listino. */
 export function cosaManca(d: DatiAttivita): VoceMancante[] {
   const voci: VoceMancante[] = [];
@@ -329,7 +343,7 @@ export function cosaManca(d: DatiAttivita): VoceMancante[] {
   if (fotoVideo.length > 0) voci.push({ id: 'foto_video', perche: fotoVideo });
 
   if (!campoPieno(d.socials, 'website') && !d.sitoTrovato && !d.sitoDelPulsante) {
-    voci.push({ id: 'sito_web', perche: ['La tua attività non ha ancora un sito web suo.'] });
+    voci.push({ id: 'sito_web', perche: ['La tua attività non ha ancora un sito web suo.', ...(d.indirizzoNostroScritto ? [FRASE_INDIRIZZO_NOSTRO[d.indirizzoNostroScritto]] : [])] });
   } else if (d.sitoOggi?.length) {
     // 25/11/2026 — Il sito c'è e Google l'ha misurato: si dice com'è, e l'offerta dice cosa ci aggiungiamo.
     voci.push({ id: 'sito_web', perche: d.sitoOggi });

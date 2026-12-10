@@ -26,10 +26,12 @@ export type StatoPerIlNegozio = {
   pagine: number;
   /**
    * `null` se il conto non si legge: la pagina non lo mostra, il tetto lo tiene comunque il database.
-   * `usati`/`tetto`/`rimasti`: il mese del negozio. `oggiCePosto`: i siti del giorno di tutti. `provatiOggi` su
-   * `tettoOggi`: le pressioni del negozio oggi, restituite comprese (Nicola, 10/12 alle 13:14: al massimo 3).
+   * `usati`/`tetto`/`rimasti`: il mese del negozio. Con l'abbonamento `tetto` e `rimasti` sono `null`: il mese non ha
+   * tetto (Nicola, 10/12/2026: «nell'abbonamento invece sono illimitate»). `oggiCePosto`: i siti del giorno di tutti.
+   * `provatiOggi` su `tettoOggi`: le pressioni del negozio oggi, restituite comprese (Nicola, 10/12 alle 13:14: al
+   * massimo 3, anche per gli abbonati).
    */
-  conto: { usati: number; tetto: number; rimasti: number; oggiCePosto: boolean; provatiOggi: number; tettoOggi: number } | null;
+  conto: { usati: number; tetto: number | null; rimasti: number | null; oggiCePosto: boolean; provatiOggi: number; tettoOggi: number } | null;
 };
 
 /**
@@ -114,6 +116,16 @@ const volte = (n: number) => (n === 1 ? '1 volta' : `${n} volte`);
 export const fraseTettoNegozio = (provati: number) => `Oggi hai già provato ${volte(provati)}: riprova domani.`;
 
 /**
+ * I tetti del mese (Nicola, 10/12/2026: «tieni 10 modifiche al mese gratis e nell'abbonamento invece sono
+ * illimitate»): 10 siti con la versione gratis; con l'abbonamento, attivo o col pagamento in ritardo, nessun tetto
+ * del mese (`null`; prima erano 20). Li tiene il database (`sito_dal_pulsante_tetti`, migrazione 999zt): questa
+ * copia serve solo alla frase quando il conto non si legge, e una prova la tiene uguale alla migrazione. Restano
+ * uguali per tutti, abbonati compresi, i 10 siti al giorno in tutto e le 3 pressioni al giorno per negozio.
+ */
+export const TETTO_DEL_MESE = { gratis: 10, abbonato: null } as const;
+export const tettoDelMese = (abbonato: boolean): number | null => (abbonato ? TETTO_DEL_MESE.abbonato : TETTO_DEL_MESE.gratis);
+
+/**
  * Il tetto del mese: la stessa frase nella risposta del pulsante e nel conto del riquadro. Quinto collaudo: diceva
  * il tetto al posto delle volte fatte, e a un abbonato tornato alla versione gratis con 15 siti nel mese diceva
  * «hai già fatto il sito 10 volte». Adesso dice le volte vere e il massimo, separati.
@@ -121,23 +133,30 @@ export const fraseTettoNegozio = (provati: number) => `Oggi hai già provato ${v
 export const fraseTettoMese = (usati: number, tetto: number, abbonato: boolean) =>
   `Questo mese hai già fatto il sito ${volte(usati)}: il massimo ${abbonato ? 'dell’abbonamento' : 'della versione gratis'} è ${tetto}. Dal primo del mese prossimo puoi rifarlo.`;
 
-/** Il pulsante è fermo: il mese del negozio, i suoi 3 di oggi o i siti del giorno di tutti sono finiti. */
+/**
+ * Il pulsante è fermo: il mese del negozio gratis, i suoi 3 di oggi o i siti del giorno di tutti sono finiti.
+ * L'abbonato non ha il mese (`rimasti` è `null`): lo fermano solo i due tetti del giorno.
+ */
 export const pulsanteFermo = (conto: StatoPerIlNegozio['conto']): boolean =>
-  !!conto && (conto.rimasti <= 0 || conto.provatiOggi >= conto.tettoOggi || !conto.oggiCePosto);
+  !!conto && ((conto.rimasti !== null && conto.rimasti <= 0) || conto.provatiOggi >= conto.tettoOggi || !conto.oggiCePosto);
 
 /**
  * La riga sotto il pulsante: UNA frase sola su cosa si può fare adesso (quinto collaudo, M4). Se il pulsante è
  * fermo dice il primo motivo (il mese, poi i 3 del negozio, poi il giorno di tutti), altrimenti «Puoi rifarlo
  * ancora 9 volte su 10 questo mese». `null` se il conto non si legge.
+ * L'abbonato non ha un tetto del mese (Nicola, 10/12/2026): la sua riga non dice «N volte su M questo mese», dice
+ * il vero, «Con l'abbonamento puoi rifarlo quando vuoi, fino a 3 volte al giorno».
  */
 export function fraseDelConto(s: Pick<StatoPerIlNegozio, 'conto' | 'online' | 'abbonato'>): string | null {
   if (!s.conto) return null;
   const { usati, rimasti, tetto, provatiOggi, tettoOggi, oggiCePosto } = s.conto;
-  if (rimasti <= 0) return fraseTettoMese(usati, tetto, s.abbonato);
+  if (rimasti !== null && tetto !== null && rimasti <= 0) return fraseTettoMese(usati, tetto, s.abbonato);
   if (provatiOggi >= tettoOggi) return fraseTettoNegozio(provatiOggi);
   if (!oggiCePosto) return OGGI_FINITO;
+  const fare = s.online ? 'rifarlo' : 'generarlo';
+  if (rimasti === null || tetto === null) return `Con l’abbonamento puoi ${fare} quando vuoi, fino a ${volte(tettoOggi)} al giorno.`;
   // Ogni numero col suo metro: «9 volte su 10», non «9 volte».
-  return s.online ? `Puoi rifarlo ancora ${volte(rimasti)} su ${tetto} questo mese.` : `Puoi generarlo ancora ${volte(rimasti)} su ${tetto} questo mese.`;
+  return `Puoi ${fare} ancora ${volte(rimasti)} su ${tetto} questo mese.`;
 }
 
 /**
@@ -226,7 +245,9 @@ export const GIA_A_POSTO = {
   rifallo: 'Se vuoi rifarlo, lo fai dal riquadro qui sopra.',
   delPulsante: 'È il sito che hai generato con il pulsante «Genera il mio sito».',
   // Ottavo collaudo (B m-2): nel link pubblico il riquadro del pulsante non c'è. Si rifà dalla pagina del pannello.
-  dalPannello: 'Se vuoi rifarlo, lo rifai dalla pagina «Sito web» del tuo pannello MyCity.',
+  // Nono collaudo (B m-1): il link non sa se lì il pulsante è acceso, fermo per i tetti o in preparazione. Dice dove
+  // sta il pulsante, non che adesso si può rifare.
+  dalPannello: 'Il pulsante per rifarlo è nella pagina «Sito web» del tuo pannello MyCity.',
 } as const;
 
 /** Settimo collaudo (B-m-b): la sessione scaduta porta a rientrare, e dopo l'accesso si torna alla stessa pagina. */

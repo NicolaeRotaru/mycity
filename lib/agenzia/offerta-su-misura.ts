@@ -1,6 +1,6 @@
 import { ABBONAMENTI, FASCE, FOTO_LOCALE_CONSIGLIATE, PRODOTTI_PER_IL_PREMIUM, type Abbonamento, type DatiAttivita, type ServizioAgenzia } from './preventivo';
 import { datoDi, prodottiTipici, senzaPrezzo, sitoUfficialeDi, vociSenzaPrezzo, type SchedaCliente } from './scheda-cliente';
-import { eUnIndirizzoDeiNostriSiti } from './sito-del-pulsante-conta';
+import { eUnIndirizzoNostro, senzaIlNostroSito } from './indirizzi-nostri';
 import { LIVELLO_SOCIAL_IN_PAROLE, livelloSocial, votoDi, type AnalisiAziendale, type AnalisiCanali, type RisultatoSito } from './analisi';
 import type { TipoAttivita } from './tipi-attivita';
 
@@ -232,7 +232,12 @@ const VIDEO_PER_TIPO: Record<TipoAttivita, string> = {
 export function offertaSuMisura(d: DatiPerLOfferta): OffertaSuMisura {
   const p: Proposta[] = [];
   const aggiungi = (x: Proposta) => p.push(x);
-  const { dati, scheda, canali, sito, tipo, giudizioSito } = d;
+  const { scheda, canali, tipo, giudizioSito } = d;
+  // Nono collaudo (M-3) — Un indirizzo nostro (la vetrina, un sito fatto da noi) non è il sito suo, da qualunque parte
+  // arrivi: scritto nei canali o misurato da Google. leggiPreventivo lo toglie già; qui si toglie di nuovo, con la
+  // stessa domanda (lib/agenzia/indirizzi-nostri.ts), così l'offerta non dipende da chi la chiama.
+  const dati = { ...d.dati, socials: senzaIlNostroSito(d.dati.socials) };
+  const sito = d.sito && !eUnIndirizzoNostro(d.sito.url) ? d.sito : null;
 
   /* ─────────── FOTO E VIDEO ─────────── */
   const prodotti = dati.prodotti.length;
@@ -293,9 +298,9 @@ export function offertaSuMisura(d: DatiPerLOfferta): OffertaSuMisura {
   /* ─────────── SITO WEB ─────────── */
   // 25/11/2026 sera — Un sito noto conta come sito, anche senza la misura di Google: scritto nella vetrina (o dal
   // modulo 12, che lo scrive lì), misurato da Google, o trovato dal flusso 16 (`campi.sito_ufficiale`). Mai «non hai un sito».
-  // Ottavo collaudo (M-B): il sito trovato dal flusso 16 che è uno dei nostri (/sito/…) non è il sito suo.
+  // Ottavo collaudo (M-B), nono (M-3): il sito trovato dal flusso 16 che è un indirizzo nostro non è il sito suo.
   const ufficiale = sitoUfficialeDi(scheda);
-  const haSitoSuo = pieno(dati.socials, 'website') || !!sito || (!!ufficiale && !eUnIndirizzoDeiNostriSiti(ufficiale)) || d.sitoTrovato === true;
+  const haSitoSuo = pieno(dati.socials, 'website') || !!sito || (!!ufficiale && !eUnIndirizzoNostro(ufficiale)) || d.sitoTrovato === true;
   // Settimo collaudo — Il sito del pulsante conta come sito. Ma le frasi del «sito che ha già», qui sotto, sono scritte
   // per un sito fatto da altri e misurato da Google: «rifacciamo il tuo sito», «sembra fatto in casa», i voti di Google,
   // e un consiglio di salire al Business «perché lo rifacciamo». Per un sito scritto da noi, senza misura, sarebbero

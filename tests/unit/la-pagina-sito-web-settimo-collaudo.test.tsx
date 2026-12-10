@@ -118,9 +118,12 @@ afterEach(() => {
 describe('settimo collaudo: la pagina «Sito web» col sito del pulsante', () => {
   it('M1-b — ABBONATO col sito del pulsante online: la pagina non dice anche «Non hai ancora un sito tutto tuo»', async () => {
     srv.preventivo = await preventivoDal({ sitoDelPulsante: true, abbonato: true });
-    srv.sito = { ...ONLINE, abbonato: true, conto: { ...CONTO, usati: 1, tetto: 20, rimasti: 19, provatiOggi: 1 } };
+    // Nicola, 10/12/2026: con l'abbonamento il mese non ha tetto (`tetto` e `rimasti` null), restano 3 al giorno.
+    srv.sito = { ...ONLINE, abbonato: true, conto: { ...CONTO, usati: 1, tetto: null, rimasti: null, provatiOggi: 1 } };
     const t = (await pagina()).testo();
     expect(t, 'controprova: il riquadro dice che il sito è online').toContain('Il tuo sito è online');
+    expect(t, 'l’abbonato legge il vero: niente tetto del mese, 3 al giorno').toContain('Con l’abbonamento puoi rifarlo quando vuoi, fino a 3 volte al giorno.');
+    expect(t, 'nessun numero del mese inventato per l’abbonato').not.toMatch(/volt[ae] su \d+ questo mese/);
     expect(t, 'controprova: e la pagina dice «ce l’hai già»').toContain('Questo ce l');
     expect(t).not.toContain('Non hai ancora un sito tutto tuo');
     // Le frasi scritte per un sito fatto da altri e misurato da Google non escono per il sito del pulsante.
@@ -129,8 +132,10 @@ describe('settimo collaudo: la pagina «Sito web» col sito del pulsante', () =>
 
   it('M1-b — controprova: l’abbonato senza nessun sito legge ancora «Non hai ancora un sito tutto tuo»', async () => {
     srv.preventivo = await preventivoDal({ abbonato: true });
-    srv.sito = { ...BASE, abbonato: true, conto: { ...CONTO, tetto: 20, rimasti: 20 } };
-    expect((await pagina()).testo()).toContain('Non hai ancora un sito tutto tuo');
+    srv.sito = { ...BASE, abbonato: true, conto: { ...CONTO, tetto: null, rimasti: null } };
+    const t = (await pagina()).testo();
+    expect(t).toContain('Non hai ancora un sito tutto tuo');
+    expect(t).toContain('Con l’abbonamento puoi generarlo quando vuoi, fino a 3 volte al giorno.');
   });
 
   it('M3 — senza bozza dell’AD (il caso di quasi tutti): sotto il pulsante che mette online subito, la bozza dice quale sito va online', async () => {
