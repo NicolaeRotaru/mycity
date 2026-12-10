@@ -184,6 +184,18 @@ describe('/api/seller/analisi-sito', () => {
     vi.unstubAllGlobals();
   });
 
+  it('ottavo collaudo (M-B): l’indirizzo di un sito fatto da noi non si misura, e il tentativo del giorno resta', async () => {
+    db.singola.profiles = { role: 'seller', store_customization: { socials: { website: 'https://www.mycity-marketplace.com/sito/ora-del-gusto-0de1905e' } } };
+    const f = vi.fn();
+    vi.stubGlobal('fetch', f);
+    const r = await analizza();
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(await r.json())).toContain('è un sito fatto da MyCity');
+    expect(f, 'Google non si chiama').not.toHaveBeenCalled();
+    expect(db.upsert.some((x) => x.tabella === 'analisi_negozi'), 'niente salvato').toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   it('una volta al giorno: lo stesso giorno risponde col risultato tenuto da parte, senza richiamare Google', async () => {
     const oggi = new Date().toISOString();
     const giaFatto = { url: 'https://www.oradelgusto.it/', fatta_il: oggi, fonte: 'Google PageSpeed Insights', velocita: 80, seo: 90, accessibilita: 95, secondiPerVedere: 2, daSistemare: [] };

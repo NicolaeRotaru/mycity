@@ -47,6 +47,7 @@
  */
 
 import { indirizzoWebPubblico, linkGoogleMaps } from '@/lib/indirizzi-pubblici';
+import { contaComeSitoDelPulsante, eUnIndirizzoDeiNostriSiti } from '@/lib/agenzia/sito-del-pulsante-conta';
 
 export const VOCI = [
   'sito',
@@ -261,10 +262,13 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
   const sitoScritto = pieno(s.sitoWeb);
   const illeggibile = sitoScritto && !eUnIndirizzoWeb(s.sitoWeb as string);
   const vetrina = sitoScritto && !illeggibile && eLaVetrinaSuMyCity(s.sitoWeb as string);
-  const altroServizio = sitoScritto && !illeggibile && !vetrina && nonEUnSitoSuo(s.sitoWeb as string);
-  const sitoSuoScritto = sitoScritto && !illeggibile && !vetrina && !altroServizio;
+  // 10/12/2026 (ottavo collaudo, M-B) — L'indirizzo di un sito fatto da noi (/sito/…) scritto in «I tuoi canali» non è
+  // il sito suo: vale come sito del pulsante se l'interruttore è acceso (lib/agenzia/sito-del-pulsante-conta.ts).
+  const nostroScritto = sitoScritto && !illeggibile && eUnIndirizzoDeiNostriSiti(s.sitoWeb);
+  const altroServizio = sitoScritto && !illeggibile && !vetrina && !nostroScritto && nonEUnSitoSuo(s.sitoWeb as string);
+  const sitoSuoScritto = sitoScritto && !illeggibile && !vetrina && !altroServizio && !nostroScritto;
   const sitoNostro = pieno(s.sitoFattoDaNoi) && !nonEUnSitoSuo(s.sitoFattoDaNoi as string);
-  const sitoDelPulsante = s.sitoDelPulsante === true;
+  const sitoDelPulsante = s.sitoDelPulsante === true || contaComeSitoDelPulsante(s.sitoWeb);
   const haSito = sitoSuoScritto || sitoNostro || sitoDelPulsante;
   // Un profilo social scritto al posto del sito è comunque un profilo social.
   const haSocial = s.social.some(pieno) || (sitoScritto && eUnProfiloSocial(s.sitoWeb as string));
@@ -324,6 +328,9 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
               ? 'Il sito che abbiamo fatto per te è online.'
               : 'Il sito che hai generato con il pulsante «Genera il mio sito» è online.',
         }
+      : nostroScritto
+        // Solo con l'interruttore spento: il sito fatto da noi non conta, e la frase non lo chiama «vetrina».
+        ? { stato: abbonato ? 'a_meta' : 'con_abbonamento', spiegazione: `L’indirizzo che hai scritto è un sito fatto da MyCity, che per ora non conta come sito tuo.${abbonato ? '' : ' Il sito arriva con l’abbonamento Base.'}` }
       : altroServizio
         ? { stato: abbonato ? 'a_meta' : 'con_abbonamento', spiegazione: `L’indirizzo che hai scritto come sito è una pagina dentro un altro servizio (un social, un marketplace, le mappe), che non conta come sito.${abbonato ? ' Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi.' : ' Il sito arriva con l’abbonamento Base.'}` }
         : abbonato

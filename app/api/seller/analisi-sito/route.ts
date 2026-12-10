@@ -48,6 +48,9 @@ export const POST = withSellerAnchePendingRateLimit({ name: 'seller-analisi-sito
       return ApiErrors.badGateway('Google ci sta mettendo troppo a leggere il tuo sito. Riprova fra qualche minuto.');
     case 'nessun-risultato':
       return ApiErrors.badGateway('Google non ha dato un risultato per il tuo sito. Riprova fra poco.');
+    // 10/12/2026 (ottavo collaudo, M-B) — L'indirizzo in «I tuoi canali» è un sito fatto da noi: non si misura.
+    case 'sito-nostro':
+      return ApiErrors.invalidRequest('L’indirizzo che hai scritto in «I tuoi canali» è un sito fatto da MyCity: qui misuriamo solo un sito tuo fatto da altri.');
     default:
       return ApiErrors.unavailable('Non sono riuscito a preparare l’analisi. Riprova fra poco.');
   }

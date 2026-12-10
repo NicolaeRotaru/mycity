@@ -34,16 +34,29 @@ import SigilloNascosto from '@/components/armonia/SigilloNascosto';
  * nascosta della bozza del sito; non è `giorno`, che è «oggi» e cambierebbe la bozza da un giorno all'altro.
  */
 /**
- * `pulsanteDelSito`: sopra c'è il riquadro «Genera il mio sito» (components/seller/GeneraIlSito.tsx). Sesto collaudo
+ * `riquadroDelSito`: sopra c'è il riquadro «Genera il mio sito» (components/seller/GeneraIlSito.tsx). Sesto collaudo
  * (grave): sotto quel pulsante, che mette il sito online appena l'AD lo scrive, la bozza dell'AD prometteva «niente
  * va online senza il tuo sì». Non era vero da nessuna strada: la bozza dell'AD (`bozze_sito`, migrazione 711) è solo
  * un'anteprima e non la pubblica niente. Adesso la bozza dice questo, e col pulsante sopra dice quale sito va online.
  * Le pagine dimostrative del preventivo non passano né la bozza dell'AD né il pulsante: per loro non cambia niente.
+ *
+ * Ottavo collaudo (A6, B m-1): `riquadroDelSito` dice com'è il riquadro, non solo se c'è. Con la corsa in preparazione
+ * il pulsante non c'è, e la riga diceva lo stesso «quando premi il pulsante qui sopra». Ora ogni stato ha la sua
+ * frase. Coi tetti pieni il pulsante c'è ma è spento: la frase di sempre resta vera.
  */
-type Props = { id: ServizioAgenzia; nome: string; tipo: TipoAttivita; giorno: string; nascita?: string | null; scheda?: SchedaCliente | null; bozzaAd?: BozzaSitoAd | null; pulsanteDelSito?: boolean };
+export type RiquadroDelSito = 'nascosto' | 'in_corso' | 'fermo' | 'pulsante';
+type Props = { id: ServizioAgenzia; nome: string; tipo: TipoAttivita; giorno: string; nascita?: string | null; scheda?: SchedaCliente | null; bozzaAd?: BozzaSitoAd | null; riquadroDelSito?: RiquadroDelSito };
 
-export default function AnteprimaServizio({ id, nome, tipo, giorno, nascita, scheda, bozzaAd, pulsanteDelSito = false }: Props) {
-  if (id === 'sito_web') return <BozzaDelSito nome={nome} tipo={tipo} nascita={nascita ?? null} scheda={scheda} bozzaAd={bozzaAd} pulsanteDelSito={pulsanteDelSito} />;
+/** La riga sul sito che va online, per ogni stato del riquadro «Genera il mio sito». `null` senza riquadro. */
+export const SITO_CHE_VA_ONLINE: Record<RiquadroDelSito, string | null> = {
+  nascosto: null,
+  in_corso: ' Il sito che va online è un altro: quello che stiamo scrivendo adesso, nel riquadro qui sopra, con i dati della tua vetrina.',
+  fermo: ' Il sito che va online è un altro: quello che scriviamo quando premi il pulsante qui sopra, con i dati della tua vetrina.',
+  pulsante: ' Il sito che va online è un altro: quello che scriviamo quando premi il pulsante qui sopra, con i dati della tua vetrina.',
+};
+
+export default function AnteprimaServizio({ id, nome, tipo, giorno, nascita, scheda, bozzaAd, riquadroDelSito = 'nascosto' }: Props) {
+  if (id === 'sito_web') return <BozzaDelSito nome={nome} tipo={tipo} nascita={nascita ?? null} scheda={scheda} bozzaAd={bozzaAd} riquadroDelSito={riquadroDelSito} />;
   if (id === 'analisi') return <CosaContieneLAnalisi />;
   if (id === 'social') {
     return (
@@ -72,7 +85,7 @@ function DaConfermare({ testo = 'da confermare' }: { testo?: string }) {
   return <span className="ml-1 rounded bg-amber-100 px-1 py-px text-2xs font-semibold text-amber-800">{testo}</span>;
 }
 
-function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd, pulsanteDelSito }: { nome: string; tipo: TipoAttivita; nascita: string | null; scheda?: SchedaCliente | null; bozzaAd?: BozzaSitoAd | null; pulsanteDelSito: boolean }) {
+function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd, riquadroDelSito }: { nome: string; tipo: TipoAttivita; nascita: string | null; scheda?: SchedaCliente | null; bozzaAd?: BozzaSitoAd | null; riquadroDelSito: RiquadroDelSito }) {
   const fattaCoiDati = bozzaSito(nome, tipo, scheda);
   // La bozza dell'AD prende il posto dei testi; indirizzo, nome e pulsante restano quelli calcolati.
   const b = bozzaAd
@@ -133,7 +146,7 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd, pulsanteDelSito }:
           ? `${b.indirizzo} è l’indirizzo del sito che hai già: lo teniamo, e il sito nuovo va lì.`
           : `L’indirizzo ${b.indirizzo} è un suggerimento: prima di comprarlo verifichiamo che sia libero.`}
         {/* Settimo collaudo (M3): la riga sul sito che va online c'è anche senza la bozza dell'AD, cioè per quasi tutti. */}
-        {pulsanteDelSito && ' Il sito che va online è un altro: quello che scriviamo quando premi il pulsante qui sopra, con i dati della tua vetrina.'}
+        {SITO_CHE_VA_ONLINE[riquadroDelSito]}
         {!bozzaAd && b.sezioni.some((s) => s.dalLocale) && ' I dati del tuo locale li abbiamo trovati in rete: quelli «da confermare» li controlli tu.'}
       </p>
     </Riquadro>

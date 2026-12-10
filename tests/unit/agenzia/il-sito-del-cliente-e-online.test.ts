@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 /**
  * 28/11/2026 — Il sito del cliente, online al sì del titolare.
@@ -404,6 +405,9 @@ describe('leggiSitoDelCliente', () => {
  */
 const SITO_DEL_PULSANTE = { origine: 'ad', fascia: 'premium', sottotitolo: 'Il sito del pulsante', pagine: [{ titolo: 'Home', percorso: '/', sezioni: [{ titolo: 'Benvenuti', testo: 'Un bar in centro.', stato: 'da_confermare' }] }], daConfermare: [], fonti: [], note: [], pubblicata: false };
 const rigaPulsante = (piu: Record<string, unknown> = {}) => ({ seller_id: SELLER, nome_attivita: 'Raquel 💗 Cafè', sito: SITO_DEL_PULSANTE, ...piu });
+// Il resto del sito del pulsante, senza le pagine: le pagine le mette ogni caso, o non le mette.
+const { pagine: _pagine, ...SENZA_PAGINE } = SITO_DEL_PULSANTE;
+const CASI_ONLINE = JSON.parse(readFileSync(new URL('../../fixtures/sito-online-casi.json', import.meta.url), 'utf8')) as Array<{ caso: string; sito: unknown; online: boolean }>;
 
 describe('il sito dal pulsante del negozio', () => {
   beforeEach(() => { db.ordini = { data: [], error: null }; db.profilo = { data: profilo({ city: 'Piacenza' }), error: null }; db.pulsante = { data: [rigaPulsante()], error: null }; db.filtri = []; db.archiviata = { data: false, error: null }; });
@@ -441,6 +445,12 @@ describe('il sito dal pulsante del negozio', () => {
   it('una riga senza sito (la prima richiesta è ancora in corso, o è andata storta) non è online', async () => {
     db.pulsante = { data: [rigaPulsante({ sito: null })], error: null };
     expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe('nessuno');
+  });
+  // Ottavo collaudo (A2): l'indirizzo pubblico usa la stessa definizione di «online» del riquadro, del preventivo e
+  // del filtro sul database: i 12 casi di tests/fixtures/sito-online-casi.json, gli stessi della prova SQL.
+  it.each(CASI_ONLINE.map((c) => [c.caso, c.sito, c.online] as const))('A2, «%s»: /sito lo serve solo se è online per il riquadro', async (_c, sito, online) => {
+    db.pulsante = { data: [rigaPulsante({ sito: sito === null ? null : { ...SENZA_PAGINE, ...(sito as object) } })], error: null };
+    expect((await leggiSitoDelCliente('raquel-cafe-ffb27af9')).stato).toBe(online ? 'online' : 'nessuno');
   });
   it('nome vecchio nell’indirizzo → rimanda a quello giusto; tabella che non c’è ancora → nessun sito', async () => {
     expect(await leggiSitoDelCliente('caffe-rosa-ffb27af9')).toEqual({ stato: 'altrove', percorso: '/sito/raquel-cafe-ffb27af9' });

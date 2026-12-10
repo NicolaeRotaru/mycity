@@ -211,6 +211,43 @@ describe('collaudo 6-B: l’avviso con la firma, i casi limite', () => {
     s.smonta();
   }, 30000);
 
+  it('ottavo collaudo (A7a) — la pressione che lancia (rete giù): lo schermo dice anche l’ora del tentativo', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T14:42:07Z'));
+    const { s } = await scena(async () => { throw new TypeError('Failed to fetch'); });
+    expect(testoVisibile(s.radice), 'controprova: prima di premere nessun tentativo').not.toContain(SEGNO);
+    await act(async () => { clicca(pulsante(s.radice, 'Genera il mio sito')!); });
+    await lascia();
+    const t = testoVisibile(s.radice);
+    expect(t).toContain(FRASI.guasto);
+    expect(t).toContain(`${SEGNO} 15:42:07.`);
+    s.smonta();
+  }, 30000);
+
+  it('ottavo collaudo (A5) — una risposta riuscita con lo stato «nessuno» non cancella dal riquadro il sito online, anche se la rilettura cade', async () => {
+    const online: StatoPerIlNegozio = { ...base, stato: 'pronto', online: true, indirizzo: INDIRIZZO, onlineDal: '2026-12-10T09:00:00Z', conto: { ...base.conto!, usati: 1, rimasti: 9, provatiOggi: 1 } };
+    let cade = false;
+    vi.stubGlobal('fetch', async (_u: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'POST') {
+        cade = true;
+        return json({ ok: true, data: { esito: 'gia_in_corso', stato: { ...base, conto: { ...base.conto!, usati: 2, rimasti: 8, provatiOggi: 2 } } } });
+      }
+      if (cade) throw new TypeError('Failed to fetch');
+      return json({ ok: true, data: online });
+    });
+    const s = await monto(clientDelSito());
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(testoVisibile(s.radice), 'controprova: il sito è online').toContain('Il tuo sito è online');
+    await act(async () => { clicca(pulsante(s.radice, 'Rifai il sito')!); });
+    await lascia();
+    await act(async () => { await new Promise((r) => setTimeout(r, 1200)); });
+    await lascia();
+    const t = testoVisibile(s.radice);
+    expect(t, 'il riquadro dice ancora che il sito è online').toContain('Il tuo sito è online');
+    expect(pulsante(s.radice, 'Genera il mio sito'), 'niente «Genera il mio sito», come se il sito non ci fosse').toBeUndefined();
+    s.smonta();
+  }, 30000);
+
   it('B-m-d — controprova: la pressione riuscita non lascia l’ora del tentativo', async () => {
     const { s, srv } = await scena(async () => {
       srv.stato = inCorso();

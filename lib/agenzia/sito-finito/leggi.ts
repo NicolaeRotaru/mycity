@@ -12,6 +12,7 @@ import type { BozzaSitoOrdine } from '@/lib/agenzia/sito-dell-ordine-ad';
 import { fotoDalNegozio, type DatiSitoFinito } from './costruisci';
 import { intervalloDelPrefisso, leggiIndirizzo, percorsoDelSito } from './indirizzo';
 import { eUnHostDiUnSitoCliente, pulisciHost } from './dominio';
+import { haLePagine } from '@/lib/agenzia/sito-del-pulsante-conta';
 
 /**
  * CHI HA UN SITO ONLINE, E CON QUALI DATI — 28/11/2026. SOLO LATO SERVER.
@@ -96,7 +97,8 @@ async function archiviata(admin: ReturnType<typeof getAdminSupabase>, sellerId: 
 /** Fra le righe con le stesse 8 cifre iniziali, quella del negozio di questo indirizzo: una sola, o col nome giusto. */
 const rigaDelPezzo = <T extends { seller_id: string; nome_attivita: string }>(righe: T[], pezzo: string): T | undefined =>
   righe.length === 1 ? righe[0] : righe.find((r) => percorsoDelSito(r.seller_id, r.nome_attivita)?.endsWith(`/${pezzo.toLowerCase()}`));
-const haPagine = (s: BozzaSitoOrdine | null | undefined): s is BozzaSitoOrdine => !!s && Array.isArray(s.pagine) && s.pagine.length > 0;
+// Ottavo collaudo (A2): «online» ha una definizione sola, la stessa del preventivo e del riquadro (`haLePagine`).
+const haPagine = (s: BozzaSitoOrdine | null | undefined): s is BozzaSitoOrdine => haLePagine(s);
 
 /** Il sito nato con l'ordine di SDG: pronto, con le pagine, e col sito fra i servizi scelti. */
 async function sitoDellOrdine(admin: ReturnType<typeof getAdminSupabase>, da: string, a: string, pezzo: string): Promise<RigaOrdine | null> {
@@ -174,7 +176,7 @@ export async function leggiSitoPerDominio(host: string): Promise<SitoDelCliente>
       .limit(2);
     if (ordini.error || ordini.data?.length !== 1) return { stato: 'nessuno' };
     const o = ordini.data[0] as unknown as RigaOrdine;
-    if (!o.sito || !Array.isArray(o.sito.pagine) || o.sito.pagine.length === 0) return { stato: 'nessuno' };
+    if (!haPagine(o.sito)) return { stato: 'nessuno' };
     if (!servizioScelto(leggiServiziScelti(o.dati_attivita?.servizi, null).servizi, 'sito_web')) return { stato: 'nessuno' };
     return await sitoDalProfilo(admin, o, o.sito, '', h);
   } catch (e) {

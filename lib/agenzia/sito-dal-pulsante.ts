@@ -15,6 +15,7 @@ import { ATTESA_MASSIMA_PEZZO_MS } from './pezzi-dell-ordine';
 import { COMPITO_SITO, SCHEMA_SITO, datiPerIlSito, sitoDallaRisposta, taglia, type BozzaSitoOrdine } from './sito-dell-ordine-ad';
 import { STANDARD } from './sito-finito/standard';
 import { percorsoDelSito } from './sito-finito/indirizzo';
+import { haLePagine } from './sito-del-pulsante-conta';
 import { datiPubbliciDiUnNegozio } from './bozze-in-attesa';
 import { FRASI, MOTIVI, OGGI_FINITO, fraseTettoMese, fraseTettoNegozio, motivoPerIlNegozio, type StatoDellaRichiesta, type StatoPerIlNegozio } from './sito-dal-pulsante-pagina';
 
@@ -217,10 +218,12 @@ export async function aggiornaIlSitoDelPulsante(admin: SupabaseClient, riga: Rig
       // Settimo collaudo (A-m1): il codice della corsa (`dati.lavoro_id`) è solo nostro. Se l'AD lo copia nel sito, il
       // sito si scarta e la pressione torna al negozio, come per ogni sito che non regge i controlli. Toglierlo e
       // pubblicare il resto lascerebbe online una frase monca («Codice della richiesta: .»), che nessuno rilegge prima.
-      const conIlCodice = esito.ok && JSON.stringify(esito.sito).toLowerCase().includes(lavoro.toLowerCase());
+      // Ottavo collaudo (A3, A4, B m-3): si guardano solo i testi che /sito mostra, e il codice scritto in qualunque modo
+      // (`contieneIlCodiceDellaCorsa`). Il motivo è suo: non dà la colpa ai dati della vetrina.
+      const conIlCodice = esito.ok && contieneIlCodiceDellaCorsa(esito.sito, lavoro);
       if (conIlCodice) {
         logger.warn('[sito-dal-pulsante] il sito dell’AD contiene il codice della corsa: non va online', { sellerId: riga.seller_id, lavoro });
-        senzaSito = MOTIVI.nonAmmesso;
+        senzaSito = MOTIVI.codiceInterno;
       } else if (esito.ok) {
         // Solo un sito che regge i controlli prende il posto di quello online, col suo nome (che fa l'indirizzo).
         const cambio: Partial<RigaSitoDalPulsante> = { sito: esito.sito, nome_attivita: nomeNuovo, nome_richiesto: null, sito_stato: 'pronto', sito_errore: null, sito_il: new Date(adesso).toISOString() };
@@ -278,6 +281,37 @@ async function rigaAggiornata(admin: SupabaseClient, sellerId: string, adesso: n
   return { spenta: false, riga: await aggiornaIlSitoDelPulsante(admin, riga, adesso) };
 }
 
+/** I campi del sito che /sito non mostra a nessuno: le note per il team, le cose da chiedere al negozio, le fonti. */
+const SOLO_PER_IL_TEAM = new Set(['note', 'daConfermare', 'fonti']);
+
+/** Il testo ridotto alle sole cifre esadecimali: spazi, trattini di ogni tipo e caratteri invisibili non contano. */
+const soloCifre = (t: string) => t.toLowerCase().replace(/[^0-9a-f]/g, '');
+
+/**
+ * Ottavo collaudo (A3, A4) — IL CODICE DELLA CORSA NEI TESTI CHE /sito MOSTRA.
+ *
+ * Prima si cercava il codice in tutto il sito, scritto con i trattini. Due difetti:
+ *  · il codice solo nelle note per il team, che /sito non mostra, faceva scartare un sito buono, e il negozio perdeva
+ *    uno dei suoi 3 tentativi del giorno;
+ *  · il codice senza trattini, con gli spazi, col trattino che non va a capo (U+2011) o con uno spazio invisibile
+ *    passava, e andava online.
+ * Adesso si guardano tutti i testi del sito tranne i campi solo per il team, ridotti alle sole cifre esadecimali e
+ * messi in fila. Il codice si cerca ridotto allo stesso modo (32 cifre). Un testo normale non le contiene per caso:
+ * il codice è casuale, e 32 cifre esadecimali giuste di fila hanno una probabilità su 16^32.
+ */
+export function contieneIlCodiceDellaCorsa(sito: BozzaSitoOrdine, codice: string): boolean {
+  const cercato = soloCifre(codice);
+  if (cercato.length < 32) return false;
+  const testi: string[] = [];
+  const raccogli = (v: unknown) => {
+    if (typeof v === 'string') testi.push(v);
+    else if (Array.isArray(v)) v.forEach(raccogli);
+    else if (v && typeof v === 'object') Object.values(v).forEach(raccogli);
+  };
+  for (const [campo, valore] of Object.entries(sito ?? {})) if (!SOLO_PER_IL_TEAM.has(campo)) raccogli(valore);
+  return soloCifre(testi.join(' ')).includes(cercato);
+}
+
 function contoDalDatabase(v: unknown): Conto | null {
   const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
   const n = (k: string) => (typeof o?.[k] === 'number' && Number.isFinite(o[k]) ? (o[k] as number) : null);
@@ -288,7 +322,8 @@ function contoDalDatabase(v: unknown): Conto | null {
 }
 
 function statoDallaRiga(sellerId: string, riga: RigaSitoDalPulsante | null, abbonato: boolean, conto: Conto | null): StatoPerIlNegozio {
-  const online = !!riga?.sito && Array.isArray(riga.sito.pagine) && riga.sito.pagine.length > 0;
+  // Ottavo collaudo (A2): la stessa definizione di «online» del preventivo e di /sito (`haLePagine`).
+  const online = !!riga && haLePagine(riga.sito);
   const percorso = online && riga ? percorsoDelSito(sellerId, riga.nome_attivita) : null;
   return {
     acceso: true,
@@ -410,7 +445,14 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
     const esito = (presa.data as { esito?: unknown } | null)?.esito;
     const conto = contoDalDatabase(presa.data);
     if (esito === 'in_corso') {
-      return { esito: 'gia_in_corso', stato: statoDallaRiga(sellerId, letta.riga ? { ...letta.riga, sito_stato: 'in_corso' } : null, abbonato, conto) };
+      // Ottavo collaudo (A5): due pressioni nello stesso istante sulla prima corsa del negozio. Questa ha letto la riga
+      // prima che l'altra la scrivesse, quindi non ne ha una, ma il database dice «in corso». La risposta entra nella
+      // memoria del riquadro: deve dire «in preparazione», mai «nessuna corsa». La riga mancante si fa come la
+      // scriverebbe la 999zt: nessun sito online, la corsa col nome del negozio.
+      const inCorsoOra: RigaSitoDalPulsante = letta.riga
+        ? { ...letta.riga, sito_stato: 'in_corso' }
+        : { seller_id: sellerId, nome_attivita: nome, nome_richiesto: nome, fascia, sito: null, sito_stato: 'in_corso', lavoro_sito: null, sito_errore: null, sito_il: null, aggiornato_il: new Date(adesso).toISOString() };
+      return { esito: 'gia_in_corso', stato: statoDallaRiga(sellerId, inCorsoOra, abbonato, conto) };
     }
     // Le volte vere, non il tetto (quinto collaudo): chi torna alla versione gratis con 15 siti nel mese legge 15.
     if (esito === 'tetto_mese') return { esito: 'tetto_mese', messaggio: MESSAGGI.tettoMese(conto?.usati ?? conto?.tetto ?? (abbonato ? 20 : 10), conto?.tetto ?? (abbonato ? 20 : 10), abbonato) };

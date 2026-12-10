@@ -9,7 +9,7 @@ import { MOTIVI } from '@/lib/agenzia/sito-dal-pulsante-pagina';
  * Dal sesto giro ogni pressione porta all'AD il codice della sua corsa (`dati.lavoro_id`), perché il flusso 90 non la
  * serva dalla sua memoria. Il compito dice all'AD di non scriverlo nel sito; se lo scrive lo stesso, il sito andava
  * online col codice dentro, senza anteprima. Adesso un sito che contiene il codice si scarta: la corsa si chiude senza
- * sito, col motivo dei controlli, e la pressione torna al negozio. Rossa su bf56f3f.
+ * sito, col motivo del codice interno (ottavo collaudo, B m-3), e la pressione torna al negozio. Rossa su bf56f3f.
  */
 const stato = vi.hoisted(() => ({
   db: null as unknown as DbFinto,
@@ -70,7 +70,7 @@ describe('settimo collaudo (A-m1): il codice della corsa nel sito', () => {
   it.each([
     ['scritto così com’è', (l: string) => l],
     ['scritto in maiuscolo', (l: string) => l.toUpperCase()],
-  ])('l’AD scrive il codice nel sito (%s): il sito NON va online, la corsa si chiude col motivo dei controlli', async (_c, come) => {
+  ])('l’AD scrive il codice nel sito (%s): il sito NON va online, la corsa si chiude col motivo del codice interno', async (_c, come) => {
     expect((await generaIlSito(NEGOZIO)).esito).toBe('partito');
     const lavoro = String(stato.corpi[0].lavoro);
     expect(lavoro, 'controprova: il codice della corsa è quello fisso').toBe(CODICE);
@@ -80,7 +80,8 @@ describe('settimo collaudo (A-m1): il codice della corsa nel sito', () => {
     expect(JSON.stringify(riga().sito ?? null).toLowerCase(), 'il sito online contiene il codice della corsa').not.toContain(lavoro.toLowerCase());
     expect(riga().sito_stato).toBe('errore');
     expect(s?.online).toBe(false);
-    expect(s?.motivo).toBe(MOTIVI.nonAmmesso);
+    // Ottavo collaudo (B m-3): il motivo è suo, non quello dei prezzi e dei telefoni.
+    expect(s?.motivo).toBe(MOTIVI.codiceInterno);
     expect(stato.chiamate.some((c) => c.nome === 'sito_dal_pulsante_senza_sito'), 'la pressione torna al negozio (corsa chiusa senza sito)').toBe(true);
   });
 

@@ -155,7 +155,9 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
     onSuccess: (r) => {
       if (r.nascondi) qc.setQueryData<Lettura>(CHIAVE_SITO_GENERATO, { stato: NASCOSTO, errore: null });
       // Settimo collaudo (M2): lo stato della pressione vale finché non arriva una lettura buona dopo di lei.
-      else if (r.ok && r.stato) qc.setQueryData<Lettura>(CHIAVE_SITO_GENERATO, { stato: r.stato, errore: null });
+      // Ottavo collaudo (A5): mai «nessuna corsa» dopo una pressione riuscita. Se il server lo dicesse, la memoria resta
+      // com'è e decide la rilettura qui sotto (`onSettled`).
+      else if (r.ok && r.stato && r.stato.stato !== 'nessuno') qc.setQueryData<Lettura>(CHIAVE_SITO_GENERATO, { stato: r.stato, errore: null });
       setAvviso(r.ok || r.nascondi || !r.messaggio ? null : { testo: r.messaggio, firma: premutoSu.current });
       if (!r.ok && !r.nascondi) setTentativo({ testo: fraseDelTentativo(Date.now()), firma: premutoSu.current });
     },

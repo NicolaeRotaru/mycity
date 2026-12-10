@@ -59,6 +59,10 @@ export const MOTIVI = {
   // Lo stesso motivo vale per una risposta senza la forma giusta: «non ha passato i nostri controlli» è vero in
   // tutti e due i casi, l'esempio dice cosa guardiamo.
   nonAmmesso: `Il sito nuovo non ha passato i nostri controlli e non l’abbiamo messo online: un prezzo, un telefono, un orario o il nome di una persona non li pubblichiamo mai in automatico. ${NON_CONTATO}`,
+  // Ottavo collaudo (B m-3): il sito scartato perché l'AD ci ha copiato il codice interno della richiesta. Con la frase
+  // di `nonAmmesso` il negozio leggeva «un prezzo, un telefono, un orario… non li pubblichiamo» e poteva togliere dati
+  // buoni dalla vetrina. Il motivo è nostro: la frase lo dice, e dice che i suoi dati vanno bene.
+  codiceInterno: `Il sito nuovo conteneva un nostro codice interno, che online non deve andare, e non l’abbiamo pubblicato. Non dipende dai dati della tua vetrina. ${NON_CONTATO}`,
   nonFinito: `Il sito nuovo non è arrivato. ${NON_CONTATO}`,
   fuoriTempo: `Il sito nuovo non è arrivato in tempo. ${NON_CONTATO}`,
 } as const;
@@ -221,6 +225,8 @@ export const GIA_A_POSTO = {
   inCorso: 'Il sito nuovo è in preparazione: lo vedi nel riquadro qui sopra.',
   rifallo: 'Se vuoi rifarlo, lo fai dal riquadro qui sopra.',
   delPulsante: 'È il sito che hai generato con il pulsante «Genera il mio sito».',
+  // Ottavo collaudo (B m-2): nel link pubblico il riquadro del pulsante non c'è. Si rifà dalla pagina del pannello.
+  dalPannello: 'Se vuoi rifarlo, lo rifai dalla pagina «Sito web» del tuo pannello MyCity.',
 } as const;
 
 /** Settimo collaudo (B-m-b): la sessione scaduta porta a rientrare, e dopo l'accesso si torna alla stessa pagina. */

@@ -1,5 +1,6 @@
 import { ABBONAMENTI, FASCE, FOTO_LOCALE_CONSIGLIATE, PRODOTTI_PER_IL_PREMIUM, type Abbonamento, type DatiAttivita, type ServizioAgenzia } from './preventivo';
 import { datoDi, prodottiTipici, senzaPrezzo, sitoUfficialeDi, vociSenzaPrezzo, type SchedaCliente } from './scheda-cliente';
+import { eUnIndirizzoDeiNostriSiti } from './sito-del-pulsante-conta';
 import { LIVELLO_SOCIAL_IN_PAROLE, livelloSocial, votoDi, type AnalisiAziendale, type AnalisiCanali, type RisultatoSito } from './analisi';
 import type { TipoAttivita } from './tipi-attivita';
 
@@ -292,11 +293,15 @@ export function offertaSuMisura(d: DatiPerLOfferta): OffertaSuMisura {
   /* ─────────── SITO WEB ─────────── */
   // 25/11/2026 sera — Un sito noto conta come sito, anche senza la misura di Google: scritto nella vetrina (o dal
   // modulo 12, che lo scrive lì), misurato da Google, o trovato dal flusso 16 (`campi.sito_ufficiale`). Mai «non hai un sito».
-  const haSitoSuo = pieno(dati.socials, 'website') || !!sito || !!sitoUfficialeDi(scheda) || d.sitoTrovato === true;
+  // Ottavo collaudo (M-B): il sito trovato dal flusso 16 che è uno dei nostri (/sito/…) non è il sito suo.
+  const ufficiale = sitoUfficialeDi(scheda);
+  const haSitoSuo = pieno(dati.socials, 'website') || !!sito || (!!ufficiale && !eUnIndirizzoDeiNostriSiti(ufficiale)) || d.sitoTrovato === true;
   // Settimo collaudo — Il sito del pulsante conta come sito. Ma le frasi del «sito che ha già», qui sotto, sono scritte
   // per un sito fatto da altri e misurato da Google: «rifacciamo il tuo sito», «sembra fatto in casa», i voti di Google,
   // e un consiglio di salire al Business «perché lo rifacciamo». Per un sito scritto da noi, senza misura, sarebbero
-  // false. Col solo sito del pulsante l'offerta non propone niente sul sito: il negozio lo rifà dal pulsante.
+  // false. Ottavo collaudo (A8): col solo sito del pulsante l'offerta non propone niente sul sito, nemmeno il pulsante
+  // «Prenota» qui sotto. Il negozio lo rifà dal pulsante, e il sito del pulsante non lo scrive nessuno di noi a mano.
+  // (`socials` arriva già senza il nostro indirizzo: lo toglie leggiPreventivo.)
   const haSito = haSitoSuo || d.sitoDelPulsante === true;
   const indirizzo = datoDi(scheda, 'indirizzo');
   const orariGrezzi = datoDi(scheda, 'orari');
@@ -333,7 +338,10 @@ export function offertaSuMisura(d: DatiPerLOfferta): OffertaSuMisura {
       });
     }
   }
-  if (prenota && tipo !== 'negozio') {
+  // Ottavo collaudo (A8): «Il pulsante «Prenota» sul sito» vale per il sito suo (lo colleghiamo) e per il sito nuovo
+  // dell'abbonamento (lo scriviamo noi). Non per il solo sito del pulsante: lo scrive l'AD dai dati della vetrina, senza
+  // la scheda dove sta il link per prenotare, e nessuno ci aggiunge il pulsante dopo.
+  if (prenota && tipo !== 'negozio' && (haSitoSuo || !haSito)) {
     aggiungi({
       id: 'sito-prenota',
       servizio: 'sito_web',

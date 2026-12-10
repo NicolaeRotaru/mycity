@@ -21,6 +21,7 @@ import {
   type Voto,
 } from '@/lib/agenzia/analisi';
 import { haCanali } from '@/lib/agenzia/canali';
+import { eUnIndirizzoDeiNostriSiti, sitoScrittoSuo } from '@/lib/agenzia/sito-del-pulsante-conta';
 import { CHIAVE_ANALISI, CHIAVE_CANALI, CHIAVE_PAGELLA, analizzaIlSito, leggiAnalisiDelNegozio, leggiCanali, leggiPagella } from '@/components/seller/preventivo-agenzia';
 import type { Pagella } from '@/lib/agenzia/pagella';
 
@@ -75,6 +76,19 @@ function Elenco({ titolo, voci }: { titolo: string; voci: string[] }) {
   );
 }
 
+/**
+ * Ottavo collaudo (M-A) — Le frasi del blocco «Il tuo sito» quando un sito suo da analizzare non c'è. Col solo sito del
+ * pulsante la stessa schermata diceva in alto «qui non lo misuriamo» e qui sotto «Se hai un sito, scrivi l'indirizzo in
+ * «I tuoi canali»… Se non ce l'hai, guarda il servizio «Sito web»». Il negozio scriveva lì l'indirizzo del sito del
+ * pulsante, e l'offerta lo trattava come un sito fatto da altri. Adesso il blocco sa del sito del pulsante, e non
+ * invita mai a scrivere il nostro indirizzo.
+ */
+export const FRASI_DEL_TUO_SITO = {
+  nostroScritto: 'L’indirizzo che hai scritto in «I tuoi canali» è un sito fatto da MyCity: qui non lo misuriamo. Se hai anche un sito tuo fatto da altri, scrivi quello e lo analizziamo.',
+  delPulsante: 'Il sito che hai generato col pulsante non lo misuriamo qui. Se hai anche un sito tuo fatto da altri, scrivi il suo indirizzo in «I tuoi canali» e lo analizziamo.',
+  nessuno: 'Se hai un sito, scrivi l’indirizzo in «I tuoi canali» e lo analizziamo. Se non ce l’hai, guarda il servizio «Sito web».',
+} as const;
+
 /** `sitoDelPulsante`: il negozio ha online il sito del pulsante «Genera il mio sito» (dal preventivo, settimo collaudo). */
 export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, letturaFallita = false, sitoDelPulsante = false }: { scheda?: SchedaCliente | null; fascia?: Abbonamento | null; haPagato?: boolean | null; letturaFallita?: boolean; sitoDelPulsante?: boolean }) {
   const qc = useQueryClient();
@@ -85,8 +99,13 @@ export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, le
   // nessun blocco che uno davanti a chi è in demo. Se la lettura non riesce lo si dice, senza parlare di pagella.
   const { data: pagella, isError: pagellaNonLetta } = useQuery({ queryKey: CHIAVE_PAGELLA, queryFn: leggiPagella });
   const attivita = analisiDellAttivita(scheda);
-  const sito = analisi?.sito ?? null;
-  const haSito = Boolean((canali?.website ?? '').trim());
+  // Ottavo collaudo (M-B): l'indirizzo di un sito fatto da noi scritto in «I tuoi canali» non è il sito suo. Non si
+  // analizza con Google, e una misura fatta prima di questa regola non si mostra come misura del suo sito.
+  const scritto = canali?.website ?? '';
+  const nostroScritto = eUnIndirizzoDeiNostriSiti(scritto);
+  const misurato = analisi?.sito ?? null;
+  const sito = misurato && !eUnIndirizzoDeiNostriSiti(misurato.url) ? misurato : null;
+  const haSito = sitoScrittoSuo(scritto);
   const sitoGiaFattoOggi = Boolean(sito && !sitoDaRifare(sito.fatta_il, new Date()));
 
   const analizza = useMutation({
@@ -183,7 +202,11 @@ export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, le
           <NonAncora>
             {haSito
               ? 'Il tuo sito non l’abbiamo ancora analizzato: premi il pulsante e Google lo legge in meno di un minuto.'
-              : 'Se hai un sito, scrivi l’indirizzo in «I tuoi canali» e lo analizziamo. Se non ce l’hai, guarda il servizio «Sito web».'}
+              : nostroScritto
+                ? FRASI_DEL_TUO_SITO.nostroScritto
+                : sitoDelPulsante
+                  ? FRASI_DEL_TUO_SITO.delPulsante
+                  : FRASI_DEL_TUO_SITO.nessuno}
           </NonAncora>
         )}
         {haSito && (

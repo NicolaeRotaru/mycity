@@ -1,0 +1,14 @@
+[
+  { "caso": "senza sito", "sito": null, "online": false },
+  { "caso": "senza pagine", "sito": { "fascia": "business" }, "online": false },
+  { "caso": "pagine è un oggetto", "sito": { "pagine": { "0": { "titolo": "Home", "percorso": "/" } } }, "online": false },
+  { "caso": "pagine è un testo", "sito": { "pagine": "Home" }, "online": false },
+  { "caso": "pagine è un numero", "sito": { "pagine": 5 }, "online": false },
+  { "caso": "elenco vuoto", "sito": { "pagine": [] }, "online": false },
+  { "caso": "elenco con null", "sito": { "pagine": [null] }, "online": false },
+  { "caso": "prima pagina è un testo", "sito": { "pagine": ["Home"] }, "online": false },
+  { "caso": "prima pagina senza percorso", "sito": { "pagine": [{ "titolo": "Home" }] }, "online": false },
+  { "caso": "percorso null", "sito": { "pagine": [{ "titolo": "Home", "percorso": null }] }, "online": false },
+  { "caso": "una pagina col percorso", "sito": { "pagine": [{ "titolo": "Home", "percorso": "/" }] }, "online": true },
+  { "caso": "tre pagine", "sito": { "pagine": [{ "titolo": "Home", "percorso": "/" }, { "titolo": "Menu", "percorso": "/menu" }, { "titolo": "Dove", "percorso": "/dove" }] }, "online": true }
+]

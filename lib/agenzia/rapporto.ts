@@ -272,8 +272,9 @@ export function assaggio(
           d.haSito
             ? 'Il tuo sito non l’abbiamo ancora misurato: lo fai qui sotto, in «Il tuo sito».'
             : d.sitoDelPulsante
-              // Settimo collaudo: diceva «Non hai ancora un sito» anche col sito del pulsante online.
-              ? 'Il sito che hai generato col pulsante qui non lo misuriamo: misuriamo il sito scritto in «I tuoi canali».'
+              // Settimo collaudo: diceva «Non hai ancora un sito» anche col sito del pulsante online. Ottavo (M-A): non
+              // rimanda più a «I tuoi canali», dove il negozio scriveva l'indirizzo del sito del pulsante.
+              ? 'Il sito che hai generato col pulsante qui non lo misuriamo: lo abbiamo scritto noi.'
               : 'Non hai ancora un sito: lo misuriamo quando c’è.',
         );
 

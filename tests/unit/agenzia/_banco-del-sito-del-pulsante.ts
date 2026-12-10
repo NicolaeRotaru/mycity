@@ -14,7 +14,8 @@ export const ID = '0de1905e-7000-4000-8000-0000000000bb';
 export const SITO = { origine: 'ad', fascia: 'business', sottotitolo: 'Il forno', pagine: [{ titolo: 'Home', percorso: '/', sezioni: [] }], daConfermare: [], fonti: [], note: [], pubblicata: false };
 export const INDIRIZZO = 'https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e';
 
-export type Negozio = { sitoDelPulsante?: boolean; abbonato?: boolean; website?: string };
+/** `misurato` (ottavo collaudo, dal collaudo 7-B): il sito scritto in «I tuoi canali» è stato misurato da Google. */
+export type Negozio = { sitoDelPulsante?: boolean; abbonato?: boolean; website?: string; misurato?: boolean };
 
 export function dbDelNegozio(n: Negozio): DbFinto {
   const db = nuovoDb();
@@ -29,7 +30,9 @@ export function dbDelNegozio(n: Negozio): DbFinto {
     ? [{ seller_id: ID, fascia: 'business', stato: 'active', rinnovo_il: '2027-01-10', creato_il: '2026-12-01T10:00:00Z', origine: 'stripe' }]
     : [];
   db.tabelle.schede_clienti = [];
-  db.tabelle.analisi_negozi = [];
+  db.tabelle.analisi_negozi = n.misurato
+    ? [{ id_attivita: ID, sito: { url: n.website, fonte: 'Google PageSpeed Insights', velocita: 38, seo: 70, accessibilita: 80, secondiPerVedere: 6.2, daSistemare: [], fatta_il: '2026-12-08T10:00:00Z' }, canali: null }]
+    : [];
   db.tabelle.siti_dal_pulsante = n.sitoDelPulsante
     ? [{ seller_id: ID, nome_attivita: 'Forno di Prova', fascia: 'business', sito: SITO, sito_stato: 'pronto' }]
     : [];

@@ -8,6 +8,7 @@ import {
   sitoDaRifare,
   type RisultatoSito,
 } from './analisi';
+import { eUnIndirizzoDeiNostriSiti } from './sito-del-pulsante-conta';
 
 /**
  * L'ANALISI DEL SITO CON GOOGLE PAGESPEED, IN UN POSTO SOLO — 25/11/2026.
@@ -24,7 +25,7 @@ export const ATTESA_PAGESPEED_MS = 55_000;
 
 export type EsitoSito =
   | { ok: true; sito: RisultatoSito; giaFattaOggi: boolean }
-  | { ok: false; motivo: 'gia-tentato-oggi' | 'google-male' | 'google-lento' | 'nessun-risultato' | 'guasto' };
+  | { ok: false; motivo: 'gia-tentato-oggi' | 'google-male' | 'google-lento' | 'nessun-risultato' | 'guasto' | 'sito-nostro' };
 
 export async function analizzaSitoConGoogle(
   admin: SupabaseClient,
@@ -32,6 +33,10 @@ export async function analizzaSitoConGoogle(
   sito: string,
   opzioni: { adesso?: Date; fetchFn?: typeof fetch } = {},
 ): Promise<EsitoSito> {
+  // 10/12/2026 (ottavo collaudo, M-B) — Un sito fatto da noi (/sito/…) non si misura per il negozio: i voti di Google
+  // servirebbero solo a vendergli il rifacimento di un sito che abbiamo scritto noi. Si risponde prima di leggere o
+  // scrivere qualunque cosa, quindi il tentativo del giorno resta.
+  if (eUnIndirizzoDeiNostriSiti(sito)) return { ok: false, motivo: 'sito-nostro' };
   const adesso = opzioni.adesso ?? new Date();
   const fetchFn = opzioni.fetchFn ?? fetch;
 
