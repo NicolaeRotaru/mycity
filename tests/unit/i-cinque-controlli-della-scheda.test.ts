@@ -128,19 +128,32 @@ describe('② un allergene evidente che manca fra quelli scritti dal negozio', (
     expect(provolone('Provolone con pezzi di noci.')).toEqual(['noci']);
   });
 
-  it('il taglio del consiglio si ferma alla virgola e prima di «con» o «fatti»: gli ingredienti dopo contano', () => {
+  it('il taglio del consiglio arriva al punto, ma si ferma dove comincia la ricetta: «fatti», «ripieno», «contiene», «ingredienti»', () => {
     const allergeni = (name: string, description: string, dichiarati: string) =>
       controllaNelNegozio({
         prodotto: { id: 'p', name, description, category_id: 'cat-dolci', attributes: { allergeni: dichiarati } },
         alimento: true,
       }).map((p) => p.trovato);
-    expect(allergeni('Biscotti friabili', 'Biscotti friabili, ideali per la colazione, fatti con farina, nocciole e burro.', 'glutine, latte')).toEqual(['nocciole']);
-    expect(allergeni('Granola', 'Croccante, perfetta con lo yogurt, con avena, nocciole e miele.', 'glutine')).toEqual(['nocciole']);
-    expect(allergeni('Granola', 'Croccante e perfetta con lo yogurt con nocciole tostate.', 'glutine')).toEqual(['nocciole']);
-    expect(allergeni('Biscotti friabili', 'Ideali per la colazione, nocciole e burro nell\'impasto.', 'glutine, latte')).toEqual(['nocciole']);
-    // Il consiglio, da solo, resta un consiglio.
+    // Una prova per ogni parola che ferma il taglio.
+    expect(allergeni('Biscotti friabili', 'Biscotti friabili, ideali per la colazione fatti con farina e nocciole.', 'glutine, latte')).toEqual(['nocciole']);
+    expect(allergeni('Cornetto', 'Ottimo a colazione ripieno di crema alle nocciole.', 'glutine, latte, uova')).toEqual(['nocciole']);
+    expect(allergeni('Granola', 'Perfetta con lo yogurt e contiene nocciole tostate.', 'glutine')).toEqual(['nocciole']);
+    expect(allergeni('Biscotti', 'Ideali per la merenda con ingredienti genuini come farina e nocciole.', 'glutine')).toEqual(['nocciole']);
+  });
+
+  it('gli abbinamenti scritti con le virgole o con «con» restano un consiglio (collaudo del 10/12)', () => {
+    const allergeni = (name: string, description: string, dichiarati: string) =>
+      controllaNelNegozio({
+        prodotto: { id: 'p', name, description, category_id: 'cat-dolci', attributes: { allergeni: dichiarati } },
+        alimento: true,
+      }).map((p) => p.trovato);
+    expect(allergeni('Malvasia secca', 'Vino bianco aromatico, ideale con piatti a base di pesce.', 'solfiti')).toEqual([]);
+    expect(allergeni('Ortrugo', 'Ottimo con antipasti, piatti a base di pesce e crostacei.', 'solfiti')).toEqual([]);
+    expect(allergeni('Coppa piacentina', 'Perfetta per un tagliere con pane e vino.', 'nessuno')).toEqual([]);
+    expect(allergeni('Pecorino stagionato', 'Ottimo con miele, pere e noci.', 'latte')).toEqual([]);
+    expect(allergeni('Confettura di fichi', 'Ottima con formaggi e salumi, anche col pane.', 'nessuno')).toEqual([]);
     expect(allergeni('Miele di acacia', 'Miele chiaro da abbinare con i formaggi stagionati.', 'nessuno')).toEqual([]);
-    expect(allergeni('Miele di acacia', 'Ottimo con pane e burro a colazione.', 'nessuno')).toEqual([]);
+    expect(allergeni('Miele di castagno', 'Si abbina a formaggi, pane e noci.', 'nessuno')).toEqual([]);
   });
 
   it('i vini col nome del vitigno o della zona portano i solfiti; la grappa no; il vitello tonnato porta il pesce', () => {
@@ -238,6 +251,9 @@ describe('④ un prezzo fuori scala nel negozio', () => {
       "gli altri prodotti della stessa categoria del negozio costano intorno a 30,00 €: forse manca una virgola, o ce n'è una di troppo",
     );
     expect(portacandele(0.9)).toHaveLength(1);
+    // Il confine è trenta volte esatte: 900 € su una mediana di 30 € scatta, 899 € no; 1,00 € scatta, 1,01 € no.
+    expect(portacandele(900)).toHaveLength(1);
+    expect(portacandele(1)).toHaveLength(1);
     expect(portacandele(899)).toEqual([]);
     expect(portacandele(1.01)).toEqual([]);
     // Un robot da cucina fra mestoli e padelle non è un errore: nove volte, non trenta.
