@@ -139,6 +139,8 @@ describe('② un allergene evidente che manca fra quelli scritti dal negozio', (
     expect(allergeni('Cornetto', 'Ottimo a colazione ripieno di crema alle nocciole.', 'glutine, latte, uova')).toEqual(['nocciole']);
     expect(allergeni('Granola', 'Perfetta con lo yogurt e contiene nocciole tostate.', 'glutine')).toEqual(['nocciole']);
     expect(allergeni('Biscotti', 'Ideali per la merenda con ingredienti genuini come farina e nocciole.', 'glutine')).toEqual(['nocciole']);
+    // Anche i consigli del secondo gruppo («da gustare», «si abbina») si fermano davanti alla ricetta.
+    expect(allergeni('Biscotti', 'Da gustare a colazione fatti con farina e nocciole.', 'glutine')).toEqual(['nocciole']);
   });
 
   it('gli abbinamenti scritti con le virgole o con «con» restano un consiglio (collaudo del 10/12)', () => {
