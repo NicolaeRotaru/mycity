@@ -549,6 +549,11 @@ function mediana(valori: number[]): number {
  * 10/12: a cinque volte, un prodotto onesto su quattro diventava una domanda).
  */
 export const PREZZO_FUORI_SCALA = 10;
+/**
+ * Senza tre prodotti con la stessa parola di testa, il prezzo si confronta con tutta la categoria, ma solo per i salti
+ * grandi: «850» al posto di 8,50. Misurato dal collaudo del 10/12 su 488 prodotti onesti: nessun falso allarme a 30 volte.
+ */
+export const PREZZO_FUORI_SCALA_NELLA_CATEGORIA = 30;
 /** Sotto questi prodotti simili il confronto non dice niente. */
 export const PRODOTTI_SIMILI_MINIMI = 3;
 
@@ -561,9 +566,19 @@ const STATO_DEL_GEMELLO: Readonly<Record<string, string>> = Object.freeze({
   pending_approval: 'in attesa di approvazione',
 });
 
-/** I consigli d'uso non dicono di cosa è fatto il prodotto: «ideale per panini», «perfetto con la piadina». */
-const CONSIGLI_D_USO =
-  /(ideal[ei]|ottim[oaie]|perfett[oaie]|indicat[oaie]|consigliat[oaie]|buonissim[oaie]|squisit[oaie])\s+(per|con|da|su|sul|sulla|sui|sulle|nel|nella|nei|nelle|in|a|al|alla)\b[^.;:!?\n]*|(da (gustare|abbinare|accompagnare|servire|mangiare|spalmare|provare)|si abbina|accompagna|abbinat[oaie]|accompagnat[oaie])\b[^.;:!?\n]*/g;
+/**
+ * I consigli d'uso non dicono di cosa è fatto il prodotto: «ideale per panini», «perfetto con la piadina». Il taglio si
+ * ferma alla virgola e prima di «con», «fatto», «ripieno»: «ideali per la colazione, fatti con farina e nocciole» tiene
+ * le nocciole (collaudo del 10/12).
+ */
+const FINE_DEL_CONSIGLIO = String.raw`(?:(?!\s(?:con|col|fatt[oaie]|ripien[oaie]|a base di|contiene|ingredienti)\b)[^.;:!?\n,])*`;
+const CONSIGLI_D_USO = new RegExp(
+  String.raw`(ideal[ei]|ottim[oaie]|perfett[oaie]|indicat[oaie]|consigliat[oaie]|buonissim[oaie]|squisit[oaie])\s+(per|con|da|su|sul|sulla|sui|sulle|nel|nella|nei|nelle|in|a|al|alla)\b` +
+    FINE_DEL_CONSIGLIO +
+    String.raw`|(da (gustare|abbinare|accompagnare|servire|mangiare|spalmare|provare)|si abbina|accompagna|abbinat[oaie]|accompagnat[oaie])(\s+(a|al|alla|ai|alle|con|col|per|su|sul|sulla))?\b` +
+    FINE_DEL_CONSIGLIO,
+  'g',
+);
 
 const euro = (n: number) => `${n.toFixed(2).replace('.', ',')} €`;
 
@@ -626,31 +641,38 @@ export function controllaNelNegozio(opts: {
   const altri = (opts.altri ?? []).filter((a) => a.id !== prodotto.id);
 
   // ④ Un prezzo fuori scala rispetto ai prodotti simili dello stesso negozio: stessa categoria, stessa unità e stessa
-  // parola di testa. La sola categoria non basta: in «Casalinghi» stanno il mestolo e la pentola (collaudo del 10/12).
+  // parola di testa, a dieci volte. La sola categoria non basta: in «Casalinghi» stanno il mestolo e la pentola. Senza
+  // tre simili, la categoria intera vede solo i salti di trenta volte, cioè la virgola persa (collaudo del 10/12).
   const prezzo = prodotto.price === null || prodotto.price === undefined ? NaN : Number(prodotto.price);
   const radice = radiceDiTesta(nome);
-  if (prodotto.category_id && radice && Number.isFinite(prezzo) && prezzo > 0) {
-    const simili = altri
-      .filter(
-        (a) =>
-          a.category_id === prodotto.category_id &&
-          (a.unit ?? 'pezzo') === (prodotto.unit ?? 'pezzo') &&
-          typeof a.name === 'string' &&
-          radiceDiTesta(a.name) === radice,
-      )
-      .map((a) => Number(a.price))
-      .filter((n) => Number.isFinite(n) && n > 0);
-    if (simili.length >= PRODOTTI_SIMILI_MINIMI) {
-      const mezzo = mediana(simili);
-      if (prezzo >= mezzo * PREZZO_FUORI_SCALA || prezzo <= mezzo / PREZZO_FUORI_SCALA) {
-        problemi.push({
-          campo: 'prezzo',
-          regola: 'prezzo',
-          trovato: euro(prezzo),
-          colpa: 'negozio',
-          dettaglio: `gli altri prodotti simili del negozio costano intorno a ${euro(mezzo)}: forse manca una virgola, o ce n'è una di troppo`,
-        });
-      }
+  if (prodotto.category_id && Number.isFinite(prezzo) && prezzo > 0) {
+    const nellaCategoria = altri.filter(
+      (a) => a.category_id === prodotto.category_id && (a.unit ?? 'pezzo') === (prodotto.unit ?? 'pezzo'),
+    );
+    const prezziDi = (lista: readonly AltroProdottoDelNegozio[]) =>
+      lista.map((a) => Number(a.price)).filter((n) => Number.isFinite(n) && n > 0);
+    /** La mediana dei prezzi, se ce ne sono abbastanza e il prezzo ne sta fuori di `fattore` volte; se no null. */
+    const fuoriScala = (prezzi: number[], fattore: number): number | null => {
+      if (prezzi.length < PRODOTTI_SIMILI_MINIMI) return null;
+      const mezzo = mediana(prezzi);
+      return prezzo >= mezzo * fattore || prezzo <= mezzo / fattore ? mezzo : null;
+    };
+    const simili = radice
+      ? prezziDi(nellaCategoria.filter((a) => typeof a.name === 'string' && radiceDiTesta(a.name) === radice))
+      : [];
+    const mezzoDeiSimili = fuoriScala(simili, PREZZO_FUORI_SCALA);
+    const mezzoDellaCategoria =
+      simili.length >= PRODOTTI_SIMILI_MINIMI ? null : fuoriScala(prezziDi(nellaCategoria), PREZZO_FUORI_SCALA_NELLA_CATEGORIA);
+    const mezzo = mezzoDeiSimili ?? mezzoDellaCategoria;
+    if (mezzo !== null) {
+      const quali = mezzoDeiSimili !== null ? 'gli altri prodotti simili del negozio' : 'gli altri prodotti della stessa categoria del negozio';
+      problemi.push({
+        campo: 'prezzo',
+        regola: 'prezzo',
+        trovato: euro(prezzo),
+        colpa: 'negozio',
+        dettaglio: `${quali} costano intorno a ${euro(mezzo)}: forse manca una virgola, o ce n'è una di troppo`,
+      });
     }
   }
 

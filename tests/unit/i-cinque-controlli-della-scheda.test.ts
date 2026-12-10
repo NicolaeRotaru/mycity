@@ -128,6 +128,21 @@ describe('② un allergene evidente che manca fra quelli scritti dal negozio', (
     expect(provolone('Provolone con pezzi di noci.')).toEqual(['noci']);
   });
 
+  it('il taglio del consiglio si ferma alla virgola e prima di «con» o «fatti»: gli ingredienti dopo contano', () => {
+    const allergeni = (name: string, description: string, dichiarati: string) =>
+      controllaNelNegozio({
+        prodotto: { id: 'p', name, description, category_id: 'cat-dolci', attributes: { allergeni: dichiarati } },
+        alimento: true,
+      }).map((p) => p.trovato);
+    expect(allergeni('Biscotti friabili', 'Biscotti friabili, ideali per la colazione, fatti con farina, nocciole e burro.', 'glutine, latte')).toEqual(['nocciole']);
+    expect(allergeni('Granola', 'Croccante, perfetta con lo yogurt, con avena, nocciole e miele.', 'glutine')).toEqual(['nocciole']);
+    expect(allergeni('Granola', 'Croccante e perfetta con lo yogurt con nocciole tostate.', 'glutine')).toEqual(['nocciole']);
+    expect(allergeni('Biscotti friabili', 'Ideali per la colazione, nocciole e burro nell\'impasto.', 'glutine, latte')).toEqual(['nocciole']);
+    // Il consiglio, da solo, resta un consiglio.
+    expect(allergeni('Miele di acacia', 'Miele chiaro da abbinare con i formaggi stagionati.', 'nessuno')).toEqual([]);
+    expect(allergeni('Miele di acacia', 'Ottimo con pane e burro a colazione.', 'nessuno')).toEqual([]);
+  });
+
   it('i vini col nome del vitigno o della zona portano i solfiti; la grappa no; il vitello tonnato porta il pesce', () => {
     const famiglie = (name: string, allergeni = 'latte') =>
       controllaNelNegozio({ prodotto: { id: 'p', name, category_id: 'c', attributes: { allergeni } }, alimento: true }).map((p) => p.trovato);
@@ -205,6 +220,32 @@ describe('④ un prezzo fuori scala nel negozio', () => {
     expect(controllaNelNegozio({ prodotto: mestolo, alimento: false, altri: casalinghi }).filter((p) => p.regola === 'prezzo')).toEqual([]);
     const pentola = { ...mestolo, name: 'Pentola piccola', price: 4.5 };
     expect(controllaNelNegozio({ prodotto: pentola, alimento: false, altri: casalinghi }).filter((p) => p.regola === 'prezzo')).toHaveLength(1);
+  });
+
+  it('senza tre simili, la categoria intera vede solo i salti di trenta volte: la virgola persa', () => {
+    const casa = [
+      { id: 'a', name: 'Ciotola in ceramica', category_id: 'cat-casa', price: 25, unit: 'pezzo' },
+      { id: 'b', name: 'Vaso di vetro', category_id: 'cat-casa', price: 30, unit: 'pezzo' },
+      { id: 'c', name: 'Cestino in vimini', category_id: 'cat-casa', price: 40, unit: 'pezzo' },
+    ];
+    const portacandele = (price: number) =>
+      controllaNelNegozio({
+        prodotto: { id: 'p', name: 'Portacandele in ottone', category_id: 'cat-casa', price, unit: 'pezzo' },
+        alimento: false,
+        altri: casa,
+      }).filter((p) => p.regola === 'prezzo');
+    expect(portacandele(1250)[0].dettaglio).toBe(
+      "gli altri prodotti della stessa categoria del negozio costano intorno a 30,00 €: forse manca una virgola, o ce n'è una di troppo",
+    );
+    expect(portacandele(0.9)).toHaveLength(1);
+    expect(portacandele(899)).toEqual([]);
+    expect(portacandele(1.01)).toEqual([]);
+    // Un robot da cucina fra mestoli e padelle non è un errore: nove volte, non trenta.
+    expect(portacandele(249)).toEqual([]);
+    // Con tre simili decide il confronto coi simili, non la categoria: taglieri da 100-150 € fra sottobicchieri da pochi euro.
+    const cari = [100, 120, 150].map((price, i) => ({ id: `t${i}`, name: `Tagliere ${i}`, category_id: 'cat-casa', price, unit: 'pezzo' }));
+    const economici = [2, 3, 4, 5, 6].map((price, i) => ({ id: `s${i}`, name: `Sottobicchiere ${i}`, category_id: 'cat-casa', price, unit: 'pezzo' }));
+    expect(prezzo(600, {}, [...cari, ...economici])).toEqual([]);
   });
 
   it('altra unità, altra sottocategoria, meno di tre simili, o il prodotto stesso: niente confronto', () => {
