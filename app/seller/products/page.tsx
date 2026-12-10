@@ -723,7 +723,9 @@ export default function SellerProductsPage() {
         senza toccare la scala dei livelli. La prova
         (tests/unit/il-pulsante-del-copilot-non-copre-salva-modifiche.test.ts)
         rimisura le due scatole dai due sorgenti: se il Copilot cresce o si
-        sposta, diventa rossa.
+        sposta, diventa rossa. 9/12/2026: nell'angolo adesso c'e' «Scrivi
+        all'AD», piu' largo del Copilot, e sul computer la fascia passa da 176
+        a 256 pixel.
       */}
       {bulk && (
         /*
@@ -733,7 +735,7 @@ export default function SellerProductsPage() {
           sotto quella striscia e il tocco non arrivava al pulsante. Ora sotto
           c'e' sempre lo spazio del sistema, in piu' al padding normale.
         */
-        <div className="fixed inset-x-0 bottom-0 z-sticky flex items-center justify-between gap-3 border-t border-cream-300 bg-surface-0 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pl-5 pr-24 shadow-warm-xl sm:pr-44">
+        <div className="fixed inset-x-0 bottom-0 z-sticky flex items-center justify-between gap-3 border-t border-cream-300 bg-surface-0 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pl-5 pr-24 shadow-warm-xl sm:pr-64">
           {/*
             Il contatore si accorcia coi puntini invece di andare a capo: cosi'
             la barra resta alta uguale (la pagina le riserva 96 pixel sotto il

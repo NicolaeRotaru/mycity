@@ -26,6 +26,11 @@ import { join } from 'node:path';
  * «Copilot» disegnata dal browser. Uso un tetto generoso per lettera: sbagliare
  * per eccesso allarga la fascia da lasciare libera, cioe' rende la prova piu'
  * severa, mai piu' permissiva.
+ *
+ * 9/12/2026 — Al posto del Copilot (spento con l'AI dei negozi) nello stesso
+ * angolo c'e' «Scrivi all'AD». La parola e' quasi il doppio di «Copilot», quindi
+ * la fascia libera della barra cresce con lei. Un'entita' HTML (`&apos;`) si
+ * conta come la lettera sola che il browser disegna.
  */
 
 const GUSCIO = join(process.cwd(), 'components/seller/SellerShell.tsx');
@@ -74,7 +79,7 @@ function livello(nome: string): number {
 
 // ── Il pulsante che galleggia, misurato dal guscio ──────────────────────────
 const guscio = readFileSync(GUSCIO, 'utf8');
-const fab = blocco(guscio, 'aria-label="Chiedi al Copilot"', '</Link>');
+const fab = blocco(guscio, 'aria-label="Scrivi all\'AD"', '</Link>');
 const classiFab = classiDi(fab);
 const etichettaFab = fab.match(/<span className="([^"]*)">([^<]+)<\/span>/);
 const iconaFab = fab.match(/size=\{(\d+)\}/);
@@ -85,7 +90,8 @@ function larghezzaCopilot(conParola: boolean): number {
   const icona = iconaFab ? Number(iconaFab[1]) : 0;
   if (!conParola) return orizzontale + icona;
   const corpo = Number(classiFab.match(/text-\[(\d+)px\]/)?.[1] ?? 16);
-  const parola = (etichettaFab?.[2] ?? '').length * corpo * LARGHEZZA_MASSIMA_PER_LETTERA;
+  const lettere = (etichettaFab?.[2] ?? '').replace(/&[a-z]+;|&#\d+;/g, 'x').length;
+  const parola = lettere * corpo * LARGHEZZA_MASSIMA_PER_LETTERA;
   return orizzontale + icona + (misura(classiFab, 'gap') ?? 0) + parola;
 }
 

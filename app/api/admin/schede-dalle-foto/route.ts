@@ -9,12 +9,28 @@ import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante'
 import { messaggioDichiarazioniProtette, type CategoryRow } from '@/lib/products/aiPatch';
 import { findLabelForKey } from '@/lib/category-attributes';
 import { PRODUCT_SNAPSHOT_COLS, type ProductRow } from '@/lib/products/aiSnapshot';
-import { daCompletareDopoLaModifica, erroreDiSalvataggio, messaggioDaCompletare } from '@/lib/products/prontoPerLaVendita';
+import {
+  categoriaAlimentare,
+  daCompletareDopoLaModifica,
+  erroreDiSalvataggio,
+  messaggioDaCompletare,
+} from '@/lib/products/prontoPerLaVendita';
+import {
+  controllaLaScheda,
+  controllaNelNegozio,
+  fraseDelProblema,
+  fraseDelProblemaPerIlNegozio,
+  testiDelProdotto,
+  type AltroProdottoDelNegozio,
+  type ProblemaDellaScheda,
+} from '@/lib/products/controllo-della-scheda';
 import { tracciaDellaModifica } from '@/lib/products/salvataggio-tracciato';
+import { soloSullaRadiceDegliAlimentari } from '@/lib/ordini/recesso-per-categoria';
 import {
   cambiatoDalNegozio,
   caratteristicheDellaProposta,
   DecisioneDiNicola,
+  mancaPerLaVetrina,
   nomeDelNegozio,
   SchedaProposta,
   type BozzaIniziale,
@@ -33,10 +49,13 @@ export const dynamic = 'force-dynamic';
  *  · «scarta»: la scheda passa a «scartata», la bozza del negozio non cambia, e il negozio riceve un avviso;
  *  · «approva»: la scheda passa ad «approvata» e la proposta entra nella bozza del negozio con le stesse regole
  *    delle proposte dell'assistente (`resolveAiPatch`: allergeni e ingredienti fuori, categoria vera, caratteristiche
- *    ammesse). Il prezzo, l'unità e lo stato non si toccano, e nemmeno i campi che il negozio ha cambiato lui dopo
- *    aver mandato le foto (`bozza_iniziale` dice com'era la bozza appena nata): il prodotto resta bozza e lo
- *    pubblica il negozio, che riceve un avviso. Il controllo dei contenuti lo fa Nicola, che legge la scheda prima di approvarla: qui non si chiama il
- *    filtro dell'IA, che è spento (lib/funzioni-al-lancio.ts).
+ *    ammesse). Il prezzo e l'unità non si toccano, e nemmeno i campi che il negozio ha cambiato lui dopo aver
+ *    mandato le foto (`bozza_iniziale` dice com'era la bozza appena nata). Poi, se la scheda è completa per la
+ *    vendita con le regole del modulo (`daCompletareDopoLaModifica`: foto, nome, descrizione, prezzo, categoria,
+ *    campi obbligatori, e per un alimento allergeni e ingredienti, che dichiara solo il negozio), il prodotto va
+ *    in vetrina da solo (Nicola, 9/12/2026 sera: «io approvo tutto e tu glielo metti da solo»). Se manca
+ *    qualcosa resta bozza, e l'avviso al negozio dice cosa manca. Il controllo dei contenuti lo fa Nicola, che
+ *    legge la scheda prima di approvarla: qui non si chiama il filtro dell'IA, che è spento (lib/funzioni-al-lancio.ts).
  *
  * La scheda si prende prima di toccare il prodotto (da «in_attesa» ad «approvata» in una scrittura sola): due clic
  * di fila, o due schede aperte, non applicano la proposta due volte. Se poi la bozza non si aggiorna, la scheda
@@ -88,25 +107,32 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
   const idProdotti = [...new Set(righe.map((r) => r.product_id))];
   const idNegozi = [...new Set(righe.map((r) => r.seller_id))];
 
-  const [prodotti, negozi, categorie] = await Promise.all([
+  const [prodotti, negozi, categorie, delNegozio] = await Promise.all([
     idProdotti.length
-      ? admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id`).in('id', idProdotti)
+      ? admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id, tipo, tolto_dallo_staff_at`).in('id', idProdotti)
       : Promise.resolve({ data: [], error: null }),
     idNegozi.length
       ? admin.from('profiles').select('id, store_name, full_name').in('id', idNegozi)
       : Promise.resolve({ data: [], error: null }),
     admin.from('categories').select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari'),
+    // Gli altri prodotti dei negozi: il controllo guarda prezzi fuori scala e doppioni (10/12).
+    idNegozi.length
+      ? admin.from('products').select(ALTRI_PRODOTTI_COLS).in('seller_id', idNegozi).limit(ALTRI_PRODOTTI_MASSIMI)
+      : Promise.resolve({ data: [], error: null }),
   ]);
-  if (prodotti.error || negozi.error || categorie.error) {
+  if (prodotti.error || negozi.error || categorie.error || delNegozio.error) {
     logger.error('[admin-schede-dalle-foto] dettagli non letti', {
-      message: prodotti.error?.message ?? negozi.error?.message ?? categorie.error?.message,
+      message: prodotti.error?.message ?? negozi.error?.message ?? categorie.error?.message ?? delNegozio.error?.message,
     });
     return ApiErrors.unavailable('Non riesco a leggere le schede adesso. Riprova fra poco.');
   }
-  type Prodotto = ProductRow & { seller_id: string };
+  type Prodotto = ProductRow & { seller_id: string; tipo?: string | null; tolto_dallo_staff_at?: string | null };
   type Negozio = { id: string; store_name: string | null; full_name: string | null };
   const perProdotto = new Map(((prodotti.data ?? []) as Prodotto[]).map((p) => [p.id, p]));
   const perNegozio = new Map(((negozi.data ?? []) as Negozio[]).map((n) => [n.id, n]));
+  const altriDelNegozio = (sellerId: string) =>
+    ((delNegozio.data ?? []) as (AltroProdottoDelNegozio & { seller_id: string })[]).filter((a) => a.seller_id === sellerId);
+  const inVetrina = new Map(await Promise.all(idNegozi.map(async (id) => [id, await negozioVisibile(admin, id)] as const)));
   const tutte = (categorie.data ?? []) as CategoryRow[];
   /** «Alimentari › Dolci», letta come la leggerà l'approvazione: lo slug della principale e il nome della sottocategoria. */
   const categoriaLeggibile = (p: SchedaProposta): string | null => {
@@ -160,12 +186,39 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
             ...esito.rifiutati.map((x) => x.motivo),
           ],
           nienteDaCambiare: Object.keys(esito.update).length === 0,
+          // Cosa manca perché al «sì» il prodotto vada in vetrina da solo: vuoto = ci va.
+          perVendere: [
+            ...daCompletareDopoLaModifica({
+              prima: prodotto as unknown as ProductRow,
+              update: { ...esito.update, status: 'available' },
+              categories: tutte,
+            }).mancanti,
+            ...mancaPerLaVetrina(prodotto as Prodotto),
+            ...sottocategoriaDegliAlimenti(tutte, 'category_id' in esito.update ? esito.update.category_id : prodotto?.category_id),
+          ],
+          ...(() => {
+            const problemi = controlloDelProdotto({
+              attuale: prodotto as unknown as ProductRow,
+              update: esito.update,
+              bozzaIniziale: r.bozza_iniziale,
+              categorie: tutte,
+              altri: altriDelNegozio(r.seller_id),
+            });
+            return {
+              // Cosa ha trovato il controllo della scheda. Se il problema è nel testo dell'AD, l'«Approva» non passa.
+              controllo: problemi.map(fraseDelProblema),
+              controlloFerma: problemi.some((p) => p.colpa === 'ad'),
+            };
+          })(),
         }
       : null;
     return {
       id: r.id,
       productId: r.product_id,
       negozio: nomeDelNegozio(perNegozio.get(r.seller_id)),
+      // Se il negozio è visibile ai clienti (negozio_in_vetrina): un negozio in prova o in verifica vende, ma nessuno
+      // lo vede. `null` = non lo so, e la card non promette niente (collaudo del 9/12 sera).
+      negozioInVetrina: inVetrina.get(r.seller_id) ?? null,
       nomeScritto: prodotto?.name ?? '',
       prezzo: prodotto?.price ?? null,
       unita: prodotto?.unit ?? null,
@@ -187,6 +240,101 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
 });
 
 type RigaScheda = { id: string; product_id: string; seller_id: string; proposta: unknown; bozza_iniziale: BozzaIniziale | null };
+
+/**
+ * Il controllo della scheda (lib/products/controllo-della-scheda.ts) sul prodotto INTERO come andrà davanti ai clienti:
+ * i campi che porta la scheda dell'AD sopra quelli del negozio. Le parole del negozio (il suo nome breve, quello che ha
+ * scritto lui) restano sue: una sua promessa non è colpa dell'AD. Prezzo e pezzi li scrive il negozio.
+ */
+function controlloDelProdotto(opts: {
+  attuale: ProductRow & { tipo?: string | null };
+  update: Record<string, unknown>;
+  bozzaIniziale: BozzaIniziale | null;
+  categorie: CategoryRow[];
+  /** Gli altri prodotti dello stesso negozio, per i prezzi fuori scala e i doppioni. */
+  altri: readonly AltroProdottoDelNegozio[];
+}): ProblemaDellaScheda[] {
+  const { attuale, update } = opts;
+  const finale = { ...attuale, ...update } as ProductRow & { tipo?: string | null } & Record<string, unknown>;
+  const attributiDelNegozio = (attuale.attributes ?? {}) as Record<string, unknown>;
+  const alimento = categoriaAlimentare(opts.categorie, (finale.category_id as string | null | undefined) ?? null);
+  const nelTesto = controllaLaScheda({
+    testi: testiDelProdotto({
+      prodotto: finale,
+      campiDellAd: new Set(Object.keys(update)),
+      attributiPrima: attuale.attributes,
+      etichetta: findLabelForKey,
+    }),
+    scrittoDalNegozio: [
+      opts.bozzaIniziale?.name ?? '',
+      attuale.name ?? '',
+      attuale.description ?? '',
+      ...(Array.isArray(attuale.tags) ? attuale.tags.map(String) : []),
+      ...Object.values(attributiDelNegozio).map(String),
+    ],
+    alimento,
+    prezzo: {
+      valore: attuale.price === null || attuale.price === undefined ? null : Number(attuale.price),
+      dellAd: false,
+      unita: attuale.unit ?? null,
+    },
+    pezzi: { valore: attuale.stock, dellAd: false },
+  });
+  // Il prodotto nel suo negozio (10/12): categoria di cibo, allergeni evidenti, prezzo fuori scala, doppioni. Sono
+  // domande per il negozio: il prodotto resta bozza, l'«Approva» resta acceso.
+  const nelNegozio = controllaNelNegozio({
+    prodotto: { ...finale, id: attuale.id },
+    alimento,
+    altri: opts.altri,
+  });
+  return [...nelTesto, ...nelNegozio];
+}
+
+/** Le colonne degli altri prodotti del negozio che servono al controllo. */
+const ALTRI_PRODOTTI_COLS = 'id, seller_id, name, category_id, price, unit, status';
+/** Un negozio con più prodotti di così è raro: oltre, il confronto guarda i primi. */
+const ALTRI_PRODOTTI_MASSIMI = 5000;
+
+/**
+ * Un alimento sulla sola radice «Alimentari» non dice se è fresco ed escluso dal recesso: la porta unica del
+ * salvataggio non lo mette in vendita (CUC-R04-001), e la vetrina automatica nemmeno (collaudo del 9/12 sera).
+ */
+function sottocategoriaDegliAlimenti(categorie: CategoryRow[], categoryId: unknown): string[] {
+  return soloSullaRadiceDegliAlimentari(categorie, categoryId) ? ['la sottocategoria degli alimenti (non basta «Alimentari»)'] : [];
+}
+
+/**
+ * Perché il prodotto resta bozza, detto al negozio: cosa manca per la vetrina e cosa ha trovato il controllo, tutte e
+ * due le cose. Prima, se mancava qualcosa, le domande del controllo si perdevano: su un alimento dalle foto mancano
+ * quasi sempre gli allergeni, e il dubbio sul prezzo non arrivava mai (collaudo del 10/12). Una frase per cosa trovata,
+ * senza doppioni. Con un vietato non si dice «pubblicala tu», e non si promette una persona che non c'è.
+ */
+function perchéResta(mancano: readonly string[], problemi: ProblemaDellaScheda[]): string {
+  const voci = [...new Set(problemi.map(fraseDelProblemaPerIlNegozio))];
+  const parti: string[] = [];
+  if (mancano.length > 0) parti.push(`Per metterla in vetrina manca: ${mancano.join(', ')}.`);
+  if (voci.length > 0) parti.push(`${mancano.length > 0 ? 'Guarda anche questo' : "Non l'abbiamo messa in vendita da sola"}: ${voci.join('; ')}.`);
+  if (problemi.some((p) => p.regola === 'vietato')) {
+    parti.push("Se pensi che sia un errore, scrivicelo da «Scrivi all'AD».");
+  } else {
+    parti.push(mancano.length > 0 ? 'Completala dal tuo pannello e pubblicala.' : 'Guardala dal tuo pannello: se va bene, pubblicala tu.');
+  }
+  return parti.join(' ');
+}
+
+/**
+ * Il negozio è visibile ai clienti? È la regola pubblica del database (negozio_in_vetrina, migrazioni 709 e 999zm):
+ * dal 24/11 un negozio nuovo nasce in prova, e i suoi prodotti in vendita non li vede nessuno. Se la domanda non
+ * riesce la risposta è `null`, e nessuno promette che i clienti lo vedono (collaudo del 9/12 sera).
+ */
+async function negozioVisibile(admin: ReturnType<typeof getAdminSupabase>, sellerId: string): Promise<boolean | null> {
+  const { data, error } = await admin.rpc('negozio_in_vetrina', { p_id: sellerId });
+  if (error || typeof data !== 'boolean') {
+    if (error) logger.warn('[admin-schede-dalle-foto] vetrina del negozio non letta', { sellerId, message: error.message });
+    return null;
+  }
+  return data;
+}
 
 const nomeCorto = (nome: string | null | undefined) => {
   const pulito = (nome ?? '').trim() || 'il tuo prodotto';
@@ -285,20 +433,28 @@ export const POST = withAdminAuthRateLimit(
       return ApiErrors.invalidRequest('La proposta salvata non è leggibile. Scartala: il negozio riceve l\'avviso e completa la bozza lui.');
     }
 
-    const [{ data: riga, error: erroreProdotto }, { data: categorieLette, error: erroreCategorie }] = await Promise.all([
-      admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id`).eq('id', scheda.product_id).maybeSingle(),
+    const [
+      { data: riga, error: erroreProdotto },
+      { data: categorieLette, error: erroreCategorie },
+      { data: altriLetti, error: erroreAltri },
+    ] = await Promise.all([
+      admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id, tipo`).eq('id', scheda.product_id).maybeSingle(),
       admin.from('categories').select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari').order('name'),
+      admin.from('products').select(ALTRI_PRODOTTI_COLS).eq('seller_id', scheda.seller_id).limit(ALTRI_PRODOTTI_MASSIMI),
     ]);
-    if (erroreProdotto || erroreCategorie) {
+    if (erroreProdotto || erroreCategorie || erroreAltri) {
       await rimettiInAttesa('lettura');
-      logger.error('[admin-schede-dalle-foto] prodotto o categorie non letti', { id, message: erroreProdotto?.message ?? erroreCategorie?.message });
+      logger.error('[admin-schede-dalle-foto] prodotto o categorie non letti', {
+        id,
+        message: erroreProdotto?.message ?? erroreCategorie?.message ?? erroreAltri?.message,
+      });
       return ApiErrors.unavailable('Non riesco a leggere il prodotto adesso. Riprova fra poco.');
     }
     if (!riga || (riga as { seller_id?: string }).seller_id !== scheda.seller_id) {
       await rimettiInAttesa('prodotto-assente');
       return ApiErrors.notFound('Il prodotto del negozio non c\'è più: scarta la scheda.');
     }
-    const attuale = riga as unknown as ProductRow;
+    const attuale = riga as unknown as ProductRow & { tipo?: string | null };
     if (attuale.status !== 'draft') {
       await rimettiInAttesa('non-piu-bozza');
       return ApiErrors.conflict('Il negozio ha già pubblicato o nascosto questo prodotto: la scheda non si applica sopra il suo lavoro. Scartala.');
@@ -323,6 +479,24 @@ export const POST = withAdminAuthRateLimit(
       ];
       return ApiErrors.invalidRequest(
         motivi.length > 0 ? `La scheda non cambia niente nella bozza (${motivi.join('; ')}): scartala.` : 'La scheda non cambia niente nella bozza: scartala.',
+      );
+    }
+
+    // Il controllo della scheda (9/12 sera). Un problema nel testo dell'AD non entra: la porta dell'AD l'avrebbe già
+    // fermato, quindi qui arriva solo se le regole sono cambiate dopo. Un problema in quello che ha scritto il negozio
+    // non ferma la scheda, ma il prodotto non va in vendita da solo: lo guarda prima il negozio.
+    const problemi = controlloDelProdotto({
+      attuale,
+      update,
+      bozzaIniziale: scheda.bozza_iniziale,
+      categorie,
+      altri: (altriLetti ?? []) as AltroProdottoDelNegozio[],
+    });
+    const dellAd = problemi.filter((p) => p.colpa === 'ad');
+    if (dellAd.length > 0) {
+      await rimettiInAttesa('controllo');
+      return ApiErrors.conflict(
+        `Il controllo della scheda ha trovato un problema nel testo dell'AD (${dellAd.map(fraseDelProblema).join('; ')}): scartala, e il negozio completa la bozza lui.`,
       );
     }
 
@@ -358,22 +532,95 @@ export const POST = withAdminAuthRateLimit(
       return esito.tipo === 'regola' ? ApiErrors.invalidRequest(esito.messaggio) : ApiErrors.unavailable(esito.messaggio);
     }
 
+    // In vetrina da sola, se la scheda è completa per la vendita. È una seconda scrittura apposta: se il database la
+    // rifiuta (un alimento senza allergeni, un prodotto tolto dallo staff) il testo approvato resta nella bozza, e il
+    // negozio sa cosa manca. Stessa guardia di prima: ancora bozza, e i campi appena scritti ancora quelli.
+    let perVendere = [
+      ...daCompletareDopoLaModifica({ prima: attuale, update: { ...update, status: 'available' }, categories: categorie }).mancanti,
+      // I pezzi: con disponibilità 0 andrebbe in vetrina «Esaurito» (collaudo del 9/12 sera).
+      ...mancaPerLaVetrina(attuale),
+      ...sottocategoriaDegliAlimenti(categorie, 'category_id' in update ? update.category_id : attuale.category_id),
+    ];
+    let pubblicato = false;
+    /** Perché resta bozza, detto al negozio: la frase dopo «Dalle tue foto abbiamo preparato la scheda di «…».». */
+    let perchéBozza = perVendere.length > 0 || problemi.length > 0 ? perchéResta(perVendere, problemi) : '';
+    if (problemi.length > 0) perVendere = [...perVendere, ...problemi.map(fraseDelProblema)];
+    if (perVendere.length === 0) {
+      let pubblica = admin
+        .from('products')
+        .update({ status: 'available' })
+        .eq('id', scheda.product_id)
+        .eq('seller_id', scheda.seller_id)
+        .eq('status', 'draft');
+      for (const campo of ['name', 'description', 'category_id'] as const) {
+        if (!(campo in update)) continue;
+        const scritto = update[campo];
+        pubblica = scritto === null || scritto === undefined ? pubblica.is(campo, null) : pubblica.eq(campo, scritto as string);
+      }
+      const { data: inVetrina, error: errorePubblica } = await pubblica.select('id').maybeSingle();
+      if (errorePubblica) {
+        const rifiuto = erroreDiSalvataggio(errorePubblica);
+        logger.warn('[admin-schede-dalle-foto] scheda scritta, ma non messa in vetrina', {
+          id, code: errorePubblica.code ?? null, message: errorePubblica.message,
+        });
+        perVendere = [rifiuto.tipo === 'regola' ? rifiuto.messaggio : 'non è entrata in vetrina per un guasto passeggero'];
+        perchéBozza = rifiuto.tipo === 'regola'
+          ? `Per metterla in vetrina c'è ancora una cosa da sistemare: ${rifiuto.messaggio}`
+          : 'Non siamo riusciti a metterla in vetrina adesso: controllala e pubblicala tu dal tuo pannello.';
+      } else if (inVetrina) {
+        pubblicato = true;
+      } else {
+        // Il negozio l'ha toccata proprio adesso: resta com'è lui l'ha lasciata.
+        perVendere = ['il negozio l\'ha appena modificata'];
+        perchéBozza = 'L\'hai appena modificata tu, quindi resta in bozza: pubblicala quando è pronta.';
+      }
+    }
+
     const voce = tracciaDellaModifica({
       prodottoId: scheda.product_id,
       attoreId: user.id,
       origine: 'ad-schede-dalle-foto',
       prima: attuale as unknown as Record<string, unknown>,
-      dopo: update as Record<string, unknown>,
+      dopo: { ...(update as Record<string, unknown>), ...(pubblicato ? { status: 'available' } : {}) },
       campiDallAi: Object.keys(update),
     });
     if (voce) await writeAudit(voce);
 
     const nomeFinale = typeof update.name === 'string' ? update.name : attuale.name;
-    const avvisato = await avvisaIlNegozio(admin, scheda, {
-      title: 'La scheda del tuo prodotto è pronta',
-      body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}». Controllala, aggiungi allergeni e ingredienti se servono, e pubblicala quando ti va bene.`,
-    });
+    // «I clienti la vedono già» solo se il database mette il negozio in vetrina: un negozio in prova o in verifica
+    // vende, ma il pubblico non lo vede (collaudo del 9/12 sera). Se non lo so, non lo prometto.
+    const visibileAiClienti = pubblicato ? await negozioVisibile(admin, scheda.seller_id) : false;
+    const avvisato = await avvisaIlNegozio(
+      admin,
+      scheda,
+      pubblicato
+        ? visibileAiClienti === true
+          ? {
+              title: 'Il tuo prodotto è in vetrina',
+              body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}» e l'abbiamo messa in vetrina: i clienti la vedono già. Se vuoi cambiare qualcosa, aprila dal tuo pannello.`,
+            }
+          : {
+              title: 'Il tuo prodotto è in vendita',
+              body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}» e l'abbiamo messa in vendita nel tuo negozio.${
+                visibileAiClienti === false ? ' I clienti la vedranno quando il tuo negozio sarà online.' : ''
+              } Se vuoi cambiare qualcosa, aprila dal tuo pannello.`,
+            }
+        : {
+            title: 'La scheda del tuo prodotto è pronta',
+            body: `Dalle tue foto abbiamo preparato la scheda di «${nomeCorto(nomeFinale)}». ${perchéBozza}`,
+          },
+    );
 
-    return apiSuccess({ id, stato: 'approvata' as const, changed, rifiutati, tenuti, negozioAvvisato: avvisato });
+    return apiSuccess({
+      id,
+      stato: 'approvata' as const,
+      changed,
+      rifiutati,
+      tenuti,
+      pubblicato,
+      visibileAiClienti,
+      perVendere,
+      negozioAvvisato: avvisato,
+    });
   },
 );

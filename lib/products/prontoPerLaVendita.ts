@@ -245,6 +245,22 @@ export function daCompletareDopoLaModifica(opts: {
 }
 
 /**
+ * Vero se la categoria chiede le dichiarazioni degli alimenti: la radice «alimentari», o una categoria con
+ * `richiede_dichiarazioni_alimentari` (migrazione 363). Lo stesso conto di `daCompletareDopoLaModifica`.
+ */
+export function categoriaAlimentare(categories: CategoryRow[], categoryId: string | null | undefined): boolean {
+  if (!categoryId) return false;
+  const albero = categories.map((c) => ({
+    id: c.id,
+    slug: c.slug,
+    parent_id: c.parent_id,
+    richiede_dichiarazioni_alimentari:
+      (c as { richiede_dichiarazioni_alimentari?: boolean | null }).richiede_dichiarazioni_alimentari ?? null,
+  }));
+  return getAttributesForCategory(albero, categoryId).fields === CATEGORY_ATTRIBUTES.alimentari;
+}
+
+/**
  * Il messaggio per il negoziante, quando qualcosa manca: lo stesso sulla scheda
  * della proposta (prima di Applica) e nel rifiuto del server (dopo). Vale per
  * un prodotto da mettere in vendita e per uno gia' in vendita spostato di

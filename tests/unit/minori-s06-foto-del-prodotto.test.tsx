@@ -105,7 +105,8 @@ describe('304 — due caricamenti di fila', () => {
     const scatta = div.querySelector('[data-scatta]') as HTMLButtonElement;
     await act(async () => { scatta.click(); });
     await act(async () => { scatta.click(); });
-    expect(rilasci).toHaveLength(2);
+    // Prima di salire ogni foto prende la sua impronta (le foto doppie, 10/12): il caricamento parte un attimo dopo.
+    await act(async () => { await vi.waitFor(() => expect(rilasci).toHaveLength(2)); });
     await act(async () => { rilasci[0](['https://x/1.jpg']); });
     expect(stati[stati.length - 1]).toBe(true);
     await act(async () => { rilasci[1](['https://x/2.jpg']); });
@@ -122,5 +123,78 @@ describe('238 — comandi delle foto a misura di dito', () => {
     expect(src).toContain('w-10 h-10');
     expect(src).not.toContain('w-6 h-6');
     expect(src).not.toMatch(/rounded p-1 text-ink-500/);
+  });
+});
+
+describe('10/12 — la stessa foto non sale due volte (i cinque controlli della scheda)', () => {
+  beforeEach(() => { rilasci.length = 0; });
+
+  it('una copia di una foto già sulla scheda non si carica, con l\'avviso; tolta, si può ricaricare', async () => {
+    const { toast } = await import('sonner');
+    const { default: ProductImagesField } = await import('@/components/seller/ProductImagesField');
+    let ultime: string[] = [];
+    let imposta: (v: string[]) => void = () => {};
+    function Contenitore() {
+      const [v, setV] = useState<string[]>([]);
+      ultime = v;
+      imposta = setV;
+      return createElement(ProductImagesField, { value: v, onChange: setV });
+    }
+    const div = document.createElement('div');
+    const root = createRoot(div);
+    await act(async () => { root.render(createElement(Contenitore)); });
+    const scatta = div.querySelector('[data-scatta]') as HTMLButtonElement;
+
+    await act(async () => { scatta.click(); });
+    await act(async () => { await vi.waitFor(() => expect(rilasci).toHaveLength(1)); });
+    await act(async () => { rilasci[0](['https://x/1.jpg']); });
+    expect(ultime).toEqual(['https://x/1.jpg']);
+
+    // Lo stesso scatto (stessi byte) una seconda volta: non sale, e il negozio sa perché.
+    vi.mocked(toast.warning).mockClear();
+    await act(async () => { scatta.click(); });
+    await act(async () => {
+      await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining("c'è già fra le foto")));
+    });
+    expect(rilasci).toHaveLength(1);
+    expect(ultime).toEqual(['https://x/1.jpg']);
+
+    // Tolta dalla scheda, la stessa foto si può ricaricare.
+    await act(async () => { imposta([]); });
+    await act(async () => { scatta.click(); });
+    await act(async () => { await vi.waitFor(() => expect(rilasci).toHaveLength(2)); });
+    root.unmount();
+  });
+
+  it('due foto caricate insieme: ognuna tiene la sua impronta, e la seconda ricaricata da sola si riconosce', async () => {
+    const { toast } = await import('sonner');
+    const { default: ProductImagesField } = await import('@/components/seller/ProductImagesField');
+    let ultime: string[] = [];
+    function Contenitore() {
+      const [v, setV] = useState<string[]>([]);
+      ultime = v;
+      return createElement(ProductImagesField, { value: v, onChange: setV });
+    }
+    const div = document.createElement('div');
+    const root = createRoot(div);
+    await act(async () => { root.render(createElement(Contenitore)); });
+    const input = div.querySelector('input[aria-label="Carica le foto del prodotto"]') as HTMLInputElement;
+    const scegli = async (files: File[]) => {
+      Object.defineProperty(input, 'files', { value: files, configurable: true });
+      await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    };
+
+    await scegli([new File(['prima'], 'a.jpg', { type: 'image/jpeg' }), new File(['seconda'], 'b.jpg', { type: 'image/jpeg' })]);
+    await act(async () => { await vi.waitFor(() => expect(rilasci).toHaveLength(1)); });
+    await act(async () => { rilasci[0](['https://x/a.jpg', 'https://x/b.jpg']); });
+    expect(ultime).toEqual(['https://x/a.jpg', 'https://x/b.jpg']);
+
+    vi.mocked(toast.warning).mockClear();
+    await scegli([new File(['seconda'], 'b-di-nuovo.jpg', { type: 'image/jpeg' })]);
+    await act(async () => {
+      await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining("c'è già fra le foto")));
+    });
+    expect(rilasci).toHaveLength(1);
+    root.unmount();
   });
 });

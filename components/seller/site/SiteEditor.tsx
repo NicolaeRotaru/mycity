@@ -177,8 +177,12 @@ export default function SiteEditor() {
   // mr-16 su mobile: lascia libero l'angolo in basso a destra dove sta il FAB
   // assistenza (SupportChatButton, fixed bottom-24 right-4), così non copre il
   // bottone. Badge impilato sopra per non rubare larghezza.
+  // 9/12/2026 — Nello stesso angolo il guscio del venditore mette «Scrivi all'AD»
+  // (components/seller/SellerShell.tsx), largo con la sua parola dal tablet in su:
+  // lì la barra sale a 96 pixel e resta sopra il pulsante, invece di finirci sotto.
+  // Prova: tests/unit/scrivi-all-ad-non-copre-salva-sito.test.ts.
   const saveBar = (
-    <div className="sticky z-30 flex justify-end bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-4">
+    <div className="sticky z-30 flex justify-end bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-24">
       <div className="flex flex-col items-end gap-2 mr-16 md:mr-0">
         {dirty && (
           <span className="text-xs font-semibold text-accent-800 bg-accent-50 border border-accent-200 rounded-full px-3 py-1.5 shadow-warm-sm">

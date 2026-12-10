@@ -16,9 +16,10 @@ export const dynamic = 'force-dynamic';
 /**
  * /api/seller/schede-dalle-foto — IL NEGOZIO MANDA LE FOTO (9/12/2026, lib/products/schede-dalle-foto.ts).
  *
- * POST: foto, nome breve e prezzo. Nasce il prodotto in BOZZA (col client di chi chiama: valgono le regole del
- * database sul catalogo) e una scheda «da_scrivere» per l'AD. Il prodotto resta bozza finché il negozio non lo
- * pubblica: la scheda dell'AD, approvata da Nicola, ci entra senza cambiarne lo stato.
+ * POST: foto, nome breve, prezzo e pezzi. Nasce il prodotto in BOZZA (col client di chi chiama: valgono le regole del
+ * database sul catalogo) e una scheda «da_scrivere» per l'AD. Al «sì» di Nicola la scheda dell'AD entra nella bozza e,
+ * se il prodotto è completo per la vendita, va in vendita da solo (Nicola, 9/12/2026 sera).
+ * Senza i pezzi il prodotto nasceva con disponibilità 0 e andava in vetrina «Esaurito» (collaudo del 9/12 sera).
  * GET: le schede del negozio, le ultime 30, per mostrargli a che punto sono.
  *
  * Prima che Nicola applichi la migrazione 999zr la tabella non c'è: la rotta lo dice (503) PRIMA di creare il
@@ -39,7 +40,7 @@ export const POST = withSellerAnchePendingRateLimit(
     }
     const letto = FotoDelNegozioSulServer.safeParse(corpo);
     if (!letto.success) return ApiErrors.invalidRequest(letto.error.issues[0]?.message ?? 'Dati non validi.');
-    const { nome, prezzo, unita, foto } = letto.data;
+    const { nome, prezzo, unita, foto, pezzi } = letto.data;
 
     const admin = getAdminSupabase();
     // Una lettura vera, non `head`: con `head` la libreria risponde «nessun errore» anche quando la tabella non
@@ -53,7 +54,15 @@ export const POST = withSellerAnchePendingRateLimit(
 
     const { data: prodotto, error: erroreProdotto } = await supaUtente
       .from('products')
-      .insert({ seller_id: user.id, name: nome, price: prezzo, unit: unita, images: foto, status: 'draft' })
+      .insert({
+        seller_id: user.id,
+        name: nome,
+        price: prezzo,
+        unit: unita,
+        images: foto,
+        status: 'draft',
+        ...(pezzi !== undefined ? { stock: pezzi } : {}),
+      })
       .select(`id, ${COLONNE_BOZZA_INIZIALE}`)
       .single();
     if (erroreProdotto || !prodotto) {
