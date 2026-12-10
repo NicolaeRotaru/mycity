@@ -1,10 +1,21 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Loader2, RefreshCw, Sparkles } from 'lucide-react';
+import { ExternalLink, Loader2, LogIn, RefreshCw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { FRASI, avvisoDelPulsante, fraseDelConto, ogniQuantoRileggere, pulsanteFermo, testoDelPulsante, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
+import {
+  FRASI,
+  avvisoDelPulsante,
+  fraseDelConto,
+  fraseDelTentativo,
+  ogniQuantoRiprovare,
+  percorsoPerRientrare,
+  pulsanteFermo,
+  testoDelPulsante,
+  type StatoPerIlNegozio,
+} from '@/lib/agenzia/sito-dal-pulsante-pagina';
 
 /**
  * IL PULSANTE «GENERA IL MIO SITO» — 09/12/2026 (migrazione 999zt, rotta /api/seller/sito-generato).
@@ -87,7 +98,12 @@ export function cosaMostra(l: Lettura | undefined, giaAPosto: boolean): CosaMost
   return 'riquadro';
 }
 
-type Pressione = { ok: boolean; messaggio: string | null; nascondi: boolean };
+/**
+ * `stato`: quello che la risposta di una pressione riuscita porta già (la corsa presa, il conto nuovo). Settimo
+ * collaudo (M2): il riquadro non lo guardava. Se subito dopo la rilettura cadeva, react-query teneva la lettura di
+ * PRIMA della pressione: il riquadro tornava a «Genera il mio sito» col conto vecchio mentre l'AD scriveva.
+ */
+type Pressione = { ok: boolean; messaggio: string | null; nascondi: boolean; stato?: StatoPerIlNegozio | null };
 
 /**
  * Quinto collaudo: il 401, il 403, il 429 e il 503 del middleware uscivano col loro testo tecnico. Il 403 nasconde
@@ -98,8 +114,8 @@ async function premi(): Promise<Pressione> {
   const r = await fetch('/api/seller/sito-generato', { method: 'POST', cache: 'no-store' });
   if (r.status === 401) return { ok: false, messaggio: FRASI.sessioneScaduta, nascondi: false };
   if (r.status === 403) return { ok: false, messaggio: null, nascondi: true };
-  const corpo = (await r.json().catch(() => null)) as { ok?: boolean; error?: { message?: string } } | null;
-  if (r.ok && corpo?.ok) return { ok: true, messaggio: null, nascondi: false };
+  const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: { stato?: StatoPerIlNegozio }; error?: { message?: string } } | null;
+  if (r.ok && corpo?.ok) return { ok: true, messaggio: null, nascondi: false, stato: corpo.data?.stato ?? null };
   return { ok: false, messaggio: avvisoDelPulsante(r.status, corpo?.error?.message), nascondi: false };
 }
 
@@ -120,11 +136,15 @@ const firmaDello = (s: StatoPerIlNegozio | null | undefined): string =>
 
 export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolean }) {
   const qc = useQueryClient();
+  const percorso = usePathname() ?? '/seller';
   const [avviso, setAvviso] = useState<{ testo: string; firma: string } | null>(null);
+  // Settimo collaudo (B-m-d): l'ora dell'ultima pressione non riuscita, finché lo stato resta quello in cui si è premuto.
+  const [tentativo, setTentativo] = useState<{ testo: string; firma: string } | null>(null);
   const premutoSu = useRef('');
   const { data: letta, isLoading, isError } = useQuery({
     ...DOMANDA_DEL_SITO,
-    refetchInterval: (q) => ogniQuantoRileggere(letturaDaMostrare(q.state.data, q.state.status === 'error')),
+    // Settimo collaudo (M2): dopo una lettura caduta si riprova ogni 21 secondi, qualunque fosse l'ultima buona.
+    refetchInterval: (q) => ogniQuantoRiprovare(letturaDaMostrare(q.state.data, q.state.status === 'error'), q.state.status === 'error'),
     // Quinto collaudo: la pagina aperta in due schede. Tornando sull'altra si rilegge, anche se l'app di solito non
     // lo fa (QueryProvider): altrimenti mostrava «Genera il mio sito» con la corsa già partita dalla prima.
     refetchOnWindowFocus: 'always',
@@ -134,9 +154,15 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
     mutationFn: premi,
     onSuccess: (r) => {
       if (r.nascondi) qc.setQueryData<Lettura>(CHIAVE_SITO_GENERATO, { stato: NASCOSTO, errore: null });
+      // Settimo collaudo (M2): lo stato della pressione vale finché non arriva una lettura buona dopo di lei.
+      else if (r.ok && r.stato) qc.setQueryData<Lettura>(CHIAVE_SITO_GENERATO, { stato: r.stato, errore: null });
       setAvviso(r.ok || r.nascondi || !r.messaggio ? null : { testo: r.messaggio, firma: premutoSu.current });
+      if (!r.ok && !r.nascondi) setTentativo({ testo: fraseDelTentativo(Date.now()), firma: premutoSu.current });
     },
-    onError: () => setAvviso({ testo: FRASI.guasto, firma: premutoSu.current }),
+    onError: () => {
+      setAvviso({ testo: FRASI.guasto, firma: premutoSu.current });
+      setTentativo({ testo: fraseDelTentativo(Date.now()), firma: premutoSu.current });
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: CHIAVE_SITO_GENERATO }),
   });
 
@@ -144,15 +170,22 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
   const cosa = cosaMostra(data, giaAPosto);
   if (cosa === 'niente') return null;
   const s = data.stato;
-  // Lo stato non si legge: si dice, la pagina riprova da sola, e «Riprova» lo fa subito.
+  // Lo stato non si legge: si dice, la pagina riprova da sola, e «Riprova» lo fa subito. Con la sessione scaduta
+  // rileggere non serve: il pulsante porta a rientrare e poi di nuovo qui (settimo collaudo, B-m-b).
   if (!s || cosa === 'non_letto') {
     return (
       <section className="mb-f2 rounded-2xl border border-cream-300 bg-white p-f3 shadow-warm" aria-live="polite" data-testid="genera-il-sito-non-letto">
         <p className="text-sm text-ink-700">{data.errore}</p>
         <div className="mt-f2">
-          <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => qc.invalidateQueries({ queryKey: CHIAVE_SITO_GENERATO })}>
-            Riprova
-          </Button>
+          {data.errore === FRASI.sessioneScaduta ? (
+            <Button variant="secondary" size="sm" icon={LogIn} href={percorsoPerRientrare(percorso)}>
+              Rientra
+            </Button>
+          ) : (
+            <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => qc.invalidateQueries({ queryKey: CHIAVE_SITO_GENERATO })}>
+              Riprova
+            </Button>
+          )}
         </div>
       </section>
     );
@@ -177,6 +210,7 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
   // sotto il pulsante). Con la pagina aperta da prima e il tetto scattato intanto, la frase usciva due volte.
   const giaDetto = [!inCorso ? s.motivo : null, riga];
   const avvisoDaMostrare = avviso && avviso.firma === firmaDello(s) && !giaDetto.includes(avviso.testo) ? avviso.testo : null;
+  const tentativoDaMostrare = !inCorso && tentativo && tentativo.firma === firmaDello(s) ? tentativo.testo : null;
 
   return (
     <section className="mb-f2 rounded-2xl border border-cream-300 bg-white p-f3 shadow-warm" aria-labelledby="genera-il-sito" data-testid="genera-il-sito">
@@ -217,6 +251,13 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
 
         {/* Con n8n giù o col tetto pieno, la risposta del pulsante e lo stato riletto dicono la stessa frase: una volta. */}
         {avvisoDaMostrare && <p role="alert" className="text-sm font-semibold text-ink-900">{avvisoDaMostrare}</p>}
+        {avvisoDaMostrare === FRASI.sessioneScaduta && (
+          <div>
+            <Button variant="secondary" size="sm" icon={LogIn} href={percorsoPerRientrare(percorso)}>
+              Rientra
+            </Button>
+          </div>
+        )}
 
         {!inCorso && (
           <div className="flex flex-wrap items-center gap-f2">
@@ -232,6 +273,7 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
         )}
 
         {riga && <p className={fermo ? 'text-sm text-ink-700' : 'text-xs text-ink-600'} data-testid="genera-il-sito-riga">{riga}</p>}
+        {tentativoDaMostrare && <p className="text-xs text-ink-600" data-testid="genera-il-sito-tentativo">{tentativoDaMostrare}</p>}
       </div>
     </section>
   );

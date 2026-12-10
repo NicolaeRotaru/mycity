@@ -187,7 +187,7 @@ describe('B-m7 — col sito dall’ordine e il lavoro che non si legge, il riqua
     stato.sito = { puoGenerare: false, perche: FRASI.dallOrdine };
     const r = await monta();
     const perche = r.querySelector('[data-testid="genera-il-sito-perche"]')?.textContent ?? '';
-    expect(perche, 'controprova: il riquadro dice perché').toContain('lo prepariamo noi insieme al tuo abbonamento');
+    expect(perche, 'controprova: il riquadro dice perché').toContain('lo prepariamo noi, insieme al tuo abbonamento');
     expect(perche).not.toContain('in questa pagina');
   });
 });

@@ -95,6 +95,11 @@ export type SegnaliNegozio = {
    * Vale come sito anche se il titolare non l'ha scritto nei suoi canali.
    */
   sitoFattoDaNoi?: string | null;
+  /**
+   * Settimo collaudo (10/12/2026): il negozio ha online il sito del pulsante «Genera il mio sito». Solo il sì o il no,
+   * dal server (lib/agenzia/sito-del-pulsante-conta.ts, nel preventivo). Vale come sito anche se non è scritto nei canali.
+   */
+  sitoDelPulsante?: boolean;
   /** Quello che il negozio dichiara e quello che fa su MyCity. `null` o assente: non lo sappiamo. */
   fondamenta?: Fondamenta | null;
   /** Sotto il riquadro c'è il modulo per scrivere incasso, linea e persone. */
@@ -259,7 +264,8 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
   const altroServizio = sitoScritto && !illeggibile && !vetrina && nonEUnSitoSuo(s.sitoWeb as string);
   const sitoSuoScritto = sitoScritto && !illeggibile && !vetrina && !altroServizio;
   const sitoNostro = pieno(s.sitoFattoDaNoi) && !nonEUnSitoSuo(s.sitoFattoDaNoi as string);
-  const haSito = sitoSuoScritto || sitoNostro;
+  const sitoDelPulsante = s.sitoDelPulsante === true;
+  const haSito = sitoSuoScritto || sitoNostro || sitoDelPulsante;
   // Un profilo social scritto al posto del sito è comunque un profilo social.
   const haSocial = s.social.some(pieno) || (sitoScritto && eUnProfiloSocial(s.sitoWeb as string));
   const modulo = s.moduloNumeri === true;
@@ -310,7 +316,14 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
 
   const stati: Record<Voce, { stato: StatoVoce; spiegazione: string }> = {
     sito: haSito
-      ? { stato: 'si', spiegazione: sitoNostro && !sitoSuoScritto ? 'Il sito che abbiamo fatto per te è online.' : 'Hai scritto l’indirizzo del tuo sito in «I tuoi canali».' }
+      ? {
+          stato: 'si',
+          spiegazione: sitoSuoScritto
+            ? 'Hai scritto l’indirizzo del tuo sito in «I tuoi canali».'
+            : sitoNostro
+              ? 'Il sito che abbiamo fatto per te è online.'
+              : 'Il sito che hai generato con il pulsante «Genera il mio sito» è online.',
+        }
       : altroServizio
         ? { stato: abbonato ? 'a_meta' : 'con_abbonamento', spiegazione: `L’indirizzo che hai scritto come sito è una pagina dentro un altro servizio (un social, un marketplace, le mappe), che non conta come sito.${abbonato ? ' Scrivi in «I tuoi canali» l’indirizzo del tuo sito, anche quello fatto da noi.' : ' Il sito arriva con l’abbonamento Base.'}` }
         : abbonato

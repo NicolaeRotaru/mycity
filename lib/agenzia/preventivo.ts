@@ -267,8 +267,8 @@ export type DatiAttivita = {
   /**
    * 10/12/2026 (sesto collaudo del pulsante «Genera il mio sito», M1) — Il sito del pulsante è online (migrazione
    * 999zt, `siti_dal_pulsante`). È un sito: la pagina non dice più «Il tuo sito è online» nel riquadro e, sotto, «non
-   * ha ancora un sito web suo». Conta solo qui, per «cosa manca»: l'offerta su misura non lo guarda (non è un sito
-   * da collegare alla vetrina né da rifare: si rifà dal pulsante).
+   * ha ancora un sito web suo». Settimo collaudo: la risposta viene da `haIlSitoDelPulsante`
+   * (lib/agenzia/sito-del-pulsante-conta.ts) e vale anche per l'offerta su misura.
    */
   sitoDelPulsante?: boolean;
   /** 25/11/2026 sera — I profili social trovati in rete dall'analisi (nomi: «Instagram»…), anche se non sono nella vetrina. */
@@ -387,6 +387,11 @@ export type Preventivo = {
   righe: RigaPreventivo[];
   /** Quello che è già a posto: nel preventivo si vede anche questo. */
   giaAPosto: ServizioAgenzia[];
+  /**
+   * Settimo collaudo (10/12/2026): il negozio ha online un sito fatto col pulsante «Genera il mio sito». Solo il sì o
+   * il no (lib/agenzia/sito-del-pulsante-conta.ts): lo leggono la pagina «Sito web», la dashboard e l'Analisi.
+   */
+  sitoDelPulsante?: boolean;
   /** Il canone di ogni fascia in centesimi al mese; `null` = su richiesta. */
   prezzi: Record<Abbonamento, number | null>;
   /** La fascia che consigliamo guardando la vetrina, e perché. */
@@ -633,6 +638,7 @@ export function costruisciPreventivo(opzioni: {
     tipoAttivita,
     righe,
     giaAPosto: SERVIZI_AGENZIA.filter((id) => !mancanti.some((v) => v.id === id)),
+    sitoDelPulsante: dati.sitoDelPulsante === true,
     prezzi: impostazioni.prezzi,
     consigliato: consigliato.id,
     perche_consigliato: consigliato.perche,

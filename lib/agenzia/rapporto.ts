@@ -235,7 +235,8 @@ const motivoDelloStato = (stato: string | null, seNonApplicabile: string, seVuot
   stato === 'spento' ? LETTURA_NON_ATTIVA : stato === 'non_applicabile' ? seNonApplicabile : stato === 'vuoto' ? seVuoto : stato === 'errore' ? 'La lettura non è riuscita: la rifacciamo noi.' : null;
 
 /** Quello che il sito sa già, per dire il motivo giusto quando un numero manca. */
-export type CosaSappiamo = { haSito?: boolean; instagramScritto?: boolean };
+/** `sitoDelPulsante` (settimo collaudo): il sito c'è, ma è quello del pulsante «Genera il mio sito». */
+export type CosaSappiamo = { haSito?: boolean; instagramScritto?: boolean; sitoDelPulsante?: boolean };
 
 /**
  * I 4 numeri veri dell'assaggio, solo da fonti lecite (parere legale del 26/11): concorrenti vicini
@@ -267,7 +268,14 @@ export function assaggio(
   const velocita: Valore =
     d.sito?.velocita !== null && d.sito?.velocita !== undefined && dataDiLetturaValida(d.sito.fatta_il, adesso)
       ? conValore(`${it(d.sito.velocita)} su 100`, etichettaFonte('Google PageSpeed', d.sito.fatta_il))
-      : senza(d.haSito ? 'Il tuo sito non l’abbiamo ancora misurato: lo fai qui sotto, in «Il tuo sito».' : 'Non hai ancora un sito: lo misuriamo quando c’è.');
+      : senza(
+          d.haSito
+            ? 'Il tuo sito non l’abbiamo ancora misurato: lo fai qui sotto, in «Il tuo sito».'
+            : d.sitoDelPulsante
+              // Settimo collaudo: diceva «Non hai ancora un sito» anche col sito del pulsante online.
+              ? 'Il sito che hai generato col pulsante qui non lo misuriamo: misuriamo il sito scritto in «I tuoi canali».'
+              : 'Non hai ancora un sito: lo misuriamo quando c’è.',
+        );
 
   const ig = leggiBlocco(fatti, 'instagram', adesso);
   const statoIg = statoDi(fatti, 'instagram');

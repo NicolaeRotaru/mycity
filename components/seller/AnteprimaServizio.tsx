@@ -113,7 +113,9 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd, pulsanteDelSito }:
         <div className="grid gap-px bg-cream-200 sm:grid-cols-[1.618fr_1fr]">
           {b.sezioni.map((s, i) => (
             <div key={s.titolo} className="armonia-entra bg-white p-3" style={{ animationDelay: `${ritardi[i] ?? 0}ms` }}>
-              <p className="text-xs font-bold text-ink-900">{s.titolo}{s.daConfermare && <DaConfermare testo={bozzaAd ? 'da confermare dal titolare' : undefined} />}</p>
+              {/* Settimo collaudo (m-e): «da confermare dal titolare» chiedeva al titolare di confermare, ma un posto per
+                  farlo non c'è. Adesso dice com'è il testo: scritto con dati trovati, e lui non l'ha ancora confermato. */}
+              <p className="text-xs font-bold text-ink-900">{s.titolo}{s.daConfermare && <DaConfermare testo={bozzaAd ? 'non ancora confermato da te' : undefined} />}</p>
               <p className="mt-0.5 text-xs text-ink-600">{s.testo}</p>
             </div>
           ))}
@@ -130,9 +132,9 @@ function BozzaDelSito({ nome, tipo, nascita, scheda, bozzaAd, pulsanteDelSito }:
         {b.indirizzoEsistente
           ? `${b.indirizzo} è l’indirizzo del sito che hai già: lo teniamo, e il sito nuovo va lì.`
           : `L’indirizzo ${b.indirizzo} è un suggerimento: prima di comprarlo verifichiamo che sia libero.`}
-        {bozzaAd
-          ? pulsanteDelSito && ' Il sito che va online è un altro: quello che scriviamo quando premi il pulsante qui sopra, con i dati della tua vetrina.'
-          : b.sezioni.some((s) => s.dalLocale) && ' I dati del tuo locale li abbiamo trovati in rete: quelli «da confermare» li controlli tu.'}
+        {/* Settimo collaudo (M3): la riga sul sito che va online c'è anche senza la bozza dell'AD, cioè per quasi tutti. */}
+        {pulsanteDelSito && ' Il sito che va online è un altro: quello che scriviamo quando premi il pulsante qui sopra, con i dati della tua vetrina.'}
+        {!bozzaAd && b.sezioni.some((s) => s.dalLocale) && ' I dati del tuo locale li abbiamo trovati in rete: quelli «da confermare» li controlli tu.'}
       </p>
     </Riquadro>
   );

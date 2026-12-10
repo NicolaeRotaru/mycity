@@ -7,7 +7,7 @@ import { nuovoDb, supabaseFinto, type DbFinto } from './_supabase-finto';
  * Il sito del pulsante «Genera il mio sito» online (migrazione 999zt, `siti_dal_pulsante` con `sito`) è un sito: il
  * preventivo letto dal database (lib/agenzia/leggi-preventivo.ts → `cosaManca`, lib/agenzia/preventivo.ts) non dice
  * più «La tua attività non ha ancora un sito web suo», in nessuna pagina che lo usa (la pagina «Sito web», il
- * preventivo del negozio, il link col codice). Conta solo per «cosa manca»: l'offerta su misura resta quella di prima.
+ * preventivo del negozio, il link col codice). Conta per «cosa manca» e, dal settimo collaudo, anche per l'offerta su misura.
  * Una corsa ancora in corso (nessun sito online), la tabella che non c'è o una lettura caduta valgono «nessun sito».
  */
 
@@ -69,11 +69,16 @@ describe('M1 — il sito del pulsante online è un sito, per il preventivo', () 
     expect(preventivo.righe.find((r) => r.id === 'sito_web')?.perche).toEqual([NON_HA_SITO]);
   });
 
-  it('l’offerta su misura non cambia: il sito del pulsante non è un sito da collegare né da rifare', async () => {
+  // Settimo collaudo (M1-a, M1-b): il sito del pulsante conta anche per l'offerta su misura (niente «sito nuovo»), ma
+  // col solo sito del pulsante l'offerta non lo tratta come un sito da collegare né da rifare.
+  it('l’offerta su misura col sito del pulsante: niente «sito nuovo», e non è un sito da collegare né da rifare', async () => {
+    const delSito = (o: Awaited<ReturnType<typeof leggiPreventivo>>['preventivo']['offerta']) => (o?.proposte ?? []).filter((x) => x.servizio === 'sito_web').map((x) => x.id);
     const senza = (await leggiPreventivo(ID)).preventivo.offerta;
-    expect(senza?.proposte?.length, 'controprova: l’offerta c’è').toBeGreaterThan(0);
+    expect(delSito(senza), 'controprova: senza il sito del pulsante l’offerta propone il sito nuovo').toContain('sito-nuovo');
     conIlSito(SITO, 'pronto');
     const con = (await leggiPreventivo(ID)).preventivo.offerta;
-    expect(con).toEqual(senza);
+    expect(delSito(con)).toEqual([]);
+    // Il resto dell'offerta non cambia.
+    expect((con?.proposte ?? []).filter((x) => x.servizio !== 'sito_web')).toEqual((senza?.proposte ?? []).filter((x) => x.servizio !== 'sito_web'));
   });
 });

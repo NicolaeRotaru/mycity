@@ -214,7 +214,14 @@ export async function aggiornaIlSitoDelPulsante(admin: SupabaseClient, riga: Rig
     let senzaSito: string | null = null;
     if (r.stato === 'pronta' && r.venditore === VENDITORE_DEL_PULSANTE) {
       const esito = sitoDallaRisposta(r.risultato, riga.fascia, nomeNuovo);
-      if (esito.ok) {
+      // Settimo collaudo (A-m1): il codice della corsa (`dati.lavoro_id`) è solo nostro. Se l'AD lo copia nel sito, il
+      // sito si scarta e la pressione torna al negozio, come per ogni sito che non regge i controlli. Toglierlo e
+      // pubblicare il resto lascerebbe online una frase monca («Codice della richiesta: .»), che nessuno rilegge prima.
+      const conIlCodice = esito.ok && JSON.stringify(esito.sito).toLowerCase().includes(lavoro.toLowerCase());
+      if (conIlCodice) {
+        logger.warn('[sito-dal-pulsante] il sito dell’AD contiene il codice della corsa: non va online', { sellerId: riga.seller_id, lavoro });
+        senzaSito = MOTIVI.nonAmmesso;
+      } else if (esito.ok) {
         // Solo un sito che regge i controlli prende il posto di quello online, col suo nome (che fa l'indirizzo).
         const cambio: Partial<RigaSitoDalPulsante> = { sito: esito.sito, nome_attivita: nomeNuovo, nome_richiesto: null, sito_stato: 'pronto', sito_errore: null, sito_il: new Date(adesso).toISOString() };
         const { data, error } = await admin

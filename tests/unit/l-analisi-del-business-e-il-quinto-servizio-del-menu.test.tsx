@@ -13,7 +13,7 @@
  *  · Base: un'analisi all'avvio; Business: ogni mese; Premium: ogni settimana più un incontro al mese;
  *  · la pagina mostra l'analisi già pronta; dove non c'è ancora lo dice, e non inventa numeri;
  *  · «I tuoi canali» sta nella pagina dell'analisi e nel Profilo;
- *  · la pagina «Sito web» mostra la bozza dell'AD quando c'è, ogni testo «da confermare dal titolare».
+ *  · la pagina «Sito web» mostra la bozza dell'AD quando c'è, ogni testo «non ancora confermato da te» (dal 10/12).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -230,13 +230,15 @@ describe('la pagina «Sito web» con la bozza dell AD', () => {
     },
   };
 
-  it('se c è, mostra i testi dell AD, ognuno «da confermare dal titolare»', async () => {
+  // Settimo collaudo del pulsante (m-e, 10/12/2026): l'etichetta diceva «da confermare dal titolare», ma un posto dove
+  // confermare non c'è. Adesso dice com'è il testo: «non ancora confermato da te».
+  it('se c è, mostra i testi dell AD, ognuno «non ancora confermato da te»', async () => {
     stato.slug = 'sito-web';
     stato.dati['bozza-sito-ad'] = bozza;
     const r = await monta(PaginaDelServizio);
     expect(r.textContent).toContain('Ora del Gusto è il bar di via Roma');
     expect(r.textContent).toContain('Bar e pasticceria nel cuore di Piacenza.');
-    expect(r.textContent?.match(/da confermare dal titolare/g)).toHaveLength(4);
+    expect(r.textContent?.match(/non ancora confermato da te/g)).toHaveLength(4);
   });
 
   it('se non c è, resta la bozza di oggi fatta coi dati', async () => {

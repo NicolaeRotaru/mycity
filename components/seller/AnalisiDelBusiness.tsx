@@ -75,7 +75,8 @@ function Elenco({ titolo, voci }: { titolo: string; voci: string[] }) {
   );
 }
 
-export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, letturaFallita = false }: { scheda?: SchedaCliente | null; fascia?: Abbonamento | null; haPagato?: boolean | null; letturaFallita?: boolean }) {
+/** `sitoDelPulsante`: il negozio ha online il sito del pulsante «Genera il mio sito» (dal preventivo, settimo collaudo). */
+export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, letturaFallita = false, sitoDelPulsante = false }: { scheda?: SchedaCliente | null; fascia?: Abbonamento | null; haPagato?: boolean | null; letturaFallita?: boolean; sitoDelPulsante?: boolean }) {
   const qc = useQueryClient();
   const { data: analisi } = useQuery({ queryKey: CHIAVE_ANALISI, queryFn: leggiAnalisiDelNegozio });
   const { data: canali } = useQuery({ queryKey: CHIAVE_CANALI, queryFn: leggiCanali });
@@ -106,7 +107,7 @@ export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, le
         Già pronta con quello che sappiamo oggi. Usiamo solo fonti pubbliche e gratuite; dove un’analisi non c’è ancora, te lo diciamo.
       </p>
 
-      <RapportoImprenditore scheda={scheda} canali={analisi?.canali} sito={sito} haPagato={haPagato} letturaFallita={letturaFallita} fascia={fascia} haSito={haSito || !!sito} canaliScritti={canali ?? null} />
+      <RapportoImprenditore scheda={scheda} canali={analisi?.canali} sito={sito} haPagato={haPagato} letturaFallita={letturaFallita} fascia={fascia} haSito={haSito || !!sito} sitoDelPulsante={sitoDelPulsante} canaliScritti={canali ?? null} />
 
       {pagella && (
         <Blocco icona={ClipboardCheck} titolo="La tua pagella su MyCity">

@@ -35,6 +35,8 @@ type Props = {
   letturaFallita?: boolean;
   /** Per dire il motivo vero quando un numero dell'assaggio manca. */
   haSito?: boolean;
+  /** Settimo collaudo: il sito c'è, ma è quello del pulsante «Genera il mio sito» (non ha un indirizzo da misurare). */
+  sitoDelPulsante?: boolean;
   canaliScritti?: { instagram?: string } | null;
   /** La fascia pagata: il rapporto mostra le parti che comprende, e dice quali no (`ANALISI_PER_FASCIA`). */
   fascia?: Abbonamento | null;
@@ -48,7 +50,7 @@ const TONO: Record<'positivo' | 'negativo' | 'misto', { parola: string; colore: 
   misto: { parola: 'pareri diversi', colore: 'bg-amber-100 text-amber-800' },
 };
 
-export default function RapportoImprenditore({ scheda, canali, sito, haPagato, letturaFallita = false, haSito = false, canaliScritti = null, fascia, adesso = new Date() }: Props) {
+export default function RapportoImprenditore({ scheda, canali, sito, haPagato, letturaFallita = false, haSito = false, sitoDelPulsante = false, canaliScritti = null, fascia, adesso = new Date() }: Props) {
   if (haPagato === null) {
     return (
       <Cornice titolo="Il tuo rapporto" sotto="">
@@ -58,7 +60,7 @@ export default function RapportoImprenditore({ scheda, canali, sito, haPagato, l
       </Cornice>
     );
   }
-  const sappiamo = { haSito, instagramScritto: Boolean((canaliScritti?.instagram ?? '').trim()) };
+  const sappiamo = { haSito, sitoDelPulsante, instagramScritto: Boolean((canaliScritti?.instagram ?? '').trim()) };
   return haPagato ? <RapportoIntero scheda={scheda} canali={canali} sito={sito} sappiamo={sappiamo} fascia={fascia ?? null} adesso={adesso} /> : <Assaggio scheda={scheda} canali={canali} sito={sito} sappiamo={sappiamo} adesso={adesso} />;
 }
 

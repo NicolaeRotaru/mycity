@@ -86,6 +86,11 @@ export type DatiPerLOfferta = {
    * flusso 16 e confermato o con la scheda aperta). Conta come sito, ma non come «canale che ci hai dato».
    */
   sitoTrovato?: boolean;
+  /**
+   * Settimo collaudo (10/12/2026): il negozio ha online un sito fatto col pulsante «Genera il mio sito»
+   * (lib/agenzia/sito-del-pulsante-conta.ts). Conta come sito: niente «Non hai ancora un sito tutto tuo».
+   */
+  sitoDelPulsante?: boolean;
 };
 
 /**
@@ -287,7 +292,12 @@ export function offertaSuMisura(d: DatiPerLOfferta): OffertaSuMisura {
   /* ─────────── SITO WEB ─────────── */
   // 25/11/2026 sera — Un sito noto conta come sito, anche senza la misura di Google: scritto nella vetrina (o dal
   // modulo 12, che lo scrive lì), misurato da Google, o trovato dal flusso 16 (`campi.sito_ufficiale`). Mai «non hai un sito».
-  const haSito = pieno(dati.socials, 'website') || !!sito || !!sitoUfficialeDi(scheda) || d.sitoTrovato === true;
+  const haSitoSuo = pieno(dati.socials, 'website') || !!sito || !!sitoUfficialeDi(scheda) || d.sitoTrovato === true;
+  // Settimo collaudo — Il sito del pulsante conta come sito. Ma le frasi del «sito che ha già», qui sotto, sono scritte
+  // per un sito fatto da altri e misurato da Google: «rifacciamo il tuo sito», «sembra fatto in casa», i voti di Google,
+  // e un consiglio di salire al Business «perché lo rifacciamo». Per un sito scritto da noi, senza misura, sarebbero
+  // false. Col solo sito del pulsante l'offerta non propone niente sul sito: il negozio lo rifà dal pulsante.
+  const haSito = haSitoSuo || d.sitoDelPulsante === true;
   const indirizzo = datoDi(scheda, 'indirizzo');
   const orariGrezzi = datoDi(scheda, 'orari');
   const orari = orariGrezzi && orariCitabili(orariGrezzi.valore) ? orariGrezzi : null;
@@ -338,7 +348,7 @@ export function offertaSuMisura(d: DatiPerLOfferta): OffertaSuMisura {
   // rifatto dal Business; pregio → tenuto nel Base e nel Business, rifatto solo nel Premium e solo con le
   // migliorie scritte dall'AD. Senza giudizio vale «medio». La tabella non guarda Google: Google dà solo il perché,
   // e le frasi dicono il vero sia a occhio sia per Google (mai «fatto bene» accanto a un voto basso).
-  if (haSito) {
+  if (haSitoSuo) {
     const { lento, googleMale, daSistemare, aspettoDebole, googleSegnala } = difettiDelSito(sito, giudizioSito);
     const livello = livelloDelSito(giudizioSito);
     const giudicato = !!giudizioSito?.livello;

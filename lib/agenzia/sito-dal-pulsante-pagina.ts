@@ -82,7 +82,8 @@ export const FRASI = {
   negozioFermo: 'Il tuo negozio in questo momento non è attivo, quindi il sito non si può generare. Scrivici dall’Aiuto.',
   // Sesto collaudo (B-m7): diceva «lo trovi in questa pagina», ma il riquadro si vede solo quando la pagina NON mostra
   // il lavoro dell'ordine (per esempio se la sua lettura non riesce): lì il sito non c'era.
-  dallOrdine: 'Il tuo sito lo prepariamo noi insieme al tuo abbonamento, non da questo pulsante.',
+  // Settimo collaudo (B-m-c): «non da questo pulsante» si leggeva dove di pulsanti non ce n'è nessuno.
+  dallOrdine: 'Il tuo sito lo prepariamo noi, insieme al tuo abbonamento.',
   senzaNome: 'Prima scrivi il nome del tuo negozio nel profilo: il sito parte da lì.',
   soloNegozi: 'Il sito si genera solo per un negozio.',
   /** Il freno del middleware (6 pressioni al minuto): solo nel riquadro. */
@@ -188,6 +189,42 @@ export const ogniQuantoRileggere = (
   if (l?.stato && pulsanteFermo(l.stato.conto ?? null)) return finoAMezzanottePiacenza(adesso) + MARGINE_DOPO_MEZZANOTTE_MS;
   return false;
 };
+
+/**
+ * Settimo collaudo (M2): dopo una lettura caduta la pagina riprova ogni 21 secondi, qualunque fosse l'ultima lettura
+ * buona. Prima, se l'ultima lettura buona diceva «nessun sito», il controllo si spegneva: con la risposta della
+ * pressione persa, il riquadro restava su «Genera il mio sito» anche dopo che la rete era tornata.
+ */
+export const ogniQuantoRiprovare = (
+  l: Parameters<typeof ogniQuantoRileggere>[0],
+  fallita: boolean,
+  adesso: number = Date.now(),
+): number | false => (fallita ? CONTROLLO_OGNI_MS : ogniQuantoRileggere(l, adesso));
+
+const ORA_DEL_TENTATIVO = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+/**
+ * Settimo collaudo (B-m-d): con n8n spento «Riprova» lasciava lo schermo uguale a prima, e il negozio non sapeva se
+ * aveva riprovato davvero. Sotto il pulsante si scrive l'ora dell'ultimo tentativo, coi secondi: due tentativi nello
+ * stesso minuto si distinguono.
+ */
+export const fraseDelTentativo = (t: number): string => `Ultimo tentativo alle ${ORA_DEL_TENTATIVO.format(t)}.`;
+
+/**
+ * Settimo collaudo (m-a, m-e) — Le frasi sotto «Questo ce l'hai già», nella pagina «Sito web», quando il sito è
+ * quello del pulsante o il riquadro del pulsante è visibile:
+ *  · il riquadro sta scrivendo un sito nuovo: lo dice (prima: «Se vuoi rifarlo, lo fai dal riquadro», senza pulsante);
+ *  · il riquadro ha il pulsante acceso: si rifà da lì;
+ *  · il sito è del pulsante ma il riquadro non lo offre (la lettura non riesce, il negozio non è approvato, il
+ *    pulsante è fermo): di che sito si parla. Prima diceva «Dalla tua vetrina risulta a posto», ma nella vetrina non c'è.
+ */
+export const GIA_A_POSTO = {
+  inCorso: 'Il sito nuovo è in preparazione: lo vedi nel riquadro qui sopra.',
+  rifallo: 'Se vuoi rifarlo, lo fai dal riquadro qui sopra.',
+  delPulsante: 'È il sito che hai generato con il pulsante «Genera il mio sito».',
+} as const;
+
+/** Settimo collaudo (B-m-b): la sessione scaduta porta a rientrare, e dopo l'accesso si torna alla stessa pagina. */
+export const percorsoPerRientrare = (percorso: string): string => `/sign-in?returnTo=${encodeURIComponent(percorso)}`;
 
 /** Le frasi fisse che il riquadro mostra così come arrivano dal pulsante. */
 const FRASI_NOSTRE: ReadonlySet<string> = new Set<string>([...Object.values(FRASI), ...Object.values(MOTIVI), OGGI_FINITO]);
