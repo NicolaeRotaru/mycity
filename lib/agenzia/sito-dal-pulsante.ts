@@ -16,7 +16,7 @@ import { COMPITO_SITO, SCHEMA_SITO, datiPerIlSito, sitoDallaRisposta, type Bozza
 import { STANDARD } from './sito-finito/standard';
 import { percorsoDelSito } from './sito-finito/indirizzo';
 import { datiPubbliciDiUnNegozio } from './bozze-in-attesa';
-import { MOTIVI, motivoPerIlNegozio, type StatoDellaRichiesta, type StatoPerIlNegozio } from './sito-dal-pulsante-pagina';
+import { MOTIVI, OGGI_FINITO, fraseTettoMese, motivoPerIlNegozio, type StatoDellaRichiesta, type StatoPerIlNegozio } from './sito-dal-pulsante-pagina';
 
 /**
  * IL SITO DAL PULSANTE DEL NEGOZIO — 09/12/2026 (migrazione 999zt). SOLO LATO SERVER.
@@ -89,9 +89,8 @@ export type EsitoGenera =
 export const MESSAGGI = {
   spento: 'Il pulsante per generare il sito si accende a breve.',
   guasto: 'Non riesco a generare il sito adesso. Riprova fra poco.',
-  tettoGiorno: 'Oggi i siti sono finiti: riprova domani.',
-  tettoMese: (tetto: number, abbonato: boolean) =>
-    `Questo mese hai già fatto il sito ${tetto} volte, il massimo ${abbonato ? 'dell’abbonamento' : 'della versione gratis'}. Dal primo del mese prossimo puoi rifarlo.`,
+  tettoGiorno: OGGI_FINITO,
+  tettoMese: fraseTettoMese,
   // La stessa frase che la pagina rilegge in `sito_errore`: il riquadro la mostra una volta sola.
   nonPartito: MOTIVI.nonPartito,
   nonApprovato: 'Il sito si genera quando il tuo negozio è approvato.',
@@ -400,7 +399,7 @@ export async function aggiornaLeCorseDelPulsante(
     }
     let raccolte = 0;
     for (const riga of (r.data ?? []) as unknown as RigaSitoDalPulsante[]) {
-      if (Date.now() - inizio > entroMs) break;
+      if (Date.now() - inizio >= entroMs) break;
       const x = await aggiornaIlSitoDelPulsante(admin, riga);
       if (x.sito_stato !== riga.sito_stato) raccolte += 1;
     }

@@ -63,9 +63,9 @@ export async function avviaLavoro(lavoro: string, venditore: string, nome: strin
   } catch (e) {
     // Ricollaudo del 10/12: «mai arrivato» non è solo la connessione rifiutata. Anche un reset durante il `connect`,
     // un certificato non valido o la connessione chiusa durante la stretta di mano TLS fermano la richiesta prima
-    // che parta: n8n non ha niente, e contarla esaurirebbe il tetto con zero siti fatti (misurato: TLS rotto, dieci
-    // pressioni, tetto del giorno finito). Resta un dubbio, e lo si accetta: «other side closed» o «read ECONNRESET»
-    // su una connessione già aperta, che con la fetch non si distinguono da una caduta a metà del lavoro.
+    // che parta: n8n non ha niente, e contarla consumerebbe il tetto senza nessun sito fatto. Resta un dubbio, e lo
+    // si accetta: «other side closed» o «read ECONNRESET» su una connessione riusata, che con la fetch non si
+    // distinguono da una caduta a metà del lavoro (n8n può averlo preso): quelli restano `forseArrivato`.
     const c = (e as { cause?: { syscall?: unknown; message?: unknown } } | null)?.cause;
     const codice = codiceDiRete(e) ?? '';
     const maiArrivato = MAI_ARRIVATO.has(codice)

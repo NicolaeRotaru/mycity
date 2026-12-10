@@ -60,14 +60,15 @@ const reteVietata = (async (input: unknown) => {
  * massimo: lo si prova solo con una `fetch` vera e un server vero, perché il tempo scaduto e la connessione rifiutata
  * sono errori della `fetch` vera, che un finto copierebbe a memoria. Un server acceso dalla prova sulla sua macchina
  * non è «un servizio di altri»: risponde sempre uguale. La `fetch` vera resta da parte qui, e chi la vuole la prende
- * con `vi.stubGlobal('fetch', globalThis.__RETE_LOCALE__)`: rifiuta ogni indirizzo che non sia 127.0.0.1.
+ * con `vi.stubGlobal('fetch', globalThis.__RETE_LOCALE__)`: rifiuta ogni indirizzo che non sia 127.0.0.1, e i rimandi.
  * Prova: tests/unit/agenzia/il-sito-dal-pulsante-dal-vero.test.ts.
  */
 const fetchVera = globalThis.fetch;
 (globalThis as Record<string, unknown>).__RETE_LOCALE__ = (async (input: unknown, init?: RequestInit) => {
   const indirizzo = typeof input === 'object' && input !== null && 'url' in input ? String((input as { url: unknown }).url) : String(input);
   if (new URL(indirizzo).hostname !== '127.0.0.1') return reteVietata(input as never, init);
-  return fetchVera(input as never, init);
+  // Niente rimandi: un 3xx dal server della prova verso un altro indirizzo uscirebbe dalla macchina (ricollaudo 10/12).
+  return fetchVera(input as never, { ...init, redirect: 'error' });
 }) as typeof fetch;
 
 globalThis.fetch = reteVietata;

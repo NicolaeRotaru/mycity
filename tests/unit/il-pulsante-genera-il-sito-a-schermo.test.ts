@@ -4,7 +4,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { monta, testoVisibile } from './aiuti/monta-componente';
 import { accendi, attendi, clicca } from './aiuti/schermo';
-import { MOTIVI, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
+import { MOTIVI, OGGI_FINITO, fraseTettoMese, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
 
 /**
  * IL PULSANTE «GENERA IL MIO SITO», A SCHERMO — 09/12/2026 (migrazione 999zt).
@@ -131,6 +131,58 @@ describe('il riquadro del sito dal pulsante', () => {
     await attendi();
     expect(testoVisibile(s.radice).split(MOTIVI.nonPartito).length - 1).toBe(1);
     s.smonta();
+  }, 60000);
+
+  // Ricollaudo del 10/12: pagina aperta da prima, il tetto scatta intanto. Il pulsante risponde 409 con la frase del
+  // tetto, la pagina rilegge lo stato col tetto pieno, e la frase usciva due volte (l'avviso e la riga del riquadro).
+  it.each([
+    ['del giorno', { usati: 2, tetto: 10, rimasti: 8, oggiCePosto: false }, OGGI_FINITO],
+    ['del mese', { usati: 10, tetto: 10, rimasti: 0, oggiCePosto: true }, fraseTettoMese(10, false)],
+  ])('il tetto %s scattato con la pagina aperta: la frase si legge una volta sola', async (_quale, contoPieno, frase) => {
+    globali.__MUTAZIONI_VERE__ = true;
+    globali.__MUTAZIONI_IN_VOLO__ = [];
+    let conto: StatoPerIlNegozio['conto'] = { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true };
+    vi.stubGlobal('fetch', async () => {
+      conto = contoPieno;
+      return new Response(JSON.stringify({ ok: false, error: { message: frase } }), { status: 409 });
+    });
+    const { s, pulsanti } = await aSchermo({});
+    globali.__DATI_QUERY__ = () => ({ stato: { ...base, conto }, errore: null });
+    clicca(pulsanti[0]);
+    await Promise.all(globali.__MUTAZIONI_IN_VOLO__ as Promise<unknown>[]);
+    await attendi();
+    expect(testoVisibile(s.radice).split(frase).length - 1).toBe(1);
+    s.smonta();
+  }, 60000);
+
+  it('un avviso che il riquadro non dice già si mostra (il pulsante che risponde con un guasto)', async () => {
+    globali.__MUTAZIONI_VERE__ = true;
+    globali.__MUTAZIONI_IN_VOLO__ = [];
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { message: 'Non riesco a generare il sito adesso. Riprova fra poco.' } }), { status: 503 }));
+    const { s, pulsanti } = await aSchermo({});
+    clicca(pulsanti[0]);
+    await Promise.all(globali.__MUTAZIONI_IN_VOLO__ as Promise<unknown>[]);
+    await attendi();
+    expect(testoVisibile(s.radice.querySelector('[role="alert"]'))).toBe('Non riesco a generare il sito adesso. Riprova fra poco.');
+    s.smonta();
+  }, 60000);
+
+  // Ricollaudo del 10/12: un 401 (sessione scaduta) o un 403 (non è un negozio) finivano nel riquadro «non letto» col
+  // testo tecnico del middleware. Adesso il riquadro non si mostra.
+  it.each([401, 403])('la lettura che risponde %s: il riquadro non si mostra, niente testo tecnico', async (codice) => {
+    const { s } = await aSchermo({});
+    const opzioni = (globali.__OPZIONI_QUERY__ as { queryFn: () => Promise<{ stato: StatoPerIlNegozio | null; errore: string | null }> }[])[0];
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { message: 'Authentication required', code: 'UNAUTHORIZED' } }), { status: codice }));
+    const letto = await opzioni.queryFn();
+    s.smonta();
+    expect(letto.errore).toBeNull();
+    expect(letto.stato).toMatchObject({ acceso: false, puoGenerare: false });
+    globali.__DATI_QUERY__ = () => letto;
+    const mod = await monta('components/seller/GeneraIlSito.tsx');
+    const dopo = accendi(mod.default as never, {});
+    await attendi();
+    expect(testoVisibile(dopo.radice)).toBe('');
+    dopo.smonta();
   }, 60000);
 
   it('niente sigle né codici in nessuno stato', async () => {

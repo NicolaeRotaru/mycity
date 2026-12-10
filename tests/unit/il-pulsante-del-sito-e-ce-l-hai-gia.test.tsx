@@ -11,9 +11,11 @@ import { createRoot, type Root } from 'react-dom/client';
  * Nella pagina «Sito web», a chi ha già un sito suo la pagina dice «Questo ce l'hai già» e manda all'Aiuto per
  * rifarlo. Il pulsante sopra diceva il contrario: «Genera il mio sito». Qui si monta la pagina vera
  * (app/seller/servizi/[servizio]/page.tsx) con la vetrina di Pane Quotidiano, col sito e senza.
+ * Ricollaudo del 10/12: il riquadro si nasconde solo se non ha niente da dire; una corsa in corso o un sito del
+ * pulsante online restano visibili anche col sito nella vetrina.
  */
 
-const stato = vi.hoisted(() => ({ preventivo: null as unknown }));
+const stato = vi.hoisted(() => ({ preventivo: null as unknown, sito: {} as Record<string, unknown> }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/seller/servizi/sito-web',
@@ -36,6 +38,7 @@ vi.mock('@tanstack/react-query', () => ({
           stato: {
             acceso: true, puoGenerare: true, perche: null, stato: 'nessuno', online: false, indirizzo: null, onlineDal: null,
             motivo: null, abbonato: false, pagine: 5, conto: { usati: 0, tetto: 10, rimasti: 10, oggiCePosto: true },
+            ...stato.sito,
           },
         },
         isLoading: false,
@@ -77,7 +80,7 @@ const vetrina = (website: string | null) => costruisciPreventivo({
   impostazioni: leggiImpostazioniAgenzia({}), adesso: new Date('2026-12-10T10:00:00Z'), attivo: null,
 });
 
-beforeEach(() => { stato.preventivo = vetrina(null); });
+beforeEach(() => { stato.preventivo = vetrina(null); stato.sito = {}; });
 afterEach(() => {
   for (const r of accesi.splice(0)) act(() => r.unmount());
   document.body.innerHTML = '';
@@ -97,5 +100,24 @@ describe('il pulsante del sito e «Questo ce l’hai già»', () => {
     expect(r.querySelector('a[href="/seller/help"]')).not.toBeNull();
     expect(r.querySelector('[data-testid="genera-il-sito"]')).toBeNull();
     expect(r.textContent).not.toContain('Genera il mio sito');
+  });
+
+  // Ricollaudo del 10/12: la pagina non montava il riquadro a chi ha un sito suo, e chi aveva una corsa del pulsante
+  // in corso o un sito del pulsante online perdeva il suo stato appena il sito finiva nella vetrina.
+  it('col sito suo ma una corsa del pulsante in corso: il riquadro resta, con l’attesa', async () => {
+    stato.preventivo = vetrina('https://panequotidiano.it');
+    stato.sito = { stato: 'in_corso' };
+    const r = await monta();
+    expect(r.querySelector('[data-testid="genera-il-sito"]')).not.toBeNull();
+    expect(r.textContent).toContain('Il tuo sito è in preparazione');
+  });
+
+  it('col sito suo e un sito del pulsante online: il riquadro resta, col link', async () => {
+    const indirizzo = 'https://www.mycity-marketplace.com/sito/pane-quotidiano-a1b2c3';
+    stato.preventivo = vetrina(indirizzo);
+    stato.sito = { stato: 'pronto', online: true, indirizzo, conto: { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true } };
+    const r = await monta();
+    expect(r.querySelector('[data-testid="genera-il-sito"]')).not.toBeNull();
+    expect(r.querySelector(`[data-testid="genera-il-sito"] a[href="${indirizzo}"]`)).not.toBeNull();
   });
 });

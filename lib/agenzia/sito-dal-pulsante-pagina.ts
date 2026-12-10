@@ -51,12 +51,17 @@ export function motivoPerIlNegozio(errore: string | null | undefined): string | 
 export const CONTROLLO_OGNI_MS = 21_000;
 
 /** «Puoi rifarlo ancora 9 volte su 10 questo mese», o il tetto pieno. `null` se il conto non si legge. */
+/** Il tetto del giorno (somma di tutti i negozi): la stessa frase nella risposta del pulsante e nel riquadro. */
+export const OGGI_FINITO = 'Oggi i siti sono finiti: riprova domani.';
+
+/** Il tetto del mese: la stessa frase nella risposta del pulsante e nel conto del riquadro. */
+export const fraseTettoMese = (tetto: number, abbonato: boolean) =>
+  `Questo mese hai già fatto il sito ${tetto} volte, il massimo ${abbonato ? 'dell’abbonamento' : 'della versione gratis'}. Dal primo del mese prossimo puoi rifarlo.`;
+
 export function fraseDelConto(s: Pick<StatoPerIlNegozio, 'conto' | 'online' | 'abbonato'>): string | null {
   if (!s.conto) return null;
   const { rimasti, tetto } = s.conto;
-  if (rimasti <= 0) {
-    return `Questo mese hai già fatto il sito ${tetto} volte, il massimo ${s.abbonato ? 'dell’abbonamento' : 'della versione gratis'}. Dal primo del mese prossimo puoi rifarlo.`;
-  }
+  if (rimasti <= 0) return fraseTettoMese(tetto, s.abbonato);
   // Ogni numero col suo metro: «9 volte su 10», non «9 volte».
   const volte = `${rimasti === 1 ? '1 volta' : `${rimasti} volte`} su ${tetto}`;
   return s.online ? `Puoi rifarlo ancora ${volte} questo mese.` : `Puoi generarlo ancora ${volte} questo mese.`;

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { fraseDelConto, ogniQuantoRicontrollare, testoDelPulsante, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
+import { OGGI_FINITO, fraseDelConto, ogniQuantoRicontrollare, testoDelPulsante, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
 
 /**
  * IL PULSANTE «GENERA IL MIO SITO» — 09/12/2026 (migrazione 999zt, rotta /api/seller/sito-generato).
@@ -28,12 +28,23 @@ type Lettura = { stato: StatoPerIlNegozio | null; errore: string | null };
 const NON_LETTO = 'Non riesco a leggere il tuo sito adesso. Riprova fra poco.';
 
 /**
+ * Il riquadro nascosto: chi non è (o non è più) un negozio collegato non vede il pulsante, né un errore tecnico.
+ * Ricollaudo del 10/12: un 401 (sessione scaduta) o un 403 (non è un negozio) del middleware finivano nel riquadro
+ * «non letto» col testo tecnico del middleware. Adesso il riquadro non si mostra.
+ */
+const NASCOSTO: StatoPerIlNegozio = {
+  acceso: false, puoGenerare: false, perche: null, stato: 'nessuno', online: false, indirizzo: null, onlineDal: null,
+  motivo: null, abbonato: false, pagine: 0, conto: null,
+};
+
+/**
  * Non lancia mai (collaudo del 10/12): con la rete caduta o il tempo massimo scaduto la domanda andava in errore,
  * `data` restava vuoto e il riquadro spariva. Adesso ogni guasto diventa lo stato «non letto», con «Riprova».
  */
 export async function leggiStato(): Promise<Lettura> {
   try {
     const r = await fetch('/api/seller/sito-generato', { cache: 'no-store', signal: AbortSignal.timeout(13_000) });
+    if (r.status === 401 || r.status === 403) return { stato: NASCOSTO, errore: null };
     const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: StatoPerIlNegozio; error?: { message?: string } } | null;
     if (r.ok && corpo?.ok && corpo.data) return { stato: corpo.data, errore: null };
     return { stato: null, errore: corpo?.error?.message ?? NON_LETTO };
@@ -49,7 +60,13 @@ async function premi(): Promise<{ ok: boolean; messaggio: string | null }> {
   return { ok: false, messaggio: corpo?.error?.message ?? 'Non riesco a generare il sito adesso. Riprova fra poco.' };
 }
 
-export default function GeneraIlSito() {
+/**
+ * `giaAPosto`: la vetrina ha già un sito suo («Questo ce l'hai già»). Ricollaudo del 10/12: la pagina non montava
+ * il riquadro, e chi aveva una corsa in corso o un sito del pulsante online perdeva il suo stato appena il sito
+ * finiva nella vetrina. Adesso il riquadro si nasconde solo se non ha niente da dire: nessun sito del pulsante
+ * online e nessuna richiesta mai fatta.
+ */
+export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolean }) {
   const qc = useQueryClient();
   const [avviso, setAvviso] = useState<string | null>(null);
   const { data, isLoading } = useQuery({
@@ -82,11 +99,16 @@ export default function GeneraIlSito() {
   }
   // Pulsante non ancora acceso, o negozio che il sito lo riceve dall'ordine: questa pagina mostra il resto.
   if (!s.acceso || !s.puoGenerare) return null;
+  if (giaAPosto && !s.online && s.stato === 'nessuno') return null;
 
   const inCorso = s.stato === 'in_corso';
   const oggiFinito = s.conto ? !s.conto.oggiCePosto : false;
   const meseFinito = s.conto ? s.conto.rimasti <= 0 : false;
   const conto = fraseDelConto(s);
+  const oggiSiDice = oggiFinito && !meseFinito && !inCorso;
+  // Ricollaudo del 10/12: l'avviso del pulsante non ripete una frase che il riquadro mostra già (il motivo, il tetto
+  // del giorno, il conto del mese). Con la pagina aperta da prima e il tetto scattato intanto, la frase usciva due volte.
+  const giaDetto = [!inCorso ? s.motivo : null, oggiSiDice ? OGGI_FINITO : null, conto];
 
   return (
     <section className="mb-f2 rounded-2xl border border-cream-300 bg-white p-f3 shadow-warm" aria-labelledby="genera-il-sito" data-testid="genera-il-sito">
@@ -125,8 +147,8 @@ export default function GeneraIlSito() {
           </div>
         )}
 
-        {/* Con n8n giù la risposta del pulsante e il motivo riletto dicono la stessa frase: si mostra una volta. */}
-        {avviso && avviso !== s.motivo && <p role="alert" className="text-sm font-semibold text-ink-900">{avviso}</p>}
+        {/* Con n8n giù o col tetto pieno, la risposta del pulsante e lo stato riletto dicono la stessa frase: una volta. */}
+        {avviso && !giaDetto.includes(avviso) && <p role="alert" className="text-sm font-semibold text-ink-900">{avviso}</p>}
 
         {!inCorso && (
           <div className="flex flex-wrap items-center gap-f2">
@@ -141,7 +163,7 @@ export default function GeneraIlSito() {
           </div>
         )}
 
-        {oggiFinito && !meseFinito && !inCorso && <p className="text-sm text-ink-700">Oggi i siti sono finiti: riprova domani.</p>}
+        {oggiSiDice && <p className="text-sm text-ink-700">{OGGI_FINITO}</p>}
         {conto && <p className="text-xs text-ink-600">{conto}</p>}
       </div>
     </section>

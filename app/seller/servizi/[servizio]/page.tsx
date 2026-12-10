@@ -95,8 +95,9 @@ export default function PaginaDelServizio() {
         <>
       {/* 09/12/2026 — Nicola: il negozio preme, l'AD scrive il sito e il sito va online qui (migrazione 999zt).
           Solo per chi non ha un lavoro consegnato né il sito dall'ordine: per loro ci sono i due rami qui sopra.
-          10/12 (collaudo): nemmeno per chi un sito suo ce l'ha già («Questo ce l'hai già»): lì resta l'Aiuto. */}
-      {id === 'sito_web' && !giaAPosto && <GeneraIlSito />}
+          10/12 (collaudo): a chi un sito suo ce l'ha già («Questo ce l'hai già») il riquadro si nasconde da sé, ma
+          solo se non ha niente da dire: una corsa in corso o un sito del pulsante online restano visibili. */}
+      {id === 'sito_web' && <GeneraIlSito giaAPosto={giaAPosto} />}
       {isLoading && <LoadingState />}
 
       {isError && (
