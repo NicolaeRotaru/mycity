@@ -22,7 +22,11 @@
 --     interne non le chiama nessuno da fuori; il server non cancella niente;
 --   ⑨ regola del 10/12 alle 11:57 (Nicola): una pressione conta solo se il sito arriva. Una corsa
 --     finita senza sito restituisce la pressione del mese e tiene il posto del giorno; chiudere due
---     volte restituisce una volta sola; una chiusura senza sito per un'altra strada è rifiutata.
+--     volte restituisce una volta sola; una chiusura senza sito per un'altra strada è rifiutata;
+--   ⑩ (Nicola, 10/12 alle 13:14) un negozio preme al massimo 3 volte al giorno, contando le
+--     restituite: la 4ª è rifiutata col suo tetto, un altro negozio passa; una pressione rimessa
+--     subito (non_partita) non conta nei 3 e libera il posto del giorno di tutti; le sequenze delle
+--     due tabelle nuove non le usa nessuno da fuori.
 -- Le date fisse (novembre 2026) passano dalla funzione interna `sito_dal_pulsante_prendi`, che
 -- prende l'ora come argomento: così la prova regge in qualunque giorno del mese giri la CI.
 -- Due clic DAVVERO insieme, da due sessioni, li prova il file «…-due-clic-insieme».
@@ -45,7 +49,10 @@ SELECT v.id::uuid, v.email, '{"role":"seller"}'::jsonb
     ('5e1e0000-0000-4000-8000-00000000000e', 'clic-999zt@test.it'),
     ('5e1e0000-0000-4000-8000-00000000000f', 'altro-999zt@test.it'),
     ('5e1e0000-0000-4000-8000-000000000011', 'estate-999zt@test.it'),
-    ('5e1e0000-0000-4000-8000-000000000012', 'restituita-999zt@test.it')
+    ('5e1e0000-0000-4000-8000-000000000012', 'restituita-999zt@test.it'),
+    ('5e1e0000-0000-4000-8000-000000000013', 'tre-volte-999zt@test.it'),
+    ('5e1e0000-0000-4000-8000-000000000014', 'un-altro-999zt@test.it'),
+    ('5e1e0000-0000-4000-8000-000000000015', 'rimesso-999zt@test.it')
   ) AS v(id, email)
 UNION ALL
 SELECT format('5e1e0000-0000-4000-8000-0000000000%s', lpad(to_hex(n), 2, '0'))::uuid, format('giorno-%s-999zt@test.it', n), '{"role":"seller"}'::jsonb
@@ -320,7 +327,7 @@ BEGIN
   v := pg_temp.come(e, 'service_role', $q$SELECT public.sito_dal_pulsante_senza_sito(gen_random_uuid(), 'x')::text$q$);
   INSERT INTO esiti VALUES ('⑧ il server chiude una corsa senza sito (un codice che non c è: falso)', v = 'false', v);
 
-  v := pg_temp.come(e, 'service_role', format($q$SELECT (public.chiedi_sito_dal_pulsante(%L, false, gen_random_uuid(), 'Bar Clic', 'business')->>'esito')$q$, e));
+  v := pg_temp.come(f, 'service_role', format($q$SELECT (public.chiedi_sito_dal_pulsante(%L, false, gen_random_uuid(), 'Bar Clic', 'business')->>'esito')$q$, f));
   INSERT INTO esiti VALUES ('⑧ il server chiama la richiesta', v IN ('presa', 'in_corso'), v);
   v := pg_temp.come(e, 'service_role', format($q$SELECT (public.sito_dal_pulsante_prendi(%L, false, gen_random_uuid(), 'x', 'business', now() - interval '40 days')->>'esito')$q$, e));
   INSERT INTO esiti VALUES ('⑧ nemmeno il server chiama la funzione con l ora scelta da lui', v = 'negato', v);
@@ -421,6 +428,88 @@ BEGIN
   INSERT INTO esiti VALUES ('⑨ rimettere «da collegare» saltando la funzione è rifiutato', v = 'rifiutato', v);
   SELECT sito_stato INTO v FROM public.siti_dal_pulsante WHERE seller_id = g;
   INSERT INTO esiti VALUES ('⑨ dopo i rifiuti la corsa è ancora in corso', v = 'in_corso', v);
+END $$;
+
+-- ⑩ — 3 al giorno per negozio (Nicola, 10/12 alle 13:14) ------------------------------------------------
+DO $$
+DECLARE
+  h constant uuid := '5e1e0000-0000-4000-8000-000000000013';
+  i constant uuid := '5e1e0000-0000-4000-8000-000000000014';
+  j constant uuid := '5e1e0000-0000-4000-8000-000000000015';
+  quando constant timestamptz := pg_temp.novembre(29);  -- un giorno senza altre richieste nelle prove qui sopra
+  r jsonb;
+  l uuid;
+  v text;
+  passate int;
+  prima int;
+BEGIN
+  -- Tre pressioni restituite, poi la quarta.
+  passate := 0;
+  FOR k IN 1..3 LOOP
+    IF pg_temp.prendi(h, false, quando) = 'presa' THEN passate := passate + 1; END IF;
+    PERFORM pg_temp.senza_sito(h);
+  END LOOP;
+  v := pg_temp.prendi(h, false, quando);
+  INSERT INTO esiti VALUES ('⑩ tre pressioni restituite, poi la 4ª dello stesso giorno è rifiutata col tetto del negozio',
+    passate = 3 AND v = 'tetto_negozio_giorno', format('%s su 3, poi %s', passate, v));
+  r := public.sito_dal_pulsante_conto_al(h, false, quando);
+  INSERT INTO esiti VALUES ('⑩ il conto dice 3 su 3 per il negozio, e il mese resta pieno di posto',
+    (r->>'oggi_negozio')::int = 3 AND (r->>'tetto_negozio_giorno')::int = 3 AND (r->>'usati')::int = 0, r::text);
+  SELECT count(*)::text INTO v FROM public.richieste_sito_dal_pulsante WHERE seller_id = h;
+  INSERT INTO esiti VALUES ('⑩ la 4ª pressione non scrive nessuna richiesta', v = '3', v || ' richieste');
+  v := pg_temp.prendi(i, false, quando);
+  INSERT INTO esiti VALUES ('⑩ lo stesso giorno un altro negozio passa', v = 'presa', v);
+  v := pg_temp.prendi(h, false, pg_temp.novembre(30));
+  INSERT INTO esiti VALUES ('⑩ il giorno dopo il negozio riparte', v = 'presa', v);
+
+  -- Una pressione rimessa subito (n8n di sicuro non l ha avuta): non conta nei 3 e libera il posto di tutti.
+  prima := (public.sito_dal_pulsante_conto_al(j, false, quando)->>'oggi')::int;
+  PERFORM pg_temp.prendi(j, false, quando);
+  SELECT lavoro_sito INTO l FROM public.siti_dal_pulsante WHERE seller_id = j;
+  r := public.sito_dal_pulsante_conto_al(j, false, quando);
+  INSERT INTO esiti VALUES ('⑩ premuto: il giorno di tutti sale di uno', (r->>'oggi')::int = prima + 1 AND (r->>'oggi_negozio')::int = 1, r::text);
+  PERFORM public.sito_dal_pulsante_non_partito(l, 'n8n non risponde');
+  r := public.sito_dal_pulsante_conto_al(j, false, quando);
+  INSERT INTO esiti VALUES ('⑩ rimessa subito: il posto del giorno di tutti torna libero', (r->>'oggi')::int = prima, r::text);
+  INSERT INTO esiti VALUES ('⑩ rimessa subito: non conta nei 3 del negozio', (r->>'oggi_negozio')::int = 0, r::text);
+  passate := 0;
+  FOR k IN 1..3 LOOP
+    IF pg_temp.prendi(j, false, quando) = 'presa' THEN passate := passate + 1; END IF;
+    PERFORM pg_temp.senza_sito(j);
+  END LOOP;
+  INSERT INTO esiti VALUES ('⑩ dopo una rimessa il negozio ha ancora le sue 3 pressioni', passate = 3, passate || ' su 3');
+
+  -- La risposta della presa porta le pressioni del negozio di oggi, già contata quella appena presa.
+  PERFORM pg_temp.senza_sito(i);
+  r := public.sito_dal_pulsante_prendi(i, false, gen_random_uuid(), 'Un altro', 'business', pg_temp.novembre(24));
+  INSERT INTO esiti VALUES ('⑩ la presa dice al server le pressioni del negozio di oggi, compresa questa',
+    r->>'esito' = 'presa' AND (r->>'oggi_negozio')::int = 1 AND (r->>'tetto_negozio_giorno')::int = 3, r::text);
+
+  -- I due tetti pieni insieme: a chi ha già provato 3 volte si dice la cosa sua, agli altri quella del giorno.
+  PERFORM pg_temp.senza_sito(h);  -- la corsa del 30 qui sopra è ancora in corso
+  FOR k IN 1..3 LOOP
+    PERFORM pg_temp.prendi(h, false, pg_temp.novembre(23));
+    PERFORM pg_temp.senza_sito(h);
+  END LOOP;
+  FOR k IN 1..7 LOOP
+    PERFORM pg_temp.prendi(pg_temp.negozio_del_giorno(k), false, pg_temp.novembre(23));
+    PERFORM pg_temp.senza_sito(pg_temp.negozio_del_giorno(k));
+  END LOOP;
+  r := public.sito_dal_pulsante_conto_al(h, false, pg_temp.novembre(23));
+  v := pg_temp.prendi(h, false, pg_temp.novembre(23));
+  INSERT INTO esiti VALUES ('⑩ giorno di tutti pieno e 3 del negozio pieni: il negozio legge il suo tetto',
+    v = 'tetto_negozio_giorno' AND (r->>'oggi')::int = 10, format('%s (giorno %s su 10)', v, r->>'oggi'));
+  v := pg_temp.prendi(pg_temp.negozio_del_giorno(8), false, pg_temp.novembre(23));
+  INSERT INTO esiti VALUES ('⑩ lo stesso giorno, un negozio con meno di 3 pressioni legge il tetto del giorno', v = 'tetto_giorno', v);
+
+  -- Le sequenze delle due tabelle nuove.
+  INSERT INTO esiti VALUES ('⑩ il negozio non usa la sequenza del registro',
+    NOT has_sequence_privilege('authenticated', 'public.richieste_sito_dal_pulsante_id_seq', 'USAGE, SELECT, UPDATE'), 'authenticated');
+  INSERT INTO esiti VALUES ('⑩ un visitatore non usa la sequenza del registro',
+    NOT has_sequence_privilege('anon', 'public.richieste_sito_dal_pulsante_id_seq', 'USAGE, SELECT, UPDATE'), 'anon');
+  INSERT INTO esiti VALUES ('⑩ nessuno da fuori usa la sequenza dell archivio',
+    NOT has_sequence_privilege('authenticated', 'public.siti_dal_pulsante_archivio_id_seq', 'USAGE, SELECT, UPDATE')
+    AND NOT has_sequence_privilege('anon', 'public.siti_dal_pulsante_archivio_id_seq', 'USAGE, SELECT, UPDATE'), 'anon e authenticated');
 END $$;
 
 DO $$

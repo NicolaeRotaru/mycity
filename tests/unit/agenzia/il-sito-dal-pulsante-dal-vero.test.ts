@@ -6,7 +6,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll, afterEach } from 'vitest';
 import type { DbFinto } from './_supabase-finto';
 import { NEGOZIO, adminFinto, preparaDb, sitoBuono, type Riga } from './_sito-dal-pulsante-finto';
-import { certificato } from '../aiuti/certificati-di-prova';
+import { certificato, seriale } from '../aiuti/certificati-di-prova';
 
 /**
  * IL SITO DAL PULSANTE, CON UN n8n VERO DAVANTI — 10/12/2026 (collaudo del pulsante «Genera il mio sito»).
@@ -36,6 +36,7 @@ const stato = vi.hoisted(() => ({
   risposta: null as null | { data: unknown; error: unknown },
   usati: 0,
   oggi: 0,
+  oggiNegozio: 0 as number | undefined,
   chiamate: [] as { nome: string; a: Record<string, unknown> }[],
 }));
 
@@ -63,13 +64,15 @@ vi.mock('@/lib/agenzia/sito-dal-pulsante', async (importOriginal) => {
 });
 
 /** Il finto n8n: il flusso 14 (avvio) e il 14b (esito), su una porta vera. */
-type Avvio = 'ok' | 'lento' | 'no' | '502' | '500' | '504' | '524' | 'meta' | 'reset';
+type Avvio = 'ok' | 'lento' | 'no' | '400' | '502' | '500' | '504' | '524' | 'meta' | 'reset';
 const n8n = {
   avvio: 'ok' as Avvio,
   arrivati: [] as { lavoro: string; venditore: string }[],
   letti: [] as string[],
   rimandati: 0,
   esiti: {} as Record<string, unknown>,
+  /** Se c'è, la lettura dell'esito (flusso 14b) risponde con questo codice e niente corpo. */
+  esitoCodice: 0,
 };
 let server: http.Server;
 let porta = 0;
@@ -101,6 +104,11 @@ beforeAll(async () => {
     }
     if (req.method === 'GET' && url.pathname === '/scheda-venditore-risultato') {
       n8n.letti.push(url.searchParams.get('lavoro') ?? '');
+      if (n8n.esitoCodice) {
+        res.writeHead(n8n.esitoCodice);
+        res.end();
+        return;
+      }
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(n8n.esiti[url.searchParams.get('lavoro') ?? ''] ?? { stato: 'in_corso' }));
       return;
@@ -117,7 +125,7 @@ beforeAll(async () => {
       };
       if (n8n.avvio === 'lento') setTimeout(() => rispondi(200, { ok: true }), 9_000).unref();
       else if (n8n.avvio === 'no') rispondi(503, { ok: false, errore: 'coda piena' });
-      else if (['502', '500', '504', '524'].includes(n8n.avvio)) rispondi(Number(n8n.avvio), {});
+      else if (['400', '502', '500', '504', '524'].includes(n8n.avvio)) rispondi(Number(n8n.avvio), {});
       else if (n8n.avvio === 'meta') {
         // La risposta parte e cade a metà del corpo, con un reset (read ECONNRESET): la richiesta è arrivata.
         res.writeHead(200, { 'content-type': 'application/json', 'content-length': '100' });
@@ -170,12 +178,14 @@ beforeEach(() => {
   stato.risposta = null;
   stato.usati = 0;
   stato.oggi = 0;
+  stato.oggiNegozio = 0;
   stato.chiamate = [];
   n8n.avvio = 'ok';
   n8n.arrivati = [];
   n8n.letti = [];
   n8n.rimandati = 0;
   n8n.esiti = {};
+  n8n.esitoCodice = 0;
   process.env.N8N_SCHEDA_URL = `http://127.0.0.1:${porta}`;
   vi.mocked(aggiornaLeCorseDelPulsante).mockClear();
 });
@@ -276,7 +286,8 @@ describe('la rete vera vale solo per il server della prova', () => {
 });
 
 describe('② quando è certo che n8n non ha niente, la corsa si rimette subito e non conta', () => {
-  it.each([['no', 503], ['502', 502]] as const)('n8n risponde %s (%i): non partito, conto a zero, posto del giorno libero', async (modo, _codice) => {
+  // Quinto collaudo (N9): anche il 400, il primo dei 4xx, è un «no» certo.
+  it.each([['no', 503], ['502', 502], ['400', 400]] as const)('n8n risponde %s (%i): non partito, conto a zero, posto del giorno libero', async (modo, _codice) => {
     n8n.avvio = modo;
     await nonPartitoENonConta();
     expect(n8n.arrivati).toHaveLength(1);
@@ -347,6 +358,16 @@ describe('② bis — i certificati, con un server HTTPS vero', () => {
     expect(ricevuti).toBe(0);
   });
 
+  // Quinto collaudo: un numero di serie che inizia con 0x00 seguito da un byte sotto 0x80 non è un DER valido.
+  it('il numero di serie dei certificati di prova è sempre valido: primo byte fra 0x01 e 0x7f', () => {
+    for (const primo of [0x00, 0x01, 0x7e, 0x7f, 0x80, 0xfe, 0xff]) {
+      const b = seriale(Buffer.from([primo, 0x05, 1, 2, 3, 4, 5, 6]));
+      expect(b[0], `primo byte ${primo}`).toBeGreaterThanOrEqual(0x01);
+      expect(b[0], `primo byte ${primo}`).toBeLessThanOrEqual(0x7f);
+      expect(b.subarray(1)).toEqual(Buffer.from([0x05, 1, 2, 3, 4, 5, 6]));
+    }
+  });
+
   it('controllo: autorità fidata e nome giusto, il lavoro arriva e la corsa parte', async () => {
     await accendi(certificato({ cn: '127.0.0.1', ip: '127.0.0.1', firmatoDa: autorita }), true);
     expect((await generaIlSito(NEGOZIO)).esito).toBe('partito');
@@ -376,6 +397,18 @@ describe('③ nel dubbio la corsa resta in corso col suo codice: non si restitui
     n8n.arrivati = [];
     const lavoro = await restaInCorso();
     expect(n8n.arrivati.map((x) => x.lavoro)).toEqual([lavoro]);
+  });
+
+  // Quinto collaudo (N5): un 5xx della lettura non dice che l'AD ha sbagliato. Si aspetta, fino ai 45 minuti.
+  it('la lettura dell’esito che risponde 500: non è un errore, la corsa aspetta e conta', async () => {
+    const lavoro = await restaInCorso();
+    n8n.esitoCodice = 500;
+    const s = await statoPerIlNegozio(NEGOZIO);
+    expect(n8n.letti).toContain(lavoro);
+    expect(chiamate('sito_dal_pulsante_senza_sito')).toHaveLength(0);
+    expect(s?.stato).toBe('in_corso');
+    expect(stato.usati).toBe(1);
+    await aiQuarantacinqueMinutiTorna(lavoro);
   });
 
   it('e se poi l’AD scrive il sito, va online e la pressione conta', async () => {
@@ -412,6 +445,22 @@ describe('④ il lavoro a orario chiude le corse anche se il negozio non riapre 
     // Il cron è appena partito: al pulsante resta quasi tutto il tempo (120 secondi meno quel che è passato).
     expect(opzioni?.entroMs).toBeGreaterThan(100_000);
     expect(opzioni?.entroMs).toBeLessThanOrEqual(120_000);
+  });
+
+  // Quinto collaudo: con n8n lento gli ordini di SDG prendevano tutti i due minuti e al pulsante restava zero.
+  it('quando gli ordini di SDG hanno preso tutti i due minuti, al pulsante restano comunque 20 secondi', async () => {
+    const vero = Date.now.bind(Date);
+    let salto = 0;
+    // Leggere gli ordini «costa» 130 secondi: l'orologio salta lì, dopo che il cron ha segnato la sua partenza.
+    Object.defineProperty(stato.db.tabelle, 'ordini_sdg', { configurable: true, get: () => { salto = 130_000; return []; } });
+    const spia = vi.spyOn(Date, 'now').mockImplementation(() => vero() + salto);
+    try {
+      await chiamaIlCron();
+    } finally {
+      spia.mockRestore();
+    }
+    expect(salto).toBe(130_000);
+    expect(vi.mocked(aggiornaLeCorseDelPulsante).mock.calls[0]?.[1]?.entroMs).toBe(20_000);
   });
 
   it('ai 45 minuti senza sito il lavoro a orario restituisce la pressione, anche senza la pagina', async () => {

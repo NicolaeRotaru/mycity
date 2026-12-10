@@ -19,15 +19,23 @@ export type StatoFinto = {
   risposta: null | { data: unknown; error: unknown };
   usati: number;
   oggi: number;
+  /** Le pressioni del negozio oggi, restituite comprese (Nicola, 10/12 alle 13:14). Vuoto vale 0. */
+  oggiNegozio?: number;
   chiamate: { nome: string; a: Record<string, unknown> }[];
+  /** Quante volte una funzione del database risponde con un errore prima di funzionare (vuoto: mai). */
+  guasti?: Record<string, number>;
 };
 
 /** La finta di `chiedi_sito_dal_pulsante` e delle sue sorelle: le stesse risposte della 999zt. */
 export function rpcFinta(stato: StatoFinto) {
   return vi.fn(async (nome: string, a: Record<string, unknown>) => {
   stato.chiamate.push({ nome, a });
+  if (stato.guasti?.[nome]) {
+    stato.guasti[nome] -= 1;
+    return { data: null, error: { message: `guasto finto di ${nome}` } };
+  }
   const righe = (stato.db.tabelle.siti_dal_pulsante ??= []) as Riga[];
-  const conto = (abbonato: unknown) => ({ usati: stato.usati, tetto: abbonato ? 20 : 10, oggi: stato.oggi, tetto_giorno: 10 });
+  const conto = (abbonato: unknown) => ({ usati: stato.usati, tetto: abbonato ? 20 : 10, oggi: stato.oggi, tetto_giorno: 10, oggi_negozio: stato.oggiNegozio ?? 0, tetto_negozio_giorno: 3 });
   // `null` = non si sa: la domanda al database cade.
   if (nome === 'attivita_archiviata') return stato.archiviata === null ? { data: null, error: { message: 'guasto' } } : { data: stato.archiviata, error: null };
   if (nome === 'conto_sito_dal_pulsante') return { data: conto(a.p_abbonato), error: null };
@@ -38,18 +46,19 @@ export function rpcFinta(stato: StatoFinto) {
     if (!r) { r = { seller_id: a.p_seller, sito: null, sito_il: null }; righe.push(r); }
     // Come la 999zt: il nome nuovo aspetta in `nome_richiesto`; quello del sito online cambia solo se online non c'è niente.
     Object.assign(r, { nome_attivita: r.sito ? r.nome_attivita : a.p_nome, nome_richiesto: a.p_nome, fascia: a.p_fascia, sito_stato: 'in_corso', lavoro_sito: a.p_lavoro, sito_errore: null, aggiornato_il: new Date().toISOString() });
-    stato.usati += 1; stato.oggi += 1;
+    stato.usati += 1; stato.oggi += 1; stato.oggiNegozio = (stato.oggiNegozio ?? 0) + 1;
     return { data: { ...conto(a.p_abbonato), esito: 'presa' }, error: null };
   }
   if (nome === 'sito_dal_pulsante_non_partito') {
     const r = righe.find((x) => x.lavoro_sito === a.p_lavoro && x.sito_stato === 'in_corso');
     if (!r) return { data: false, error: null };
     Object.assign(r, { sito_stato: 'da_collegare', lavoro_sito: null, sito_errore: a.p_motivo, nome_richiesto: null });
-    stato.usati -= 1; stato.oggi -= 1;
+    // Come la 999zt: rimessa subito non conta nel mese, nel giorno di tutti, né nei 3 del negozio.
+    stato.usati -= 1; stato.oggi -= 1; stato.oggiNegozio = (stato.oggiNegozio ?? 0) - 1;
     return { data: true, error: null };
   }
   // Come la 999zt (regola del 10/12 alle 11:57): la corsa finita senza sito restituisce la pressione del mese, il
-  // posto del giorno resta usato. Solo una corsa ancora in corso: la seconda chiusura risponde false.
+  // posto del giorno resta usato, e nei 3 del negozio conta. Solo una corsa ancora in corso: la seconda chiusura risponde false.
   if (nome === 'sito_dal_pulsante_senza_sito') {
     const r = righe.find((x) => x.lavoro_sito === a.p_lavoro && x.sito_stato === 'in_corso');
     if (!r) return { data: false, error: null };

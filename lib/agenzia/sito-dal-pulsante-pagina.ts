@@ -24,15 +24,22 @@ export type StatoPerIlNegozio = {
   motivo: string | null;
   abbonato: boolean;
   pagine: number;
-  /** `null` se il conto non si legge: la pagina non lo mostra, il tetto lo tiene comunque il database. */
-  conto: { usati: number; tetto: number; rimasti: number; oggiCePosto: boolean } | null;
+  /**
+   * `null` se il conto non si legge: la pagina non lo mostra, il tetto lo tiene comunque il database.
+   * `usati`/`tetto`/`rimasti`: il mese del negozio. `oggiCePosto`: i siti del giorno di tutti. `provatiOggi` su
+   * `tettoOggi`: le pressioni del negozio oggi, restituite comprese (Nicola, 10/12 alle 13:14: al massimo 3).
+   */
+  conto: { usati: number; tetto: number; rimasti: number; oggiCePosto: boolean; provatiOggi: number; tettoOggi: number } | null;
 };
 
 /**
  * Regola del 10/12 alle 11:57 (Nicola): una pressione conta solo se il sito arriva. Ogni motivo di una corsa finita
  * senza sito lo dice con la stessa frase, sul server (che la scrive in `sito_errore`) e nel riquadro.
+ * Quinto collaudo (M4): diceva anche «puoi riprovare», e col giorno pieno il riquadro mostrava insieme «puoi
+ * riprovare», il pulsante spento e «riprova domani». Adesso il motivo dice solo il fatto; se e quando si può
+ * riprovare lo dice una riga sola sotto il pulsante (`fraseDelConto`).
  */
-export const NON_CONTATO = 'Questa volta non conta nel tuo mese: puoi riprovare.';
+export const NON_CONTATO = 'Questa volta non conta nel tuo mese.';
 
 /**
  * I motivi di una richiesta andata storta, in parole semplici e senza sigle (collaudo del 10/12). Sono gli unici
@@ -42,7 +49,12 @@ export const NON_CONTATO = 'Questa volta non conta nel tuo mese: puoi riprovare.
  */
 export const MOTIVI = {
   nonPartito: `Il sito non è partito: il servizio che lo scrive in questo momento non risponde. ${NON_CONTATO}`,
-  nonAmmesso: `Il sito nuovo conteneva una cosa che non può andare online, come un prezzo, un telefono o un orario che non ci hai dato: non l’abbiamo pubblicato. ${NON_CONTATO}`,
+  // Quinto collaudo: «un telefono o un orario che non ci hai dato» ingannava. Il controllo (`sitoDallaRisposta`,
+  // sito-dell-ordine-ad.ts) scarta QUALUNQUE prezzo, contatto, orario, indirizzo web o nome di persona, anche se
+  // il negozio ce l'ha dato: online senza anteprima non va niente di questo.
+  // Lo stesso motivo vale per una risposta senza la forma giusta: «non ha passato i nostri controlli» è vero in
+  // tutti e due i casi, l'esempio dice cosa guardiamo.
+  nonAmmesso: `Il sito nuovo non ha passato i nostri controlli e non l’abbiamo messo online: un prezzo, un telefono, un orario o il nome di una persona non li pubblichiamo mai in automatico. ${NON_CONTATO}`,
   nonFinito: `Il sito nuovo non è arrivato. ${NON_CONTATO}`,
   fuoriTempo: `Il sito nuovo non è arrivato in tempo. ${NON_CONTATO}`,
 } as const;
@@ -54,24 +66,62 @@ export function motivoPerIlNegozio(errore: string | null | undefined): string | 
   return (Object.values(MOTIVI) as string[]).includes(e) ? e : MOTIVI.nonFinito;
 }
 
+/**
+ * Le frasi fisse del pulsante, in un posto solo: il server le manda (MESSAGGI, sito-dal-pulsante.ts) e il riquadro
+ * le riconosce. Quinto collaudo: una risposta del pulsante che non è nostra (il 429 o il 503 del middleware) usciva
+ * col suo testo tecnico; adesso il riquadro mostra solo le frasi di qui (`avvisoDelPulsante`).
+ */
+export const FRASI = {
+  spento: 'Il pulsante per generare il sito si accende a breve.',
+  guasto: 'Non riesco a generare il sito adesso. Riprova fra poco.',
+  nonApprovato: 'Il sito si genera quando il tuo negozio è approvato.',
+  negozioFermo: 'Il tuo negozio in questo momento non è attivo, quindi il sito non si può generare. Scrivici dall’Aiuto.',
+  dallOrdine: 'Il tuo sito lo prepariamo noi insieme al tuo abbonamento: lo trovi in questa pagina.',
+  senzaNome: 'Prima scrivi il nome del tuo negozio nel profilo: il sito parte da lì.',
+  soloNegozi: 'Il sito si genera solo per un negozio.',
+  /** Il freno del middleware (6 pressioni al minuto): solo nel riquadro. */
+  troppiClic: 'Hai premuto tante volte di fila: aspetta un minuto e riprova.',
+} as const;
+
 /** Ogni quanto la pagina ricontrolla mentre l'AD scrive: fra i 20 e i 30 secondi chiesti, 21 è di Fibonacci. */
 export const CONTROLLO_OGNI_MS = 21_000;
 
 /** Il tetto del giorno (somma di tutti i negozi): la stessa frase nella risposta del pulsante e nel riquadro. */
 export const OGGI_FINITO = 'Oggi i siti sono finiti: riprova domani.';
 
-/** Il tetto del mese: la stessa frase nella risposta del pulsante e nel conto del riquadro. */
-export const fraseTettoMese = (tetto: number, abbonato: boolean) =>
-  `Questo mese hai già fatto il sito ${tetto} volte, il massimo ${abbonato ? 'dell’abbonamento' : 'della versione gratis'}. Dal primo del mese prossimo puoi rifarlo.`;
+const volte = (n: number) => (n === 1 ? '1 volta' : `${n} volte`);
 
-/** «Puoi rifarlo ancora 9 volte su 10 questo mese», o il tetto pieno. `null` se il conto non si legge. */
+/**
+ * Il tetto del negozio nel giorno (Nicola, 10/12 alle 13:14: 3 pressioni, restituite comprese): la stessa frase
+ * nella risposta del pulsante e nel riquadro, diversa da quella del giorno di tutti.
+ */
+export const fraseTettoNegozio = (provati: number) => `Oggi hai già provato ${volte(provati)}: riprova domani.`;
+
+/**
+ * Il tetto del mese: la stessa frase nella risposta del pulsante e nel conto del riquadro. Quinto collaudo: diceva
+ * il tetto al posto delle volte fatte, e a un abbonato tornato alla versione gratis con 15 siti nel mese diceva
+ * «hai già fatto il sito 10 volte». Adesso dice le volte vere e il massimo, separati.
+ */
+export const fraseTettoMese = (usati: number, tetto: number, abbonato: boolean) =>
+  `Questo mese hai già fatto il sito ${volte(usati)}: il massimo ${abbonato ? 'dell’abbonamento' : 'della versione gratis'} è ${tetto}. Dal primo del mese prossimo puoi rifarlo.`;
+
+/** Il pulsante è fermo: il mese del negozio, i suoi 3 di oggi o i siti del giorno di tutti sono finiti. */
+export const pulsanteFermo = (conto: StatoPerIlNegozio['conto']): boolean =>
+  !!conto && (conto.rimasti <= 0 || conto.provatiOggi >= conto.tettoOggi || !conto.oggiCePosto);
+
+/**
+ * La riga sotto il pulsante: UNA frase sola su cosa si può fare adesso (quinto collaudo, M4). Se il pulsante è
+ * fermo dice il primo motivo (il mese, poi i 3 del negozio, poi il giorno di tutti), altrimenti «Puoi rifarlo
+ * ancora 9 volte su 10 questo mese». `null` se il conto non si legge.
+ */
 export function fraseDelConto(s: Pick<StatoPerIlNegozio, 'conto' | 'online' | 'abbonato'>): string | null {
   if (!s.conto) return null;
-  const { rimasti, tetto } = s.conto;
-  if (rimasti <= 0) return fraseTettoMese(tetto, s.abbonato);
+  const { usati, rimasti, tetto, provatiOggi, tettoOggi, oggiCePosto } = s.conto;
+  if (rimasti <= 0) return fraseTettoMese(usati, tetto, s.abbonato);
+  if (provatiOggi >= tettoOggi) return fraseTettoNegozio(provatiOggi);
+  if (!oggiCePosto) return OGGI_FINITO;
   // Ogni numero col suo metro: «9 volte su 10», non «9 volte».
-  const volte = `${rimasti === 1 ? '1 volta' : `${rimasti} volte`} su ${tetto}`;
-  return s.online ? `Puoi rifarlo ancora ${volte} questo mese.` : `Puoi generarlo ancora ${volte} questo mese.`;
+  return s.online ? `Puoi rifarlo ancora ${volte(rimasti)} su ${tetto} questo mese.` : `Puoi generarlo ancora ${volte(rimasti)} su ${tetto} questo mese.`;
 }
 
 /** Il testo del pulsante: «Riprova» dopo un errore, «Rifai il sito» se un sito c'è, altrimenti «Genera il mio sito». */
@@ -83,3 +133,27 @@ export function testoDelPulsante(s: Pick<StatoPerIlNegozio, 'stato' | 'online' |
 /** Mentre l'AD scrive la pagina ricontrolla da sola; poi si ferma. */
 export const ogniQuantoRicontrollare = (s: Pick<StatoPerIlNegozio, 'stato'> | null | undefined): number | false =>
   s?.stato === 'in_corso' ? CONTROLLO_OGNI_MS : false;
+
+/**
+ * Ogni quanto rileggere, guardando tutta la lettura del riquadro. Quinto collaudo (M1): una lettura fallita durante
+ * l'attesa lasciava lo stato vuoto, il controllo si spegneva e «Riprova fra poco» non era vero. Adesso, se lo stato
+ * non si legge, la pagina riprova da sola ogni 21 secondi finché torna.
+ */
+export const ogniQuantoRileggere = (l: { stato: Pick<StatoPerIlNegozio, 'stato'> | null } | null | undefined): number | false =>
+  l && !l.stato ? CONTROLLO_OGNI_MS : ogniQuantoRicontrollare(l?.stato);
+
+/** Le frasi fisse che il riquadro mostra così come arrivano dal pulsante. */
+const FRASI_NOSTRE: ReadonlySet<string> = new Set<string>([...Object.values(FRASI), ...Object.values(MOTIVI), OGGI_FINITO]);
+
+/**
+ * L'avviso dopo una pressione non riuscita, in parole semplici (quinto collaudo). Il 409 è sempre del pulsante (i
+ * tetti, chi non può premere): la sua frase passa. Il 429 è il freno del middleware. Ogni altra risposta passa solo
+ * se è una delle frasi fisse; un testo che non è nostro (il 503 del middleware, un errore di Next) diventa «non
+ * riesco adesso». Il 401 e il 403 non arrivano qui: il riquadro si nasconde, come per la lettura.
+ */
+export function avvisoDelPulsante(codice: number, messaggio: string | null | undefined): string {
+  const m = (messaggio ?? '').trim();
+  if (codice === 409 && m) return m;
+  if (codice === 429) return FRASI.troppiClic;
+  return FRASI_NOSTRE.has(m) ? m : FRASI.guasto;
+}

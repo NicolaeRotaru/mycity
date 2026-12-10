@@ -15,7 +15,7 @@ import { createRoot, type Root } from 'react-dom/client';
  * pulsante online restano visibili anche col sito nella vetrina.
  */
 
-const stato = vi.hoisted(() => ({ preventivo: null as unknown, sito: {} as Record<string, unknown> }));
+const stato = vi.hoisted(() => ({ preventivo: null as unknown, sito: {} as Record<string, unknown>, vetrina: 'letta' as 'letta' | 'in_lettura' | 'guasta' }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/seller/servizi/sito-web',
@@ -29,7 +29,11 @@ vi.mock('next/link', async () => {
 });
 vi.mock('@tanstack/react-query', () => ({
   useQuery: (o: { queryKey: readonly unknown[] }) => {
-    if (o.queryKey[1] === 'preventivo-agenzia') return { data: stato.preventivo, isLoading: false, isError: false, refetch: () => undefined };
+    if (o.queryKey[1] === 'preventivo-agenzia') {
+      if (stato.vetrina === 'in_lettura') return { data: undefined, isLoading: true, isError: false, refetch: () => undefined };
+      if (stato.vetrina === 'guasta') return { data: undefined, isLoading: false, isError: true, refetch: () => undefined };
+      return { data: stato.preventivo, isLoading: false, isError: false, refetch: () => undefined };
+    }
     // Il riquadro del pulsante: acceso e premibile, come per un negozio approvato senza sito del pulsante.
     if (o.queryKey[1] === 'sito-generato') {
       return {
@@ -58,6 +62,8 @@ vi.mock('@/components/hooks/useProfile', () => ({
   }),
 }));
 vi.mock('@/components/hooks/useBottomSheetA11y', () => ({ useBottomSheetA11y: () => undefined }));
+// La rotella di caricamento vuole le traduzioni: qui basta che ci sia.
+vi.mock('@/components/ui/LoadingState', () => ({ LoadingState: () => null }));
 
 import { costruisciPreventivo, leggiImpostazioniAgenzia } from '@/lib/agenzia/preventivo';
 import { MOTIVI } from '@/lib/agenzia/sito-dal-pulsante-pagina';
@@ -81,7 +87,7 @@ const vetrina = (website: string | null) => costruisciPreventivo({
   impostazioni: leggiImpostazioniAgenzia({}), adesso: new Date('2026-12-10T10:00:00Z'), attivo: null,
 });
 
-beforeEach(() => { stato.preventivo = vetrina(null); stato.sito = {}; });
+beforeEach(() => { stato.preventivo = vetrina(null); stato.sito = {}; stato.vetrina = 'letta'; });
 afterEach(() => {
   for (const r of accesi.splice(0)) act(() => r.unmount());
   document.body.innerHTML = '';
@@ -134,5 +140,31 @@ describe('il pulsante del sito e «Questo ce l’hai già»', () => {
     const r = await monta();
     expect(r.querySelector('[data-testid="genera-il-sito"]')).not.toBeNull();
     expect(r.querySelector(`[data-testid="genera-il-sito"] a[href="${indirizzo}"]`)).not.toBeNull();
+    // Quinto collaudo (M5): sotto «Rifai il sito» la pagina non manda più all'Aiuto per rifarlo.
+    expect(r.textContent).toContain('Questo ce l');
+    expect(r.textContent).toContain('Se vuoi rifarlo, lo fai dal riquadro qui sopra.');
+    expect(r.querySelector('a[href="/seller/help"]')).toBeNull();
+  });
+
+  // Quinto collaudo: il riquadro si mostrava per un attimo prima della vetrina («Genera il mio sito», poi spariva).
+  it('mentre la vetrina si legge, il riquadro non si mostra', async () => {
+    stato.vetrina = 'in_lettura';
+    const r = await monta();
+    expect(r.querySelector('[data-testid="genera-il-sito"]')).toBeNull();
+    expect(r.textContent).not.toContain('Genera il mio sito');
+  });
+
+  it('la vetrina che non si legge: prudenza, nessun invito a generare il sito', async () => {
+    stato.vetrina = 'guasta';
+    const r = await monta();
+    expect(r.querySelector('[data-testid="genera-il-sito"]')).toBeNull();
+    expect(r.textContent).toContain('Non sono riuscito a leggere la tua vetrina');
+  });
+
+  it('la vetrina che non si legge, ma una corsa del pulsante in corso: il riquadro resta', async () => {
+    stato.vetrina = 'guasta';
+    stato.sito = { stato: 'in_corso' };
+    const r = await monta();
+    expect(r.querySelector('[data-testid="genera-il-sito"]')).not.toBeNull();
   });
 });

@@ -4,7 +4,9 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { monta, testoVisibile } from './aiuti/monta-componente';
 import { accendi, attendi, clicca } from './aiuti/schermo';
-import { MOTIVI, NON_CONTATO, OGGI_FINITO, fraseTettoMese, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
+import { FRASI, MOTIVI, NON_CONTATO, OGGI_FINITO, fraseTettoMese, fraseTettoNegozio, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
+
+const NON_LETTO = 'Non riesco a leggere il tuo sito adesso: riprovo da solo fra poco.';
 
 /**
  * IL PULSANTE «GENERA IL MIO SITO», A SCHERMO — 09/12/2026 (migrazione 999zt).
@@ -18,19 +20,19 @@ import { MOTIVI, NON_CONTATO, OGGI_FINITO, fraseTettoMese, type StatoPerIlNegozi
 const globali = globalThis as Record<string, unknown>;
 afterEach(() => {
   document.body.innerHTML = '';
-  for (const k of ['__DATI_QUERY__', '__ESITO_QUERY__', '__OPZIONI_QUERY__', '__RILETTURE__', '__MUTAZIONI_VERE__', '__MUTAZIONI_IN_VOLO__']) globali[k] = undefined;
+  for (const k of ['__DATI_QUERY__', '__ESITO_QUERY__', '__OPZIONI_QUERY__', '__RILETTURE__', '__MUTAZIONI_VERE__', '__MUTAZIONI_IN_VOLO__', '__CACHE_SCRITTA__']) globali[k] = undefined;
   vi.unstubAllGlobals();
 });
 
 const base: StatoPerIlNegozio = {
   acceso: true, puoGenerare: true, perche: null, stato: 'nessuno', online: false, indirizzo: null, onlineDal: null,
-  motivo: null, abbonato: false, pagine: 5, conto: { usati: 0, tetto: 10, rimasti: 10, oggiCePosto: true },
+  motivo: null, abbonato: false, pagine: 5, conto: { usati: 0, tetto: 10, rimasti: 10, oggiCePosto: true, provatiOggi: 0, tettoOggi: 3 },
 };
 const INDIRIZZO = 'https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e';
 
 async function aSchermo(stato: Partial<StatoPerIlNegozio> | null) {
   globali.__OPZIONI_QUERY__ = [];
-  globali.__DATI_QUERY__ = () => ({ stato: stato ? { ...base, ...stato } : null, errore: stato ? null : 'Non riesco a leggere il tuo sito adesso. Riprova fra poco.' });
+  globali.__DATI_QUERY__ = () => ({ stato: stato ? { ...base, ...stato } : null, errore: stato ? null : NON_LETTO });
   const mod = await monta('components/seller/GeneraIlSito.tsx');
   const s = accendi(mod.default as never, {});
   await attendi();
@@ -47,19 +49,24 @@ describe('il riquadro del sito dal pulsante', () => {
     s.smonta();
   }, 60000);
 
-  it('mentre si scrive: 5-15 minuti, il sito di prima resta online, nessun pulsante, e la pagina ricontrolla ogni 21 secondi', async () => {
-    const { s, testo, pulsanti } = await aSchermo({ stato: 'in_corso', online: true, indirizzo: INDIRIZZO, conto: { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true } });
-    expect(testo).toContain('Il tuo sito è in preparazione: ci vogliono 5-15 minuti.');
+  it('mentre si scrive: di solito 5-15 minuti, a volte fino a 45, il sito di prima resta online, nessun pulsante, e la pagina ricontrolla ogni 21 secondi', async () => {
+    const { s, testo, pulsanti } = await aSchermo({ stato: 'in_corso', online: true, indirizzo: INDIRIZZO, conto: { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true, provatiOggi: 0, tettoOggi: 3 } });
+    // Quinto collaudo (M2): «ci vogliono 5-15 minuti» non era vero fino ai 45.
+    expect(testo).toContain('Il tuo sito è in preparazione: di solito 5-15 minuti, a volte fino a 45.');
     expect(testo).toContain('Intanto resta online il sito di prima.');
     expect(pulsanti).toHaveLength(0);
     const opzioni = (globali.__OPZIONI_QUERY__ as { refetchInterval?: (q: unknown) => unknown }[])[0];
     expect(opzioni.refetchInterval?.({ state: { data: { stato: { ...base, stato: 'in_corso' } } } })).toBe(21_000);
     expect(opzioni.refetchInterval?.({ state: { data: { stato: { ...base, stato: 'pronto' } } } })).toBe(false);
+    // Quinto collaudo (M1): una lettura fallita durante l'attesa non spegne il controllo.
+    expect(opzioni.refetchInterval?.({ state: { data: { stato: null, errore: NON_LETTO } } })).toBe(21_000);
+    // E con la pagina aperta in due schede, tornando sull'altra si rilegge.
+    expect((opzioni as { refetchOnWindowFocus?: unknown }).refetchOnWindowFocus).toBe('always');
     s.smonta();
   }, 60000);
 
   it('pronto: il link al sito online e «Rifai il sito», col conto che scende', async () => {
-    const { s, testo, nomi } = await aSchermo({ stato: 'pronto', online: true, indirizzo: INDIRIZZO, conto: { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true } });
+    const { s, testo, nomi } = await aSchermo({ stato: 'pronto', online: true, indirizzo: INDIRIZZO, conto: { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true, provatiOggi: 0, tettoOggi: 3 } });
     const link = s.radice.querySelector('a');
     expect(link?.getAttribute('href')).toBe(INDIRIZZO);
     expect(testoVisibile(link)).toBe('Apri il tuo sito');
@@ -79,32 +86,40 @@ describe('il riquadro del sito dal pulsante', () => {
   }, 60000);
 
   it('i siti del giorno finiti: «Oggi i siti sono finiti: riprova domani» e il pulsante spento', async () => {
-    const { s, testo, pulsanti } = await aSchermo({ conto: { usati: 2, tetto: 10, rimasti: 8, oggiCePosto: false } });
+    const { s, testo, pulsanti } = await aSchermo({ conto: { usati: 2, tetto: 10, rimasti: 8, oggiCePosto: false, provatiOggi: 0, tettoOggi: 3 } });
     expect(testo).toContain('Oggi i siti sono finiti: riprova domani.');
     expect(pulsanti[0]?.disabled).toBe(true);
     s.smonta();
   }, 60000);
 
   it('il mese finito: lo dice, e il pulsante spento', async () => {
-    const { s, testo, pulsanti } = await aSchermo({ online: true, indirizzo: INDIRIZZO, stato: 'pronto', abbonato: true, pagine: 7, conto: { usati: 20, tetto: 20, rimasti: 0, oggiCePosto: true } });
-    expect(testo).toContain('Questo mese hai già fatto il sito 20 volte, il massimo dell’abbonamento.');
+    const { s, testo, pulsanti } = await aSchermo({ online: true, indirizzo: INDIRIZZO, stato: 'pronto', abbonato: true, pagine: 7, conto: { usati: 20, tetto: 20, rimasti: 0, oggiCePosto: true, provatiOggi: 0, tettoOggi: 3 } });
+    expect(testo).toContain('Questo mese hai già fatto il sito 20 volte: il massimo dell’abbonamento è 20.');
     expect(testo).toContain('fino a 7 pagine');
     expect(pulsanti[0]?.disabled).toBe(true);
     s.smonta();
   }, 60000);
 
-  it('pulsante non ancora acceso, o negozio col sito dall’ordine: il riquadro non c’è', async () => {
-    for (const stato of [{ acceso: false }, { puoGenerare: false, perche: 'Il tuo sito lo prepariamo noi insieme al tuo abbonamento: lo trovi in questa pagina.' }]) {
+  it('pulsante non ancora acceso, o chi non può premere senza un perché: il riquadro non c’è', async () => {
+    for (const stato of [{ acceso: false }, { acceso: false, puoGenerare: false, perche: FRASI.spento }, { puoGenerare: false, perche: null }]) {
       const { s, testo } = await aSchermo(stato);
       expect(testo, JSON.stringify(stato)).toBe('');
       s.smonta();
     }
   }, 60000);
 
+  // Quinto collaudo: il perché del server si perdeva, e il negozio senza nome non sapeva cosa fare.
+  it.each([FRASI.senzaNome, FRASI.dallOrdine, FRASI.nonApprovato])('chi non può premere legge perché, senza pulsante: «%s»', async (perche) => {
+    const { s, testo, pulsanti } = await aSchermo({ puoGenerare: false, perche });
+    expect(testo).toContain(perche);
+    expect(pulsanti).toHaveLength(0);
+    s.smonta();
+  }, 60000);
+
   it('lo stato non si legge: lo dice e lascia riprovare, e «Riprova» chiede di rileggere', async () => {
     globali.__RILETTURE__ = [];
     const { s, testo, pulsanti, nomi } = await aSchermo(null);
-    expect(testo).toContain('Non riesco a leggere il tuo sito adesso. Riprova fra poco.');
+    expect(testo).toContain(NON_LETTO);
     expect(nomi).toEqual(['Riprova']);
     clicca(pulsanti[0]);
     expect(globali.__RILETTURE__).toEqual([['seller', 'sito-generato']]);
@@ -116,7 +131,7 @@ describe('il riquadro del sito dal pulsante', () => {
     const opzioni = (globali.__OPZIONI_QUERY__ as { queryFn: () => Promise<unknown> }[])[0];
     for (const guasto of [new TypeError('fetch failed'), new DOMException('tempo scaduto', 'TimeoutError')]) {
       vi.stubGlobal('fetch', async () => { throw guasto; });
-      await expect(opzioni.queryFn()).resolves.toEqual({ stato: null, errore: 'Non riesco a leggere il tuo sito adesso. Riprova fra poco.' });
+      await expect(opzioni.queryFn()).resolves.toEqual({ stato: null, errore: NON_LETTO });
     }
     s.smonta();
   }, 60000);
@@ -136,12 +151,13 @@ describe('il riquadro del sito dal pulsante', () => {
   // Ricollaudo del 10/12: pagina aperta da prima, il tetto scatta intanto. Il pulsante risponde 409 con la frase del
   // tetto, la pagina rilegge lo stato col tetto pieno, e la frase usciva due volte (l'avviso e la riga del riquadro).
   it.each([
-    ['del giorno', { usati: 2, tetto: 10, rimasti: 8, oggiCePosto: false }, OGGI_FINITO],
-    ['del mese', { usati: 10, tetto: 10, rimasti: 0, oggiCePosto: true }, fraseTettoMese(10, false)],
+    ['del giorno', { usati: 2, tetto: 10, rimasti: 8, oggiCePosto: false, provatiOggi: 0, tettoOggi: 3 }, OGGI_FINITO],
+    ['del mese', { usati: 10, tetto: 10, rimasti: 0, oggiCePosto: true, provatiOggi: 0, tettoOggi: 3 }, fraseTettoMese(10, 10, false)],
+    ['dei 3 del negozio', { usati: 3, tetto: 10, rimasti: 7, oggiCePosto: true, provatiOggi: 3, tettoOggi: 3 }, fraseTettoNegozio(3)],
   ])('il tetto %s scattato con la pagina aperta: la frase si legge una volta sola', async (_quale, contoPieno, frase) => {
     globali.__MUTAZIONI_VERE__ = true;
     globali.__MUTAZIONI_IN_VOLO__ = [];
-    let conto: StatoPerIlNegozio['conto'] = { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true };
+    let conto: StatoPerIlNegozio['conto'] = { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true, provatiOggi: 0, tettoOggi: 3 };
     vi.stubGlobal('fetch', async () => {
       conto = contoPieno;
       return new Response(JSON.stringify({ ok: false, error: { message: frase } }), { status: 409 });
@@ -189,22 +205,23 @@ describe('il riquadro del sito dal pulsante', () => {
   it('la lettura che risponde 503: il riquadro resta, col motivo e «Riprova»', async () => {
     const { s } = await aSchermo({});
     const opzioni = (globali.__OPZIONI_QUERY__ as { queryFn: () => Promise<{ stato: StatoPerIlNegozio | null; errore: string | null }> }[])[0];
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { message: 'Non riesco a leggere il tuo sito adesso. Riprova fra poco.' } }), { status: 503 }));
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { message: 'Service Unavailable' } }), { status: 503 }));
     const letto = await opzioni.queryFn();
     s.smonta();
-    expect(letto).toEqual({ stato: null, errore: 'Non riesco a leggere il tuo sito adesso. Riprova fra poco.' });
+    // Il testo è sempre il nostro: quello del server o del middleware non arriva al negozio.
+    expect(letto).toEqual({ stato: null, errore: NON_LETTO });
     globali.__DATI_QUERY__ = () => letto;
     const mod = await monta('components/seller/GeneraIlSito.tsx');
     const dopo = accendi(mod.default as never, {});
     await attendi();
-    expect(testoVisibile(dopo.radice)).toContain('Non riesco a leggere il tuo sito adesso.');
+    expect(testoVisibile(dopo.radice)).toContain(NON_LETTO);
     expect(Array.from(dopo.radice.querySelectorAll('button')).map((b) => testoVisibile(b))).toEqual(['Riprova']);
     dopo.smonta();
   }, 60000);
 
   // Regola del 10/12 alle 11:57: la corsa finita senza sito non conta. Il riquadro lo dice e il conto è già risalito.
   it('la corsa finita senza sito: «non è arrivato», «non conta», «Riprova», e il conto pieno', async () => {
-    const { s, testo, nomi } = await aSchermo({ stato: 'errore', motivo: MOTIVI.fuoriTempo, conto: { usati: 0, tetto: 10, rimasti: 10, oggiCePosto: true } });
+    const { s, testo, nomi } = await aSchermo({ stato: 'errore', motivo: MOTIVI.fuoriTempo, conto: { usati: 0, tetto: 10, rimasti: 10, oggiCePosto: true, provatiOggi: 0, tettoOggi: 3 } });
     expect(testo).toContain('Il sito nuovo non è arrivato in tempo.');
     expect(testo).toContain(NON_CONTATO);
     expect(testo).toContain('Puoi generarlo ancora 10 volte su 10 questo mese.');
@@ -220,5 +237,69 @@ describe('il riquadro del sito dal pulsante', () => {
       expect(testo, JSON.stringify(stato)).not.toMatch(/\bAD\b/);
       s.smonta();
     }
+  }, 60000);
+});
+
+describe('quinto collaudo: il riquadro dice una cosa sola, in parole semplici', () => {
+  // M4: dopo una restituzione col giorno pieno uscivano «puoi riprovare», [Riprova] spento e «riprova domani».
+  it.each([
+    ['i siti del giorno di tutti finiti', { oggiCePosto: false, provatiOggi: 1 }, OGGI_FINITO],
+    ['i 3 del negozio finiti', { oggiCePosto: true, provatiOggi: 3 }, fraseTettoNegozio(3)],
+  ])('corsa restituita e %s: il motivo, il pulsante spento, e UNA riga su quando riprovare', async (_caso, oggi, frase) => {
+    const { s, testo, pulsanti } = await aSchermo({ stato: 'errore', motivo: MOTIVI.fuoriTempo, conto: { usati: 0, tetto: 10, rimasti: 10, tettoOggi: 3, ...oggi } });
+    expect(testo).toContain(MOTIVI.fuoriTempo);
+    expect(testo).not.toMatch(/puoi riprovare|Puoi generarlo|Puoi rifarlo/i);
+    expect(testo.split(frase).length - 1).toBe(1);
+    expect(testo.split('riprova domani').length - 1).toBe(1);
+    expect(pulsanti.map((b) => b.disabled)).toEqual([true]);
+    s.smonta();
+  }, 60000);
+
+  it('corsa restituita col posto: il motivo, «Riprova» acceso, e la riga del conto', async () => {
+    const { s, testo, pulsanti } = await aSchermo({ stato: 'errore', motivo: MOTIVI.nonFinito, conto: { usati: 0, tetto: 10, rimasti: 10, oggiCePosto: true, provatiOggi: 2, tettoOggi: 3 } });
+    expect(testo).toContain(MOTIVI.nonFinito);
+    expect(testo).toContain('Puoi generarlo ancora 10 volte su 10 questo mese.');
+    expect(testo).not.toContain('riprova domani');
+    expect(pulsanti.map((b) => b.disabled)).toEqual([false]);
+    s.smonta();
+  }, 60000);
+
+  it('mentre l’AD scrive, nessuna riga sul conto: anche col terzo tentativo del giorno in corso', async () => {
+    const { s, testo } = await aSchermo({ stato: 'in_corso', conto: { usati: 1, tetto: 10, rimasti: 9, oggiCePosto: true, provatiOggi: 3, tettoOggi: 3 } });
+    expect(testo).not.toContain('riprova domani');
+    expect(testo).not.toContain('Puoi generarlo');
+    s.smonta();
+  }, 60000);
+
+  const premiCon = async (risposta: () => Response) => {
+    globali.__MUTAZIONI_VERE__ = true;
+    globali.__MUTAZIONI_IN_VOLO__ = [];
+    globali.__CACHE_SCRITTA__ = [];
+    vi.stubGlobal('fetch', async () => risposta());
+    const { s, pulsanti } = await aSchermo({});
+    clicca(pulsanti[0]);
+    await Promise.all(globali.__MUTAZIONI_IN_VOLO__ as Promise<unknown>[]);
+    await attendi();
+    return s;
+  };
+
+  it.each([
+    [429, 'Too many requests, please try again later', FRASI.troppiClic],
+    [503, 'Service temporarily unavailable', FRASI.guasto],
+    [500, 'Internal Server Error', FRASI.guasto],
+  ])('il pulsante che risponde %i col testo del middleware: il negozio legge una frase semplice', async (codice, tecnico, frase) => {
+    const s = await premiCon(() => new Response(JSON.stringify({ ok: false, error: { message: tecnico } }), { status: codice }));
+    expect(testoVisibile(s.radice.querySelector('[role="alert"]'))).toBe(frase);
+    expect(testoVisibile(s.radice)).not.toContain(tecnico);
+    s.smonta();
+  }, 60000);
+
+  it.each([401, 403])('il pulsante che risponde %i: il riquadro si nasconde, come per la lettura, e nessun testo tecnico', async (codice) => {
+    const s = await premiCon(() => new Response(JSON.stringify({ ok: false, error: { message: 'Authentication required' } }), { status: codice }));
+    const scritte = globali.__CACHE_SCRITTA__ as [unknown, { stato: StatoPerIlNegozio | null; errore: string | null }][];
+    expect(scritte.map(([chiave]) => chiave)).toEqual([['seller', 'sito-generato']]);
+    expect(scritte[0][1]).toMatchObject({ errore: null, stato: { acceso: false, puoGenerare: false } });
+    expect(testoVisibile(s.radice)).not.toContain('Authentication');
+    s.smonta();
   }, 60000);
 });

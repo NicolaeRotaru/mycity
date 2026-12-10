@@ -12,11 +12,11 @@ import { lavoroConsegnatoDi } from './lavoro-consegnato/registro';
 import { leggiServiziScelti, servizioScelto } from './servizi-scelti';
 import { TETTI_FLUSSO_14 } from './piano-completo-ad';
 import { ATTESA_MASSIMA_PEZZO_MS } from './pezzi-dell-ordine';
-import { COMPITO_SITO, SCHEMA_SITO, datiPerIlSito, sitoDallaRisposta, type BozzaSitoOrdine } from './sito-dell-ordine-ad';
+import { COMPITO_SITO, SCHEMA_SITO, datiPerIlSito, sitoDallaRisposta, taglia, type BozzaSitoOrdine } from './sito-dell-ordine-ad';
 import { STANDARD } from './sito-finito/standard';
 import { percorsoDelSito } from './sito-finito/indirizzo';
 import { datiPubbliciDiUnNegozio } from './bozze-in-attesa';
-import { MOTIVI, OGGI_FINITO, fraseTettoMese, motivoPerIlNegozio, type StatoDellaRichiesta, type StatoPerIlNegozio } from './sito-dal-pulsante-pagina';
+import { FRASI, MOTIVI, OGGI_FINITO, fraseTettoMese, fraseTettoNegozio, motivoPerIlNegozio, type StatoDellaRichiesta, type StatoPerIlNegozio } from './sito-dal-pulsante-pagina';
 
 /**
  * IL SITO DAL PULSANTE DEL NEGOZIO — 09/12/2026 (migrazione 999zt). SOLO LATO SERVER.
@@ -24,7 +24,8 @@ import { MOTIVI, OGGI_FINITO, fraseTettoMese, motivoPerIlNegozio, type StatoDell
  * Nicola, 9/12 verso le 23:10: «se il venditore preme il pulsante genera sito web, l'informazione passa prima da
  * n8n che attiva AD e poi AD genera il sito e lo mette nella [pagina «Sito web»] del venditore». Scelte firmate
  * alle 23:15: 10 volte al mese con la versione gratis, 20 con l'abbonamento; 10 siti al giorno in tutto; il sito
- * va online subito, senza anteprima da approvare (la regola del 28/11 per i siti dei clienti).
+ * va online subito, senza anteprima da approvare (la regola del 28/11 per i siti dei clienti). Il 10/12 alle 13:14:
+ * ogni negozio preme al massimo 3 volte al giorno, contando anche le pressioni restituite.
  *
  * È la strada del sito dell'ordine di SDG (lib/agenzia/pezzi-dell-ordine.ts), per chi un ordine non ce l'ha:
  *  · il lavoro va al flusso n8n 14 così com'è, che lo passa a «90 · Chiedi all'AD» (l'AD sul piano Max, nessuna
@@ -77,27 +78,32 @@ export type RigaSitoDalPulsante = {
 };
 export const COLONNE_SITO_DAL_PULSANTE = 'seller_id, nome_attivita, nome_richiesto, fascia, sito, sito_stato, lavoro_sito, sito_errore, sito_il, aggiornato_il';
 
-/** Il conto del database: le richieste partite nel mese del negozio e nel giorno di tutti, coi tetti. */
-export type Conto = { usati: number; tetto: number; oggi: number; tetto_giorno: number };
+/**
+ * Il conto del database: le richieste partite nel mese del negozio, quelle del giorno di tutti e quelle del negozio
+ * oggi (restituite comprese), coi tetti.
+ */
+export type Conto = { usati: number; tetto: number; oggi: number; tetto_giorno: number; oggi_negozio: number; tetto_negozio_giorno: number };
 
 
 export type EsitoGenera =
   | { esito: 'partito' | 'gia_in_corso'; stato: StatoPerIlNegozio }
-  | { esito: 'tetto_mese' | 'tetto_giorno' | 'non_partito'; messaggio: string }
+  | { esito: 'tetto_mese' | 'tetto_negozio_giorno' | 'tetto_giorno' | 'non_partito'; messaggio: string }
   | { esito: 'escluso' | 'spento' | 'guasto'; messaggio: string };
 
+/** Le frasi fisse stanno in sito-dal-pulsante-pagina.ts (`FRASI`): il riquadro le riconosce. */
 export const MESSAGGI = {
-  spento: 'Il pulsante per generare il sito si accende a breve.',
-  guasto: 'Non riesco a generare il sito adesso. Riprova fra poco.',
+  spento: FRASI.spento,
+  guasto: FRASI.guasto,
   tettoGiorno: OGGI_FINITO,
+  tettoNegozio: fraseTettoNegozio,
   tettoMese: fraseTettoMese,
   // La stessa frase che la pagina rilegge in `sito_errore`: il riquadro la mostra una volta sola.
   nonPartito: MOTIVI.nonPartito,
-  nonApprovato: 'Il sito si genera quando il tuo negozio è approvato.',
-  negozioFermo: 'Il tuo negozio in questo momento non è attivo, quindi il sito non si può generare. Scrivici dall’Aiuto.',
-  dallOrdine: 'Il tuo sito lo prepariamo noi insieme al tuo abbonamento: lo trovi in questa pagina.',
-  senzaNome: 'Prima scrivi il nome del tuo negozio nel profilo: il sito parte da lì.',
-  soloNegozi: 'Il sito si genera solo per un negozio.',
+  nonApprovato: FRASI.nonApprovato,
+  negozioFermo: FRASI.negozioFermo,
+  dallOrdine: FRASI.dallOrdine,
+  senzaNome: FRASI.senzaNome,
+  soloNegozi: FRASI.soloNegozi,
 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -148,7 +154,8 @@ async function puoPremere(admin: SupabaseClient, sellerId: string): Promise<Perm
   const ordine = await sitoDallOrdine(admin, sellerId);
   if (ordine === 'guasto') return { esito: 'guasto', messaggio: MESSAGGI.guasto };
   if (ordine === 'si') return { esito: 'escluso', messaggio: MESSAGGI.dallOrdine };
-  const nome = (prof.store_name ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  // `taglia`, non `slice`: un'emoji tagliata a metà nel nome farebbe rifiutare la richiesta dal database (quinto collaudo).
+  const nome = taglia((prof.store_name ?? '').replace(/\s+/g, ' ').trim(), 120).trim();
   if (!nome) return { esito: 'escluso', messaggio: MESSAGGI.senzaNome };
   return { esito: 'ok', nome, abbonato: await negozioAbbonato(admin, sellerId) };
 }
@@ -163,13 +170,38 @@ async function puoPremere(admin: SupabaseClient, sellerId: string): Promise<Perm
  * restituisce la pressione del mese (il posto dei 10 al giorno resta usato). Chiudere due volte (la pagina e il
  * lavoro a orario insieme) restituisce una volta sola. I 45 minuti valgono qualunque sia il motivo: n8n che non ha
  * mai ricevuto il lavoro, la rete, l'AD.
+ *
+ * Quinto collaudo (G1): un sito pronto che il database rifiuta di salvare (un'emoji tagliata a metà, un carattere
+ * NUL: jsonb risponde 22P02 o 22P05) faceva tornare la riga prima del controllo dei 45 minuti, e la corsa restava
+ * in corso per sempre, col mese consumato. Adesso i 45 minuti valgono anche lì, e anche se la lettura lancia: la
+ * corsa si chiude senza sito. I testi li pulisce già `sitoDallaRisposta` (sito-dell-ordine-ad.ts); questa è la
+ * rete sotto, per un rifiuto che oggi non sappiamo prevedere.
  */
 export async function aggiornaIlSitoDelPulsante(admin: SupabaseClient, riga: RigaSitoDalPulsante, adesso = Date.now()): Promise<RigaSitoDalPulsante> {
   const lavoro = riga.lavoro_sito;
   if (riga.sito_stato !== 'in_corso' || !lavoro) return riga;
-  const rileggi = async () => {
-    const ora = await admin.from('siti_dal_pulsante').select(COLONNE_SITO_DAL_PULSANTE).eq('seller_id', riga.seller_id).maybeSingle();
-    return !ora.error && ora.data ? (ora.data as unknown as RigaSitoDalPulsante) : riga;
+  /** La riga com'è nel database; se non si legge, `seNonSiLegge`. Non lancia. */
+  const rileggi = async (seNonSiLegge: RigaSitoDalPulsante = riga) => {
+    try {
+      const ora = await admin.from('siti_dal_pulsante').select(COLONNE_SITO_DAL_PULSANTE).eq('seller_id', riga.seller_id).maybeSingle();
+      return !ora.error && ora.data ? (ora.data as unknown as RigaSitoDalPulsante) : seNonSiLegge;
+    } catch {
+      return seNonSiLegge;
+    }
+  };
+  // I 45 minuti si contano da quando la corsa è partita; il sito che arriva dopo, se si salva, vale lo stesso.
+  const scaduta = adesso - Date.parse(riga.aggiornato_il) > ATTESA_MASSIMA_PEZZO_MS;
+  /** Chiude senza sito nel database, che restituisce la pressione del mese; la riga vera la dice la rilettura. */
+  const chiudiSenzaSito = async (motivo: string) => {
+    const chiusa = await admin.rpc('sito_dal_pulsante_senza_sito', { p_lavoro: lavoro, p_motivo: motivo });
+    if (chiusa.error) {
+      logger.warn('[sito-dal-pulsante] corsa senza sito non chiusa: si riprova al prossimo controllo', { sellerId: riga.seller_id, message: chiusa.error.message });
+      return riga;
+    }
+    // Chiusa adesso o da un altro un attimo prima: in tutti e due i casi la riga vera la dice il database. Se la
+    // rilettura non riesce e l'ha chiusa questa chiamata (`true`), si sa com'è: in errore col motivo, come la fa
+    // `sito_dal_pulsante_senza_sito`. Così la pagina non mostra «in preparazione» una corsa già chiusa.
+    return await rileggi(chiusa.data === true ? { ...riga, sito_stato: 'errore', sito_errore: motivo, nome_richiesto: null } : riga);
   };
   try {
     const r = await leggiLavoro(lavoro);
@@ -189,35 +221,39 @@ export async function aggiornaIlSitoDelPulsante(admin: SupabaseClient, riga: Rig
           .eq('lavoro_sito', lavoro)
           .eq('sito_stato', 'in_corso')
           .select(COLONNE_SITO_DAL_PULSANTE);
-        if (error) {
-          logger.warn('[sito-dal-pulsante] esito non salvato', { sellerId: riga.seller_id, message: error.message });
-          return riga;
+        if (!error) {
+          if (Array.isArray(data) && data.length) return data[0] as unknown as RigaSitoDalPulsante;
+          // Nessuna riga toccata: nel frattempo la corsa l'ha chiusa un altro (i 45 minuti, o una corsa nuova). Si
+          // dice alla pagina com'è davvero la riga, non l'esito che non è entrato (collaudo del 10/12).
+          return await rileggi();
         }
-        if (Array.isArray(data) && data.length) return data[0] as unknown as RigaSitoDalPulsante;
-        // Nessuna riga toccata: nel frattempo la corsa l'ha chiusa un altro (i 45 minuti, o una corsa nuova). Si
-        // dice alla pagina com'è davvero la riga, non l'esito che non è entrato (collaudo del 10/12).
-        return await rileggi();
+        // Il database non lo salva: si riprova al controllo dopo, ma non oltre i 45 minuti (G1).
+        logger.warn('[sito-dal-pulsante] esito non salvato', { sellerId: riga.seller_id, lavoro, message: error.message, code: (error as { code?: string }).code ?? null });
+        if (!scaduta) return riga;
+        senzaSito = MOTIVI.fuoriTempo;
+      } else {
+        logger.warn('[sito-dal-pulsante] il sito dell’AD non regge i controlli', { sellerId: riga.seller_id, lavoro, motivo: esito.motivo });
+        senzaSito = MOTIVI.nonAmmesso;
       }
-      logger.warn('[sito-dal-pulsante] il sito dell’AD non regge i controlli', { sellerId: riga.seller_id, lavoro, motivo: esito.motivo });
-      senzaSito = MOTIVI.nonAmmesso;
     } else if (r.stato === 'errore') {
       logger.warn('[sito-dal-pulsante] l’AD non è riuscito a finire', { sellerId: riga.seller_id, lavoro, errore: r.errore ?? null });
       senzaSito = MOTIVI.nonFinito;
-    } else if (adesso - Date.parse(riga.aggiornato_il) > ATTESA_MASSIMA_PEZZO_MS) {
+    } else if (scaduta) {
       logger.warn('[sito-dal-pulsante] il sito non è arrivato in 45 minuti: la pressione torna al negozio', { sellerId: riga.seller_id, lavoro, stato: r.stato });
       senzaSito = MOTIVI.fuoriTempo;
     }
     if (!senzaSito) return riga;
-    const chiusa = await admin.rpc('sito_dal_pulsante_senza_sito', { p_lavoro: lavoro, p_motivo: senzaSito });
-    if (chiusa.error) {
-      logger.warn('[sito-dal-pulsante] corsa senza sito non chiusa: si riprova al prossimo controllo', { sellerId: riga.seller_id, message: chiusa.error.message });
-      return riga;
-    }
-    // Chiusa adesso o da un altro un attimo prima: in tutti e due i casi la riga vera la dice il database.
-    return await rileggi();
+    return await chiudiSenzaSito(senzaSito);
   } catch (e) {
     logger.warn('[sito-dal-pulsante] esito non letto', { sellerId: riga.seller_id, errore: String(e) });
-    return riga;
+    if (!scaduta) return riga;
+    // Anche se qualcosa lancia, dopo 45 minuti la corsa si chiude senza sito (G1): mai «in corso» per sempre.
+    try {
+      return await chiudiSenzaSito(MOTIVI.fuoriTempo);
+    } catch (e2) {
+      logger.warn('[sito-dal-pulsante] corsa scaduta non chiusa: si riprova al prossimo controllo', { sellerId: riga.seller_id, errore: String(e2) });
+      return riga;
+    }
   }
 }
 
@@ -236,7 +272,9 @@ function contoDalDatabase(v: unknown): Conto | null {
   const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
   const n = (k: string) => (typeof o?.[k] === 'number' && Number.isFinite(o[k]) ? (o[k] as number) : null);
   const usati = n('usati'); const tetto = n('tetto'); const oggi = n('oggi'); const giorno = n('tetto_giorno');
-  return usati === null || tetto === null || oggi === null || giorno === null ? null : { usati, tetto, oggi, tetto_giorno: giorno };
+  const oggiNegozio = n('oggi_negozio'); const tettoNegozio = n('tetto_negozio_giorno');
+  if (usati === null || tetto === null || oggi === null || giorno === null || oggiNegozio === null || tettoNegozio === null) return null;
+  return { usati, tetto, oggi, tetto_giorno: giorno, oggi_negozio: oggiNegozio, tetto_negozio_giorno: tettoNegozio };
 }
 
 function statoDallaRiga(sellerId: string, riga: RigaSitoDalPulsante | null, abbonato: boolean, conto: Conto | null): StatoPerIlNegozio {
@@ -254,13 +292,19 @@ function statoDallaRiga(sellerId: string, riga: RigaSitoDalPulsante | null, abbo
     abbonato,
     pagine: paginePerFascia(fasciaDelPulsante(abbonato)),
     conto: conto
-      ? { usati: conto.usati, tetto: conto.tetto, rimasti: Math.max(0, conto.tetto - conto.usati), oggiCePosto: conto.oggi < conto.tetto_giorno }
+      ? {
+          usati: conto.usati, tetto: conto.tetto, rimasti: Math.max(0, conto.tetto - conto.usati), oggiCePosto: conto.oggi < conto.tetto_giorno,
+          provatiOggi: conto.oggi_negozio, tettoOggi: conto.tetto_negozio_giorno,
+        }
       : null,
   };
 }
 
-/** Lo stato di chi il riquadro non lo deve vedere: la pagina non lo mostra (`puoGenerare` falso). */
-export const statoNascosto = (perche: string, acceso = true): StatoPerIlNegozio => ({
+/**
+ * Lo stato di chi non può premere (`puoGenerare` falso). Con un `perche` il riquadro lo dice al posto del pulsante
+ * (quinto collaudo: «Prima scrivi il nome del tuo negozio nel profilo» si perdeva); con `null` non si mostra.
+ */
+export const statoNascosto = (perche: string | null, acceso = true): StatoPerIlNegozio => ({
   acceso, puoGenerare: false, perche, stato: 'nessuno', online: false, indirizzo: null, onlineDal: null,
   motivo: null, abbonato: false, pagine: paginePerFascia('business'), conto: null,
 });
@@ -352,44 +396,73 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
     if (esito === 'in_corso') {
       return { esito: 'gia_in_corso', stato: statoDallaRiga(sellerId, letta.riga ? { ...letta.riga, sito_stato: 'in_corso' } : null, abbonato, conto) };
     }
-    if (esito === 'tetto_mese') return { esito: 'tetto_mese', messaggio: MESSAGGI.tettoMese(conto?.tetto ?? (abbonato ? 20 : 10), abbonato) };
+    // Le volte vere, non il tetto (quinto collaudo): chi torna alla versione gratis con 15 siti nel mese legge 15.
+    if (esito === 'tetto_mese') return { esito: 'tetto_mese', messaggio: MESSAGGI.tettoMese(conto?.usati ?? conto?.tetto ?? (abbonato ? 20 : 10), conto?.tetto ?? (abbonato ? 20 : 10), abbonato) };
+    if (esito === 'tetto_negozio_giorno') return { esito: 'tetto_negozio_giorno', messaggio: MESSAGGI.tettoNegozio(conto?.oggi_negozio ?? conto?.tetto_negozio_giorno ?? 3) };
     if (esito === 'tetto_giorno') return { esito: 'tetto_giorno', messaggio: MESSAGGI.tettoGiorno };
     if (esito !== 'presa') return { esito: 'guasto', messaggio: MESSAGGI.guasto };
 
-    // I dati del negozio si leggono DOPO la presa: un secondo clic non fa una seconda lettura.
+    // Come la 999zt: il nome nuovo aspetta in `nome_richiesto`; il sito online, se c'è, tiene il suo.
+    const vecchia = letta.riga;
+    const inCorso: RigaSitoDalPulsante = {
+      seller_id: sellerId, sito: vecchia?.sito ?? null, sito_il: vecchia?.sito_il ?? null,
+      nome_attivita: vecchia?.sito ? vecchia.nome_attivita : nome, nome_richiesto: nome,
+      fascia, sito_stato: 'in_corso', lavoro_sito: lavoro, sito_errore: null, aggiornato_il: new Date(adesso).toISOString(),
+    };
+
+    // I dati del negozio si leggono DOPO la presa: un secondo clic non fa una seconda lettura. Nel `try` c'è solo
+    // il mandare il lavoro (quinto collaudo): un errore DOPO che n8n ha detto sì non deve mai rimettere la corsa.
+    let partito: Awaited<ReturnType<typeof avviaLavoro>> | null = null;
     try {
       const job = await lavoroPerLAd(sellerId, nome, fascia);
       const prima = { nome, lavoro: 'sito-dal-pulsante', fascia };
-      const partito = await avviaLavoro(lavoro, VENDITORE_DEL_PULSANTE, `Sito dal pulsante · ${nome}`.slice(0, 120), prima, job);
-      // Collaudo del 10/12: n8n che non risponde in tempo può aver preso il lavoro, e l'AD lo scrive lo stesso.
-      // Allora la corsa resta «in corso» col suo codice: la chiude la lettura dell'esito (pagina o lavoro a orario)
-      // oppure, dopo 45 minuti senza sito, il database, che restituisce la pressione del mese (regola del 10/12
-      // alle 11:57). Si rimette subito solo quando è certo che n8n non ha niente (`avviaLavoro`, lib/agenti/n8n.ts).
-      if (!partito.ok && partito.forseArrivato) {
-        logger.warn('[sito-dal-pulsante] n8n non ha confermato: la corsa resta in corso fino al sito o ai 45 minuti', { sellerId, lavoro, errore: partito.errore ?? null });
-      }
-      if (partito.ok || partito.forseArrivato) {
-        // Come la 999zt: il nome nuovo aspetta in `nome_richiesto`; il sito online, se c'è, tiene il suo.
-        const vecchia = letta.riga;
-        const riga: RigaSitoDalPulsante = {
-          seller_id: sellerId, sito: vecchia?.sito ?? null, sito_il: vecchia?.sito_il ?? null,
-          nome_attivita: vecchia?.sito ? vecchia.nome_attivita : nome, nome_richiesto: nome,
-          fascia, sito_stato: 'in_corso', lavoro_sito: lavoro, sito_errore: null, aggiornato_il: new Date(adesso).toISOString(),
-        };
-        return { esito: 'partito', stato: statoDallaRiga(sellerId, riga, abbonato, conto) };
-      }
-      logger.warn('[sito-dal-pulsante] n8n non ha preso il lavoro: la corsa si rimette e non conta', { sellerId, lavoro, errore: partito.errore ?? null });
+      partito = await avviaLavoro(lavoro, VENDITORE_DEL_PULSANTE, taglia(`Sito dal pulsante · ${nome}`, 120), prima, job);
     } catch (e) {
       logger.warn('[sito-dal-pulsante] lavoro non mandato: la corsa si rimette e non conta', { sellerId, lavoro, errore: String(e instanceof Error ? e.message : e) });
     }
-    const rimessa = await admin.rpc('sito_dal_pulsante_non_partito', { p_lavoro: lavoro, p_motivo: MOTIVI.nonPartito });
-    if (rimessa.error) logger.error('[sito-dal-pulsante] corsa non rimessa: resta in corso fino ai 45 minuti', { sellerId, message: rimessa.error.message });
-    return { esito: 'non_partito', messaggio: MESSAGGI.nonPartito };
+    // Collaudo del 10/12: n8n che non risponde in tempo può aver preso il lavoro, e l'AD lo scrive lo stesso.
+    // Allora la corsa resta «in corso» col suo codice: la chiude la lettura dell'esito (pagina o lavoro a orario)
+    // oppure, dopo 45 minuti senza sito, il database, che restituisce la pressione del mese (regola del 10/12
+    // alle 11:57). Si rimette subito solo quando è certo che n8n non ha niente (`avviaLavoro`, lib/agenti/n8n.ts).
+    if (partito && !partito.ok && partito.forseArrivato) {
+      logger.warn('[sito-dal-pulsante] n8n non ha confermato: la corsa resta in corso fino al sito o ai 45 minuti', { sellerId, lavoro, errore: partito.errore ?? null });
+    }
+    if (partito && (partito.ok || partito.forseArrivato)) return { esito: 'partito', stato: statoDallaRiga(sellerId, inCorso, abbonato, conto) };
+    if (partito) logger.warn('[sito-dal-pulsante] n8n non ha preso il lavoro: la corsa si rimette e non conta', { sellerId, lavoro, errore: partito.errore ?? null });
+
+    // Quinto collaudo: se il database non rimette la corsa, il riquadro diceva «non è partito» mentre la riga
+    // restava «in corso». Si riprova una volta; se non va, la corsa è davvero in corso fino ai 45 minuti (poi la
+    // pressione torna) e il negozio vede quello, una cosa sola.
+    if (await rimettiLaCorsa(admin, sellerId, lavoro)) return { esito: 'non_partito', messaggio: MESSAGGI.nonPartito };
+    logger.error('[sito-dal-pulsante] corsa non rimessa: resta in corso fino ai 45 minuti', { sellerId, lavoro });
+    return { esito: 'partito', stato: statoDallaRiga(sellerId, inCorso, abbonato, conto) };
   } catch (e) {
     logger.warn('[sito-dal-pulsante] pulsante non riuscito', { sellerId, errore: String(e) });
     return { esito: 'guasto', messaggio: MESSAGGI.guasto };
   }
 }
+
+/** Rimette la corsa che n8n di sicuro non ha: due tentativi. Vero se il database ha risposto. Non lancia mai. */
+async function rimettiLaCorsa(admin: SupabaseClient, sellerId: string, lavoro: string): Promise<boolean> {
+  for (let tentativo = 1; tentativo <= 2; tentativo += 1) {
+    try {
+      const r = await admin.rpc('sito_dal_pulsante_non_partito', { p_lavoro: lavoro, p_motivo: MOTIVI.nonPartito });
+      if (!r.error) return true;
+      logger.warn('[sito-dal-pulsante] corsa non rimessa', { sellerId, lavoro, tentativo, message: r.error.message });
+    } catch (e) {
+      logger.warn('[sito-dal-pulsante] corsa non rimessa', { sellerId, lavoro, tentativo, errore: String(e) });
+    }
+  }
+  return false;
+}
+
+/**
+ * Il tempo del passo del pulsante nel lavoro a orario (quinto collaudo): quello che resta dei due minuti dopo gli
+ * ordini di SDG, ma mai meno di 20 secondi. Con n8n lento gli ordini prendevano tutto e il pulsante restava a zero
+ * a ogni giro: le corse si chiudevano solo aprendo la pagina.
+ */
+export const TEMPO_MINIMO_DEL_PULSANTE_MS = 20_000;
+export const tempoPerIlPulsante = (trascorsi: number): number => Math.max(TEMPO_MINIMO_DEL_PULSANTE_MS, 120_000 - trascorsi);
 
 /**
  * 10/12/2026 (collaudo) — LE CORSE IN CORSO SI CHIUDONO ANCHE SENZA IL NEGOZIO. Prima il sito andava online solo

@@ -7,7 +7,7 @@ import { COLONNE_ORDINE } from '@/lib/agenzia/ordine-sdg';
 import { COLONNE_PEZZI } from '@/lib/agenzia/pezzi-dell-ordine';
 import { aggiornaUnOrdine, type OrdineConIPezzi } from '@/lib/agenzia/raccogli-i-pezzi';
 import { assegnaGliIndirizziMancanti } from '@/lib/agenzia/sito-finito/indirizzo-vercel';
-import { aggiornaLeCorseDelPulsante } from '@/lib/agenzia/sito-dal-pulsante';
+import { aggiornaLeCorseDelPulsante, tempoPerIlPulsante } from '@/lib/agenzia/sito-dal-pulsante';
 
 /**
  * 29/11/2026 — I SITI DEI CLIENTI VANNO ONLINE DA SOLI, ogni dieci minuti (vercel.json).
@@ -49,8 +49,9 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
     }
   }
 
-  // 1b. I siti del pulsante, nei due minuti del primo passo (quello che ne resta).
-  const pulsante = await aggiornaLeCorseDelPulsante(admin, { quante: QUANTI_ORDINI_PER_GIRO, entroMs: Math.max(0, 120_000 - (Date.now() - inizio)) });
+  // 1b. I siti del pulsante, nei due minuti del primo passo (quello che ne resta, ma almeno 20 secondi: con n8n
+  // lento gli ordini prendevano tutto e il pulsante restava a zero a ogni giro — quinto collaudo).
+  const pulsante = await aggiornaLeCorseDelPulsante(admin, { quante: QUANTI_ORDINI_PER_GIRO, entroMs: tempoPerIlPulsante(Date.now() - inizio) });
 
   // Il lavoro ha cinque minuti in tutto (vercel.json): gli indirizzi prendono quello che resta, meno un margine.
   const indirizzi = await assegnaGliIndirizziMancanti(admin, { quanti: 5, entroMs: Math.max(0, 270_000 - (Date.now() - inizio)) });

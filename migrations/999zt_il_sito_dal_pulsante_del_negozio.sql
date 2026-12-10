@@ -8,6 +8,8 @@
 --    l'abbonamento attivo (come nel listino). Il mese e il giorno si contano a Piacenza
 --    (fuso Europe/Rome);
 --  · in tutto il pulsante fa partire al massimo 10 siti al giorno, sommando tutti i negozi;
+--  · (10/12 alle 13:14) un negozio preme al massimo 3 volte al giorno, contando anche le pressioni
+--    restituite: un negozio col sito sempre scartato non riempie da solo i 10 posti di tutti;
 --  · il sito va online subito appena l'AD lo scrive, senza anteprima da approvare (la
 --    regola del 28/11 per i siti dei clienti).
 --
@@ -57,8 +59,10 @@
 -- ④ Le funzioni (solo il server le chiama):
 --    `chiedi_sito_dal_pulsante(negozio, abbonato, lavoro, nome, fascia)` — in UNA transazione:
 --      prende un lucchetto unico per tutti i negozi, guarda se c'è già una corsa in corso,
---      conta i tre tetti e, se c'è posto, scrive la richiesta e mette la riga «in_corso».
---      Risponde con l'esito: presa · in_corso · tetto_mese · tetto_giorno, e il conto.
+--      conta i quattro tetti e, se c'è posto, scrive la richiesta e mette la riga «in_corso».
+--      Risponde con l'esito: presa · in_corso · tetto_mese · tetto_negozio_giorno · tetto_giorno,
+--      e il conto. I 3 al giorno del negozio contano le partite e le restituite, come i 10 di
+--      tutti; le «non_partite» (n8n di sicuro non ha avuto niente, l'AD non ha lavorato) no.
 --      Due pressioni insieme: la seconda aspetta il lucchetto e trova «in_corso». Due negozi
 --      insieme sull'ultimo posto del giorno: il secondo trova il tetto pieno.
 --      `abbonato` lo decide il server (abbonamento attivo o con il pagamento in ritardo, e SDG
@@ -75,7 +79,7 @@
 --      tranne il proprietario del database (niente permessi a server, negozi o visitatori).
 --
 -- I tetti stanno in un posto solo, `sito_dal_pulsante_tetti`: 10 al mese gratis, 20 con
--- l'abbonamento, 10 al giorno in tutto. Si cambiano qui, con una migrazione nuova.
+-- l'abbonamento, 10 al giorno in tutto, 3 al giorno per negozio. Si cambiano qui, con una migrazione nuova.
 --
 -- Il sito funziona anche prima di questa migrazione: la rotta /api/seller/sito-generato
 -- risponde che la funzione non è accesa e la pagina «Sito web» non mostra il pulsante.
@@ -98,7 +102,7 @@
 --   DROP FUNCTION IF EXISTS public.sito_dal_pulsante_senza_sito(uuid, text);
 --   DROP FUNCTION IF EXISTS public.sito_dal_pulsante_prendi(uuid, boolean, uuid, text, text, timestamptz);
 --   DROP FUNCTION IF EXISTS public.sito_dal_pulsante_conto_al(uuid, boolean, timestamptz);
---   DROP FUNCTION IF EXISTS public.sito_dal_pulsante_tetti(boolean);
+--   DROP FUNCTION IF EXISTS public.sito_dal_pulsante_tetti(boolean);  -- e le sequenze vanno con le tabelle
 --   DROP TABLE IF EXISTS public.richieste_sito_dal_pulsante;
 --   DROP TABLE IF EXISTS public.siti_dal_pulsante;            -- porta via anche il grilletto
 --   DROP FUNCTION IF EXISTS public.siti_dal_pulsante_archivia_il_vecchio();
@@ -259,21 +263,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS richieste_sito_dal_pulsante_un_lavoro
 DROP INDEX IF EXISTS public.richieste_sito_dal_pulsante_per_giorno;
 CREATE INDEX IF NOT EXISTS richieste_sito_dal_pulsante_del_giorno
   ON public.richieste_sito_dal_pulsante (giorno) WHERE stato IN ('partita', 'restituita');
-CREATE INDEX IF NOT EXISTS richieste_sito_dal_pulsante_per_negozio
-  ON public.richieste_sito_dal_pulsante (seller_id, giorno) WHERE stato = 'partita';
+-- Quello del negozio serve al mese (solo le partite) e ai 3 al giorno (partite e restituite): il
+-- filtro largo vale per tutti e due. Quello di una versione di prova, se c'era, lascia il posto.
+DROP INDEX IF EXISTS public.richieste_sito_dal_pulsante_per_negozio;
+CREATE INDEX IF NOT EXISTS richieste_sito_dal_pulsante_del_negozio
+  ON public.richieste_sito_dal_pulsante (seller_id, giorno) WHERE stato IN ('partita', 'restituita');
 
 COMMENT ON TABLE public.richieste_sito_dal_pulsante IS
-  'Le richieste del pulsante «Genera il mio sito», per i tetti: 10 al mese gratis, 20 con l''abbonamento, 10 al giorno in tutto (999zt).';
+  'Le richieste del pulsante «Genera il mio sito», per i tetti: 10 al mese gratis, 20 con l''abbonamento, 10 al giorno in tutto, 3 al giorno per negozio (999zt).';
 
 -- ④ Le funzioni ---------------------------------------------------------------------------------
 
--- I tetti, in un posto solo.
-CREATE OR REPLACE FUNCTION public.sito_dal_pulsante_tetti(p_abbonato boolean, OUT mese integer, OUT giorno integer)
+-- I tetti, in un posto solo. Una versione di prova aveva due tetti invece di tre: cambiare le
+-- colonne di una funzione chiede di ricrearla (nessun dato dentro, le altre la chiamano per nome).
+DROP FUNCTION IF EXISTS public.sito_dal_pulsante_tetti(boolean);
+CREATE FUNCTION public.sito_dal_pulsante_tetti(p_abbonato boolean, OUT mese integer, OUT giorno integer, OUT negozio_giorno integer)
 LANGUAGE sql
 IMMUTABLE
 SET search_path = ''
 AS $fn$
-  SELECT CASE WHEN p_abbonato THEN 20 ELSE 10 END, 10;
+  SELECT CASE WHEN p_abbonato THEN 20 ELSE 10 END, 10, 3;
 $fn$;
 
 -- Il conto a un'ora data: quante richieste partite ha il negozio nel mese di Piacenza, quante ce
@@ -291,6 +300,7 @@ DECLARE
   v_tetti record;
   v_usati integer;
   v_oggi_tutti integer;
+  v_oggi_negozio integer;
 BEGIN
   SELECT * INTO v_tetti FROM public.sito_dal_pulsante_tetti(coalesce(p_abbonato, false));
   SELECT count(*) INTO v_usati
@@ -301,9 +311,14 @@ BEGIN
   SELECT count(*) INTO v_oggi_tutti
     FROM public.richieste_sito_dal_pulsante
    WHERE stato IN ('partita', 'restituita') AND giorno = v_oggi;
+  -- I 3 al giorno del negozio (10/12 alle 13:14): anche qui le restituite tengono il posto.
+  SELECT count(*) INTO v_oggi_negozio
+    FROM public.richieste_sito_dal_pulsante
+   WHERE seller_id = p_seller AND stato IN ('partita', 'restituita') AND giorno = v_oggi;
   RETURN jsonb_build_object(
     'usati', v_usati, 'tetto', v_tetti.mese,
-    'oggi', v_oggi_tutti, 'tetto_giorno', v_tetti.giorno);
+    'oggi', v_oggi_tutti, 'tetto_giorno', v_tetti.giorno,
+    'oggi_negozio', v_oggi_negozio, 'tetto_negozio_giorno', v_tetti.negozio_giorno);
 END
 $fn$;
 
@@ -345,6 +360,11 @@ BEGIN
   IF (v_conto->>'usati')::int >= (v_conto->>'tetto')::int THEN
     RETURN v_conto || jsonb_build_object('esito', 'tetto_mese');
   END IF;
+  -- Prima i 3 del negozio, poi i 10 di tutti: a chi ha già provato 3 volte si dice la cosa sua.
+  -- Stessa transazione e stesso lucchetto degli altri tetti: due clic insieme non fanno la 4ª.
+  IF (v_conto->>'oggi_negozio')::int >= (v_conto->>'tetto_negozio_giorno')::int THEN
+    RETURN v_conto || jsonb_build_object('esito', 'tetto_negozio_giorno');
+  END IF;
   IF (v_conto->>'oggi')::int >= (v_conto->>'tetto_giorno')::int THEN
     RETURN v_conto || jsonb_build_object('esito', 'tetto_giorno');
   END IF;
@@ -364,7 +384,8 @@ BEGIN
   RETURN jsonb_build_object(
     'esito', 'presa',
     'usati', (v_conto->>'usati')::int + 1, 'tetto', (v_conto->>'tetto')::int,
-    'oggi', (v_conto->>'oggi')::int + 1, 'tetto_giorno', (v_conto->>'tetto_giorno')::int);
+    'oggi', (v_conto->>'oggi')::int + 1, 'tetto_giorno', (v_conto->>'tetto_giorno')::int,
+    'oggi_negozio', (v_conto->>'oggi_negozio')::int + 1, 'tetto_negozio_giorno', (v_conto->>'tetto_negozio_giorno')::int);
 END
 $fn$;
 
@@ -495,5 +516,10 @@ GRANT SELECT ON TABLE public.siti_dal_pulsante_archivio TO service_role;
 
 REVOKE ALL ON TABLE public.richieste_sito_dal_pulsante FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON TABLE public.richieste_sito_dal_pulsante TO service_role;
+
+-- Le sequenze dei numeri delle righe (le due colonne «identity»): Supabase dà da solo a anon e
+-- authenticated anche USAGE e UPDATE sulle sequenze nuove. Qui non le usa nessuno da fuori.
+REVOKE USAGE, SELECT, UPDATE ON SEQUENCE public.richieste_sito_dal_pulsante_id_seq FROM PUBLIC, anon, authenticated;
+REVOKE USAGE, SELECT, UPDATE ON SEQUENCE public.siti_dal_pulsante_archivio_id_seq FROM PUBLIC, anon, authenticated;
 
 COMMIT;

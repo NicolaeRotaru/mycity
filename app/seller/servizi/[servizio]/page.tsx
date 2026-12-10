@@ -12,7 +12,7 @@ import { FASCE, FRASE_PARTNER, LISTINO, servizioDaSlug } from '@/lib/agenzia/pre
 import AbbonamentoUnico from '@/components/seller/AbbonamentoUnico';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
 import AnteprimaServizio from '@/components/seller/AnteprimaServizio';
-import GeneraIlSito from '@/components/seller/GeneraIlSito';
+import GeneraIlSito, { DOMANDA_DEL_SITO, cosaMostra } from '@/components/seller/GeneraIlSito';
 import AnalisiDelBusiness from '@/components/seller/AnalisiDelBusiness';
 import OffertaSuMisura from '@/components/seller/OffertaSuMisura';
 import SitoConsegnato from '@/components/seller/lavoro-consegnato/SitoConsegnato';
@@ -71,6 +71,14 @@ export default function PaginaDelServizio() {
   const voce = LISTINO[id];
   const riga = p?.righe.find((r) => r.id === id) ?? null;
   const giaAPosto = !!p && !riga && p.giaAPosto.includes(id);
+  // 10/12/2026 (quinto collaudo del pulsante «Genera il mio sito»). Il riquadro aspetta la vetrina: prima si vedeva
+  // «Genera il mio sito» per un attimo anche a chi un sito suo ce l'ha. Se la vetrina non si legge, la scelta
+  // prudente è trattarla come «a posto»: il riquadro si mostra solo se ha qualcosa da dire.
+  const invitoNascosto = giaAPosto || isError;
+  // La stessa domanda del riquadro (una lettura sola): col riquadro visibile la pagina non manda più all'Aiuto per
+  // rifare il sito, perché il riquadro sopra lo rifà (M5).
+  const { data: letturaSito } = useQuery({ ...DOMANDA_DEL_SITO, enabled: id === 'sito_web' });
+  const riquadroVisibile = id === 'sito_web' && !isLoading && cosaMostra(letturaSito, invitoNascosto) === 'riquadro';
 
   return (
     <div className="max-w-2xl">
@@ -97,7 +105,7 @@ export default function PaginaDelServizio() {
           Solo per chi non ha un lavoro consegnato né il sito dall'ordine: per loro ci sono i due rami qui sopra.
           10/12 (collaudo): a chi un sito suo ce l'ha già («Questo ce l'hai già») il riquadro si nasconde da sé, ma
           solo se non ha niente da dire: una corsa in corso o un sito del pulsante online restano visibili. */}
-      {id === 'sito_web' && <GeneraIlSito giaAPosto={giaAPosto} />}
+      {id === 'sito_web' && !isLoading && <GeneraIlSito giaAPosto={invitoNascosto} />}
       {isLoading && <LoadingState />}
 
       {isError && (
@@ -132,10 +140,14 @@ export default function PaginaDelServizio() {
           <p className="font-semibold text-ink-900 inline-flex items-center gap-2">
             <Check size={18} className="text-olive-700" aria-hidden /> Questo ce l&apos;hai già
           </p>
-          <p className="mt-1 text-sm text-ink-700">
-            Dalla tua vetrina risulta a posto. Se vuoi rifarlo o migliorarlo,{' '}
-            <Link href="/seller/help" className="font-semibold text-primary-700 underline underline-offset-2">scrivici dall&apos;Aiuto</Link>.
-          </p>
+          {riquadroVisibile ? (
+            <p className="mt-1 text-sm text-ink-700">Dalla tua vetrina risulta a posto. Se vuoi rifarlo, lo fai dal riquadro qui sopra.</p>
+          ) : (
+            <p className="mt-1 text-sm text-ink-700">
+              Dalla tua vetrina risulta a posto. Se vuoi rifarlo o migliorarlo,{' '}
+              <Link href="/seller/help" className="font-semibold text-primary-700 underline underline-offset-2">scrivici dall&apos;Aiuto</Link>.
+            </p>
+          )}
         </section>
       )}
 

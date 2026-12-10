@@ -15,7 +15,8 @@ export const dynamic = 'force-dynamic';
  * GET  — lo stato: l'ultima richiesta, il sito online e il suo indirizzo, «usati X su Y questo mese» e se oggi c'è
  *        ancora posto. Fa anche il controllo dell'esito (la pagina lo chiama ogni 21 secondi mentre l'AD scrive).
  * POST — genera (o rifà) il sito. I tetti li tiene il database, in una transazione sola: 10 al mese con la versione
- *        gratis, 20 con l'abbonamento, 10 al giorno sommando tutti i negozi.
+ *        gratis, 20 con l'abbonamento, 10 al giorno sommando tutti i negozi, 3 al giorno per negozio (Nicola, 10/12
+ *        alle 13:14, contando anche le pressioni restituite).
  *
  * Il negozio è sempre quello entrato: l'id viene dall'accesso, mai dalla richiesta. Il POST non legge un corpo.
  *
@@ -23,14 +24,15 @@ export const dynamic = 'force-dynamic';
  * dei soli approvati la GET gli rispondeva 403 col testo dei prodotti, e il riquadro lo mostrava con un «Riprova»
  * che rifaceva lo stesso 403 per sempre. Adesso la GET usa la porta delle rotte sorelle (preventivo, scheda del
  * cliente) e a chi non è approvato risponde «riquadro nascosto». La POST resta solo per gli approvati.
+ * Quinto collaudo: il negozio in verifica legge perché il pulsante non c'è ancora (`perche`); l'admin che entra
+ * dalla porta dei negozi non legge niente (`perche` vuoto: il riquadro non si mostra).
  */
 
 export const GET = withSellerAnchePendingRateLimit(
   { name: 'seller-sito-generato-stato', max: 40, windowMs: 60_000 },
   async ({ user, profile }): Promise<NextResponse> => {
-    if (profile.role !== 'seller' || !profile.is_approved) {
-      return apiSuccess(statoNascosto(MESSAGGI.nonApprovato), { headers: { 'Cache-Control': 'no-store' } });
-    }
+    if (profile.role !== 'seller') return apiSuccess(statoNascosto(null), { headers: { 'Cache-Control': 'no-store' } });
+    if (!profile.is_approved) return apiSuccess(statoNascosto(MESSAGGI.nonApprovato), { headers: { 'Cache-Control': 'no-store' } });
     const stato = await statoPerIlNegozio(user.id);
     if (!stato) return ApiErrors.unavailable('Non riesco a leggere il tuo sito adesso. Riprova fra poco.');
     return apiSuccess(stato, { headers: { 'Cache-Control': 'no-store' } });
@@ -46,6 +48,7 @@ export const POST = withSellerAuthRateLimit(
       case 'gia_in_corso':
         return apiSuccess({ esito: r.esito, stato: r.stato }, { headers: { 'Cache-Control': 'no-store' } });
       case 'tetto_mese':
+      case 'tetto_negozio_giorno':
       case 'tetto_giorno':
       case 'escluso':
         return ApiErrors.conflict(r.messaggio);

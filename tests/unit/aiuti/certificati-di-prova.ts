@@ -52,6 +52,17 @@ export type Certificato = { cert: string; key: string; chiave: KeyObject; cn: st
  * Un certificato. `firmatoDa` assente = autofirmato. `autorita` = può firmare altri certificati.
  * `ip` / `dns` = il nome per cui vale (subjectAltName).
  */
+/**
+ * Il numero di serie: 8 byte casuali, col primo fra 0x01 e 0x7f. Quinto collaudo: col primo a 0x00 e il secondo
+ * sotto 0x80 il numero non è scritto nel modo più corto, il DER non è valido e il certificato viene rifiutato.
+ * Succedeva una volta su 256, e la prova diventava rossa a caso.
+ */
+export const seriale = (casuali: Buffer = randomBytes(8)): Buffer => {
+  const b = Buffer.from(casuali);
+  b[0] = 1 + (b[0] % 0x7f);
+  return b;
+};
+
 export function certificato(o: { cn: string; autorita?: boolean; ip?: string; dns?: string; firmatoDa?: Certificato }): Certificato {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const ora = Date.now();
@@ -61,11 +72,9 @@ export function certificato(o: { cn: string; autorita?: boolean; ip?: string; dn
   if (o.ip) nomi.push(tlv(0x87, Buffer.from(o.ip.split('.').map(Number))));
   if (o.dns) nomi.push(tlv(0x82, Buffer.from(o.dns)));
   if (nomi.length) estensioni.push(seq(oid('2.5.29.17'), ottetti(seq(...nomi))));
-  const seriale = randomBytes(8);
-  seriale[0] &= 0x7f;
   const tbs = seq(
     esplicito(0, intero(Buffer.from([2]))),
-    intero(seriale),
+    intero(seriale()),
     ECDSA_SHA256,
     nome(o.firmatoDa?.cn ?? o.cn),
     seq(utc(new Date(ora - 3_600_000)), utc(new Date(ora + 86_400_000))),
