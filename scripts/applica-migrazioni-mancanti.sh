@@ -328,8 +328,7 @@ for f in ${DA_APPLICARE[@]+"${DA_APPLICARE[@]}"}; do
   #    tutte dopo il COMMIT resta solo NOTIFY, e li' il danno e' nullo; ma non
   #    in tutte: la 115 e la 117 (contate il 12/11/2026, R01-023) dopo il COMMIT
   #    aprono un altro BEGIN e fanno lavoro vero, e se quel pezzo si rompe la
-  #    prima meta' resta applicata, e registrata (R10-003: la registrazione sta
-  #    prima del file, e quel COMMIT conferma tutte e due). Per questo
+  #    prima meta' resta applicata e la migrazione non si registra. Per questo
   #    sotto ci sono due avvisi diversi: uno leggero quando dopo il COMMIT c'e'
   #    solo NOTIFY, uno forte quando c'e' altro.
   # 2) L'applicazione e la registrazione stanno nello stesso comando psql (R02-004): prima erano
@@ -348,7 +347,7 @@ for f in ${DA_APPLICARE[@]+"${DA_APPLICARE[@]}"}; do
     dopo="$(awk 'trovato && NF && $0 !~ /^[[:space:]]*--/ && toupper($0) !~ /^[[:space:]]*(NOTIFY|COMMIT)[[:space:];]/ { print; exit }
                  toupper($0) ~ /^[[:space:]]*COMMIT[[:space:]]*;/ { trovato = 1 }' "$f")"
     if [ -n "$dopo" ]; then
-      avviso_migrazione "⚠⚠ $name dopo il suo COMMIT fa altro lavoro («$(printf '%s' "$dopo" | head -c 60)»): se si rompe li', la prima parte resta applicata e la migrazione risulta registrata, quindi il rilascio dopo non la riprova. Controlla lo schema a mano se questo passo fallisce."
+      avviso_migrazione "⚠⚠ $name dopo il suo COMMIT fa altro lavoro («$(printf '%s' "$dopo" | head -c 60)»): se si rompe li', la prima parte resta applicata e la migrazione non si registra. Controlla lo schema a mano se questo passo fallisce."
     else
       avviso_migrazione "⚠ $name contiene un COMMIT suo: dopo resta solo NOTIFY, quindi una rottura a meta' non lascia lavoro a meta'."
     fi
@@ -357,22 +356,10 @@ for f in ${DA_APPLICARE[@]+"${DA_APPLICARE[@]}"}; do
   # R02-004 — Applicazione e registrazione stanno in UN solo psql (una connessione, la stessa
   # transazione del file): se la registrazione cade, anche l'applicazione torna indietro, e al
   # rilascio dopo non si riapplica una migrazione gia' fatta ma mai registrata.
-  #
-  # R10-003 (11/12/2026) — LA REGISTRAZIONE VA PRIMA DEL FILE, NON DOPO. Con l'INSERT dopo il
-  # file, la promessa qui sopra non valeva per i file con un COMMIT loro (quasi uno su tre): quel
-  # COMMIT chiude la transazione, e l'INSERT girava dopo, da solo. Se cadeva (la rete del pooler
-  # che si chiude in quel momento) la migrazione restava fatta ma non segnata, e il rilascio dopo
-  # si fermava su «relation already exists». Adesso l'INSERT apre la transazione: il COMMIT del
-  # file conferma insieme il lavoro e la sua registrazione, e se la registrazione cade il file
-  # non parte nemmeno.
-  # Due lanci insieme (il rilascio e un lancio a mano): il lucchetto del database li mette in fila
-  # file per file, e senza ON CONFLICT DO NOTHING il secondo trova la riga del primo e si ferma
-  # con «duplicate key» invece di riapplicare in silenzio la stessa migrazione.
-  psql "$DB" -q -v ON_ERROR_STOP=1 --single-transaction \
-    -c "DO \$\$ BEGIN PERFORM pg_advisory_xact_lock(hashtext('applica-migrazioni-mancanti')); END \$\$" \
+  psql "$DB" -q -v ON_ERROR_STOP=1 --single-transaction -f "$f" \
     -c "INSERT INTO supabase_migrations.schema_migrations (version, name, statements)
-        VALUES ('$versione', '$descrizione', ARRAY['-- md5:$impronta'])" \
-    -f "$f"
+        VALUES ('$versione', '$descrizione', ARRAY['-- md5:$impronta'])
+        ON CONFLICT (version) DO NOTHING"
   applicate=$((applicate + 1))
 done
 
