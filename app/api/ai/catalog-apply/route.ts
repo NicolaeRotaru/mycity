@@ -111,18 +111,27 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   // una scheda incompleta, il negoziante leggeva solo l'altro messaggio e non
   // sapeva che il prezzo non era entrato. La rotta in blocco lo faceva già.
   // R02-001 — Il messaggio lo mostra la chat con `friendlyError`, che sopra i 200 caratteri lo cambia in «Qualcosa
-  // non ha funzionato». Con più motivi insieme (prezzo fuori banda e sottocategoria che non c'è) si tengono quelli
-  // che stanno nel limite e si dice che c'è altro; i motivi interi restano in `rifiutati`.
+  // non ha funzionato» e toglie ogni parentesi senza «€»: la coda «c’è altro» non può stare fra parentesi. Con più
+  // motivi insieme si tengono quelli che stanno nel limite e si dice che c'è altro; se già il primo è troppo lungo
+  // lo si accorcia a una parola intera. I motivi interi restano in `rifiutati`.
   const unaFrase = (motivi: string[]) => {
+    const LIMITE = 190;
+    const coda = '; c’è altro: controlla la scheda.';
     const intero = motivi.join('; ');
-    if (intero.length < 190) return intero;
-    const coda = ' (c’è altro: controlla la scheda)';
-    let testo = motivi[0];
+    if (intero.length < LIMITE) return intero;
+    const accorcia = (t: string, max: number) => {
+      if (t.length <= max) return t;
+      const taglio = t.slice(0, max - 1);
+      const spazio = taglio.lastIndexOf(' ');
+      return `${(spazio > max / 2 ? taglio.slice(0, spazio) : taglio).replace(/[\s,;:.]+$/, '')}…`;
+    };
+    if (motivi.length === 1) return accorcia(motivi[0], LIMITE - 1);
+    let testo = accorcia(motivi[0], LIMITE - coda.length - 1);
     for (const m of motivi.slice(1)) {
-      if ((testo + '; ' + m + coda).length >= 195) break;
+      if ((testo + '; ' + m + coda).length >= LIMITE) break;
       testo += `; ${m}`;
     }
-    return motivi.length > 1 ? testo + coda : testo;
+    return testo + (testo.length < intero.length ? coda : '');
   };
   const conIlPrezzo = (messaggio: string, dettagli?: Record<string, unknown>) =>
     rifiutati.length > 0

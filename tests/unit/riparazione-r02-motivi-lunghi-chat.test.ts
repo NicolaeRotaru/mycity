@@ -8,6 +8,7 @@ import { friendlyError, apiErrorMessage } from '@/lib/errors';
 const db = vi.hoisted(() => ({
   prodotti: [] as Record<string, unknown>[],
   scritture: [] as Record<string, unknown>[],
+  verdetto: { allowed: true } as { allowed: boolean; reason?: string },
   erroreCategorie: null as { code: string; message: string } | null,
   erroreProdotto: null as { code: string; message: string } | null,
   categorie: [
@@ -24,7 +25,7 @@ vi.mock('@/lib/api/middleware', () => ({
 vi.mock('@/lib/rate-limit', () => ({ rateLimitAsync: vi.fn(async () => ({ allowed: true, retryAfterSec: 0 })), getClientIp: () => '1.2.3.4' }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), spesa: vi.fn() } }));
 vi.mock('@/lib/audit', () => ({ writeAudit: async () => undefined }));
-vi.mock('@/lib/ai/moderation', () => ({ classifyProductPolicy: async () => ({ allowed: true }) }));
+vi.mock('@/lib/ai/moderation', () => ({ classifyProductPolicy: async () => db.verdetto }));
 vi.mock('@/lib/supabase/server', () => {
   const tabella = (nome: string) => {
     const f: Record<string, unknown> = {};
@@ -67,25 +68,46 @@ async function applica(patch: Record<string, unknown>) {
 
 beforeEach(() => {
   db.scritture.length = 0;
+  db.verdetto = { allowed: true };
   db.prodotti = [{ ...prodotto }];
 });
 
+// Quello che legge il negoziante: l'uscita della rotta passa dal vero `friendlyError`.
+const letto = (json: unknown) => friendlyError(new Error(apiErrorMessage(json, 'Errore')));
+
 describe('catalog-apply: più motivi insieme', () => {
-  it('prezzo fuori banda e sottocategoria che non c\'è: il negoziante legge il motivo, non il generico', async () => {
+  it('prezzo fuori banda e sottocategoria che non c\'è: si legge il prezzo e che c\'è altro', async () => {
     const r = await applica({ price: 9, category_slug: 'alimentari', subcategory_name: 'Pane artigianale di grano duro lavorato a mano' });
     expect(r.status).toBe(400);
     expect(db.scritture).toHaveLength(0);
-    const frase = friendlyError(new Error(apiErrorMessage(r.json, 'Errore')));
-    expect(frase).not.toMatch(/Qualcosa non ha funzionato/);
+    const frase = letto(r.json);
+    expect(frase).not.toMatch(/Qualcosa non ha funzionato/i);
     expect(frase).toMatch(/prezzo NON applicato/);
+    expect(frase).toMatch(/c’è altro: controlla la scheda/);
     expect(frase.length).toBeLessThan(200);
+    // i motivi interi restano nel dettaglio
+    expect(JSON.stringify(r.json)).toMatch(/Categoria NON cambiata/);
   });
 
-  it('con un nome di sottocategoria normale si leggono tutti e due i motivi', async () => {
+  it('con un nome di sottocategoria normale si leggono tutti e due i motivi, senza coda', async () => {
     const r = await applica({ price: 9, category_slug: 'alimentari', subcategory_name: 'Panetteria' });
-    const frase = friendlyError(new Error(apiErrorMessage(r.json, 'Errore')));
+    expect(r.status).toBe(400);
+    const frase = letto(r.json);
     expect(frase).toMatch(/prezzo NON applicato/);
     expect(frase).toMatch(/Categoria NON cambiata/);
     expect(frase).not.toMatch(/c’è altro/);
+  });
+
+  it('il primo motivo da solo troppo lungo: frase vera, accorciata, con la coda', async () => {
+    db.verdetto = { allowed: false, reason: 'il testo parla di cose che su MyCity non si vendono e che il negozio non può mettere in vetrina '.repeat(3).trim() };
+    const r = await applica({ name: 'Focaccia speciale', price: 9 });
+    expect(r.status).toBe(400);
+    expect(db.scritture).toHaveLength(0);
+    const frase = letto(r.json);
+    expect(frase).not.toMatch(/Qualcosa non ha funzionato/i);
+    expect(frase).toMatch(/^Questa modifica non si può pubblicare/);
+    expect(frase).toMatch(/…/);
+    expect(frase).toMatch(/c’è altro: controlla la scheda/);
+    expect(frase.length).toBeLessThan(200);
   });
 });
