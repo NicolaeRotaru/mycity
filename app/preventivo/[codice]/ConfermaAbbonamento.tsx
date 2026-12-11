@@ -326,7 +326,7 @@ export default function ConfermaAbbonamento({
             {mycityFermo && <span className="mt-1 block text-lg font-extrabold text-ink-900">Gratis</span>}
             <span className="mt-2 block text-sm text-ink-700">{mycityFermo
               ? `Metti i tuoi prodotti e li vendi. Paghi solo il ${PERCENTO_SUL_VENDUTO} su quello che vendi tramite MyCity.`
-              : 'Il tuo negozio non compare sul marketplace di MyCity: ti seguiamo con i servizi del tuo abbonamento.'}</span>
+              : 'La tua attività non compare sul marketplace di MyCity: ti seguiamo con i servizi del tuo abbonamento.'}</span>
           </div>
         )}
       </fieldset>

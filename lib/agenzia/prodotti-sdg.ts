@@ -23,7 +23,7 @@ export const ID_PRODOTTO_SDG: Record<Abbonamento, string> = {
  * torna la frase di prima, e serve una migrazione che riscriva le descrizioni (la prova lo ricorda).
  */
 export const FRASE_COME_SI_PRENDE = PAGAMENTO_ONLINE_SERVIZI
-  ? 'Si attiva dalla pagina Abbonamento del tuo negozio, non dal carrello.'
+  ? 'Si attiva dalla pagina Abbonamento della tua attività, non dal carrello.'
   : 'Non si compra dal carrello: lo chiedi dalla pagina Abbonamento della tua attività e, per ora, si paga in contanti, di persona.';
 
 export type ProdottoSdg = { id: string; fascia: Abbonamento; nome: string; prezzoEuro: string; descrizione: string };
