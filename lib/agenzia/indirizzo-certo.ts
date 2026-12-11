@@ -37,9 +37,12 @@ const ABBREVIAZIONI: [RegExp, string][] = [
 const NOMI_DI_VIA = /^(?:via|viale|piazza|piazzale|corso|strada|stradone|stradella|largo|vicolo|vico|borgo|galleria|localita|frazione|contrada|cantone|lungo\w+)$/;
 const FUORI = new Set(['piacenza', 'pc', 'italia', 'italy', 'n', 'nr', 'num', 'numero', 'civ', 'civico', 'di', 'del', 'della', 'dello', 'dei', 'degli', 'delle', 'al', 'alla', 'snc']);
 
-// Le aggiunte dopo il civico («interno 3», «scala B», «1° piano», «km 2») non sono il civico: si tolgono, solo se un
-// numero le precede, così «Via del Piano 5» resta com'è. Si ripete perché possono essere più d'una.
-const CODA_DOPO_CIVICO = /(?<=\d[a-z]?[\s,.]+)(?:(?:interno|int|scala|sc|piano|km)\b\.?\s*[a-z0-9]+|\d+\s*[°º]?\s*piano\b)/g;
+// Le aggiunte dopo il civico («interno 3», «scala B», «1° piano») non sono il civico: si tolgono, solo se un
+// numero le precede, così «Via del Piano 5» resta com'è. Si ripete perché possono essere più d'una. Il civico può avere
+// la sua lettera («10/A», «10 A»), e fra civico e aggiunta possono stare anche «/», «-» e «(» («10 - int. 3»,
+// «10 (interno 3)»); l'interno può avere la sua lettera («interno 3/B»). Il «km» invece NON è un'aggiunta: su una
+// strada numerata («SS 16 km 5») è lui il civico.
+const CODA_DOPO_CIVICO = /(?<=\d(?:\s*[/-]?\s*[a-z])?[\s,./(-]+)(?:(?:interno|int|scala|sc|piano)\b\.?\s*[a-z0-9]+(?:[/-][a-z0-9]+)?|\d+\s*[°º]?\s*piano\b)/g;
 
 function viaECivico(x: string | null | undefined): { via: string; civico: string } | null {
   let t = String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
