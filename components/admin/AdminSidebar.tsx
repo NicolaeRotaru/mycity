@@ -99,7 +99,20 @@ const NAV: NavGroup[] = [
   ] },
 ];
 
-function isActive(pathname: string, href: string): boolean {
+/**
+ * Il modulo «Nuovo prodotto» si apre anche da «Prodotti da inserire» (`?negozio=<id>`): lì il menu
+ * accende la voce da cui si è arrivati, non «Prodotti».
+ */
+const DA_PRODOTTI_DA_INSERIRE = '/admin/prodotti-da-inserire';
+function arrivaDaProdottiDaInserire(pathname: string, search: string): boolean {
+  return pathname === '/admin/products/new' && new URLSearchParams(search).has('negozio');
+}
+
+export function isActive(pathname: string, href: string, search = ''): boolean {
+  if (arrivaDaProdottiDaInserire(pathname, search)) {
+    if (href === DA_PRODOTTI_DA_INSERIRE) return true;
+    if (href === '/admin/products') return false;
+  }
   if (href === '/admin') return pathname === '/admin';
   return pathname === href || pathname.startsWith(href + '/');
 }
@@ -189,6 +202,9 @@ function useAdminBadgeCounts(): Record<BadgeKey, number> {
 function AdminNav({
   pathname, onNavigate, badges,
 }: { pathname: string; onNavigate?: () => void; badges: Record<BadgeKey, number> }) {
+  // La query non si legge col percorso: la si prende dopo il primo disegno, così server e browser concordano.
+  const [search, setSearch] = useState('');
+  useEffect(() => { setSearch(window.location.search); }, [pathname]);
   return (
     <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-3">
       {NAV.map((sec) => (
@@ -197,7 +213,7 @@ function AdminNav({
             {sec.group}
           </p>
           {sec.items.map((n) => {
-            const on = isActive(pathname, n.href);
+            const on = isActive(pathname, n.href, search);
             const Icon = n.icon;
             const count = n.badge ? badges[n.badge] : 0;
             return (
