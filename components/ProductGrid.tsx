@@ -10,6 +10,7 @@ import ProductCard from './ProductCard';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { queryKeys } from '@/lib/queries/keys';
+import { chiaveDellaGriglia, DIMENSIONE_PAGINA_GRIGLIA } from '@/lib/queries/griglia-del-negozio';
 import SkeletonCard, { SkeletonGrid } from './SkeletonCard';
 import {
   CASELLE_FINTE_FILA,
@@ -259,7 +260,7 @@ const ProductGrid = ({ categoryId, categoryIds, sellerId, search, limit, maxPric
    * quelle gia' arrivate restano dove sono. Lo schema e' quello che la pagina
    * ordini del negozio usa gia' (`lib/paginazione.ts`).
    */
-  const dimensionePagina = limit ?? 96;
+  const dimensionePagina = limit ?? DIMENSIONE_PAGINA_GRIGLIA;
   // «In promozione» filtra ancora nel browser: per non far uscire una pagina
   // quasi vuota si chiede il doppio, ma resta una finestra, non un tetto che
   // cresce.
@@ -277,7 +278,10 @@ const ProductGrid = ({ categoryId, categoryIds, sellerId, search, limit, maxPric
 
   const domanda = useInfiniteQuery({
     placeholderData: keepPreviousData,
-    queryKey: queryKeys.products.grid({ categoryId, categoryIds, sellerId, search, limit: righePerPagina, maxPrice, minPrice, onlyOpenStores, onlyPromo, onlyInStock, minRating, soloRecensiti, sort, creatiDal }),
+    // 11/12/2026 — La chiave la costruisce `chiaveDellaGriglia`, la stessa che usa il precarico della
+    // pagina negozio (`primaDomandaGrigliaNegozio`): se divergessero, l'HTML del negozio resterebbe
+    // senza prodotti.
+    queryKey: chiaveDellaGriglia({ categoryId, categoryIds, sellerId, search, limit: righePerPagina, maxPrice, minPrice, onlyOpenStores, onlyPromo, onlyInStock, minRating, soloRecensiti, sort, creatiDal }),
     initialPageParam: 0,
     // Senza gli insiemi la query non parte: partirebbe senza filtro, e
     // mostrerebbe proprio i prodotti che il filtro doveva escludere.
