@@ -37,3 +37,11 @@ test('«2 volte a settimana» per i video del mese è una frase sul contatto, no
   }
   expect(promessaFuoriFascia('business', 'Vi scriviamo 2 volte a settimana.')).toBe(false);
 });
+
+test('«ogni settimana» con un verbo in mezzo conta; riferito a un\'altra cosa non moltiplica i post', () => {
+  expect(promessaFuoriFascia('base', 'Ogni settimana pubblichiamo 3 post.')).toBe(true); // 12 contro 8
+  expect(promessaFuoriFascia('base', 'Ogni settimana pubblichiamo 4 post.')).toBe(true); // 16 contro 8
+  expect(promessaFuoriFascia('base', 'Ogni settimana pubblichiamo 1 post.')).toBe(false); // 4
+  expect(promessaFuoriFascia('base', 'Ogni mese 8 post, ogni settimana un controllo.')).toBe(false);
+  expect(promessaFuoriFascia('business', 'Ogni mese 8 post, ogni settimana un controllo.')).toBe(false);
+});

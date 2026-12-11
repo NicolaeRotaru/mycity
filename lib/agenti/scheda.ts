@@ -301,11 +301,20 @@ export function promessaFuoriFascia(id: IdFascia, t: string): boolean {
     // Restituisce il moltiplicatore e la posizione della parola della frequenza («settimana», «mese»). «Ogni settimana 4 post»:
     // la settimana sta prima del numero, e conta se dopo non si parla di mese.
     const alMese = (i: number): [number, number] => {
+      // «Ogni mese 8 post, ogni settimana un controllo»: l'«ogni mese/settimana» subito prima del numero (fino a 4 parole,
+      // anche con un verbo in mezzo: «ogni settimana pubblichiamo 3 post») dice la frequenza di quel numero.
+      let prima: 'mese' | 'settimana' | undefined;
+      let posPrima = i;
+      for (let j = i - 2; j >= Math.max(1, i - 5); j--) {
+        if (w[j] === 'e') break;
+        if (w[j - 1] === 'ogni' && (w[j] === 'mese' || w[j] === 'settimana')) { prima = w[j] as 'mese' | 'settimana'; posPrima = j; break; }
+      }
+      if (prima === 'mese') return [1, i];
       for (let j = i + 1; j < Math.min(w.length, i + 9); j++) {
         if (/^(?:mese|mensile|mensili|mensilmente|analisi|rapporto|incontro|incontri)$/.test(w[j])) return [1, j];
         if (/^(?:settimana|settimanale|settimanali|settimanalmente)$/.test(w[j])) return [4, j];
       }
-      if (w[i - 3] === 'ogni' && w[i - 2] === 'settimana') return [4, i - 2];
+      if (prima === 'settimana') return [4, posPrima];
       return [1, i];
     };
     for (let i = 0; i < w.length; i++) {
