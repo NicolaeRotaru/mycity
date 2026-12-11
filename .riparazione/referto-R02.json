@@ -439,14 +439,17 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "2 lotti, 3 collaudi, 1 giro di correzione, tutti su sonnet"
+    "subagenti": 6,
+    "costo_usd": 12.57,
+    "nota": "2 lotti, 3 collaudi, 1 giro di correzione, tutti su sonnet; costo da get_session usage.cost_usd = 12,5744 $ alla consegna"
   },
-  "aggiornato": "2026-12-11 10:31 UTC",
+  "aggiornato": "2026-12-11 10:18",
   "testa": "d0695e92ca832965e6eb381805ada16cbbe28198",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
     "testa": "d0695e92ca832965e6eb381805ada16cbbe28198",
     "nota": "typecheck 0 errori; lint 0 errori e 57 avvisi; vitest 2939 file e 18734 prove passati, 1 file e 3 prove saltati"
-  }
+  },
+  "costo_usd": 12.57
 }
