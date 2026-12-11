@@ -78,6 +78,10 @@ function messaggioEsitoNonPartito(canali: string[]): string {
   return `L'esito non è partito: ${canali.join(', ')}. Registra di nuovo la decisione per rimandare solo ${canali.length === 1 ? 'quello' : 'quelli'}.`;
 }
 
+/** R03-004 — La rotta dice `autoreAvvisato: false` quando la notifica all'autore è caduta (null: non c'è un autore). */
+const AUTORE_NON_AVVISATO_NASCOSTA = "La recensione è nascosta ma l'autore non è stato avvisato.";
+const AUTORE_NON_AVVISATO_RIMESSA = "La recensione è di nuovo visibile ma l'autore non è stato avvisato.";
+
 function dove(s: Pick<Segnalazione, 'tipo' | 'oggetto_id'>): string | null {
   if (s.tipo === 'prodotto') return `/product/${s.oggetto_id}`;
   if (s.tipo === 'negozio') return `/store/${s.oggetto_id}`;
@@ -102,10 +106,15 @@ function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazione
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: segnalazioneId, azione: 'rimetti' }),
       });
-      const corpo = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const corpo = (await r.json().catch(() => null)) as { error?: { message?: string }; autoreAvvisato?: boolean | null } | null;
       if (!r.ok) throw new Error(corpo?.error?.message ?? 'La recensione non è tornata visibile. Riprova.');
+      return { autoreNonAvvisato: corpo?.autoreAvvisato === false };
     },
-    onSuccess: () => { toast.success('La recensione è di nuovo visibile.'); void lettura.refetch(); },
+    onSuccess: (esito) => {
+      toast.success('La recensione è di nuovo visibile.');
+      if (esito?.autoreNonAvvisato) toast.error(AUTORE_NON_AVVISATO_RIMESSA);
+      void lettura.refetch();
+    },
     onError: (e: Error) => toast.error(e.message),
   });
   const lettura = useQuery({
@@ -171,6 +180,8 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
 
   const decidi = useMutation({
     mutationFn: async () => {
+      // R03-004 — Se la notifica all'autore della recensione è caduta, la pagina lo dice.
+      let avvisoAutore: string | null = null;
       // 12/11/2026 (R02-003) — «Accolta» toglie davvero il contenuto, PRIMA di registrare la
       // decisione: l'esito che parte dopo dice «rimosso», e deve essere vero. Se togliere non
       // riesce, la decisione non si salva e non parte niente.
@@ -236,10 +247,12 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: s.id, motivo: motivazione.trim().slice(0, 500) }),
         });
-        const corpo = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+        const corpo = (await r.json().catch(() => null)) as { error?: { message?: string }; autoreAvvisato?: boolean | null } | null;
         if (!r.ok) {
           throw new Error(`${corpo?.error?.message ?? 'La recensione non è stata nascosta.'} Decisione non registrata.`);
         }
+        // La recensione è nascosta ma la notifica all'autore è caduta: lo staff lo deve sapere.
+        if (corpo?.autoreAvvisato === false) avvisoAutore = AUTORE_NON_AVVISATO_NASCOSTA;
       }
       if (decisione === 'accolta' && !puoTogliere) {
         throw new Error('Per questo tipo di contenuto non c\'è ancora un modo di toglierlo da qui.');
@@ -263,7 +276,7 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
       // segnalato e il venditore non ricevevano niente (DSA art. 16.5 e 17), e i
       // Termini promettono «ti scriviamo com'e' andata e perche'». Con una
       // decisione presa, la rotta manda l'esito a entrambi.
-      if (decisione === 'in_esame') return { comunicato: true, canaliFalliti: [] as string[] };
+      if (decisione === 'in_esame') return { comunicato: true, canaliFalliti: [] as string[], avvisoAutore };
       try {
         const r = await fetch('/api/segnalazioni', {
           method: 'PATCH',
@@ -272,13 +285,14 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
         });
         // R06-014 — la rotta dice quale canale è caduto: lo si legge per nominarlo nel messaggio.
         const corpo = (await r.json().catch(() => null)) as Record<string, unknown> | null;
-        return { comunicato: r.ok, canaliFalliti: canaliFalliti(corpo) };
+        return { comunicato: r.ok, canaliFalliti: canaliFalliti(corpo), avvisoAutore };
       } catch {
-        return { comunicato: false, canaliFalliti: [] as string[] };
+        return { comunicato: false, canaliFalliti: [] as string[], avvisoAutore };
       }
     },
     onSuccess: (esito) => {
       toast.success('Decisione registrata');
+      if (esito?.avvisoAutore) toast.error(esito.avvisoAutore);
       if (esito?.comunicato === false) {
         toast.error(messaggioEsitoNonPartito(esito.canaliFalliti ?? []));
       }

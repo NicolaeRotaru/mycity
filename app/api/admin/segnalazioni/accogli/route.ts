@@ -83,7 +83,8 @@ async function nascondiORimetti(
     }
     logger.info('[segnalazioni] recensione ' + (nascondi ? 'nascosta' : 'rimessa visibile'), { recensione: riga.id, tabella, admin: adminId });
     const link = riga.product_id ? `/product/${riga.product_id}` : riga.store_id ? `/store/${riga.store_id}` : null;
-    let autoreAvvisato = false;
+    // R03-004 — false = la notifica è caduta; null = la recensione non ha un autore da avvisare.
+    let autoreAvvisato: boolean | null = riga.user_id ? false : null;
     if (riga.user_id) {
       const { error: erroreNotifica } = await admin.from('notifications').insert({
         user_id: riga.user_id,
