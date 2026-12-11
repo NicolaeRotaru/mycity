@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
-import { condizioniAbbonamento, type Abbonamento } from '@/lib/agenzia/preventivo';
+import { condizioniAbbonamento, PER_CHI_BASE_SENZA_MYCITY, type Abbonamento } from '@/lib/agenzia/preventivo';
 import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, SOLO_MYCITY } from '@/lib/agenzia/solo-mycity';
 import { cosaSceglieIlTitolare, type ScelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { ETICHETTE_SERVIZI, SERVIZI_AGENZIA, SPIEGAZIONE_AL_TITOLARE, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
@@ -304,7 +304,9 @@ export default function ConfermaAbbonamento({
         <legend className="text-lg font-bold text-ink-900">Su MyCity</legend>
         <p className="mt-1 text-sm text-ink-600">{puo.senzaAbbonamento
           ? 'Su MyCity entri gratis, senza abbonamento: l’hai scelto col nostro venditore. Se un giorno vuoi i servizi, scegli un abbonamento dalla tua pagina.'
-          : 'Su MyCity entri gratis. L’abbonamento ai servizi è a parte: puoi avere tutti e due.'}</p>
+          : venditore.mycity === false
+            ? 'Hai scelto solo i servizi: il negozio non va sul marketplace.'
+            : 'Su MyCity entri gratis. L’abbonamento ai servizi è a parte: puoi avere tutti e due.'}</p>
         {mycityScelto ? (
           <label data-mycity="scegli" className="mt-3 block cursor-pointer">
             <input type="checkbox" name="mycity" checked={mycity} onChange={(e) => setMycity(e.target.checked)} className="peer sr-only" />
@@ -354,7 +356,7 @@ export default function ConfermaAbbonamento({
                 </span>
                 <span className="mt-1 block text-lg font-extrabold text-ink-900">{f.canone}</span>
                 {f.primoMese && <span className="block text-xs font-semibold text-olive-800">Il primo mese {f.primoMese}</span>}
-                <span className="mt-2 block text-sm text-ink-700">{f.perChi}</span>
+                <span className="mt-2 block text-sm text-ink-700">{f.id === 'base' && !mycity ? PER_CHI_BASE_SENZA_MYCITY : f.perChi}</span>
                 <span className="mt-3 block space-y-1 border-t border-cream-200 pt-3 text-sm text-ink-700">
                   {f.servizi.map((s) => (
                     <span key={s.titolo} className="block"><strong className="text-ink-900">{s.titolo}:</strong> {s.testo}</span>
