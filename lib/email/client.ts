@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Resend } from 'resend';
 import { env } from '@/lib/env';
 import { linkDisiscrizione, type AmbitoDisiscrizione } from '@/lib/email/unsubscribe';
@@ -83,8 +84,8 @@ export type SendEmailInput = {
 
 export type SendEmailResult =
   | { ok: true; id: string }
-  | { ok: false; skipped: true; reason: string; inCoda?: boolean }
-  | { ok: false; error: string; inCoda?: boolean };
+  | { ok: false; skipped: true; reason: string; inCoda?: boolean; avvisoDellaCoda?: string }
+  | { ok: false; error: string; inCoda?: boolean; avvisoDellaCoda?: string };
 
 /**
  * Wrapper Resend tollerante: se RESEND_API_KEY non e' configurata, NON
@@ -115,7 +116,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     }
     const inCoda = await rimandaQuandoLaPostaTorna(input, 'RESEND_API_KEY non configurata');
     if (inCoda === 'gia-spedita') return GIA_SPEDITA_DALLA_CODA;
-    return { ok: false, skipped: true, reason: 'RESEND_API_KEY non configurata', ...(inCoda === undefined ? {} : { inCoda }) };
+    return { ok: false, skipped: true, reason: 'RESEND_API_KEY non configurata', ...(inCoda === undefined ? {} : { inCoda }), ...seLaCodaLHaRifiutata(input, inCoda) };
   }
 
   // 6/9/2026 — SENZA MITTENTE NON SI SPEDISCE, E LO SI SA SUBITO.
@@ -140,7 +141,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     });
     const inCoda = await rimandaQuandoLaPostaTorna(input, 'RESEND_FROM non configurata');
     if (inCoda === 'gia-spedita') return GIA_SPEDITA_DALLA_CODA;
-    return { ok: false, skipped: true, reason: 'RESEND_FROM non configurata', ...(inCoda === undefined ? {} : { inCoda }) };
+    return { ok: false, skipped: true, reason: 'RESEND_FROM non configurata', ...(inCoda === undefined ? {} : { inCoda }), ...seLaCodaLHaRifiutata(input, inCoda) };
   }
 
   // 🟠-9: un retry su errore transitorio (rete/5xx/429) riduce la perdita di
@@ -272,12 +273,39 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   // timeout no: il giro la rispedirebbe con una chiave nuova, e la stessa email arriverebbe due volte.
   // Chi legge l'esito (l'avviso agli amministratori) deve sapere se il messaggio è davvero in coda:
   // `inCoda` vale solo quando la riga in email_queue è stata scritta.
-  let inCoda: boolean | 'gia-spedita' = false;
+  let inCoda: boolean | 'gia-spedita' | undefined;
   if (input.rimandaA && tipo === 'transazionale' && !esitoIgnoto) inCoda = await rimettiInCoda(input, input.rimandaA, lastErr);
   else if (input.rimandaA && esitoIgnoto) logger.warn('[email] esito ignoto dopo il timeout: non si rimette in coda', { subject: input.subject });
   // R04-008 — Con la stessa chiave la coda l'ha già spedito: è partito, non «in coda» e non «da avvisare a mano».
   if (inCoda === 'gia-spedita') return GIA_SPEDITA_DALLA_CODA;
-  return inCoda ? { ok: false, error: lastErr, inCoda: true } : { ok: false, error: lastErr };
+  return inCoda ? { ok: false, error: lastErr, inCoda: true } : { ok: false, error: lastErr, ...seLaCodaLHaRifiutata(input, inCoda) };
+}
+
+/**
+ * R04 — UNA CAMPANELLA PER OGNI EMAIL PERSA, ANCHE QUANDO STRIPE RIPETE IL WEBHOOK.
+ *
+ * Quando la coda rifiuta la riga, `avvisaCheLaCodaNonLHaPreso` suona già la campanella. L'esito porta la
+ * sua chiave (`avvisoDellaCoda`): chi legge l'esito e avvisa a sua volta (lib/stripe/webhook/posta-non-partita.ts)
+ * usa la stessa, e la stessa email persa non suona due volte. Solo quando la scrittura è stata tentata ed è
+ * fallita (`false`): con la riga in coda, o senza niente da mettere in coda, nessuna campanella è partita.
+ */
+function seLaCodaLHaRifiutata(input: SendEmailInput, inCoda: boolean | 'gia-spedita' | undefined): { avvisoDellaCoda?: string } {
+  return inCoda === false && input.rimandaA ? { avvisoDellaCoda: chiaveDellAvvisoDellaCoda(input, input.rimandaA) } : {};
+}
+
+/**
+ * La chiave dell'avviso «la coda non l'ha presa»: quella dell'invio, se c'è; se no un'impronta del messaggio
+ * (account, oggetto, corpo), che resta la stessa quando il webhook di Stripe ripete lo stesso invio e cambia
+ * per un'email diversa. Prima, senza la chiave dell'invio, l'avviso non ne aveva nessuna: uno in più a ogni
+ * ripetizione, per ogni amministratore.
+ */
+function chiaveDellAvvisoDellaCoda(input: SendEmailInput, userId: string): string {
+  if (input.idempotencyKey) return `coda-della-posta:${input.idempotencyKey}`;
+  const impronta = createHash('sha256')
+    .update([userId, input.subject, input.html, input.text ?? ''].join('\u0000'))
+    .digest('hex')
+    .slice(0, 32);
+  return `coda-della-posta:${userId}:${impronta}`;
 }
 
 /** L'esito di un messaggio che la coda ha già spedito con la stessa chiave: nessun avviso, niente da rimandare. */
@@ -406,7 +434,7 @@ async function avvisaCheLaCodaNonLHaPreso(input: SendEmailInput, userId: string,
       `L'email «${input.subject.slice(0, 120)}» per l'account ${userId} non è partita (${motivo.slice(0, 160)}) ` +
         `e la coda della posta non l'ha accettata («${errore.slice(0, 120)}»): nessuno la rimanda. Avvisa tu il destinatario.`,
       '/admin/users',
-      input.idempotencyKey ? { unaVoltaPer: `coda-della-posta:${input.idempotencyKey}` } : {},
+      { unaVoltaPer: chiaveDellAvvisoDellaCoda(input, userId) },
     );
   } catch (err) {
     logger.error('[email] avviso agli amministratori della coda rifiutata non partito', {
