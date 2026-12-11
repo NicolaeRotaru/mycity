@@ -296,28 +296,14 @@ export function promessaFuoriFascia(id: IdFascia, t: string): boolean {
     const w = pezzo.toLowerCase().split(/\s+/).map((x) => x.replace(/[^\p{L}\d]/gu, '')).filter(Boolean);
     const negata = (i: number) => w.slice(Math.max(0, i - 5), i).some((x) => NEGAZIONE.has(x));
     const fuori = (i: number) => !negata(i);
-    // Il listino è al mese: «a settimana» vale quattro volte, e vale per ogni numero che lo precede nella frase
-    // («3 post e 2 video a settimana»), finché non si parla d'altro (un mese, l'analisi).
-    const alMese = (i: number) => {
-      for (let j = i + 1; j < Math.min(w.length, i + 9); j++) {
-        if (/^(?:mese|mensile|mensili|mensilmente|analisi|rapporto|incontro|incontri)$/.test(w[j])) return 1;
-        if (/^(?:settimana|settimanale|settimanali|settimanalmente)$/.test(w[j])) return 4;
-      }
-      return 1;
-    };
     for (let i = 0; i < w.length; i++) {
       const x = w[i];
       const quanti = numero(w[i - 1]);
-      const alMeseDi = quanti === undefined ? undefined : quanti * alMese(i);
       if ((x === 'video' || x === 'reel' || x === 'reels') && fuori(i)) {
         if (f.video === 0 && quanti !== 0) return true;
-        if (alMeseDi !== undefined && alMeseDi > f.video) return true;
+        if (quanti !== undefined && quanti > f.video) return true;
       }
-      if ((x === 'post' || x === 'contenuti') && alMeseDi !== undefined && alMeseDi > f.post && fuori(i)) return true;
-      if (x === 'volte' && alMeseDi !== undefined && fuori(i)) { // «3 volte a settimana»: di cosa, lo dice la frase
-        if (w.some((y) => y === 'video' || y === 'reel' || y === 'reels')) { if (alMeseDi > f.video) return true; }
-        else if (w.some((y) => /^(?:post|contenuti|pubblic\w*|foto)$/.test(y)) && alMeseDi > f.post) return true;
-      }
+      if ((x === 'post' || x === 'contenuti') && quanti !== undefined && quanti > f.post && fuori(i)) return true;
       if ((x === 'storie' || x === 'stories' || x === 'story') && fuori(i)) {
         const racconto = DI.has(w[i + 1] ?? '') && !/^(?:instagram|facebook|tiktok)$/.test(w[i + 2] ?? '');
         if (!racconto) return true;
