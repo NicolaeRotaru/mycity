@@ -26,7 +26,15 @@ vi.mock('@/lib/api/middleware', () => ({
 vi.mock('@/lib/rate-limit', () => ({ rateLimitAsync: vi.fn(async () => ({ allowed: true, retryAfterSec: 0 })), getClientIp: () => '1.2.3.4' }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), spesa: vi.fn() } }));
 vi.mock('@/lib/audit', () => ({ writeAudit: async () => undefined }));
-vi.mock('@/lib/ai/moderation', () => ({ classifyProductPolicy: async () => ({ allowed: true }) }));
+vi.mock('@/lib/ai/moderation', async (importActual) => {
+  const actual = await importActual<typeof import('@/lib/ai/moderation')>();
+  return { ...actual, assertSafeText: async () => undefined, classifyProductPolicy: async () => ({ allowed: true }) };
+});
+const runMessageMock = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/ai/run', async (importActual) => {
+  const actual = await importActual<typeof import('@/lib/ai/run')>();
+  return { ...actual, runMessage: (...a: unknown[]) => runMessageMock(...(a as [])) };
+});
 vi.mock('@/lib/supabase/server', () => {
   type D = { op: 'select' | 'update'; valori: Record<string, unknown> | null; filtri: Record<string, unknown>; colonne: string };
   const risolvi = (t: string, d: D, una: boolean) => {
@@ -55,6 +63,7 @@ vi.mock('@/lib/supabase/server', () => {
     const q = {
       select: (c?: string) => { d.colonne = c ?? '*'; return q; },
       order: () => q,
+      limit: () => q,
       in: () => q,
       eq: (c: string, v: unknown) => { d.filtri[c] = v; return q; },
       update: (v: Record<string, unknown>) => { d.op = 'update'; d.valori = v; return q; },
@@ -109,5 +118,16 @@ describe('«Gastronomia» alimentare dal pannello: le rotte dell\'assistente non
     const e = json.esiti?.find((x) => x.productId === 'p1');
     expect(e?.motivo ?? '').toMatch(/Allergeni/);
     expect(db.scritture.some((s) => s.valori.category_id)).toBe(false);
+  });
+
+  it('chat: sulla scheda aperta in «Gastronomia / Sughi» il modello vede i campi degli alimenti', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-test');
+    db.prodotti = [{ ...barattolo('p1'), category_id: 'sughi' }];
+    runMessageMock.mockResolvedValue({ text: '', toolInput: { reply: 'ok', product_id: 'p1', patch: {} } });
+    const { POST } = await import('@/app/api/ai/catalog-chat/route');
+    const res = await POST(post('/api/ai/catalog-chat', { history: [{ role: 'user', content: 'migliora il sugo' }], focusProductId: 'p1' }));
+    expect(res.status).toBe(200);
+    const arg = runMessageMock.mock.calls[0][0] as { messages: unknown };
+    expect(JSON.stringify(arg.messages)).toMatch(/allergeni/i);
   });
 });
