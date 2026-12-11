@@ -1,0 +1,344 @@
+{
+  "sessione": "R07",
+  "aggiornato": "2026-12-11 10:20",
+  "finita": true,
+  "testa": "c9930d9f22ef7285d34a32c2b070d1b3be962a32",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "c9930d9f22ef7285d34a32c2b070d1b3be962a32",
+    "nota": "verde su c9930d9: 2933 file di prova passati, 1 saltato; 18706 prove. Il primo giro su c9930d9 era caduto su una sola prova che dipende dai tempi (vedi nuovi_difetti_visti); passa da sola e al secondo giro completo. Verde anche su 088315d prima del giro di correzione del README."
+  },
+  "voci": [
+    {
+      "id": "R07-001",
+      "chiave": "architettura|le librerie di produzione hanno una falla critica e due alte che si chiudono senza salti maggiori",
+      "esito": "riparato",
+      "commit": "d23353753f2c961700bd2f0ed47061805e68327c",
+      "file_toccati": [
+        "package-lock.json"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-librerie.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-librerie.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d23353753f2c961700bd2f0ed47061805e68327c^ --file package-lock.json --prove tests/unit/riparazione-r07-librerie.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "npm audit fix --omit=dev senza --force più npm update ws, cambia solo il lock: cross-spawn 7.0.6→7.1.2, dompurify 3.4.17→3.5.1, ws 8.21.3→8.23.2 (anche la copia dev di storybook). Nessun salto maggiore.",
+      "insieme_a": [
+        "R07-002"
+      ],
+      "verificato_da": "collaudo lotto 1 (subagente): npm audit --omit=dev prima e dopo, 5 copie controllate nel lock, nessuna linea maggiore cambiata, prova rimessa rilanciata in un worktree: regge"
+    },
+    {
+      "id": "R07-002",
+      "chiave": "architettura|npm audit trova tre avvisi nuovi nelle librerie del sito (cross-spawn critico, dompurify alto, ws alto) che si chiudono senza aggiornamenti che rompono",
+      "esito": "riparato",
+      "commit": "d23353753f2c961700bd2f0ed47061805e68327c",
+      "file_toccati": [
+        "package-lock.json"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-librerie.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-librerie.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d23353753f2c961700bd2f0ed47061805e68327c^ --file package-lock.json --prove tests/unit/riparazione-r07-librerie.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Stessa cura dell altra voce del commit: dopo, npm audit --omit=dev non elenca più cross-spawn, dompurify né ws.",
+      "insieme_a": [
+        "R07-001"
+      ],
+      "verificato_da": "collaudo lotto 1 (subagente): come per l'altra voce del commit"
+    },
+    {
+      "id": "R07-003",
+      "chiave": "architettura|il readme dice di applicare le migrazioni dal sql editor di supabase e che sono idempotenti",
+      "esito": "riparato",
+      "commit": "c9930d9f22ef7285d34a32c2b070d1b3be962a32",
+      "file_toccati": [
+        "README.md"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-readme.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-readme.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c9930d9f22ef7285d34a32c2b070d1b3be962a32^ --file README.md --prove tests/unit/riparazione-r07-readme.test.ts --json",
+        "nota": "regge anche sul primo commit (ef2b581^), uscita 0"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Tolta «tutte idempotenti»; il modo indicato per le migrazioni è ora scripts/applica-migrazioni-mancanti.sh con SUPABASE_DB_URL (anche su database vuoto), in ordine LC_ALL=C sort come gli script; il SQL Editor resta solo come eccezione, con l'avviso che non registra in schema_migrations.",
+      "insieme_a": [
+        "R07-004"
+      ],
+      "commit_primo": "ef2b581",
+      "verificato_da": "collaudo lotto 1 (subagente) sul primo commit: Next/Node/cron/idempotenza veri, trovati sort -V falso, SQL Editor come modo ufficiale e «999zt» fisso; giro di correzione (subagente nuovo) in c9930d9; il capo squadra ha controllato la correzione: uso dello script (scripts/applica-migrazioni-mancanti.sh:5), ordine LC_ALL=C (:229-230), db:check-drift in package.json"
+    },
+    {
+      "id": "R07-004",
+      "chiave": "deploy-sre|il readme insegna a chi arriva cose false: migrazioni «tutte ripetibili senza paura», solo fino alla 037, next 14, node 20 e lavori a orario da fuori",
+      "esito": "riparato",
+      "commit": "c9930d9f22ef7285d34a32c2b070d1b3be962a32",
+      "file_toccati": [
+        "README.md"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-readme.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-readme.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c9930d9f22ef7285d34a32c2b070d1b3be962a32^ --file README.md --prove tests/unit/riparazione-r07-readme.test.ts --json",
+        "nota": "regge anche sul primo commit (ef2b581^), uscita 0"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Next 14→15 e Node 20→24 come in package.json; elenco migrazioni fino all'ultima, che si trova con ls migrations | LC_ALL=C sort | tail -1 (nessun nome fisso); cron su Vercel Cron come da vercel.json.",
+      "insieme_a": [
+        "R07-003"
+      ],
+      "commit_primo": "ef2b581",
+      "verificato_da": "collaudo lotto 1 (subagente) sul primo commit: Next/Node/cron/idempotenza veri, trovati sort -V falso, SQL Editor come modo ufficiale e «999zt» fisso; giro di correzione (subagente nuovo) in c9930d9; il capo squadra ha controllato la correzione: uso dello script (scripts/applica-migrazioni-mancanti.sh:5), ordine LC_ALL=C (:229-230), db:check-drift in package.json"
+    },
+    {
+      "id": "R07-005",
+      "chiave": "frontend-ux|una posizione salvata fuori da piacenza si riapre come «confermata» e senza avviso: il negozio lo scopre solo al momento dell'invio",
+      "esito": "riparato",
+      "commit": "9475d3081a29a3f93e21520468d48d7a6f7df01b",
+      "file_toccati": [
+        "components/StoreLocationPicker.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-posizione-salvata-fuori-zona.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-posizione-salvata-fuori-zona.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9475d3081a29a3f93e21520468d48d7a6f7df01b^ --file components/StoreLocationPicker.tsx --prove tests/unit/riparazione-r07-posizione-salvata-fuori-zona.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Aperto con una posizione salvata fuori zona (stesso controllo dentroLAreaServita della route), il componente parte non confermato, anche nel primo onChange, e mostra subito l'avviso FRASE_NEGOZIO_FUORI_AREA; dentro zona resta confermato. La route non serve toccarla.",
+      "verificato_da": "collaudo lotto 2 (subagente): stesso controllo dentroLAreaServita della route, varianti dentro zona e spostata dentro zona, 73 file di prova di picker e moduli verdi, rimessa: regge"
+    },
+    {
+      "id": "R07-006",
+      "chiave": "microcopy|la campanella della posta spenta dice ancora «avvisa tu il negozio», ma ora l'email arriva fino a 3 giorni dopo",
+      "esito": "gia_riparato_prima",
+      "prova": "app/api/orders/cod/route.ts:216-219 alla base 4234c20: la campanella dice già che le email sono in coda e partono da sole «entro 3 giorni; se intanto l'ordine viene annullato, partono lo stesso». lib/stripe/webhook/posta-non-partita.ts:78-80 (IN_CODA, IN_CODA_FINCHE_LA_POSTA_TORNA) dice lo stesso. «Avvisa tu il destinatario» resta solo dove l'email non va in coda (:60, :124-126, :185, ramo inCoda falso). Il giro send-emails conferma scade_at a 3 giorni (app/api/cron/send-emails/route.ts:142-146).",
+      "verificato_da": "collaudo lotto 2 (subagente): confermato sulla base 4234c20 per tutti i percorsi con inCoda vero"
+    },
+    {
+      "id": "R07-007",
+      "chiave": "microcopy|nello stesso riquadro la posizione si chiama «pin» in cinque frasi e «segnaposto» nella frase nuova",
+      "esito": "riparato",
+      "commit": "57ca0f3d609e9e7da41888d2f0064b5a72e85f1b",
+      "file_toccati": [
+        "components/StoreLocationPicker.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-posizione-un-solo-nome.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-posizione-un-solo-nome.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 57ca0f3d609e9e7da41888d2f0064b5a72e85f1b^ --file components/StoreLocationPicker.tsx --prove tests/unit/riparazione-r07-posizione-un-solo-nome.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Le frasi del riquadro che dicevano «pin» ora dicono «segnaposto», come la frase nuova e i commenti.",
+      "verificato_da": "collaudo lotto 2 (subagente): nessun «pin» nel riquadro (anche aria-label, title, placeholder), prove esistenti verdi, rimessa: regge"
+    },
+    {
+      "id": "R07-008",
+      "chiave": "qa-flussi|la prova che i dati demo si caricano ancora esiste, ma la ci non la lancia: si erano già rotti una volta senza allarme",
+      "esito": "riparato",
+      "commit": "9f374e56bc1836c53999d7ce82685788a0e35207",
+      "file_toccati": [
+        ".github/workflows/ci.yml"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-ci.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-ci.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9f374e56bc1836c53999d7ce82685788a0e35207^ --file .github/workflows/ci.yml --prove tests/unit/riparazione-r07-ci.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Nuovo passo nel lavoro rls-locale che esegue tests/sql/harness/riparazione-r12-le-semine-girano.sh; lanciato in locale con Postgres 16 come in CI: uscita 0.",
+      "verificato_da": "collaudo lotto 1 (subagente): passo nel lavoro rls-locale dopo Postgres pronto, variabili PG* presenti, niente continue-on-error, YAML valido, rimessa: regge"
+    },
+    {
+      "id": "R07-009",
+      "chiave": "qa-flussi|la prova del contratto fra mycity e il flusso n8n degli inviti si salta sempre in ci, senza che nessuno lo dichiari",
+      "esito": "riparato",
+      "commit": "2a8197a846d1ec2f1460c4f9ff6bed5630975bc6",
+      "file_toccati": [
+        ".github/workflows/ci.yml"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-ci.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-ci.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 2a8197a846d1ec2f1460c4f9ff6bed5630975bc6^ --file .github/workflows/ci.yml --prove tests/unit/riparazione-r07-ci.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il salto ora è dichiarato: un passo prima dei test unitari emette un ::warning:: visibile quando manca il deposito N8N accanto al sito. La prova comune non è toccata. Farla girare davvero in CI richiede un checkout del deposito N8N (vedi domande_per_nicola).",
+      "verificato_da": "collaudo lotto 1 (subagente): percorso del warning uguale a quello della prova comune, sintassi ::warning giusta, il passo non fallisce mai, rimessa: regge"
+    },
+    {
+      "id": "R07-010",
+      "chiave": "qa-flussi|faccine nei titoli delle notifiche scritte dal codice del sito",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "lib/stripe/webhook/fascia-al-pagamento.ts",
+          "modifica": "riga 129: «'⚠️ Pagamento rimborsato: fascia non più possibile'» → «'Pagamento rimborsato: fascia non più possibile'»"
+        },
+        {
+          "file": "lib/stripe/webhook/fascia-al-pagamento.ts",
+          "modifica": "riga 173: «const titolo = '💶 Pagamento rimborsato: nessun ordine creato';» → «const titolo = 'Pagamento rimborsato: nessun ordine creato';» (title della notifica al cliente)"
+        },
+        {
+          "file": "lib/stripe/webhook/ordini.ts",
+          "modifica": "riga 326: «'⚠️ Ordine fantasma da ripulire a mano'» → «'Ordine fantasma da ripulire a mano'»"
+        },
+        {
+          "file": "tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts",
+          "modifica": "riga 116 (prova comune che legge il titolo): «expect(stato.avvisiAdmin).toEqual(['⚠️ Pagamento rimborsato: fascia non più possibile'])» → «expect(stato.avvisiAdmin).toEqual(['Pagamento rimborsato: fascia non più possibile'])», insieme alla riga 129 qui sopra"
+        },
+        {
+          "file": "app/api/returns/create/route.ts",
+          "modifica": "riga 335: «title: '↩️ Nuova richiesta di reso',» → «title: 'Nuova richiesta di reso',»"
+        },
+        {
+          "file": "app/api/returns/create/route.ts",
+          "modifica": "riga 343: «titolo: '↩️ Nuova richiesta di reso (avviso al negozio non scritto)',» → «titolo: 'Nuova richiesta di reso (avviso al negozio non scritto)',»"
+        },
+        {
+          "file": "app/api/returns/create/route.ts",
+          "modifica": "riga 364: «'↩️ Nuova richiesta di reso',» (titolo di notifyAdmins) → «'Nuova richiesta di reso',»"
+        }
+      ],
+      "nota": "Per decisione della regista nessun commit: la diff è di tutti i file. I tre punti della voce (app/api/orders/[id]/cancel/route.ts:83, app/api/seller/orders/[id]/reject/route.ts:121, app/api/orders/cod/route.ts:1401) non hanno più faccine nei titoli: resta solo un'emoji in un commento (cod/route.ts:1737). Gli unici titoli di notifica con emoji nel sito sono i tre sopra. Gli oggetti delle email in fascia-al-pagamento.ts:157 e :221 hanno emoji ma non sono titoli di notifica. Il collaudo ha trovato anche i tre titoli di app/api/returns/create/route.ts, aggiunti alla lista; tests/unit/minori-s01-resi-rotte.test.ts:188-189 cerca il titolo con includes e non si rompe.",
+      "verificato_da": "collaudo lotto 2 (subagente): rg delle emoji in app/ e lib/ nei punti che scrivono notifiche; righe controllate alla testa 088315d; trovati i tre punti di returns/create"
+    },
+    {
+      "id": "R07-011",
+      "chiave": "stati-ui|in una chat con più di 500 messaggi, riaprendola si vedono i primi 500 e i più recenti non compaiono",
+      "esito": "riparato",
+      "commit": "8faa890246d725f168d8134b7da7cc1e6a1f7ef5",
+      "file_toccati": [
+        "app/messages/[id]/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-chat-lunga-ultimi-messaggi.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-chat-lunga-ultimi-messaggi.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8faa890246d725f168d8134b7da7cc1e6a1f7ef5^ --file \"app/messages/[id]/page.tsx\" --prove tests/unit/riparazione-r07-chat-lunga-ultimi-messaggi.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "La lettura chiede i messaggi in ordine discendente con limite 500 e poi li rovescia, così a video restano in ordine cronologico. Realtime e scroll non sono toccati.",
+      "verificato_da": "collaudo lotto 2 (subagente): realtime aggiunge in coda sulla stessa chiave, segna-letti e scroll invariati, nessun altro lettore della chiave, rimessa: regge"
+    },
+    {
+      "id": "R07-012",
+      "chiave": "stati-ui|«negozio del mese»: se la lettura del proprio voto cade, la pagina mostra come se non avessi votato",
+      "esito": "riparato",
+      "commit": "6ab19c9485f80f16a57329d6f6d75fc620e65c0f",
+      "file_toccati": [
+        "app/shop-of-month/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-negozio-del-mese-voto-non-letto.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-negozio-del-mese-voto-non-letto.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6ab19c9485f80f16a57329d6f6d75fc620e65c0f^ --file app/shop-of-month/page.tsx --prove tests/unit/riparazione-r07-negozio-del-mese-voto-non-letto.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Se la lettura del proprio voto cade, compare un riquadro role=alert, con lo stile degli altri errori della pagina, che dice che il voto non si legge e offre «Riprova». I pulsanti «Vota» restano fermi finché il voto non si legge, perché un voto nuovo sovrascriverebbe quello dato.",
+      "verificato_da": "collaudo lotto 2 (subagente): non loggato senza errore, senza voto e con voto normali, Riprova rilegge (letto nel codice), rimessa: regge"
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "La libreria zod resta con un avviso alto nelle librerie di produzione e chiede un salto maggiore",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "package-lock.json",
+      "descrizione": "Dopo la cura npm audit --omit=dev --audit-level=high esce ancora 1 solo per zod <4.6.6; il rimedio è zod 4.x (salto maggiore da 3.25.76) e zod sta in package.json. Restano moderati resend, sentry, glob, minimatch (resend chiede un salto maggiore)."
+    },
+    {
+      "titolo": "Nel modulo del negozio la posizione si chiama ancora «pin» in una frase",
+      "dimensione": "microcopy",
+      "severita": "minore",
+      "file": "components/VendorForm.tsx:285",
+      "descrizione": "«…o sposta il pin sulla mappa.»: nel riquadro della posizione ora si dice «segnaposto»."
+    },
+    {
+      "titolo": "La campanella del contanti dice «in coda» anche quando la scrittura in coda è fallita",
+      "dimensione": "qa-flussi",
+      "severita": "minore",
+      "file": "app/api/orders/cod/route.ts:206-222",
+      "descrizione": "La campanella (chiamata a :2162 e :2189) non guarda esito.inCoda: se la scrittura in email_queue fallisce, arriva «Avvisa tu» da avvisaSeLaPostaNonParte e subito dopo questa campanella dice «sono in coda». Due avvisi che si contraddicono. Forse è la stessa cosa della voce del registro «pagamenti-stripe|la campanella della posta spenta dice «è in coda» anche quando la scrittura in coda è fallita…»."
+    },
+    {
+      "titolo": "Una prova del pulsante del sito cade a volte durante il verify completo e passa da sola",
+      "dimensione": "qa-flussi",
+      "severita": "minore",
+      "file": "tests/unit/il-pulsante-del-sito-dopo-la-pressione.test.ts:300",
+      "descrizione": "Nel verify su c9930d9 (11/12) il caso «B-m-b — sessione scaduta alla pressione» è caduto con «Cannot read properties of undefined (reading 'dispatchEvent')» in tests/unit/aiuti/schermo.ts:114: il collegamento non c'era ancora quando la prova ha cliccato. Lanciata da sola passa (15 su 15), ed era verde nel verify su 088315d. Il ramo R07 non tocca quel componente. Sembra una prova che dipende dai tempi."
+    }
+  ],
+  "domande_per_nicola": [
+    "R07: la prova del contratto con il flusso n8n degli inviti in CI ora dichiara il salto; vuoi che giri davvero? Serve un checkout del deposito N8N nella CI (con un token se è privato)."
+  ],
+  "conto": {
+    "agenti": 5,
+    "subagenti": 5,
+    "nota": "2 riparatori, 2 collaudatori, 1 giro di correzione del README, tutti sonnet",
+    "costo_usd": 6.76
+  },
+  "costo_usd": 6.76
+}
