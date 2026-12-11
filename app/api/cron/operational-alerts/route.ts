@@ -1068,11 +1068,7 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   // il cooldown. Evita di re-inviare lo stesso avviso ad ogni run (alert fatigue).
   const cutoff = new Date(Date.now() - COOLDOWN_HOURS * 60 * 60_000).toISOString();
   const keys = alerts.map((a) => a.key);
-  const { data: recent, error: errRecent } = await admin
-    .from('operational_alert_log')
-    .select('alert_key')
-    .in('alert_key', [...keys, ...keys.map(chiaveCampanella)])
-    .gte('last_sent_at', cutoff);
+  const { data: recent, error: errRecent } = await leggiLeChiaviInviate(admin, keys, cutoff);
   if (errRecent) {
     // Meglio un doppione che un silenzio: si manda, ma si dice.
     logger.error('[operational-alerts] attesa di sei ore non letta: si avvisa lo stesso', { motivo: errRecent.message });
@@ -1085,11 +1081,7 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   const alGiorno = alerts.filter((a) => a.unaVoltaAlGiorno).map((a) => a.key);
   if (alGiorno.length > 0) {
     const unGiornoFa = new Date(Date.now() - ATTESA_DI_UN_GIORNO_ORE * 60 * 60_000).toISOString();
-    const { data: delGiorno, error: errGiorno } = await admin
-      .from('operational_alert_log')
-      .select('alert_key')
-      .in('alert_key', [...alGiorno, ...alGiorno.map(chiaveCampanella)])
-      .gte('last_sent_at', unGiornoFa);
+    const { data: delGiorno, error: errGiorno } = await leggiLeChiaviInviate(admin, alGiorno, unGiornoFa);
     if (errGiorno) {
       logger.error('[operational-alerts] attesa di un giorno non letta: si avvisa lo stesso', { motivo: errGiorno.message });
       problemi.push('attesa di un giorno non letta');
@@ -1367,6 +1359,34 @@ function chiaveCampanella(chiave: string): string {
 }
 
 type ClientDiServizio = ReturnType<typeof getAdminSupabase>;
+
+/**
+ * R03-013 — LA MEMORIA DELL'ATTESA SI LEGGE A PEZZI. Con molti allarmi nuovi (ordini annullati, storni
+ * falliti: fino a 100 chiavi per controllo) le chiavi, doppie per la campanella, finivano nell'indirizzo di
+ * una sola lettura, circa 12 KB: se il server la rifiutava, la lettura cadeva e ogni allarme si rimandava a
+ * ogni giro. Ora si legge a gruppi di `CHIAVI_PER_LETTURA`; un gruppo che cade si dice nell'errore, e gli
+ * altri si leggono lo stesso.
+ */
+const CHIAVI_PER_LETTURA = 25;
+async function leggiLeChiaviInviate(
+  admin: ClientDiServizio,
+  chiavi: string[],
+  da: string,
+): Promise<{ data: Array<{ alert_key: string }>; error: { message: string } | null }> {
+  const righe: Array<{ alert_key: string }> = [];
+  let errore: { message: string } | null = null;
+  for (let i = 0; i < chiavi.length; i += CHIAVI_PER_LETTURA) {
+    const gruppo = chiavi.slice(i, i + CHIAVI_PER_LETTURA);
+    const { data, error } = await admin
+      .from('operational_alert_log')
+      .select('alert_key')
+      .in('alert_key', [...gruppo, ...gruppo.map(chiaveCampanella)])
+      .gte('last_sent_at', da);
+    if (error) errore = errore ?? { message: error.message };
+    else righe.push(...((data ?? []) as Array<{ alert_key: string }>));
+  }
+  return { data: righe, error: errore };
+}
 
 /**
  * R14-011 — IL TURNO SI PRENDE PRIMA DI SUONARE.
