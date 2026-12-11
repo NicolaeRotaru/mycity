@@ -227,11 +227,18 @@ const annulla = withAuth(async ({ user }): Promise<NextResponse> => {
 const leggiLoStato = withAuth(async ({ user }): Promise<NextResponse> => {
   const admin = getAdminSupabase();
 
-  const { data } = await admin
+  const { data, error: erroreLettura } = await admin
     .from('profiles')
     .select('deletion_requested_at')
     .eq('id', user.id)
     .single();
+
+  // R03-003 — Una lettura caduta non è «nessuna richiesta»: con `pending: false` la pagina non mostra «annulla» né i
+  // giorni che restano. Come il POST: se non sappiamo, lo diciamo (503). PGRST116 = nessuna riga, non un guasto.
+  if (erroreLettura && erroreLettura.code !== 'PGRST116') {
+    logger.error('account delete: lettura dello stato non riuscita', { userId: user.id, message: erroreLettura.message });
+    return ApiErrors.unavailable('Non riesco a leggere lo stato della tua richiesta di cancellazione. Riprova fra qualche minuto.');
+  }
 
   if (!data?.deletion_requested_at) {
     return NextResponse.json({ pending: false });
