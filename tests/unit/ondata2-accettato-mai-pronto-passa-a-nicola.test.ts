@@ -156,14 +156,39 @@ describe('① expire-stale-orders non tocca mai un ordine ACCEPTED né PICKED_UP
   });
 });
 
-/** Gli stati del vincolo orders_delivery_status_check, dall'ultima migrazione che lo definisce. */
+/**
+ * Gli stati del vincolo orders_delivery_status_check, dall'ULTIMA migrazione che lo definisce.
+ *
+ * R08-010 — Il lettore capisce le due forme con cui il vincolo si scrive: `delivery_status IN ('a', ...)`
+ * (come nelle nostre migrazioni) e `delivery_status = ANY (ARRAY['a'::text, ...])` (come lo scrive pg_dump).
+ * Prima leggeva solo la prima: con la seconda non trovava niente e la prova passava a vuoto. Adesso,
+ * se in nessuna migrazione c'è il vincolo, la prova fallisce invece di passare a vuoto.
+ * La cartella è `migrations/`; `MIGRAZIONI_DI_PROVA` la sposta (serve alla prova che controlla il lettore).
+ */
 function statiDiConsegnaDelDatabase(): string[] {
-  const cartella = join(process.cwd(), 'migrations');
-  let ultimo: string[] = [];
+  const cartella = process.env.MIGRAZIONI_DI_PROVA ?? join(process.cwd(), 'migrations');
+  let ultimo: string[] | null = null;
   for (const f of readdirSync(cartella).filter((n) => n.endsWith('.sql')).sort()) {
     const sql = readFileSync(join(cartella, f), 'utf8').replace(/--[^\n]*/g, '');
-    const m = sql.match(/ADD\s+CONSTRAINT\s+orders_delivery_status_check\s+CHECK\s*\(\s*delivery_status\s+IN\s*\(([^)]*)\)/i);
-    if (m) ultimo = [...m[1].matchAll(/'([A-Z_]+)'/g)].map((x) => x[1]);
+    const inizio = /CONSTRAINT\s+orders_delivery_status_check\s+CHECK\s*\(/gi;
+    let m: RegExpExecArray | null;
+    while ((m = inizio.exec(sql))) {
+      // Il corpo del CHECK, fino alla parentesi che chiude quella aperta qui (le parentesi di IN (...),
+      // ANY (ARRAY[...]) e ((...)::text[]) stanno dentro).
+      let profondita = 1;
+      let i = m.index + m[0].length;
+      const da = i;
+      for (; i < sql.length && profondita > 0; i++) {
+        if (sql[i] === '(') profondita++;
+        else if (sql[i] === ')') profondita--;
+      }
+      const corpo = sql.slice(da, i - 1);
+      if (!/delivery_status/i.test(corpo)) continue;
+      ultimo = [...corpo.matchAll(/'([A-Z_]+)'/g)].map((x) => x[1]);
+    }
+  }
+  if (!ultimo || ultimo.length === 0) {
+    throw new Error(`Nessun vincolo orders_delivery_status_check con degli stati trovato in ${cartella}: la prova non può dire niente.`);
   }
   return ultimo;
 }
