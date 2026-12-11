@@ -16,7 +16,7 @@ import { accendi } from './aiuti/schermo';
  */
 
 const rete = vi.hoisted(() => ({
-  avvio: 'muta' as 'muta' | 'html502',
+  avvio: 'muta' as 'muta' | 'html502' | 'riuscito',
   fermate: 0,
   errori: [] as string[],
 }));
@@ -68,6 +68,11 @@ const pulsante = (testo: string) =>
   Array.from(document.querySelectorAll('button')).find((b) => (b.textContent ?? '').trim().includes(testo)) as HTMLButtonElement | undefined;
 const clic = (b: HTMLButtonElement) => b.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
 
+/** Conta le richieste fermate anche DOPO la risposta: un freno lasciato acceso scatta lo stesso. */
+function contaLeFermate(init?: RequestInit) {
+  init?.signal?.addEventListener('abort', () => { rete.fermate += 1; });
+}
+
 /** Una rete che non risponde: la promessa resta aperta finché qualcuno non ferma la richiesta. */
 function nessunaRisposta(init?: RequestInit): Promise<Response> {
   return new Promise((_, rifiuta) => {
@@ -95,9 +100,14 @@ beforeEach(() => {
   try { window.localStorage.clear(); } catch { /* niente memoria */ }
   vi.stubGlobal('fetch', async (percorso: string, init?: RequestInit) => {
     if (percorso.startsWith('/api/ai/catalog-batch/status')) {
+      contaLeFermate(init);
       return new Response('null', { status: 200, headers: { 'content-type': 'application/json' } });
     }
     if (percorso === '/api/ai/catalog-batch/start') {
+      if (rete.avvio === 'riuscito') {
+        contaLeFermate(init);
+        return new Response(JSON.stringify({ jobId: 'lavoro-1', total: 3, status: 'processing' }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
       if (rete.avvio === 'html502') {
         return new Response('<html><body><h1>502 Bad Gateway</h1></body></html>', { status: 502, headers: { 'content-type': 'text/html' } });
       }
@@ -132,6 +142,24 @@ describe('l\'AI sul catalogo non aspetta per sempre', () => {
     expect(rete.fermate, 'dopo il tempo delle rotte la richiesta resta aperta per sempre').toBe(1);
     expect(rete.errori.join(' | ')).toMatch(/non ha risposto in tempo/);
     expect(rete.errori.join(' | ')).not.toMatch(/abort|AbortError|connessione/i);
+    s.smonta();
+  });
+
+  // Collaudo: senza `clearTimeout` la prova restava verde. Il freno di una chiamata riuscita va
+  // spento: altrimenti scatta lo stesso dopo 125 s, su una richiesta già finita.
+  it('dopo un avvio riuscito il freno si spegne: in 200 s nessuna interruzione e nessun «tempo scaduto»', async () => {
+    rete.avvio = 'riuscito';
+    const s = await apriIlLotto();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    s.agisci(() => clic(pulsante('Avvia sul catalogo')!));
+    await aspetta();
+    expect(rete.errori, 'controprova: l\'avvio deve riuscire').toEqual([]);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(200_000); });
+    await aspetta();
+    expect(rete.fermate, 'il freno di una chiamata già riuscita è scattato lo stesso').toBe(0);
+    expect(rete.errori.join(' | ')).not.toMatch(/non ha risposto in tempo/);
+    expect(rete.errori).toEqual([]);
     s.smonta();
   });
 
