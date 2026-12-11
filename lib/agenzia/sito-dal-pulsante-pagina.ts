@@ -196,10 +196,12 @@ export function fraseDelConto(s: Pick<StatoPerIlNegozio, 'conto' | 'online' | 'a
 
 /**
  * Il testo del pulsante: «Riprova» dopo un errore, «Rifai il sito» se un sito c'è, altrimenti «Genera il mio sito».
- * Dopo un guasto nostro (`MOTIVI.nostro`) non «Riprova»: riprovare non lo risolve (sesto collaudo, B-m5).
+ * Dopo un guasto nostro (`MOTIVI.nostro`, e `MOTIVI.ritoccoNostro` per un ritocco) non «Riprova»: riprovare non lo
+ * risolve (sesto collaudo, B-m5; ricollaudo dell'11/12 sera).
  */
 export function testoDelPulsante(s: Pick<StatoPerIlNegozio, 'stato' | 'online' | 'motivo'>): string {
-  if (s.motivo && s.motivo !== MOTIVI.nostro && (s.stato === 'errore' || s.stato === 'da_collegare')) return 'Riprova';
+  const guastoNostro = s.motivo === MOTIVI.nostro || s.motivo === MOTIVI.ritoccoNostro;
+  if (s.motivo && !guastoNostro && (s.stato === 'errore' || s.stato === 'da_collegare')) return 'Riprova';
   return s.online ? 'Rifai il sito' : 'Genera il mio sito';
 }
 

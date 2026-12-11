@@ -145,7 +145,7 @@ const { esitoDelRitocco, chiediRitocco, rispondiAlRitocco, statoDelRitocco, COMP
 const { COMPITO_SITO_DAL_PULSANTE, statoPerIlNegozio } = await import('@/lib/agenzia/sito-dal-pulsante');
 const { sitoDallaRisposta } = await import('@/lib/agenzia/sito-dell-ordine-ad');
 const { PEZZI, ORDINE_DEI_PEZZI, FRASI_RITOCCO, fraseFuoriTema } = await import('@/lib/agenzia/ritocco-del-sito-pagina');
-const { MOTIVI } = await import('@/lib/agenzia/sito-dal-pulsante-pagina');
+const { MOTIVI, testoDelPulsante } = await import('@/lib/agenzia/sito-dal-pulsante-pagina');
 const { paginaDelSito, pagineDelSito } = await import('@/lib/agenzia/sito-finito/costruisci');
 type Pezzo = keyof typeof PEZZI;
 type Sito = NonNullable<ReturnType<typeof sitoDallaRisposta> extends infer E ? (E extends { ok: true; sito: infer S } ? S : never) : never>;
@@ -494,5 +494,11 @@ describe('(e) la lettura dei ritocchi che cade per un attimo non fa rifare tutto
     expect(r).toEqual({ esito: 'non_partito', messaggio: MOTIVI.ritoccoNonArrivato });
     expect(riga().sito_errore).toBe(MOTIVI.ritoccoNonArrivato);
     expect(stato.usati, 'la pressione del mese torna').toBe(0);
+  });
+
+  it('dopo un guasto nostro sul ritocco il pulsante non dice «Riprova»: riprovare non lo risolve', () => {
+    expect(testoDelPulsante({ stato: 'da_collegare', online: true, motivo: MOTIVI.ritoccoNostro })).toBe('Rifai il sito');
+    // Il servizio che non risponde invece si riprova, come per il sito intero.
+    expect(testoDelPulsante({ stato: 'da_collegare', online: true, motivo: MOTIVI.ritoccoNonPartito })).toBe('Riprova');
   });
 });
