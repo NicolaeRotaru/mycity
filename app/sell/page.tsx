@@ -14,7 +14,7 @@ import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
 import { queryKeys, invalidaProfiloDiChiEntrato } from '@/lib/queries/keys';
-import { X, Hourglass, Home, Mail, Pencil } from 'lucide-react';
+import { X, Hourglass, Home, Mail, Pencil, Store } from 'lucide-react';
 import { tipoDelProfilo } from '@/lib/agenzia/tipi-attivita';
 import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase, nomeEPosizioneDaScrivere, puoChiedereUnNegozio } from '@/lib/admin/regole-approvazione';
 import { esciEVaiAllAccesso } from '@/lib/auth/uscita';
@@ -315,7 +315,8 @@ function PendingNotice({ requestedAt, onModifica, manca, dettaglio }: { requeste
         ) : (
           <>Ti contatteremo entro <strong>{TEMPO_RISPOSTA_NEGOZI}</strong> via email e con una notifica in piattaforma.</>
         )}
-        {' '}Nel frattempo puoi continuare a comprare normalmente.
+        {/* 11/12/2026 — Il negozio è già attivo (Nicola, 7/12): intanto prepara vetrina e prodotti dal pannello. */}
+        {' '}Intanto puoi già preparare la vetrina e i prodotti dal pannello del negozio: i clienti li vedono dopo l&apos;approvazione.
       </p>
       {manca.length > 0 && (
         <p className="text-sm font-semibold text-ink-900 mb-f3 rounded-lg bg-accent-50 border border-accent-200 px-f2 py-f1">
@@ -331,7 +332,8 @@ function PendingNotice({ requestedAt, onModifica, manca, dettaglio }: { requeste
       )}
       <div className="flex flex-wrap gap-2 justify-center text-sm">
         {/* ?shop=1: un account negozio senza la modalità acquisto verrebbe rimandato alla dashboard. */}
-        <Button href="/?shop=1"><span className="inline-flex items-center gap-2"><Home size={18} aria-hidden /> Continua a comprare</span></Button>
+        <Button href="/seller/dashboard"><span className="inline-flex items-center gap-2"><Store size={18} aria-hidden /> Vai al pannello del negozio</span></Button>
+        <Button href="/?shop=1" variant="secondary"><span className="inline-flex items-center gap-2"><Home size={18} aria-hidden /> Continua a comprare</span></Button>
         <button type="button" onClick={onModifica} className="inline-flex items-center gap-2 bg-cream-100 hover:bg-cream-200 text-ink-900 px-5 py-2.5 rounded-lg font-semibold">
           <Pencil size={18} aria-hidden /> Modifica la richiesta
         </button>
