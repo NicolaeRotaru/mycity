@@ -58,10 +58,9 @@ SELECT public.applica_richiesta_negozio(
 -- ② la seconda sessione chiede lo stesso «Approva»
 SELECT r05_dblink.dblink_connect(
   'seconda',
-  -- Senza `user=`: la libreria entra come l'utente del servizio, che è quello con cui il servizio
-  -- si fida di se stesso sulla porta locale (come nel servizio della CI e in un Postgres locale).
-  format('dbname=%s host=%s', current_database(),
-         split_part(current_setting('unix_socket_directories'), ',', 1))) AS collegata \gset
+  -- Come le prove sorelle: stesso database, stesso utente, stessa porta della sessione.
+  format('dbname=%s user=%s port=%s host=%s', quote_literal(current_database()), quote_literal(current_user),
+         current_setting('port'), split_part(current_setting('unix_socket_directories'), ',', 1))) AS collegata \gset
 SELECT r05_dblink.dblink_send_query(
   'seconda',
   $q$SELECT public.applica_richiesta_negozio('e0a50000-0000-0000-0000-0000000000d2', '[]'::jsonb, NULL, '{"sessione":"seconda"}'::jsonb)$q$) AS inviata \gset
