@@ -7,7 +7,7 @@ import { chiamataDelCalendarioFerma, rispostaDelFermo, VARIABILE_DEL_FERMO, VALO
 import { escapeHtml } from '@/lib/html-escape';
 import { ORE_PER_ACCETTARE, entroQuandoAccettare, fineDellaFascia, scadenzaAccettazione } from '@/lib/ordini/scadenza-accettazione';
 import { ApiErrors } from '@/lib/api/responses';
-import { logger } from '@/lib/logger';
+import { logger, chiaveErroriDellOra } from '@/lib/logger';
 import { lavoriFermi, lavoriInErrore, type CronHeartbeat } from '@/lib/cron-health';
 import { env } from '@/lib/env';
 import { dominioDeiContatti, mittenteFuoriDominio } from '@/lib/contatti-pubblici';
@@ -73,8 +73,8 @@ async function erroriDelSitoRecenti(adesso: number): Promise<ErroriDelSito> {
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
   const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
   if (!url || !token) return { configurato: false };
-  const ambiente = process.env.VERCEL_ENV || process.env.NODE_ENV || 'sconosciuto';
-  const chiave = (ms: number) => `mc:errori-del-sito:${ambiente}:${new Date(ms).toISOString().slice(0, 13)}`;
+  // R04-009 — Il nome del contatore lo scrive solo il logger: qui si usa quello, mai una copia.
+  const chiave = chiaveErroriDellOra;
   const freno = new AbortController();
   const scatto = setTimeout(() => freno.abort(), ATTESA_MASSIMA_UPSTASH_MS);
   try {
