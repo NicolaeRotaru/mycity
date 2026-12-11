@@ -34,9 +34,28 @@ function ordini(n: number): Riga[] {
   }));
 }
 
-async function leggiLeStatistiche(n: number) {
-  const db = creaPostgrestColTetto({ orders: ordini(n) });
-  g.__CLIENT_SUPABASE__ = { from: db.client.from, rpc: async () => ({ data: null, error: null }) };
+/**
+ * `arrivaUnOrdine`: un ordine nuovo arriva fra la prima e la seconda pagina, come al negozio vero mentre il
+ * cruscotto legge. Gli ordini vecchi scendono di un posto, e l'ultimo della prima pagina torna in cima alla seconda.
+ */
+async function leggiLeStatistiche(n: number, arrivaUnOrdine = false) {
+  const tabelle = { orders: ordini(n) };
+  const db = creaPostgrestColTetto(tabelle);
+  let arrivato = false;
+  const from = (tabella: string) => {
+    const q = db.client.from(tabella);
+    if (tabella !== 'orders' || !arrivaUnOrdine) return q;
+    const range = q.range;
+    q.range = (da: number, a: number) => {
+      if (da > 0 && !arrivato) {
+        arrivato = true;
+        tabelle.orders.push({ ...ordini(1)[0], id: 'o-nuovo', created_at: new Date().toISOString() });
+      }
+      return range(da, a);
+    };
+    return q;
+  };
+  g.__CLIENT_SUPABASE__ = { from, rpc: async () => ({ data: null, error: null }) };
   g.__UTENTE__ = { id: 'negozio-1' };
   g.__PROFILO__ = { isSeller: true, profile: { id: 'negozio-1', store_name: 'Pane Quotidiano' } };
   g.__OPZIONI_QUERY__ = [];
@@ -61,6 +80,13 @@ describe('R10 — il cruscotto conta tutti gli ordini dei trenta giorni', () => 
     const stats = await leggiLeStatistiche(2300);
     expect(stats.ordini30).toBe(2300);
     expect(stats.revenue30).toBe(2300 * 9);
+  });
+
+  it('un ordine nuovo che arriva fra una pagina e l\'altra non fa contare due volte un ordine vecchio', async () => {
+    const stats = await leggiLeStatistiche(1500, true);
+    // L'ordine nuovo arriva dopo che la prima pagina e' gia' letta: si contano i 1.500 di prima, ognuno una volta.
+    expect(stats.ordini30, 'un ordine vecchio e\' stato contato due volte').toBe(1500);
+    expect(stats.revenue30).toBe(1500 * 9);
   });
 
   it('con pochi ordini non cambia niente', async () => {

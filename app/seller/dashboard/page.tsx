@@ -157,9 +157,11 @@ export default function SellerDashboard() {
         // 100 sul cruscotto del negoziante.
         // 11/12/2026 — Il server consegna al massimo mille righe per richiesta, e lo fa in silenzio: oltre
         // mille ordini in trenta giorni i tre riquadri si fermavano al millesimo. Adesso si leggono a pagine
-        // da mille, in un ordine fisso (data e id), fino a una pagina corta.
+        // da mille, in un ordine fisso (data e id), fino a una pagina corta. Un ordine che arriva fra una
+        // pagina e l'altra spinge in giu' di un posto quelli vecchi, e l'ultimo della pagina letta torna in
+        // cima alla pagina dopo: si tengono per id, cosi' nessun ordine si conta due volte.
         (async () => {
-          const tutti: Record<string, unknown>[] = [];
+          const tutti = new Map<unknown, Record<string, unknown>>();
           for (let da = 0; ; da += TETTO_RIGHE) {
             const pagina = await supabase.from('orders')
               .select('id, total_price, delivery_status, payment_status, payment_method, application_fee_cents, shipping_cost, delivery_fee_cents, refunded_amount_cents, wallet_applied_cents, seller_payout_cents, seller_payout_reversed_cents, created_at')
@@ -170,8 +172,8 @@ export default function SellerDashboard() {
               .range(da, da + TETTO_RIGHE - 1);
             if (pagina.error) return { data: null, error: pagina.error };
             const righePagina = (pagina.data ?? []) as unknown as Record<string, unknown>[];
-            tutti.push(...righePagina);
-            if (righePagina.length < TETTO_RIGHE) return { data: tutti, error: null };
+            for (const riga of righePagina) tutti.set(riga.id, riga);
+            if (righePagina.length < TETTO_RIGHE) return { data: [...tutti.values()], error: null };
           }
         })(),
         supabase.rpc('numeri_del_negozio', { p_seller: user.id, p_giorni: 30 }),
