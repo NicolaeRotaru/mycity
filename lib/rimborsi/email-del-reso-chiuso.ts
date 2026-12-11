@@ -1,6 +1,6 @@
 import { escapeHtml } from '@/lib/html-escape';
 import { env } from '@/lib/env';
-import { vestiEmail } from '@/lib/email/templates';
+import { vestiEmail, numeroOrdine } from '@/lib/email/templates';
 
 /**
  * 28/11/2026 (onda 3, R14-015) — IL RESO CHIUSO SENZA RIMBORSO SI DICE AL CLIENTE ANCHE PER EMAIL.
@@ -11,7 +11,6 @@ import { vestiEmail } from '@/lib/email/templates';
  * leggere perché.
  */
 
-const numero = (id: string) => `#${id.slice(0, 8)}`;
 const p = (t: string) => `<p style="margin:0 0 12px;line-height:1.6">${escapeHtml(t)}</p>`;
 
 export function resoChiusoSenzaRimborsoAlClienteTemplate(a: {
@@ -24,16 +23,16 @@ export function resoChiusoSenzaRimborsoAlClienteTemplate(a: {
   const nota = (a.nota ?? '').trim();
   const righe = [
     a.merceTornata
-      ? `Il negozio ha chiuso senza rimborso il reso dell'ordine ${numero(a.orderId)}, con la merce già tornata in negozio.`
-      : `Il negozio ha chiuso senza rimborso il reso dell'ordine ${numero(a.orderId)}.`,
+      ? `Il negozio ha chiuso senza rimborso il reso dell'ordine ${numeroOrdine(a.orderId)}, con la merce già tornata in negozio.`
+      : `Il negozio ha chiuso senza rimborso il reso dell'ordine ${numeroOrdine(a.orderId)}.`,
     nota
       ? `Il motivo che ha scritto: «${nota}».`
       : 'Il negozio non ha scritto un motivo: se non ti è chiaro perché, rispondi a questa email o scrivi all\'assistenza.',
     'Se non sei d\'accordo, rispondi a questa email: guardiamo il caso con te e con il negozio.',
   ];
   return {
-    subject: `Reso chiuso senza rimborso per l'ordine ${numero(a.orderId)}`,
-    html: vestiEmail(`Reso chiuso senza rimborso per l'ordine ${numero(a.orderId)}`, `${righe.map(p).join('')}<p style="margin:24px 0"><a href="${escapeHtml(link)}">Apri l'ordine</a></p>`),
+    subject: `Reso chiuso senza rimborso per l'ordine ${numeroOrdine(a.orderId)}`,
+    html: vestiEmail(`Reso chiuso senza rimborso per l'ordine ${numeroOrdine(a.orderId)}`, `${righe.map(p).join('')}<p style="margin:24px 0"><a href="${escapeHtml(link)}">Apri l'ordine</a></p>`),
     text: `${righe.join(' ')} ${link}`,
   };
 }

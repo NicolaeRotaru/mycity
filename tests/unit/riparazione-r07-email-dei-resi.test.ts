@@ -24,7 +24,7 @@ describe('le email dei resi hanno testata e piede come le altre email', () => {
     });
   }
   it('il contenuto di prima c\'e\' ancora', () => {
-    expect(email.richiesto.subject).toBe(`Nuova richiesta di reso per l'ordine #abcdef12`);
+    expect(email.richiesto.subject).toBe(`Nuova richiesta di reso per l'ordine #ABCDEF`);
     expect(email.richiesto.html).toContain('prodotto danneggiato');
     expect(email.rifiutato.html).toContain('fuori tempo');
     expect(email.approvato.html).toContain('Via Roma 1');
