@@ -73,7 +73,10 @@ async function handler(req: NextRequest, user: { id: string }, db: ClientDiChiCh
 
   const { error } = await db.from('products').insert(daScrivere);
   if (error) {
-    const esito = erroreDiSalvataggio(error as { code?: string | null; message?: string | null });
+    const esito = erroreDiSalvataggio(
+      error as { code?: string | null; message?: string | null },
+      'Nessun prodotto del file è stato caricato: controlla nomi e descrizioni troppo lunghi nel file e riprova.',
+    );
     if (esito.tipo === 'regola') return ApiErrors.invalidRequest(esito.messaggio);
     logger.error('[seller-products-import] caricamento fallito', { userId: user.id, code: error.code ?? null, message: error.message });
     return ApiErrors.internal(esito.messaggio);

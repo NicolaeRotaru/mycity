@@ -302,6 +302,8 @@ export function motivoDaCompletare(mancanti: string[]): string {
  */
 export function erroreDiSalvataggio(
   err: { code?: string | null; message?: string | null } | null | undefined,
+  /** Cosa fare dopo una regola rotta: di norma si apre la scheda del prodotto, ma un caricamento da file non ne ha una. */
+  consiglio = 'Apri la scheda del prodotto e controllala.',
 ): { tipo: 'regola' | 'guasto'; messaggio: string } {
   if (err?.code === '23514') {
     const testo = String(err.message ?? '').trim();
@@ -309,7 +311,7 @@ export function erroreDiSalvataggio(
     return {
       tipo: 'regola',
       messaggio: tecnico
-        ? 'Questa modifica non rispetta le regole del catalogo: un valore è troppo lungo o non valido. Apri la scheda del prodotto e controllala.'
+        ? `Questa modifica non rispetta le regole del catalogo: un valore è troppo lungo o non valido. ${consiglio}`
         : testo.slice(0, 300),
     };
   }
