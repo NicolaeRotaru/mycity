@@ -127,6 +127,61 @@ function TestoDellaRisposta({ testo }: { testo: string }) {
   );
 }
 
+/**
+ * Tempo massimo di una chiamata della chat: le rotte AI hanno 120 s (vercel.json), qui si
+ * rinuncia un poco prima, cosi' il negoziante legge un errore invece di un giro che non finisce.
+ */
+const TEMPO_MASSIMO_MS = 100_000;
+
+/**
+ * Una chiamata POST della chat, con tempo massimo e lettura della risposta protetta.
+ * Se il server non risponde in tempo, o risponde con una pagina d'errore (HTML) invece di dati,
+ * lancia un errore con una frase italiana chiara: niente eccezioni di `res.json()` che finiscono
+ * a schermo, e la chat torna usabile (i `finally` di chi chiama).
+ */
+async function chiamaIlServer(
+  url: string,
+  token: string,
+  body: unknown,
+): Promise<{ res: Response; json: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TEMPO_MASSIMO_MS);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    const tipo = res.headers?.get?.('content-type');
+    let json: any = null; // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (tipo == null || /json/i.test(tipo)) {
+      try {
+        json = await res.json();
+      } catch (e) {
+        if (ctrl.signal.aborted) throw e;
+        json = null;
+      }
+    }
+    if (json === null || typeof json !== 'object') {
+      throw new Error(
+        res.ok
+          ? 'La risposta del server non si legge. Riprova fra un momento.'
+          : 'Il server ha avuto un problema e non ha risposto come dovrebbe. Riprova fra un momento.',
+      );
+    }
+    return { res, json };
+  } catch (e) {
+    if (ctrl.signal.aborted) throw new Error('Il server non risponde. Riprova fra un momento.');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default function SupportProductAssistant() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
@@ -195,19 +250,11 @@ export default function SupportProductAssistant() {
         return;
       }
       const history = next.map((m) => ({ role: m.role, content: m.content }));
-      const res = await fetch('/api/ai/catalog-chat', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({
-          history,
-          imageUrls: newSession,
-          focusProductId: focused?.id,
-        }),
+      const { res, json } = await chiamaIlServer('/api/ai/catalog-chat', session.access_token, {
+        history,
+        imageUrls: newSession,
+        focusProductId: focused?.id,
       });
-      const json = await res.json();
       if (!res.ok) throw new Error(apiErrorMessage(json, 'Errore'));
 
       const product: ProductSnapshot | null = json.product ?? null;
@@ -245,15 +292,10 @@ export default function SupportProductAssistant() {
         toast.error('Sessione scaduta');
         return;
       }
-      const res = await fetch('/api/ai/catalog-apply', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ productId: proposal.productId, patch: proposal.patch }),
+      const { res, json } = await chiamaIlServer('/api/ai/catalog-apply', session.access_token, {
+        productId: proposal.productId,
+        patch: proposal.patch,
       });
-      const json = await res.json();
       if (!res.ok) throw new Error(apiErrorMessage(json, 'Errore'));
 
       if (json.product) setFocused(json.product as ProductSnapshot);
@@ -302,15 +344,9 @@ export default function SupportProductAssistant() {
         toast.error('Sessione scaduta');
         return;
       }
-      const res = await fetch('/api/vision/extract-product', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ image_urls: imgs }),
+      const { res, json } = await chiamaIlServer('/api/vision/extract-product', session.access_token, {
+        image_urls: imgs,
       });
-      const json = await res.json();
       if (!res.ok) throw new Error(apiErrorMessage(json, 'Non riesco a leggere le foto'));
 
       const draft = json as ExtractedDraft;
@@ -343,20 +379,12 @@ export default function SupportProductAssistant() {
         toast.error('Sessione scaduta');
         return;
       }
-      const res = await fetch('/api/ai/catalog-create', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${session.access_token}`,
-        },
-        // R36 — Allergeni e ingredienti letti dalle foto entrano nella bozza solo
-        // se il negoziante li ha visti e confermati qui sotto.
-        body: JSON.stringify({
-          imageUrls: nd.imageUrls,
-          draft: bozzaDaCreare(nd.draft, dichiarazioniConfermate),
-        }),
+      // R36 — Allergeni e ingredienti letti dalle foto entrano nella bozza solo
+      // se il negoziante li ha visti e confermati qui sotto.
+      const { res, json } = await chiamaIlServer('/api/ai/catalog-create', session.access_token, {
+        imageUrls: nd.imageUrls,
+        draft: bozzaDaCreare(nd.draft, dichiarazioniConfermate),
       });
-      const json = await res.json();
       if (!res.ok) throw new Error(apiErrorMessage(json, 'Errore'));
 
       const product = json.product as ProductSnapshot;
