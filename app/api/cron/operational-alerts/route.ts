@@ -208,15 +208,21 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
 
   // 2) Rider con ordine OUT_FOR_DELIVERY ma nessun aggiornamento da 45 minuti
   const fortyFiveMinAgo = new Date(Date.now() - 45 * 60_000).toISOString();
-  const { data: stuckRiders, error: err_stuckRiders } = await admin
-    .from('orders')
-    .select('id, rider_id, picked_up_at, profiles!orders_rider_id_fkey(full_name)')
-    .eq('delivery_status', 'OUT_FOR_DELIVERY')
-    .lt('picked_up_at', fortyFiveMinAgo)
-    .limit(10);
+  const { righe: stuckRiders, errore: err_stuckRiders } = await leggiIDaAvvisare(admin, 'RIDER_STUCK', 'picked_up_at', 10, (prima) => {
+    const q = admin
+      .from('orders')
+      .select('id, rider_id, picked_up_at, profiles!orders_rider_id_fkey(full_name)')
+      .eq('delivery_status', 'OUT_FOR_DELIVERY')
+      .lt('picked_up_at', prima ?? fortyFiveMinAgo)
+      // I più recenti per primi: le consegne ferme da giorni hanno già suonato e non tengono i dieci posti
+      // al fattorino fermo da poco. Quelle già avvisate e in attesa si tolgono prima del tetto (R13-010).
+      .order('picked_up_at', { ascending: false })
+      .limit(10);
+    return q;
+  });
   if (err_stuckRiders) controlliSaltati.push('ordini senza fattorino');
 
-  for (const o of stuckRiders ?? []) {
+  for (const o of stuckRiders) {
     const rider = (o as { profiles?: { full_name?: string } | null }).profiles;
     const id = (o as { id: string }).id;
     const minutes = Math.floor((Date.now() - new Date((o as { picked_up_at: string }).picked_up_at).getTime()) / 60_000);
@@ -366,15 +372,21 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   //     merce e' li' da ore. E' lo stato terminale di ogni consegna che non
   //     trova un fattorino, e prima non lo guardava nessuno.
   const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
-  const { data: prontiFermi, error: err_prontiFermi } = await admin
-    .from('orders')
-    .select('id, ready_at, pickup_in_store')
-    .eq('delivery_status', 'READY')
-    .is('rider_id', null)
-    .lt('ready_at', twoHoursAgo)
-    .limit(20);
+  const { righe: prontiFermi, errore: err_prontiFermi } = await leggiIDaAvvisare(admin, 'PRONTO_SENZA_FATTORINO', 'ready_at', 20, (prima) => {
+    const q = admin
+      .from('orders')
+      .select('id, ready_at, pickup_in_store')
+      .eq('delivery_status', 'READY')
+      .is('rider_id', null)
+      .lt('ready_at', prima ?? twoHoursAgo)
+      // I più recenti per primi: i pronti dimenticati da giorni non tengono i venti posti a quello fermo da poco.
+      // Quelli già avvisati e in attesa si tolgono prima del tetto (R13-010).
+      .order('ready_at', { ascending: false })
+      .limit(20);
+    return q;
+  });
   if (err_prontiFermi) controlliSaltati.push('ordini pronti e fermi');
-  for (const o of prontiFermi ?? []) {
+  for (const o of prontiFermi) {
     const r = o as { id: string; pickup_in_store: boolean | null };
     alerts.push({
       key: `PRONTO_SENZA_FATTORINO|${r.id}`,
@@ -1126,9 +1138,9 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
    * Un canale rotto non deve spegnere l'altro.
    *
    * 31/10/2026 — LA CAMPANELLA HA UNA MEMORIA SUA. L'attesa di sei ore si
-   * scrive solo se l'email parte davvero (27/10), e il giro corre ogni 15
-   * minuti: con la posta giu' ogni giro ritrovava gli stessi allarmi «freschi»
-   * e la campanella suonava di nuovo — 96 avvisi al giorno per amministratore,
+   * scrive solo se l'email parte davvero (27/10), e il giro corre ogni 5
+   * minuti (vercel.json → crons): con la posta giu' ogni giro ritrovava gli stessi allarmi «freschi»
+   * e la campanella suonava di nuovo — 288 avvisi al giorno per amministratore,
    * proprio mentre la posta non va. Adesso la campanella segna il suo invio
    * sotto `CAMPANELLA|<chiave>` e suona una volta ogni sei ore per allarme;
    * l'email, che e' quella che non e' partita, si ritenta a ogni giro.
@@ -1362,6 +1374,46 @@ function chiaveCampanella(chiave: string): string {
 }
 
 type ClientDiServizio = ReturnType<typeof getAdminSupabase>;
+
+/**
+ * R13-010 — I casi già avvisati non tengono i posti del tetto. La lettura dei più recenti prende un
+ * tetto di righe; se i più recenti hanno già suonato e aspettano le loro sei ore, il caso più vecchio
+ * mai avvisato restava fuori per sempre. Qui si scorre a pagine (dal più recente, per data) e si
+ * tengono solo i casi che almeno un canale deve ancora dire (stessa regola del dedup più sotto: fuori
+ * solo se email E campanella aspettano), fino al tetto o a PAGINE_ACCETTATI pagine.
+ */
+async function leggiIDaAvvisare(
+  admin: ClientDiServizio,
+  tipo: string,
+  colonna: string,
+  tetto: number,
+  leggi: (prima: string | null) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+): Promise<{ righe: unknown[]; errore: boolean }> {
+  const dal = new Date(Date.now() - COOLDOWN_HOURS * 60 * 60_000).toISOString();
+  const tenute: unknown[] = [];
+  let prima: string | null = null;
+  for (let pagina = 0; pagina < PAGINE_ACCETTATI && tenute.length < tetto; pagina++) {
+    const { data, error } = await leggi(prima);
+    if (error) return { righe: tenute, errore: true };
+    const righe = (data ?? []) as Array<Record<string, unknown>>;
+    if (righe.length === 0) break;
+    const chiavi = righe.map((r) => `${tipo}|${String(r.id)}`);
+    // Se la memoria non si legge, meglio un doppione che un silenzio: nessuno è «in attesa».
+    const { data: memoria } = await admin
+      .from('operational_alert_log')
+      .select('alert_key')
+      .in('alert_key', [...chiavi, ...chiavi.map(chiaveCampanella)])
+      .gte('last_sent_at', dal);
+    const attesa = new Set(((memoria ?? []) as Array<{ alert_key: string }>).map((m) => m.alert_key));
+    righe.forEach((r, i) => {
+      if (!(attesa.has(chiavi[i]) && attesa.has(chiaveCampanella(chiavi[i])))) tenute.push(r);
+    });
+    const ultima = righe[righe.length - 1][colonna];
+    if (righe.length < tetto || typeof ultima !== 'string') break;
+    prima = ultima;
+  }
+  return { righe: tenute.slice(0, tetto), errore: false };
+}
 
 /**
  * R14-011 — IL TURNO SI PRENDE PRIMA DI SUONARE.

@@ -20,6 +20,8 @@ import {
   controllaNelNegozio,
   fraseDelProblema,
   fraseDelProblemaPerIlNegozio,
+  PERCHE,
+  normalizza,
   testiDelProdotto,
   type AltroProdottoDelNegozio,
   type ProblemaDellaScheda,
@@ -164,15 +166,43 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
     ];
   };
 
+  // Quello che «Approva» scriverebbe adesso, calcolato come lo calcola l'approvazione: allergeni e dichiarazioni
+  // non entrano, i campi del negozio restano suoi, le caratteristiche che la categoria non ha cadono.
+  const esitoDiOgni = new Map(
+    righe.map((r) => {
+      const prodotto = perProdotto.get(r.product_id);
+      const letta = SchedaProposta.safeParse(r.proposta);
+      const esito =
+        letta.success && prodotto && prodotto.seller_id === r.seller_id
+          ? cosaEntraDallaScheda({ proposta: letta.data, bozzaIniziale: r.bozza_iniziale, attuale: prodotto, categorie: tutte })
+          : null;
+      return [r.id, esito] as const;
+    }),
+  );
+  /**
+   * R13-007 — Gli altri prodotti del negozio come li vedrà il confronto dei doppioni, con le altre schede in attesa dello
+   * stesso negozio COL NOME CHE PROPONGONO: una bozza gemella ha ancora il nome vecchio ed è «bozza» (non conta), ma al
+   * suo «Approva» entra con il nome nuovo, e il secondo «Approva» lo trovava solo allora. Vale come «in attesa di approvazione».
+   */
+  const altriConLeSchedeInAttesa = (r: RigaInAttesa): AltroProdottoDelNegozio[] => {
+    const altreSchede = righe.filter((x) => x.seller_id === r.seller_id && x.product_id !== r.product_id);
+    const nomiProposti = new Map<string, string>();
+    for (const x of altreSchede) {
+      const nome = esitoDiOgni.get(x.id)?.update.name;
+      const nomeFinale = typeof nome === 'string' ? nome : perProdotto.get(x.product_id)?.name;
+      if (typeof nomeFinale === 'string' && nomeFinale.trim()) nomiProposti.set(x.product_id, nomeFinale);
+    }
+    // Le altre voci restano com'erano (categoria e prezzo contano per il prezzo fuori scala): cambiano nome e stato.
+    return altriDelNegozio(r.seller_id).map((a) => {
+      const nome = nomiProposti.get(a.id);
+      return nome === undefined ? a : { ...a, name: nome, status: 'pending_approval' };
+    });
+  };
+
   const schede = righe.map((r) => {
     const prodotto = perProdotto.get(r.product_id);
     const letta = SchedaProposta.safeParse(r.proposta);
-    // Quello che «Approva» scriverebbe adesso, calcolato come lo calcola l'approvazione: allergeni e dichiarazioni
-    // non entrano, i campi del negozio restano suoi, le caratteristiche che la categoria non ha cadono.
-    const esito =
-      letta.success && prodotto && prodotto.seller_id === r.seller_id
-        ? cosaEntraDallaScheda({ proposta: letta.data, bozzaIniziale: r.bozza_iniziale, attuale: prodotto, categorie: tutte })
-        : null;
+    const esito = esitoDiOgni.get(r.id) ?? null;
     const anteprima = esito
       ? {
           nome: typeof esito.update.name === 'string' ? esito.update.name : null,
@@ -202,7 +232,7 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
               update: esito.update,
               bozzaIniziale: r.bozza_iniziale,
               categorie: tutte,
-              altri: altriDelNegozio(r.seller_id),
+              altri: altriConLeSchedeInAttesa(r),
             });
             return {
               // Cosa ha trovato il controllo della scheda. Se il problema è nel testo dell'AD, l'«Approva» non passa.
@@ -343,16 +373,47 @@ function sottocategoriaDegliAlimenti(categorie: CategoryRow[], categoryId: unkno
  * senza doppioni. Con un vietato non si dice «pubblicala tu», e non si promette una persona che non c'è.
  */
 function perchéResta(mancano: readonly string[], problemi: ProblemaDellaScheda[]): string {
-  const voci = [...new Set(problemi.map(fraseDelProblemaPerIlNegozio))];
+  const vietati = frasiPerIlNegozio(problemi.filter((p) => p.regola === 'vietato'));
+  const altre = frasiPerIlNegozio(problemi.filter((p) => p.regola !== 'vietato'));
   const parti: string[] = [];
-  if (mancano.length > 0) parti.push(`Per metterla in vetrina manca: ${mancano.join(', ')}.`);
-  if (voci.length > 0) parti.push(`${mancano.length > 0 ? 'Guarda anche questo' : "Non l'abbiamo messa in vendita da sola"}: ${voci.join('; ')}.`);
-  if (problemi.some((p) => p.regola === 'vietato')) {
+  // R13-009 — Un vietato è la cosa più importante e apre l'avviso; quello che manca per la vetrina viene dopo.
+  if (vietati.length > 0) parti.push(`Prima di tutto: ${vietati.join('; ')}.`);
+  if (mancano.length > 0) parti.push(`Per metterla in vetrina manca${vietati.length > 0 ? ' anche' : ''}: ${mancano.join(', ')}.`);
+  if (altre.length > 0) parti.push(`${mancano.length > 0 || vietati.length > 0 ? 'Guarda anche questo' : "Non l'abbiamo messa in vendita da sola"}: ${altre.join('; ')}.`);
+  // Un nome che sembra cibo può essere un falso allarme: si dice cosa fare nell'uno e nell'altro caso.
+  if (problemi.some((p) => p.regola === 'categoria')) {
+    parti.push('Se è davvero un alimento, cambia la categoria in una di «Alimentari» dal tuo pannello, così potrai scrivere allergeni e ingredienti; se non lo è, lasciala com\'è.');
+  }
+  if (vietati.length > 0) {
     parti.push("Se pensi che sia un errore, scrivicelo da «Scrivi all'AD».");
   } else {
     parti.push(mancano.length > 0 ? 'Completala dal tuo pannello e pubblicala.' : 'Guardala dal tuo pannello: se va bene, pubblicala tu.');
   }
   return parti.join(' ');
+}
+
+const DOVE_NEL_TESTO: Readonly<Record<string, string>> = { nome: 'nel nome', descrizione: 'nella descrizione', 'parole chiave': 'nelle parole chiave' };
+/** Le regole che guardano un pezzo di testo e possono trovarlo in più campi: la stessa parola si dice una volta. */
+const REGOLE_PER_CAMPO: ReadonlySet<string> = new Set(['vietato', 'contatti', 'promessa', 'allergeni']);
+
+/**
+ * Una frase per cosa trovata, senza doppioni: la stessa parola trovata per la stessa ragione nel nome e nella
+ * descrizione è una frase sola («nel nome e nella descrizione c'è «pistola»: …»).
+ */
+function frasiPerIlNegozio(problemi: ProblemaDellaScheda[]): string[] {
+  const gruppi = new Map<string, ProblemaDellaScheda[]>();
+  for (const p of problemi) {
+    const chiave = REGOLE_PER_CAMPO.has(p.regola) ? `${p.regola}|${normalizza(p.trovato)}|${p.dettaglio ?? ''}` : `${p.regola}|${p.campo}|${p.trovato}|${p.dettaglio ?? ''}`;
+    gruppi.set(chiave, [...(gruppi.get(chiave) ?? []), p]);
+  }
+  const frasi = [...gruppi.values()].map((gruppo) => {
+    const campi = [...new Set(gruppo.map((p) => p.campo))];
+    if (campi.length < 2) return fraseDelProblemaPerIlNegozio(gruppo[0]);
+    const dove = campi.map((c) => DOVE_NEL_TESTO[c] ?? `in «${c}»`);
+    const doveDetto = dove.length > 2 ? `${dove.slice(0, -1).join(', ')} e ${dove[dove.length - 1]}` : dove.join(' e ');
+    return `${doveDetto} c'è «${gruppo[0].trovato}»: ${gruppo[0].dettaglio ?? PERCHE[gruppo[0].regola]}`;
+  });
+  return [...new Set(frasi)];
 }
 
 /**

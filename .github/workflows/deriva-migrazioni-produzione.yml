@@ -123,7 +123,7 @@ jobs:
           codice=$?
           set -e
           if [ "$codice" -eq 2 ]; then
-            echo "::error::Mancano migrazioni in produzione: sono scritte nel repository ma il database vero non le ha mai applicate. L'elenco e' nel log qui sopra."
+            echo "::error::Mancano migrazioni in produzione: sono scritte nel repository ma il database vero non le ha mai applicate. L'elenco e' nel log qui sopra. Si applicano col lavoro «Migrazioni a mano (produzione)» (scripts/applica-migrazioni-mancanti.sh), non dal SQL editor, dalla CLI o con apply_migration."
           elif [ "$codice" -ne 0 ]; then
             echo "::error::Il confronto NON e' partito: non mi sono collegata al database (il perche' e' nel log qui sopra). Non vuol dire che mancano migrazioni. Da GitHub Actions in SUPABASE_DB_URL serve la riga del «Session pooler» (IPv4, porta 5432), non la connessione diretta db.<progetto>.supabase.co."
           fi

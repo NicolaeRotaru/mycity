@@ -21,7 +21,7 @@
       {
         "matcher": "Agent|Task|Workflow",
         "hooks": [
-          { "type": "command", "command": "node ../ad-mycity/cervello/riparazione/freno-subagenti.mjs", "timeout": 10 }
+          { "type": "command", "command": "for d in \"$AD_MYCITY_DIR\" \"${CLAUDE_PROJECT_DIR:-.}/../ad-mycity\" \"../ad-mycity\"; do [ -n \"$d\" ] || continue; r=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; f=\"$r/cervello/riparazione/freno-subagenti.mjs\"; if [ -f \"$f\" ]; then exec node \"$f\"; fi; done; exec node -e 'let t=\"\";try{t=require(\"fs\").readFileSync(0,\"utf8\")}catch(e){}try{const d=JSON.parse(t);const fs=require(\"fs\");const fd=fs.openSync(d.transcript_path,\"r\");const B=Buffer.alloc(524288);const L=B.subarray(0,fs.readSync(fd,B,0,524288,0)).toString(\"utf8\").split(\"\\n\");for(const l of L){let e;try{e=JSON.parse(l)}catch(x){continue}if(e.type!==\"user\"||e.isMeta)continue;let c=e.message&&e.message.content;if(Array.isArray(c)){if(c.some(b=>b&&b.type===\"tool_result\"))continue;c=c.filter(b=>b&&b.type===\"text\").map(b=>b.text).join(\"\\n\")}if(typeof c!==\"string\"||!c.trim())continue;const m=/^[ \\t>*-]*ruolo-freno:\\s*([a-z-]+)\\s*$/m.exec(c);if(m){console.error(\"🛑 freno sugli agenti: non trovo ad-mycity (ruolo \"+m[1]+\"), quindi gli aiutanti non si possono contare e il lancio e bloccato. Clona ad-mycity accanto al sito: git clone --depth 1 https://github.com/NicolaeRotaru/ad-mycity ../ad-mycity (o indica la sua cartella con AD_MYCITY_DIR).\");process.exit(2)}break}}catch(e){}'", "timeout": 10 }
         ]
       }
     ]
