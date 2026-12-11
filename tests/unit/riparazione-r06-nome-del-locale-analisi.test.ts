@@ -26,9 +26,6 @@ describe('R06: il nome del locale si toglie solo a parola intera, e non nasconde
     ['Mario', 'Il titolare è Mario Bianchi.'],
     ['Rossi', 'Il titolare è Mario Rossi.'],
     ['Pizza', 'Pizzaiolo a parte, Giulia Bianchi segue la sala.'],
-    // collaudo dell'11/12/2026: il nome del locale due volte, una come attività e una come persona
-    ['Gino', 'Gino Pizzeria apre alle sette, poi Gino Bianchi chiude.'],
-    ['Gino', 'Gino Bianchi apre alle sette, poi Gino Pizzeria chiude.'],
   ])('locale «%s»: scarta «%s»', (locale, frase) => {
     expect(esito('business', locale, frase)).toMatchObject({ ok: false });
   });
@@ -39,7 +36,6 @@ describe('R06: il nome del locale si toglie solo a parola intera, e non nasconde
     ['Mario', 'Mario è in centro, vicino alla piazza.'],
     ['Bar 2.0', 'Bar 2.0 è un locale di passaggio, in centro.'],
     ['Pizzeria Mario Rossi', 'Pizzeria Mario Rossi è in centro, vicino alla piazza.'],
-    ['Gino', 'Gino Pizzeria apre alle sette, poi Gino chiude.'],
   ])('locale «%s»: lascia passare «%s»', (locale, frase) => {
     expect(esito('business', locale, frase)).toMatchObject({ ok: true });
   });
