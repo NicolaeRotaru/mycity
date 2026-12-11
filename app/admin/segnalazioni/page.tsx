@@ -329,12 +329,7 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
       }
       qc.invalidateQueries({ queryKey: CHIAVE });
     },
-    // R03-001 — Anche quando la decisione non si salva la lista si rilegge: se la recensione è già
-    // tornata visibile, la scheda riparte dallo stato vero e il nuovo tentativo non la «rimette» di nuovo.
-    onError: (e: unknown) => {
-      toast.error(friendlyError(e));
-      void qc.invalidateQueries({ queryKey: CHIAVE });
-    },
+    onError: (e: unknown) => toast.error(friendlyError(e)),
   });
 
   const link = dove(s);

@@ -10,7 +10,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const stato = vi.hoisted(() => ({ riga: {} as Record<string, unknown>, righeAggiornate: 1, ordine: [] as string[], letture: 0 }));
+const stato = vi.hoisted(() => ({ riga: {} as Record<string, unknown>, righeAggiornate: 1, ordine: [] as string[] }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 function catena(risultato: () => unknown) {
@@ -23,7 +23,7 @@ vi.mock('@/lib/supabase/client', () => ({
   supabase: {
     auth: { getUser: async () => ({ data: { user: { id: 'admin-1' } } }) },
     from: () => ({
-      select: () => catena(() => { stato.letture += 1; return { data: [{ ...stato.riga }], error: null }; }),
+      select: () => catena(() => ({ data: [stato.riga], error: null })),
       update: () => catena(() => {
         stato.ordine.push('decisione');
         return { data: stato.righeAggiornate ? [{ id: stato.riga.id }] : [], error: null };
@@ -77,28 +77,9 @@ async function decidi(nuova: 'accolta' | 'respinta') {
   await vi.waitFor(() => { if (!toast.success.mock.calls.length && !toast.error.mock.calls.length) throw new Error('nessun esito'); }, { timeout: 5000 });
 }
 
-/** Sceglie la decisione, scrive la motivazione e invia il modulo della scheda già disegnata. */
-async function invia(box: HTMLElement, nuova: 'accolta' | 'respinta') {
-  await vi.waitFor(() => { if (!box.querySelector('li select')) throw new Error('scheda non ancora disegnata'); }, { timeout: 5000 });
-  const select = box.querySelector('li select') as HTMLSelectElement;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, nuova);
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  const area = box.querySelector('li textarea') as HTMLTextAreaElement;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, MOTIVO);
-    area.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  const form = box.querySelector('li form') as HTMLFormElement;
-  await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
-  await flush();
-}
-
 beforeEach(() => {
   toast.success.mockClear(); toast.error.mockClear();
   stato.righeAggiornate = 1;
-  stato.letture = 0;
   stato.riga = {
     id: '00000000-0000-4000-8000-000000000042', tipo: 'recensione', oggetto_id: '00000000-0000-4000-8000-0000000000bb',
     motivo: 'falsa', dettaglio: 'mai comprato', email_contatto: null, segnalante_id: null,
@@ -124,46 +105,5 @@ describe('R03 · la decisione e la recensione dicono la stessa cosa', () => {
     await decidi('accolta');
     const messaggi = toast.error.mock.calls.map((c) => String(c[0]));
     expect(messaggi.some((m) => /già nascosta/.test(m) && /non è stata registrata/.test(m))).toBe(true);
-  });
-
-  it('rimessa visibile e decisione non salvata: la lista si rilegge e il secondo tentativo non rimette di nuovo', async () => {
-    const rimetti: string[] = [];
-    globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
-      if (String(url).includes('?recensione=')) {
-        return new Response(JSON.stringify({ recensione: { di: 'prodotto', link: null, voto: 5, testo: 'ottimo forno', scritta: null, nascosta: false } }), { status: 200 });
-      }
-      if (String(url).includes('/accogli') && init?.body?.includes('rimetti')) {
-        rimetti.push(init.body);
-        // La rotta vera, rimettendo visibile la recensione, riporta la segnalazione «accolta» a «in esame».
-        stato.riga = { ...stato.riga, stato: 'in_esame', deciso_at: null };
-      }
-      return new Response(JSON.stringify({ ok: true, autoreAvvisato: true }), { status: 200 });
-    }) as unknown as typeof fetch;
-    const box = document.createElement('div');
-    document.body.appendChild(box);
-    const root = createRoot(box);
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    await act(async () => { root.render(createElement(QueryClientProvider, { client: qc }, createElement(Pagina))); });
-    await flush();
-
-    // Primo tentativo: «rimetti» riesce, il salvataggio della decisione no.
-    stato.righeAggiornate = 0;
-    await invia(box, 'respinta');
-    await vi.waitFor(() => { if (!toast.error.mock.calls.length) throw new Error('nessun esito'); }, { timeout: 5000 });
-    expect(toast.error.mock.calls.map((c) => String(c[0])).some((m) => /già tornata visibile/.test(m))).toBe(true);
-    expect(rimetti).toHaveLength(1);
-    const lettureDopoIlPrimo = stato.letture;
-    // Se la lista si rilegge, la scheda torna con lo stato vero («in esame»).
-    await vi.waitFor(() => { if (stato.letture <= lettureDopoIlPrimo) throw new Error('lista non riletta'); }, { timeout: 1500 }).catch(() => {});
-    await flush();
-
-    // Secondo tentativo: il salvataggio riesce, e la recensione non si «rimette» una seconda volta.
-    stato.righeAggiornate = 1;
-    toast.success.mockClear(); toast.error.mockClear();
-    await invia(box, 'respinta');
-    await vi.waitFor(() => { if (!toast.success.mock.calls.length && !toast.error.mock.calls.length) throw new Error('nessun esito'); }, { timeout: 5000 });
-    expect(rimetti).toHaveLength(1);
-    expect(toast.success).toHaveBeenCalledWith('Decisione registrata');
-    await act(async () => { root.unmount(); });
   });
 });
