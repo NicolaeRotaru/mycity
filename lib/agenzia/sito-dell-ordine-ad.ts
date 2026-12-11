@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FASCE } from '@/lib/agenti/fasce';
+import { GIOCO_TABACCO } from '@/lib/agenti/scheda';
 import type { Abbonamento } from './preventivo';
 import { fonteDiGoogle, fraseMostrabile } from './rapporto';
 import { haUnNomeDiPersona } from './nomi-di-persona';
@@ -58,6 +59,7 @@ LE REGOLE, che non si rompono mai:
 - MAI nomi di persone (titolare, dipendenti, clienti): solo il nome del locale.
 - MAI dati inventati: prodotti, servizi, storia del locale solo se li hai nei dati. Se non li hai, scrivi una frase generale e vera per quel tipo di locale, senza dire che manca qualcosa, e metti fra le cose «da_confermare» cosa chiedere al titolare.
 - Mai superlativi che non si possono provare («il migliore», «l'unico»). Niente gioco (Sisal, scommesse) né tabacco.
+- Le parole del gioco e del tabacco non si scrivono in nessun campo, neanche nelle note o per dire di evitarle: un testo che le contiene viene scartato.
 
 COME SCRIVERE: italiano semplice e caldo, frasi di al massimo 25 parole, il tono del locale. Sottotitolo fuori dal contenuto: una riga per SDG, al massimo 140 caratteri. In «da_confermare» al massimo 8 cose da chiedere al titolare alla visita (voce e perché: orari, telefono, il menu vero, le foto). In «fonti» solo indirizzi https che hai davvero letto, mai pagine di Google o TripAdvisor. In «note» al massimo 4 righe per il team.
 
@@ -241,7 +243,11 @@ export const ORARIO = /\b([01]?\d|2[0-3])[:.][0-5]\d\b|\b(dalle|alle)\s+(ore\s+)
  */
 export const ORARIO_A_PAROLE = /\b(apert[oi]|apriamo|chiudiamo|lun\w*|mar\w*|mer\w*|gio\w*|ven\w*|sab\w*|dom\w*)\b[^.]{0,24}?\b([01]?\d|2[0-3])\s*[-–/]\s*([01]?\d|2[0-3])\b|\b(dalle|alle)\s+(ore\s+)?(sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|venti|ventuno|ventidue|ventitré)\b/i;
 
-const VIETATI = /\b(sisal|snai|lottomatica|eurobet|goldbet|scommess\w*|gratta e vinci|superenalotto|tabacc\w*|sigarett\w*|sigar[oi])\b/i;
+/**
+ * Gioco e tabacco: la stessa lista del piano del mese e della scheda del venditore (`GIOCO_TABACCO`), così le liste
+ * non si separano più. Il nome del locale si toglie prima del controllo: un «Bar Tabacchi» può chiamarsi così.
+ */
+const VIETATI = GIOCO_TABACCO;
 
 /**
  * La risposta dell'AD diventa la bozza dell'ordine solo se rispetta tutto: le pagine della fascia, nessun prezzo,
@@ -266,12 +272,15 @@ function testiDelContenuto(c: ContenutoSito): string[] {
 /**
  * Il testo senza il nome del locale, che si toglie solo come parola intera: col locale «Bar», «Barbara Rossi» resta
  * com'è e il controllo dei nomi di persona la vede. Senza lookbehind (il sito non li ammette): la lettera prima si
- * guarda nel gruppo che precede il nome e si rimette.
+ * guarda nel gruppo che precede il nome e si rimette. Il nome si toglie anche scritto attaccato, come in un hashtag:
+ * «#TabaccheriaRossi» per «Tabaccheria Rossi» (come nel piano del mese).
  */
 function senzaIlNomeDelLocale(testo: string, nome: string): string {
   const n = nome.trim();
   if (n.length < 2) return testo;
-  const re = new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
+  const attaccato = n.replace(/[^\p{L}\p{N}]+/gu, '');
+  const forme = [n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), ...(attaccato.length >= 2 && attaccato !== n ? [attaccato] : [])];
+  const re = new RegExp(`(^|[^\\p{L}\\p{N}])(?:${forme.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
   return testo.replace(re, (_m: string, prima: string) => `${prima} il locale `);
 }
 
