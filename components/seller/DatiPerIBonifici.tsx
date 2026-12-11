@@ -36,6 +36,10 @@ export default function DatiPerIBonifici({ iniziali, quandoSalvati }: { iniziali
   const [dati, setDati] = useState<DatiBonifici>(iniziali);
   const [invio, setInvio] = useState(false);
   const [errore, setErrore] = useState<string | null>(null);
+  // 11/12/2026 — La partita IVA si scrive una volta sola, nel riquadro «Partita IVA» della pagina, che ce la passa
+  // qui: in questo modulo si legge soltanto (prima si chiedeva due volte, e dopo il salvataggio il campo restava
+  // vuoto perché lo stato nasce dai valori iniziali). Il corpo inviato è lo stesso: gli stessi otto campi.
+  const partitaIva = iniziali.businessVatNumber.trim();
 
   const salva = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,7 +49,7 @@ export default function DatiPerIBonifici({ iniziali, quandoSalvati }: { iniziali
       const r = await fetch('/api/seller/apply', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(dati),
+        body: JSON.stringify({ ...dati, businessVatNumber: partitaIva }),
       });
       if (!r.ok) {
         const corpo = (await r.json().catch(() => null)) as { error?: { message?: string }; message?: string } | null;
@@ -78,13 +82,19 @@ export default function DatiPerIBonifici({ iniziali, quandoSalvati }: { iniziali
             </span>
             <input
               name={k}
-              value={dati[k]}
+              value={k === 'businessVatNumber' ? partitaIva : dati[k]}
               onChange={(ev) => setDati((d) => ({ ...d, [k]: ev.target.value }))}
+              readOnly={k === 'businessVatNumber'}
               required={!facoltativo}
               autoComplete="off"
-              className="mt-1 w-full rounded-lg border border-cream-300 px-3 py-2 text-sm font-mono"
+              className={`mt-1 w-full rounded-lg border border-cream-300 px-3 py-2 text-sm font-mono ${k === 'businessVatNumber' ? 'bg-cream-50 text-ink-700' : ''}`}
             />
             {aiuto && <span className="mt-0.5 block text-xs text-ink-500">{aiuto}</span>}
+            {k === 'businessVatNumber' && (
+              <span className="mt-0.5 block text-xs text-ink-500">
+                {partitaIva ? 'Si scrive una volta sola: per cambiarla scrivi all’assistenza.' : 'Scrivila prima nel riquadro «Partita IVA» qui sopra.'}
+              </span>
+            )}
           </label>
         ))}
       </div>
@@ -93,7 +103,7 @@ export default function DatiPerIBonifici({ iniziali, quandoSalvati }: { iniziali
       )}
       <button
         type="submit"
-        disabled={invio}
+        disabled={invio || !partitaIva}
         className="mt-4 rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
       >
         {invio ? 'Salvo…' : 'Salva i dati per i bonifici'}
