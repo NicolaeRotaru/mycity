@@ -12,12 +12,14 @@ import { accendi } from './aiuti/schermo';
  * Casi (dato → atteso):
  *  · 50 notifiche recenti di un gruppo spento e 3 ordini più vecchi → la domanda porta il filtro sulle categorie
  *    spente e la pagina mostra gli ordini (prima restava vuota: le prime 50 erano tutte da togliere);
- *  · gruppi accesi → nessuna categoria dei gruppi tolta dalla domanda e il gruppo si vede.
+ *  · gruppi accesi → nessuna categoria dei gruppi tolta dalla domanda e il gruppo si vede;
+ *  · preferenze diverse da quelle di serie (gruppi spenti, promozioni accese) → già la prima domanda dell'elenco
+ *    porta le categorie spente lette: nessuna domanda parte con quelle di serie.
  * Il finto database applica il filtro `or` e poi il limite, come PostgREST.
  */
 const globali = globalThis as Record<string, unknown>;
 const ora = Date.parse('2026-12-10T10:00:00Z');
-const mondo = { notif_groups: false, filtri: [] as string[] };
+const mondo = { notif_groups: false, notif_promos: false, filtri: [] as string[] };
 
 const riga = (id: string, category: string, title: string, minutiFa: number) => ({
   id, category, title, user_id: 'u1', body: null, link: null, is_read: false, created_at: new Date(ora - minutiFa * 60_000).toISOString(),
@@ -48,7 +50,7 @@ function database() {
       };
       c.then = (ok: (x: unknown) => unknown, ko?: (e: unknown) => unknown) => {
         const esito = tavola === 'profiles'
-          ? { data: [{ notif_promos: false, notif_newsletter: false, notif_groups: mondo.notif_groups }], error: null }
+          ? { data: [{ notif_promos: mondo.notif_promos, notif_newsletter: false, notif_groups: mondo.notif_groups }], error: null }
           : { data: tutte.filter((r) => filtri.every((f) => f(r))).slice(0, limite).map((r) => ({ ...r })), error: null, count: 0 };
         return Promise.resolve(esito).then(ok, ko);
       };
@@ -72,6 +74,7 @@ async function apri() {
 
 beforeEach(() => {
   mondo.notif_groups = false;
+  mondo.notif_promos = false;
   mondo.filtri = [];
   globali.__UTENTE__ = { id: 'u1' };
   globali.__CLIENT_SUPABASE__ = database();
@@ -91,6 +94,18 @@ describe('le notifiche dei gruppi spenti si tolgono prima del limite', () => {
     expect(testo).toContain('Ordine spedito uno');
     expect(testo).toContain('Ordine spedito tre');
     expect(testo).not.toContain('Gruppo numero 0');
+    s.smonta();
+  }, 60000);
+
+  it('con le preferenze lette, già la prima domanda dell\'elenco porta le categorie spente lette, non quelle di serie', async () => {
+    mondo.notif_promos = true;
+    const s = await apri();
+    // Le domande dell'elenco (quella del campanello non tiene le righe senza categoria).
+    const elenco = mondo.filtri.filter((f) => f.startsWith('category.is.null,'));
+    expect(elenco.length, 'la domanda dell\'elenco non è partita').toBeGreaterThan(0);
+    expect(elenco[0], 'la prima domanda dell\'elenco non toglie i gruppi spenti').toContain('group');
+    expect(elenco.every((f) => f.includes('group') && !f.includes('promo')), `è partita una domanda con le categorie di serie: ${elenco.join(' | ')}`).toBe(true);
+    expect(elenco, 'l\'elenco si è letto due volte: la prima con le categorie sbagliate').toHaveLength(1);
     s.smonta();
   }, 60000);
 

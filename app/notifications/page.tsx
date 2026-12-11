@@ -76,15 +76,18 @@ export default function NotificationsPage() {
   // 28/11/2026 (R07-008, onda 2) — Non solo le promozioni: anche la newsletter e i gruppi spenti
   // restavano nell'elenco, mentre il campanello li toglieva dal conto. Adesso l'elenco toglie le
   // stesse categorie del campanello, con la stessa regola (`categorieDiNotificheSpente`).
-  const { data: categorieSpente = CATEGORIE_SPENTE_FINCHE_NON_SI_SA } = useQuery({
+  const { data: categorieSpente = CATEGORIE_SPENTE_FINCHE_NON_SI_SA, isPending: preferenzeInLettura } = useQuery({
     queryKey: ['notifiche-categorie-spente', userId],
     enabled: !!userId,
     queryFn: () => categorieDiNotificheSpente(userId as string),
   });
+  // R06-009 — L'elenco parte quando le preferenze sono lette (o non si leggono): la prima domanda porta già le
+  // categorie spente giuste, non quelle di serie da rifare subito dopo.
+  const elencoFermo = utenteInLettura || (!!userId && preferenzeInLettura);
 
   const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useQuery({
     queryKey: [...queryKeys.notifications.list, quante, userId],
-    enabled: !utenteInLettura,
+    enabled: !elencoFermo,
     // Caricandone altre resta a video l'elenco di prima, non la pagina di attesa. Se cambia chi
     // guarda, l'elenco si rilegge da capo.
     // R01-001 — Se c'è, l'elenco tenuto di questo utente: è lo stesso elenco di prima, e dopo
@@ -120,15 +123,20 @@ export default function NotificationsPage() {
     },
   });
 
-  // R06-009 — La domanda dell'elenco porta le categorie spente: se la preferenza si legge dopo, o cambia, l'elenco
-  // si rilegge con quelle giuste (la chiave resta com'era).
+  // R06-009 — La domanda dell'elenco porta le categorie spente: se le preferenze cambiano dopo che l'elenco è
+  // partito (si rileggono), l'elenco si rilegge con quelle nuove (la chiave resta com'era). La prima volta no:
+  // l'elenco è partito con quelle già lette.
   const spenteDellaDomanda = categorieSpente.join(',');
-  const spenteUsate = useRef(spenteDellaDomanda);
+  const spenteUsate = useRef<string | null>(null);
   useEffect(() => {
-    if (spenteUsate.current === spenteDellaDomanda) return;
+    if (elencoFermo) {
+      spenteUsate.current = null;
+      return;
+    }
+    const prima = spenteUsate.current;
     spenteUsate.current = spenteDellaDomanda;
-    void qc.invalidateQueries({ queryKey: queryKeys.notifications.list });
-  }, [spenteDellaDomanda, qc]);
+    if (prima !== null && prima !== spenteDellaDomanda) void qc.invalidateQueries({ queryKey: queryKeys.notifications.list });
+  }, [elencoFermo, spenteDellaDomanda, qc]);
 
   // Un elenco vuoto non ha niente da tenere, e non dice di chi è.
   useEffect(() => {
@@ -234,7 +242,7 @@ export default function NotificationsPage() {
     if (serveAccesso) router.push('/sign-in?returnTo=/notifications');
   }, [serveAccesso, router]);
 
-  if ((isLoading || utenteInLettura) && !ultimoElenco) {
+  if ((isLoading || elencoFermo) && !ultimoElenco) {
     return <LoadingState />;
   }
 
@@ -266,8 +274,9 @@ export default function NotificationsPage() {
   if (serveAccesso) return null;
 
   const lette = data ?? ultimoElenco ?? [];
-  // Il conto «ce ne sono altre» guarda le righe lette, categorie spente comprese: sono quelle che chiedono il limite.
-  // Una riga senza categoria è un avviso d'ordine (il valore di serie della colonna).
+  // Il conto «ce ne sono altre» guarda le righe lette: la domanda ha già tolto le categorie spente prima del limite
+  // (R06-009), quindi sono le righe da mostrare. Il filtro qui sotto resta per le righe lette prima che le preferenze
+  // cambiassero, finché l'elenco non si rilegge. Una riga senza categoria è un avviso d'ordine (il valore di serie della colonna).
   const notifications = lette.filter((n) => !categorieSpente.includes(n.category ?? 'order'));
   const hasUnread = nonLetteDelCampanello > 0 || notifications.some((n) => !n.is_read);
   // A video c'è l'elenco di prima mentre arrivano le altre: il tasto resta, fermo, e dice che carica.
