@@ -183,6 +183,22 @@ describe('R01-007 · sulla pagina di un abbonamento SDG non si promettono recens
     expect(sezione).toContain('non è un ordine');
   });
 
+  it('senza recensioni, su un abbonamento SDG non c\'è nessun «Sii il primo» (accanto al titolo e nello stato vuoto)', async () => {
+    mondo.sdg = true;
+    await apri();
+    const pagina = box!.textContent ?? '';
+    expect(pagina, 'accanto al titolo si invita a recensire un abbonamento').not.toContain('Sii il primo a recensire');
+    expect(pagina, 'nello stato vuoto si invita a condividere l\'esperienza').not.toContain('Sii il primo a condividere');
+    expect(box!.querySelector('#recensioni')!.textContent).toContain('Nessuna recensione ancora');
+  });
+
+  it('senza recensioni, su un prodotto normale i due inviti restano', async () => {
+    await apri();
+    const pagina = box!.textContent ?? '';
+    expect(pagina).toContain('Sii il primo a recensire questo prodotto');
+    expect(pagina).toContain('Sii il primo a condividere la tua esperienza');
+  });
+
   it('su un prodotto di un negozio vero la promessa e il modulo restano', async () => {
     const sezione = await apri();
     expect(sezione).toContain('Pubblicano recensioni solo i clienti con un ordine consegnato');

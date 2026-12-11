@@ -1137,7 +1137,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
                 </a>
               </>
             ) : (
-              <span className="text-sm text-ink-400">Sii il primo a recensire questo prodotto</span>
+              !eAbbonamentoSdg && <span className="text-sm text-ink-400">Sii il primo a recensire questo prodotto</span>
             )}
             <SocialProof productId={id} />
           </div>
@@ -1774,7 +1774,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
           <div className="bg-white border rounded-xl p-8 text-center">
             <Star size={40} strokeWidth={1.5} className="mx-auto text-ink-300 mb-2" aria-hidden />
             <p className="text-ink-600 font-medium">Nessuna recensione ancora</p>
-            <p className="text-sm text-ink-400">Sii il primo a condividere la tua esperienza</p>
+            {!eAbbonamentoSdg && <p className="text-sm text-ink-400">Sii il primo a condividere la tua esperienza</p>}
           </div>
         ) : elencoRecensioniRotto ? (
           <div className="bg-white border rounded-xl p-8 text-center">
