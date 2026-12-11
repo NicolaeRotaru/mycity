@@ -53,6 +53,17 @@ export default function HoursSection({ ctx }: { ctx: SectionContext }) {
     return a === oggi.slice(0, 4) ? `${g}/${m}` : `${g}/${m}/${a}`;
   };
 
+  // I giorni chiusi di fila (le ferie) si scrivono come una serie: «Chiuso dal 10/08 al 24/08». Un giorno solo resta
+  // «Chiuso il 25/12». Le date sono AAAA-MM-GG già in ordine; «di fila» è il giorno dopo, anche a cavallo dell'anno.
+  const giornoDopo = (g: string) => new Date(Date.parse(`${g}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  const serie: { da: string; a: string }[] = [];
+  for (const g of prossimeChiusure) {
+    const ultima = serie[serie.length - 1];
+    if (ultima && giornoDopo(ultima.a) === g) ultima.a = g;
+    else serie.push({ da: g, a: g });
+  }
+  const frasiChiusura = serie.map((s) => (s.da === s.a ? `Chiuso il ${quando(s.da)}` : `Chiuso dal ${quando(s.da)} al ${quando(s.a)}`));
+
   return (
     <section className="rounded-2xl border border-cream-300 bg-white p-6 shadow-warm-sm">
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -67,8 +78,8 @@ export default function HoursSection({ ctx }: { ctx: SectionContext }) {
         )}
       </div>
       {prossimeChiusure.length > 0 && (
-        <p className="mb-2 text-sm text-ink-700">
-          {prossimeChiusure.map((g) => `Chiuso il ${quando(g)}`).join(' · ')}
+        <p className="mb-f1 text-sm text-ink-700">
+          {frasiChiusura.join(' · ')}
         </p>
       )}
       {hasHours && (

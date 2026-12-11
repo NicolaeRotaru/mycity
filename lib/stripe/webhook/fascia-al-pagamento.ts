@@ -66,6 +66,22 @@ export async function rimborsaLaFasciaPersa(
   if (errGiaNati) throw new Error(`[stripe] fascia non più possibile: ordini non letti (${errGiaNati.message})`);
   if (giaNati && giaNati.length > 0) {
     logger.warn('[stripe] fascia non più possibile ma ordini già nati: si prosegue', { pendingCheckoutId, motivo });
+    // 11/12/2026 (R05-009) — GLI AMMINISTRATORI LO SANNO, COME NEL CARRELLO SCADUTO CON ORDINI GIÀ NATI
+    // (pagamento-senza-ordine.ts): un ordine nato su una fascia che il negozio non può più servire va
+    // guardato a mano. Una volta sola, perché qui il gestore prosegue e una riconsegna ripassa di qui;
+    // e un avviso che non parte resta nel registro senza cambiare la risposta a Stripe.
+    try {
+      await notifyAdmins(
+        'Fascia persa dopo il pagamento, con ordini già creati',
+        `Il carrello ${pendingCheckoutId} è pagato e ha già ${giaNati.length} ordine/i, creati da un passaggio precedente del webhook. Ripassando adesso, la fascia scelta non si può più servire (${motivo}). Non è stato rimborsato niente e il gestore prosegue con quella fascia: va guardato a mano.`,
+        '/admin/orders',
+        { unaVoltaPer: `fascia-persa-ordini-nati:${pendingCheckoutId}` },
+      );
+    } catch (err) {
+      logger.error('[stripe] fascia non più possibile con ordini già nati: avviso agli amministratori non partito', {
+        pendingCheckoutId, motivo, message: err instanceof Error ? err.message : 'errore',
+      });
+    }
     return false;
   }
   logger.error('[stripe] fascia non più possibile al pagamento: rimborso', { pendingCheckoutId, motivo });

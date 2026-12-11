@@ -81,6 +81,7 @@ export default function ConfermaAbbonamento({
   consigliata,
   iniziale = null,
   giorni,
+  senzaColonnaMyCity = false,
 }: {
   codice: string;
   fasce: FasciaDaConfermare[];
@@ -95,8 +96,15 @@ export default function ConfermaAbbonamento({
   iniziale?: Abbonamento | null;
   /** I giorni e le ore in cui SDG può passare, già senza quelli pieni. */
   giorni: GiornoVisita[];
+  /**
+   * Senza la colonna `su_mycity` (migrazione 999zm) il «no» a MyCity non si scrive e il server lo rifiuta (409): con la
+   * colonna mancante il «su MyCity» si vede fermo, non si offre da togliere.
+   */
+  senzaColonnaMyCity?: boolean;
 }) {
   const puo = cosaSceglieIlTitolare(venditore);
+  const mycityScelto = puo.mycity && !senzaColonnaMyCity;
+  const mycityFermo = venditore.mycity ?? true;
   // 3/12/2026 — «Solo MyCity» del venditore: nessun abbonamento, fermo come le altre sue scelte. `iniziale` (?fascia=)
   // vale solo dove l'abbonamento lo sceglie il titolare.
   const [fascia, setFascia] = useState<Abbonamento | null>(venditore.fascia ?? (puo.fascia ? (iniziale ?? consigliata) : null));
@@ -292,15 +300,15 @@ export default function ConfermaAbbonamento({
 
   return (
     <form onSubmit={conferma} className="mt-6" aria-label="Conferma l’abbonamento">
-      <fieldset data-riquadro="mycity">
+      <fieldset data-riquadro="mycity" className="mx-auto max-w-xl">
         <legend className="text-lg font-bold text-ink-900">Su MyCity</legend>
         <p className="mt-1 text-sm text-ink-600">{puo.senzaAbbonamento
           ? 'Su MyCity entri gratis, senza abbonamento: l’hai scelto col nostro venditore. Se un giorno vuoi i servizi, scegli un abbonamento dalla tua pagina.'
           : 'Su MyCity entri gratis. L’abbonamento ai servizi è a parte: puoi avere tutti e due.'}</p>
-        {puo.mycity ? (
+        {mycityScelto ? (
           <label data-mycity="scegli" className="mt-3 block cursor-pointer">
             <input type="checkbox" name="mycity" checked={mycity} onChange={(e) => setMycity(e.target.checked)} className="peer sr-only" />
-            <span className={`flex flex-col rounded-2xl border-2 p-4 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-2 ${mycity ? 'border-primary-700 bg-primary-50' : 'border-cream-200 bg-surface-0'}`}>
+            <span className={`flex flex-col rounded-2xl border-2 p-f3 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-2 ${mycity ? 'border-primary-700 bg-primary-50' : 'border-cream-200 bg-surface-0'}`}>
               <span className="flex flex-wrap items-center gap-2">
                 <span className="font-serif text-xl font-bold text-ink-900">Metti il tuo negozio su MyCity</span>
                 <span className={`ml-auto flex h-6 w-6 items-center justify-center rounded border-2 ${mycity ? 'border-primary-700 bg-primary-700 text-white' : 'border-ink-400'}`} aria-hidden>{mycity && <Check size={16} />}</span>
@@ -310,27 +318,27 @@ export default function ConfermaAbbonamento({
             </span>
           </label>
         ) : (
-          <div data-mycity={venditore.mycity ? 'si' : 'no'} className="mt-3 flex flex-col rounded-2xl border-2 border-primary-700 bg-primary-50 p-4">
+          <div data-mycity={mycityFermo ? 'si' : 'no'} className="mt-3 flex flex-col rounded-2xl border-2 border-primary-700 bg-primary-50 p-f3">
             <span className="flex flex-wrap items-center gap-2">
-              <span className="font-serif text-xl font-bold text-ink-900">{venditore.mycity ? 'Il tuo negozio su MyCity' : 'Solo i servizi, senza MyCity'}</span>
+              <span className="font-serif text-xl font-bold text-ink-900">{mycityFermo ? 'Il tuo negozio su MyCity' : 'Solo i servizi, senza MyCity'}</span>
               <span className="rounded-full bg-olive-700 px-2 py-0.5 text-xs font-bold text-white">{SCELTO_COL_VENDITORE}</span>
             </span>
-            {venditore.mycity && <span className="mt-1 block text-lg font-extrabold text-ink-900">Gratis</span>}
-            <span className="mt-2 block text-sm text-ink-700">{venditore.mycity
+            {mycityFermo && <span className="mt-1 block text-lg font-extrabold text-ink-900">Gratis</span>}
+            <span className="mt-2 block text-sm text-ink-700">{mycityFermo
               ? `Metti i tuoi prodotti e li vendi. Paghi solo il ${PERCENTO_SUL_VENDUTO} su quello che vendi tramite MyCity.`
-              : 'Il tuo negozio non compare sul marketplace di MyCity: ti seguiamo con i servizi del tuo abbonamento.'}</span>
+              : 'La tua attività non compare sul marketplace di MyCity: ti seguiamo con i servizi del tuo abbonamento.'}</span>
           </div>
         )}
       </fieldset>
 
       {/* 3/12 — Con «Solo MyCity» del venditore non c'è nessun abbonamento da vedere o da scegliere. */}
       {(puo.fascia || venditore.fascia !== null) && (
-      <fieldset data-riquadro="abbonamento" className="mt-6">
+      <fieldset data-riquadro="abbonamento" className={`mt-6 ${puo.fascia ? '' : 'mx-auto max-w-xl'}`}>
         <legend className="text-lg font-bold text-ink-900">{puo.fascia ? 'L’abbonamento ai servizi' : 'Il tuo abbonamento ai servizi'}</legend>
         <p className="mt-1 text-sm text-ink-600">{puo.fascia
           ? 'Ognuno comprende tutti i servizi: cambia quanto.'
           : 'L’hai scelto col nostro venditore: qui lo vedi, e non si cambia.'}</p>
-        <div className={`mt-3 grid gap-3 ${puo.fascia ? 'md:grid-cols-3' : ''}`}>
+        <div className={`mt-3 grid gap-f2 ${puo.fascia ? 'md:grid-cols-3' : ''}`}>
           {fasce.filter((f) => puo.fascia || f.id === venditore.fascia).map((f) => {
             const attiva = f.id === fascia;
             const scheda = (

@@ -12,24 +12,23 @@ import FeaturedSection from './FeaturedSection';
 import PromotionsSection from './PromotionsSection';
 import ProductGridSection from './ProductGridSection';
 /**
- * 22/8/2026 — LA LIBRERIA DI PULIZIA VIAGGIAVA SU OGNI VETRINA.
+ * 22/8/2026 — LA LIBRERIA DI PULIZIA NON VIAGGIA SU OGNI VETRINA.
  *
- * `RichTextSection` importa `isomorphic-dompurify`, che è pesante. Essendo
- * importata qui in modo diretto, finiva nel pacchetto di OGNI vetrina — anche
- * di quelle che non hanno un solo blocco di testo ricco, cioè quasi tutte.
+ * `RichTextSection` importa `isomorphic-dompurify`, che è pesante. Importata in modo diretto
+ * finiva nel pacchetto di OGNI vetrina, anche di quelle senza un solo blocco di testo ricco.
+ * Caricata con `dynamic` ha un pezzo di pacchetto suo, scaricato solo da chi ha il blocco.
  *
- * NON ho tolto la pulizia al momento del disegno, che sarebbe stato il modo
- * ovvio di alleggerire: significherebbe fidarsi di quello che è già salvato
- * nel database, e il contenuto scritto PRIMA che la pulizia in scrittura
- * esistesse resterebbe senza rete. Da qui non posso verificare che sia tutto
- * pulito — non ho accesso al database vero — quindi la rete resta.
+ * La pulizia dell'HTML non si toglie dal disegno: il contenuto scritto PRIMA che la pulizia in
+ * scrittura esistesse resterebbe senza rete.
  *
- * Quello che si può fare senza rinunciare a niente è caricarla solo quando
- * serve: chi apre una vetrina senza testo ricco non la scarica affatto.
+ * R05-008 — NIENTE `ssr: false`: il blocco si disegna anche sul server, e lì la pulizia gira
+ * (isomorphic-dompurify) PRIMA che l'HTML parta. Così il testo scritto dal negozio sta nell'HTML
+ * che leggono Google e chi non ha JavaScript, la pagina non scatta quando il blocco compare, e
+ * sul client la pulizia resta come difesa in profondità. Il pacchetto resta leggero.
  */
 import dynamic from 'next/dynamic';
 
-const RichTextSection = dynamic(() => import('./RichTextSection'), { ssr: false });
+const RichTextSection = dynamic(() => import('./RichTextSection'));
 import BannerSection from './BannerSection';
 import CollectionSection from './CollectionSection';
 import GallerySection from './GallerySection';

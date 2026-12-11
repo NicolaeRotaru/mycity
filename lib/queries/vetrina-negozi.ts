@@ -74,6 +74,9 @@ export async function leggiVetrinaNegozi<S extends { id: string }>(
     supabase.rpc('store_review_stats', { p_store_ids: storeIds }),
   ]);
 
+  // Una lettura caduta non è «nessuna recensione»: si dice, e la home mostra l'errore con «riprova».
+  if (reviewsRes.error) throw reviewsRes.error;
+
   const productsByStore: Record<string, ProdottoDiVetrina[]> = {};
   type RigaCard = { seller_id: string; prodotti: ProdottoDiVetrina[] | null };
   const cards = (cardsRes.data ?? []) as RigaCard[];
@@ -86,13 +89,15 @@ export async function leggiVetrinaNegozi<S extends { id: string }>(
   } else {
     // La funzione non c'è (migrazione indietro) o non ha risposto: meglio la vetrina piena con
     // qualche riga in più che una fila di negozi senza foto.
-    const { data } = await supabase
+    const { data, error: erroreRipiego } = await supabase
       .from('products')
       .select('id, name, price, images, seller_id')
       .in('seller_id', storeIds)
       .eq('status', 'available')
       .order('created_at', { ascending: false })
       .limit(NEGOZI_IN_VETRINA * PRODOTTI_PER_NEGOZIO * 4);
+    // Anche il ripiego può cadere: senza questo i negozi comparivano senza prodotti, come nuovi.
+    if (erroreRipiego) throw erroreRipiego;
     for (const p of (data ?? []) as ProdottoDiVetrina[]) {
       const perNegozio = (productsByStore[p.seller_id as string] ??= []);
       if (perNegozio.length < PRODOTTI_PER_NEGOZIO) perNegozio.push(conPrezzoNumerico(p));

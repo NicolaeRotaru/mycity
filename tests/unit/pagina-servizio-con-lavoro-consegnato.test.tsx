@@ -30,6 +30,8 @@ vi.mock('@tanstack/react-query', () => ({
 vi.mock('@/components/ui/LoadingState', () => ({ LoadingState: () => null }));
 vi.mock('sonner', () => ({ toast: { success: () => undefined, error: () => undefined } }));
 vi.mock('@/lib/supabase/client', () => ({ supabase: { auth: { signOut: async () => ({}) }, from: () => ({}) } }));
+// La pagina legge chi è (approvato o in verifica) per scegliere dove manda il link «Questo ce l'hai già»: qui un negozio approvato.
+vi.mock('@/components/hooks/useProfile', () => ({ useProfile: () => ({ profile: { id: 's-1', role: 'seller', is_approved: true } }) }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 import PaginaDelServizio from '@/app/seller/servizi/[servizio]/page';
