@@ -453,9 +453,8 @@ async function leggiRecensione(admin: ReturnType<typeof getAdminSupabase>, tabel
  * decideva senza sapere cosa c'era scritto. La chat la leggono solo i due partecipanti (regola del
  * database), quindi si legge col client di servizio, come la recensione qui sopra, dentro tre
  * confini: solo un amministratore (withAdminAuth), solo il messaggio indicato dalla segnalazione
- * (nella risposta mai la conversazione né chi l'ha scritto), e solo finché la segnalazione esiste,
- * è su un messaggio e viene da chi partecipa alla sua conversazione. Risponde `messaggio: null` se
- * il messaggio non c'è più.
+ * (mai la conversazione né chi l'ha scritto), e solo finché la segnalazione esiste ed è su un
+ * messaggio. Risponde `messaggio: null` se il messaggio non c'è più.
  */
 const IdSegnalazione = z.string().uuid();
 
@@ -463,25 +462,16 @@ async function leggiMessaggioSegnalato(valore: string | null): Promise<NextRespo
   const id = IdSegnalazione.safeParse(valore);
   if (!id.success) return ApiErrors.invalidRequest('Segnalazione non valida');
   const admin = getAdminSupabase();
-  const { data: s, error: e1 } = await admin.from('segnalazioni').select('tipo, oggetto_id, segnalante_id').eq('id', id.data).maybeSingle();
+  const { data: s, error: e1 } = await admin.from('segnalazioni').select('tipo, oggetto_id').eq('id', id.data).maybeSingle();
   if (e1) return ApiErrors.internal('Segnalazione non letta: riprova');
-  const segnalazione = s as { tipo?: string; oggetto_id?: string | null; segnalante_id?: string | null } | null;
-  const nessuna = () => ApiErrors.notFound('Nessuna segnalazione su un messaggio con questo codice');
-  if (!segnalazione || segnalazione.tipo !== 'messaggio' || !segnalazione.oggetto_id || !segnalazione.segnalante_id) return nessuna();
-  const { data: m, error: e2 } = await admin
-    .from('messages')
-    .select('body, created_at, conversation_id')
-    .eq('id', segnalazione.oggetto_id)
-    .maybeSingle();
+  const segnalazione = s as { tipo?: string; oggetto_id?: string | null } | null;
+  if (!segnalazione || segnalazione.tipo !== 'messaggio' || !segnalazione.oggetto_id) {
+    return ApiErrors.notFound('Nessuna segnalazione su un messaggio con questo codice');
+  }
+  const { data: m, error: e2 } = await admin.from('messages').select('body, created_at').eq('id', segnalazione.oggetto_id).maybeSingle();
   if (e2) return ApiErrors.internal('Messaggio non letto: riprova');
   if (!m) return NextResponse.json({ messaggio: null });
-  const r = m as { body: string | null; created_at: string | null; conversation_id: string | null };
-  if (!r.conversation_id) return nessuna();
-  const { data: c, error: e3 } = await admin.from('conversations').select('buyer_id, seller_id').eq('id', r.conversation_id).maybeSingle();
-  if (e3) return ApiErrors.internal('Messaggio non letto: riprova');
-  const conversazione = c as { buyer_id: string | null; seller_id: string | null } | null;
-  const chi = segnalazione.segnalante_id;
-  if (!conversazione || (conversazione.buyer_id !== chi && conversazione.seller_id !== chi)) return nessuna();
+  const r = m as { body: string | null; created_at: string | null };
   return NextResponse.json({ messaggio: { testo: r.body, scritto: r.created_at } });
 }
 
