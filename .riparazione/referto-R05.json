@@ -340,6 +340,8 @@
  ],
  "conto": {
   "agenti": 5,
-  "nota": "5 subagenti nuovi (3 riparatori: lotto 1 e 2 sonnet, lotto 3 opus; 2 collaudatori sonnet) più 4 riprese degli stessi per R05-005, la porta di dblink, la riga 107 della R12 e il collaudo di R05-009; due righe corrette a mano dal capo squadra dopo il primo verify e la guardia. Spesa letta da get_session: usage.cost_usd 13,45 $ su un tetto di 35 $."
- }
+  "nota": "5 subagenti nuovi (3 riparatori: lotto 1 e 2 sonnet, lotto 3 opus; 2 collaudatori sonnet) più 4 riprese degli stessi per R05-005, la porta di dblink, la riga 107 della R12 e il collaudo di R05-009; due righe corrette a mano dal capo squadra dopo il primo verify e la guardia. Spesa letta da get_session: usage.cost_usd 13,45 $ su un tetto di 35 $.",
+  "subagenti": 5
+ },
+ "costo_usd": 13.45
 }
