@@ -67,6 +67,20 @@ describe('R06 — buoni regalo mai pagati: il salto silenzioso vale solo per la 
     }
   });
 
+  it('il nome della sua tabella non basta: un permesso negato (42501) è un guasto vero, non un salto', async () => {
+    const { rapporto, registro } = await notte({ code: '42501', message: 'permission denied for table gift_card_in_attesa' });
+    expect(rapporto.fallite).toBe(1);
+    expect(rapporto.esiti[0]).toMatchObject({ cosa: 'gift_card_in_attesa', ok: false });
+    expect(registro.error).toHaveBeenCalled();
+  });
+
+  it('manca proprio gift_card_in_attesa, nominata senza lo schema: si salta lo stesso in silenzio', async () => {
+    const { rapporto, registro } = await notte({ code: '42P01', message: 'relation "gift_card_in_attesa" does not exist' });
+    expect(rapporto.fallite).toBe(0);
+    expect(registro.error).not.toHaveBeenCalled();
+    expect(registro.info).toHaveBeenCalled();
+  });
+
   it('nessun errore: la pulizia riesce', async () => {
     const { rapporto } = await notte(null);
     expect(rapporto).toMatchObject({ fatte: 1, fallite: 0 });
