@@ -274,7 +274,7 @@ export const FAMIGLIE_DI_ALLERGENI: readonly Famiglia[] = Object.freeze([
       'verdicchio', 'nero d\'avola', 'ribolla', 'gewurztraminer', 'traminer', 'dolcetto', 'grignolino', 'refosco',
     ],
     // La grappa si fa col vino, ma distillata non porta solfiti: «Grappa di Gutturnio» (collaudo del 10/12).
-    non: /aceto di vino|grappa\s+(di\s+|del\s+|da\s+)?[a-z']+/g,
+    non: /aceto di vino|grappa\s+(di\s+|del\s+|da\s+)?[a-z']+|distillat[oai]\s+(?:di|da|delle|dalle)\s+vinacc[ei](?:\s+(?:del|di|dei|della|d')\s*[a-z']+)?/g,
   },
   { nome: 'lupini', parole: ['lupini', 'lupino'] },
 ]);
