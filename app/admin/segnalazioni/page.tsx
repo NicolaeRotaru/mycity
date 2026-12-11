@@ -182,6 +182,34 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
     mutationFn: async () => {
       // R03-004 — Se la notifica all'autore della recensione è caduta, la pagina lo dice.
       let avvisoAutore: string | null = null;
+      // R11 — Cosa è già cambiato sulla recensione prima di registrare la decisione. Se poi la
+      // scrittura della segnalazione cade, la pagina dice questo, non solo «decisione non registrata».
+      let giaFatto: string | null = null;
+      // R11 — Da «accolta» a «respinta» o «in esame»: la recensione che questa segnalazione ha
+      // nascosto torna visibile PRIMA di registrare, come «accolta» la nasconde prima. Senza, la
+      // decisione diceva «resta online» con la recensione ancora nascosta. La rotta riporta anche
+      // le segnalazioni accolte della recensione a «in esame». Una recensione che la pagina sa già
+      // visibile (o che non c'è più) non si rimette: l'autore non riceve un secondo avviso.
+      const recensione = s.tipo === 'recensione'
+        ? qc.getQueryData<RecensioneSegnalata | null>([...CHIAVE, 'recensione', s.oggetto_id])
+        : undefined;
+      if (s.tipo === 'recensione' && s.stato === 'accolta' && decisione !== 'accolta'
+        && recensione !== null && recensione?.nascosta !== false) {
+        const r = await fetch('/api/admin/segnalazioni/accogli', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: s.id, azione: 'rimetti' }),
+        });
+        const corpo = (await r.json().catch(() => null)) as { error?: { message?: string }; autoreAvvisato?: boolean | null } | null;
+        // 404: la recensione non c'è più (cancellata da chi l'aveva scritta), non c'è niente da rimettere.
+        if (!r.ok && r.status !== 404) {
+          throw new Error(`${corpo?.error?.message ?? 'La recensione non è tornata visibile.'} Decisione non registrata.`);
+        }
+        if (r.ok) {
+          giaFatto = `La recensione è di nuovo visibile${corpo?.autoreAvvisato === true ? " e l'autore è stato avvisato" : ''}`;
+          if (corpo?.autoreAvvisato === false) avvisoAutore = AUTORE_NON_AVVISATO_RIMESSA;
+        }
+      }
       // 12/11/2026 (R02-003) — «Accolta» toglie davvero il contenuto, PRIMA di registrare la
       // decisione: l'esito che parte dopo dice «rimosso», e deve essere vero. Se togliere non
       // riesce, la decisione non si salva e non parte niente.
@@ -247,12 +275,15 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: s.id, motivo: motivazione.trim().slice(0, 500) }),
         });
-        const corpo = (await r.json().catch(() => null)) as { error?: { message?: string }; autoreAvvisato?: boolean | null } | null;
+        const corpo = (await r.json().catch(() => null)) as { error?: { message?: string }; autoreAvvisato?: boolean | null; giaAssente?: boolean } | null;
         if (!r.ok) {
           throw new Error(`${corpo?.error?.message ?? 'La recensione non è stata nascosta.'} Decisione non registrata.`);
         }
         // La recensione è nascosta ma la notifica all'autore è caduta: lo staff lo deve sapere.
         if (corpo?.autoreAvvisato === false) avvisoAutore = AUTORE_NON_AVVISATO_NASCOSTA;
+        if (!corpo?.giaAssente) {
+          giaFatto = `La recensione è nascosta${corpo?.autoreAvvisato === true ? " e l'autore è stato avvisato" : ''}`;
+        }
       }
       if (decisione === 'accolta' && !puoTogliere) {
         throw new Error('Per questo tipo di contenuto non c\'è ancora un modo di toglierlo da qui.');
@@ -268,6 +299,12 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
         })
         .eq('id', s.id)
         .select('id');
+      // R11 — La recensione è già cambiata ma la decisione no: la pagina dice cosa è successo e la
+      // rilegge. Registrarla di nuovo non rimanda l'avviso all'autore (la rotta non lo ripete).
+      if (giaFatto && (error || !data || data.length === 0)) {
+        void qc.invalidateQueries({ queryKey: CHIAVE });
+        throw new Error(`${giaFatto}, ma la decisione non è registrata: registrala di nuovo (l'autore non riceve un secondo avviso).`);
+      }
       if (error) throw error;
       // La regola del database scarta in silenzio una scrittura non permessa: zero righe
       // aggiornate non è «fatto», è «non registrato».
