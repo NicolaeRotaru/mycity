@@ -102,13 +102,14 @@ async function apri() {
 }
 
 describe('R08-009 — la lettura caduta non è una rubrica vuota', () => {
-  it('lettura caduta: messaggio d\'errore e Riprova, né rubrica vuota né «Aggiungi indirizzo»', async () => {
+  it('lettura caduta: messaggio d\'errore e Riprova, niente rubrica vuota, ma «Aggiungi indirizzo» resta', async () => {
     stato.esiti.user_addresses = () => ({ data: null, error: { message: 'timeout' } });
     const s = await apri();
     const testo = testoVisibile(s.radice);
     expect(testo).toContain('Non riusciamo a leggere i tuoi indirizzi');
     expect(Array.from(s.radice.querySelectorAll('button')).some((b) => testoVisibile(b).includes('retry'))).toBe(true);
-    expect(testo, 'la rubrica caduta si presenta come vuota e invita ad aggiungere').not.toContain('Aggiungi indirizzo');
+    expect(testo, 'con la lettura caduta deve restare la strada per aggiungere').toContain('Aggiungi indirizzo');
+    expect(testo).not.toMatch(/nessun indirizzo/i);
     s.smonta();
   });
 

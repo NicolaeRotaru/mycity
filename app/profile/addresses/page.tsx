@@ -252,14 +252,15 @@ export default function AddressesPage() {
         </form>
       )}
 
-      {isError && addresses.length === 0 ? (
+      {isError && addresses.length === 0 && (
         <ErrorState
           variant="compact"
           title="Non riusciamo a leggere i tuoi indirizzi"
           description="Non vuol dire che non ne hai: controlla la connessione e riprova."
           onRetry={() => refetch()}
         />
-      ) : (
+      )}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {addresses.map((a) => (
           <div key={a.id} className="flex flex-col rounded-xl border border-cream-300 bg-white p-5">
@@ -316,7 +317,6 @@ export default function AddressesPage() {
           </button>
         )}
       </div>
-      )}
     </div>
   );
 }
