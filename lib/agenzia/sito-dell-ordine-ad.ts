@@ -3,6 +3,30 @@ import { FASCE } from '@/lib/agenti/fasce';
 import type { Abbonamento } from './preventivo';
 import { fonteDiGoogle, fraseMostrabile } from './rapporto';
 import { haUnNomeDiPersona } from './nomi-di-persona';
+
+/**
+ * Il nome del locale si toglie solo come parola intera («Bar» non toglie «Barbara Rossi»). Un nome di una sola parola
+ * che è anche un nome di persona resta dov'è se toglierlo nasconderebbe un nome e cognome («Mario Bianchi» col locale
+ * «Mario»), salvo che segua un tipo di locale («Gino Pizzeria»): lì è il nome dell'attività.
+ */
+const TIPI_DI_LOCALE = new Set(['pizzeria', 'ristorante', 'trattoria', 'osteria', 'bar', 'caffè', 'caffe', 'caffetteria', 'pasticceria', 'gelateria', 'panetteria', 'forneria', 'macelleria', 'salumeria', 'enoteca', 'hotel', 'locanda', 'bistrot', 'pub', 'birreria', 'rosticceria', 'tavola', 'cucina', 'locale']);
+function senzaNomeDelLocale(testo: string, nome: string): string {
+  const n = nome.trim();
+  if (n.length < 2) return testo;
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
+  if (/\s/.test(n) || !haUnNomeDiPersona(testo)) return testo.replace(re, ' il locale ');
+  let fuori = '';
+  let da = 0;
+  for (const m of testo.matchAll(re)) {
+    const i = m.index ?? 0;
+    const dopo = /^\s+(\p{L}+)/u.exec(testo.slice(i + m[0].length))?.[1]?.toLowerCase();
+    const tolto = `${testo.slice(0, i)} il locale ${testo.slice(i + m[0].length)}`;
+    const nascondeUnaPersona = !haUnNomeDiPersona(tolto) && !(dopo && TIPI_DI_LOCALE.has(dopo));
+    fuori += testo.slice(da, i) + (nascondeUnaPersona ? m[0] : ' il locale ');
+    da = i + m[0].length;
+  }
+  return fuori + testo.slice(da);
+}
 import { TETTI_FLUSSO_14, type dallaSchedaDellAgente } from './piano-completo-ad';
 import { STANDARD } from './sito-finito/standard';
 import { DISEGNI } from './sito-finito/disegni';
@@ -279,7 +303,7 @@ export function sitoDallaRisposta(grezza: unknown, fascia: Abbonamento, nomeLoca
   // Ogni frase che il titolare legge passa dalle regole del rapporto. Il nome del locale si toglie prima del
   // controllo: «Bar 2.0» o «Pizzeria Mario Rossi» possono chiamarsi così, la regola guarda il resto del testo.
   const nome = nomeLocale.trim().toLowerCase();
-  const senzaNome = (t: string) => (nome.length >= 2 ? t.split(new RegExp(nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')).join(' il locale ') : t);
+  const senzaNome = (t: string) => senzaNomeDelLocale(t, nome);
   // Le lunghezze le ha già controllate lo schema: qui si guarda solo cosa dice il testo.
   const frasi: { dove: string; t: string }[] = [
     { dove: 'sottotitolo', t: r.sottotitolo },
