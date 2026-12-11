@@ -98,7 +98,7 @@ export default function AdminNewProductPage() {
   }, [imported]);
 
   const create = useMutation({
-    mutationFn: async ({ payload, variants }: { payload: ProductPayload; variants: ProductVariant[] }) => {
+    mutationFn: async ({ payload, variants }: { payload: ProductPayload; variants: ProductVariant[]; intent?: 'publish' | 'draft' | 'save' }) => {
       if (!sellerId) throw new Error('Scegli il negozio di destinazione');
       const { data: { session } } = await supabase.auth.getSession();
       const external = imported
@@ -129,13 +129,18 @@ export default function AdminNewProductPage() {
       if (!res.ok) throw new Error(body?.error?.message ?? 'Creazione non riuscita');
       return body.data.id as string;
     },
-    onSuccess: () => {
+    onSuccess: (_id, { intent }) => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.products });
       qc.invalidateQueries({ queryKey: queryKeys.admin.stats });
       if (daRiempire) {
         qc.invalidateQueries({ queryKey: ['admin', 'prodotti-da-inserire'] });
-        toast.success('Prodotto inserito nella vetrina: puoi inserire il prossimo');
-        setInseriti((n) => n + 1);
+        // Una bozza non è in vetrina: si dice com'è e non entra fra gli «inseriti».
+        if (intent === 'draft') {
+          toast.success('Bozza salvata, non ancora in vetrina: puoi inserire il prossimo');
+        } else {
+          toast.success('Prodotto inserito nella vetrina: puoi inserire il prossimo');
+          setInseriti((n) => n + 1);
+        }
         setImported(null);
         setImportNonce((n) => n + 1);
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -230,7 +235,7 @@ export default function AdminNewProductPage() {
           sellerOffersExpress={sellerOffersExpress}
           // L'invio finisce quando finisce l'inserimento: fino ad allora il modulo non ne fa
           // partire un altro (l'errore lo dice già `onError` della mutazione). Come il negozio.
-          onSubmit={(payload, ctx) => create.mutateAsync({ payload, variants: ctx.variants }).catch(() => undefined)}
+          onSubmit={(payload, ctx) => create.mutateAsync({ payload, variants: ctx.variants, intent: ctx.intent }).catch(() => undefined)}
           onDiscard={() => router.push(daRiempire ? '/admin/prodotti-da-inserire' : '/admin/products')}
         />
       </fieldset>
