@@ -237,6 +237,13 @@ export default function TermsPage() {
           che agisce come consumatore ha diritto di recedere dal contratto entro{' '}
           <strong>14 giorni</strong> dalla consegna, senza necessità di motivare la richiesta.
         </p>
+        <p className="max-w-aurea">
+          {/* R04-001 — Il calcolo (lib/ordini/termine-del-recesso.ts) sposta già la scadenza: il testo lo dice.
+              Testo legale: da guardare all'unione. */}
+          Se l&apos;ultimo di questi giorni cade di sabato, di domenica o in un giorno festivo a
+          Piacenza (le feste nazionali, il lunedì dell&apos;Angelo e il 4 luglio, Sant&apos;Antonino),
+          il termine finisce con la fine del primo giorno lavorativo successivo.
+        </p>
         <p>
           {/* 31/10/2026 (ondata 6) — Fatto legale.recesso-esclusi: i freschi e il fatto su ordinazione,
               detti con i nomi che il cliente riconosce. */}
