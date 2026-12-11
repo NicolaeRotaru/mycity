@@ -196,8 +196,9 @@ export default function SellerStoriesPage() {
        * tetto dalla regola del magazzino (`lib/storage/regole-secchi.ts`).
        */
       let publicUrl: string;
+      let percorsoFoto: string | undefined;
       try {
-        ({ publicUrl } = await caricaImmagine(supabase, {
+        ({ publicUrl, percorso: percorsoFoto } = await caricaImmagine(supabase, {
           file: image,
           userId: user.id,
           secchio: SECCHIO_STORIE,
@@ -223,7 +224,19 @@ export default function SellerStoriesPage() {
         caption: caption.trim() || null,
         link_url: linkInterno || null,
       });
-      if (error) throw error;
+      if (error) {
+        // R05-012 — la storia non c'è: la foto appena caricata non resta nel magazzino, e a ogni
+        // riprova non se ne accumula un'altra. Al meglio: se anche togliere la foto cade, l'errore
+        // che si mostra resta quello del salvataggio.
+        if (percorsoFoto) {
+          try {
+            await supabase.storage.from(SECCHIO_STORIE).remove([percorsoFoto]);
+          } catch {
+            /* la foto resta, ma la storia no: l'errore da dire è quello del salvataggio */
+          }
+        }
+        throw error;
+      }
     },
     onSuccess: () => {
       toast.success('Storia pubblicata! Sarà visibile 24h.');
