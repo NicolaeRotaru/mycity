@@ -41,8 +41,10 @@ const FRASE_ASSISTENTE_NON_DISPONIBILE =
   "L'assistente non è disponibile al momento, riprova più tardi.";
 
 class AssistenteNonDisponibile extends Error {
-  constructor() {
-    super(FRASE_ASSISTENTE_NON_DISPONIBILE);
+  // Se il server dice qualcosa di suo («Budget AI giornaliero esaurito. Riprova domani.») si mostra
+  // quello; la frase generica solo quando il server non dice niente di utile.
+  constructor(messaggioDelServer?: string) {
+    super(messaggioDelServer?.trim() || FRASE_ASSISTENTE_NON_DISPONIBILE);
     this.name = 'AssistenteNonDisponibile';
   }
 }
@@ -301,7 +303,7 @@ export default function SupportProductAssistant() {
         focusProductId: focused?.id,
       });
       if (!res.ok) {
-        if (eServizioNonDisponibile(res.status, json)) throw new AssistenteNonDisponibile();
+        if (eServizioNonDisponibile(res.status, json)) throw new AssistenteNonDisponibile(apiErrorMessage(json, ''));
         throw new Error(apiErrorMessage(json, 'Errore'));
       }
 
@@ -327,7 +329,7 @@ export default function SupportProductAssistant() {
           role: 'assistant',
           content:
             err instanceof AssistenteNonDisponibile
-              ? FRASE_ASSISTENTE_NON_DISPONIBILE
+              ? err.message
               : 'Ops, qualcosa è andato storto. Riprova.',
         },
       ]);
@@ -405,7 +407,7 @@ export default function SupportProductAssistant() {
         image_urls: imgs,
       });
       if (!res.ok) {
-        if (eServizioNonDisponibile(res.status, json)) throw new AssistenteNonDisponibile();
+        if (eServizioNonDisponibile(res.status, json)) throw new AssistenteNonDisponibile(apiErrorMessage(json, ''));
         throw new Error(apiErrorMessage(json, 'Non riesco a leggere le foto'));
       }
 
@@ -427,7 +429,7 @@ export default function SupportProductAssistant() {
           role: 'assistant',
           content:
             err instanceof AssistenteNonDisponibile
-              ? FRASE_ASSISTENTE_NON_DISPONIBILE
+              ? err.message
               : 'Non sono riuscito a leggere le foto. Riprova con scatti più nitidi.',
         },
       ]);

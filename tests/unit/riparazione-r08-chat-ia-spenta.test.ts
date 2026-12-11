@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { act, type ComponentType } from 'react';
 import { monta, testoVisibile } from './aiuti/monta-componente';
 import { accendi, clicca } from './aiuti/schermo';
@@ -15,13 +15,18 @@ import { accendi, clicca } from './aiuti/schermo';
  * disponibile, e non mandare a rifare le foto. Un errore vero (500) resta com'era.
  */
 
+const errori: string[] = [];
+vi.mock('sonner', () => ({
+  toast: Object.assign(() => {}, { error: (m: string) => { errori.push(String(m)); }, success: () => {}, warning: () => {} }),
+}));
+
 const globali = globalThis as Record<string, unknown>;
 let fetchOriginale: typeof fetch;
 
-const SENZA_CHIAVE = {
-  ok: false,
-  error: { code: 'SERVICE_UNAVAILABLE', message: 'Servizio AI non configurato.' },
-};
+// Il segnale senza un testo utile: solo il codice.
+const SENZA_CHIAVE = { ok: false, error: { code: 'SERVICE_UNAVAILABLE' } };
+// Quando il server dice il perche', si mostra quello (difetto chiuso il 6/9: «riprova domani» non diventa «riprova più tardi»).
+const BUDGET = { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Budget AI esaurito, riprova domani' } };
 const GUASTO = { ok: false, error: { code: 'INTERNAL', message: 'Errore interno' } };
 
 function rispondi(stato: number, corpo: unknown) {
@@ -50,6 +55,7 @@ beforeAll(() => {
   if (!Element.prototype.scrollTo) Element.prototype.scrollTo = () => {};
 });
 beforeEach(() => {
+  errori.length = 0;
   globali.__UTENTE__ = { id: 'forno-1' };
   globali.__GETTONE__ = 'gettone-di-prova';
   globali.__URL_PUBBLICO__ = (p: string) => `https://abcdefgh.supabase.co/storage/v1/object/public/products/${p}`;
@@ -98,6 +104,31 @@ describe('R08-005 IA spenta o senza chiave: il fumetto dice la verita', () => {
       s.smonta();
     });
 
+    it('budget esaurito: il testo del server, non «riprova più tardi» (chat e foto)', async () => {
+      rispondi(503, BUDGET);
+      const s = accendi(Chat);
+      await scrivi(s.radice, 'metti a 4,90 il pane');
+      await act(async () => { clicca(invia(s.radice)); });
+      await aspetta();
+      let t = testoVisibile(s.radice);
+      expect(t).toContain('Budget AI esaurito, riprova domani');
+      expect(t).not.toMatch(/riprova più tardi/i);
+      expect(errori.join(' | ')).toContain('Budget AI esaurito, riprova domani');
+      s.smonta();
+      // Le foto.
+      const s2 = accendi(Chat);
+      const input = s2.radice.querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(input, 'files', { value: [new File([new Uint8Array([1])], 'pane.jpg', { type: 'image/jpeg' })], configurable: true });
+      await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+      for (let i = 0; i < 60 && !testoVisibile(s2.radice).includes('Crea nuovo prodotto da queste foto'); i++) await aspetta();
+      await act(async () => { clicca(pulsante(s2.radice, 'Crea nuovo prodotto da queste foto')); });
+      await aspetta();
+      t = testoVisibile(s2.radice);
+      expect(t).toContain('Budget AI esaurito, riprova domani');
+      expect(t).not.toMatch(/riprova più tardi|scatti più nitidi/i);
+      s2.smonta();
+    });
+
     it('un guasto vero (500) resta il messaggio di prima', async () => {
       rispondi(500, GUASTO);
       const s = accendi(Chat);
@@ -136,6 +167,19 @@ describe('R08-005 IA spenta o senza chiave: il fumetto dice la verita', () => {
       const t = testoVisibile(s.radice);
       expect(t).toMatch(/non è disponibile/i);
       expect(t).not.toContain('Ops');
+      s.smonta();
+    });
+
+    it('budget esaurito: il testo del server, non «riprova più tardi»', async () => {
+      rispondi(503, BUDGET);
+      const s = await aperta();
+      await scrivi(s.radice, 'metti a 4,90');
+      await act(async () => { clicca(invia(s.radice)); });
+      await aspetta();
+      const t = testoVisibile(s.radice);
+      expect(t).toContain('Budget AI esaurito, riprova domani');
+      expect(t).not.toMatch(/riprova più tardi/i);
+      expect(errori.join(' | ')).toContain('Budget AI esaurito, riprova domani');
       s.smonta();
     });
 
