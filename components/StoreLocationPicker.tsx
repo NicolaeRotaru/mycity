@@ -45,6 +45,8 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MappaLeaflet | null>(null);
   const markerRef = useRef<Marker | null>(null);
+  // 11/12/2026 — La strada da tastiera: il bottone mette il segnaposto al centro della mappa (che si sposta con le frecce).
+  const alCentroRef = useRef<(() => void) | null>(null);
 
   const eraIlVecchioPuntoDiPartenza =
     defaultValue?.lat === VECCHIO_PUNTO_DI_PARTENZA.lat && defaultValue?.lng === VECCHIO_PUNTO_DI_PARTENZA.lng;
@@ -135,7 +137,12 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         maxZoom: 19,
       }).addTo(map);
 
-      const marker = L.marker([coords.lat, coords.lng], { draggable: true }).addTo(map);
+      const marker = L.marker([coords.lat, coords.lng], {
+        draggable: true,
+        // 11/12/2026 — Senza questi il lettore di schermo lo chiamava «Marker».
+        alt: 'Segnaposto del negozio',
+        title: 'Segnaposto del negozio',
+      }).addTo(map);
 
       const updatePos = (lat: number, lng: number) => {
         mossaRef.current += 1;
@@ -160,6 +167,12 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         updatePos(e.latlng.lat, e.latlng.lng);
       });
 
+      alCentroRef.current = () => {
+        const c = map.getCenter();
+        marker.setLatLng(c);
+        updatePos(c.lat, c.lng);
+      };
+
       mapRef.current = map;
       markerRef.current = marker;
 
@@ -167,6 +180,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         map.remove();
         mapRef.current = null;
         markerRef.current = null;
+        alCentroRef.current = null;
       };
     })();
 
@@ -361,7 +375,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       )}
       {trovato && soloLaVia && (
         <p role="status" className="text-sm text-ink-700">
-          Ho trovato la via, ma non il numero civico: il segnaposto è sulla via. Trascinalo sul negozio, oppure tocca la mappa nel punto giusto.
+          Ho trovato la via, ma non il numero civico: il segnaposto è sulla via. Trascinalo sul negozio, oppure tocca la mappa nel punto giusto. Da tastiera: sposta la mappa con le frecce finché il negozio è al centro e premi «Metti il segnaposto al centro».
         </p>
       )}
       {daRicercare && (
@@ -402,6 +416,15 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         </p>
       )}
 
+      <button
+        type="button"
+        onClick={() => alCentroRef.current?.()}
+        className="text-sm text-primary-700 hover:underline inline-flex items-center gap-1"
+      >
+        <MapPin size={16} aria-hidden />
+        Metti il segnaposto al centro
+      </button>
+
       <div
         ref={mapDivRef}
         className="w-full h-64 rounded-lg border bg-cream-100 z-0"
@@ -409,7 +432,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
 
       <p className="text-xs text-ink-500 flex items-start gap-1">
         <Lightbulb size={16} aria-hidden className="shrink-0 mt-0.5" />
-        <span>Cerca un indirizzo, usa la tua posizione, oppure <strong>trascina il segnaposto</strong> sulla mappa per impostare la posizione esatta del negozio.</span>
+        <span>Cerca un indirizzo, usa la tua posizione, oppure <strong>trascina il segnaposto</strong> sulla mappa per impostare la posizione esatta del negozio. Da tastiera: sposta la mappa con le frecce e premi «Metti il segnaposto al centro».</span>
       </p>
     </div>
   );
