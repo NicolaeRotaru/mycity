@@ -74,9 +74,17 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
     if (e instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(e.message);
     return ApiErrors.invalidRequest('JSON non valido');
   }
+  // L'ordine torna come indici su QUESTA lista: chi chiama deve poterlo applicare alla sua. Se la
+  // rotta ne scartasse (oltre le 8, o su un host non ammesso) gli indici non combacerebbero e
+  // nessuna foto si sposterebbe, con la risposta che dice «riordinate»: si rifiuta, chiaro.
+  const ricevute = Array.isArray(body.imageUrls) ? body.imageUrls.length : 0;
+  if (ricevute > 8) return ApiErrors.invalidRequest('Ordino al massimo 8 foto: togline qualcuna.');
   const imageUrls = sanitizeImageUrls(body.imageUrls, 8);
   if (imageUrls.length < 2) {
     return ApiErrors.invalidRequest('Servono almeno 2 foto da ordinare.');
+  }
+  if (imageUrls.length !== ricevute) {
+    return ApiErrors.invalidRequest('Posso ordinare solo foto caricate su MyCity: ce n’è qualcuna che non lo è.');
   }
 
   const content: Anthropic.ContentBlockParam[] = [];
