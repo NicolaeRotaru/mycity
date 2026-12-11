@@ -36,6 +36,8 @@ vi.mock('@tanstack/react-query', () => ({
   useMutation: () => ({ mutate: () => undefined, isPending: false }),
   useQueryClient: () => ({ setQueryData: () => undefined, invalidateQueries: () => undefined }),
 }));
+// R11-004: la pagina ora legge chi è il negozio (approvato o in verifica) da useProfile; qui il profilo non conta.
+vi.mock('@/components/hooks/useProfile', () => ({ useProfile: () => ({ profile: null }) }));
 vi.mock('sonner', () => ({ toast: { success: () => undefined, error: () => undefined } }));
 vi.mock('@/lib/supabase/client', () => ({ supabase: { auth: { signOut: async () => ({}) }, from: () => ({}), rpc: async () => ({ data: null }) } }));
 
