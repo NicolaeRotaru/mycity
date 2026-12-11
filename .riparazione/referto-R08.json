@@ -244,6 +244,9 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "2 riparatori (lotti da 5), 2 revisori «smentisci» (uno per lotto), 2 giri di correzione (R08-009, R08-003); tutti sul modello piccolo. Tetto di 6 raggiunto a lavoro finito."
-  }
+    "subagenti": 6,
+    "costo_usd": 8.49,
+    "nota": "6 subagenti in tutto (nessuno fermato): 2 riparatori (lotti da 5), 2 revisori «smentisci» (uno per lotto), 2 giri di correzione (R08-009, R08-003), tutti sul modello piccolo. Costo da usage.cost_usd di get_session senza id, letto alle 23:28 prima della consegna: 8,49 $."
+  },
+  "costo_usd": 8.49
 }
