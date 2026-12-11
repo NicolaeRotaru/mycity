@@ -54,8 +54,7 @@ export function useDodiciVoci(opzioni: { haVenduto?: boolean | null; moduloSotto
     abbonamento: attivo === null ? 'nessuno' : attivo.incluso === true ? 'regalato' : 'pagato',
     haVenduto: opzioni.haVenduto !== undefined ? opzioni.haVenduto : (lettura?.haVenduto ?? null),
     schedaDallaFotoAccesa: AI_NEGOZI_ACCESA,
-    // Il sito fatto da noi conta solo se l'ordine lo dà per pronto (online): un indirizzo scritto non basta.
-    sitoFattoDaNoi: lavoro.data?.ordine?.sito?.stato === 'pronto' ? (lavoro.data.ordine.sito.indirizzo ?? null) : null,
+    sitoFattoDaNoi: lavoro.data?.ordine?.sito?.indirizzo ?? null,
     // Settimo collaudo: il sito del pulsante online, dal server (preventivo). Prima diceva «Il sito arriva con l'abbonamento».
     sitoDelPulsante: preventivo.data?.sitoDelPulsante === true,
     // Decimo collaudo (B M-1): di chi è la vetrina scritta come sito lo sa il server, che conosce l'id del negozio.
