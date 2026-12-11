@@ -9,6 +9,8 @@ import { type ProductVariant } from '@/lib/products/variants';
 import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
 import { logger } from '@/lib/logger';
+import { dopoLaRisposta } from '@/lib/api/dopo-la-risposta';
+import { avvisaIndexNow, negozioDiProva, percorsoProdotto } from '@/lib/seo/indexnow';
 import { SCEGLI_LA_SOTTOCATEGORIA, soloSullaRadiceDegliAlimentari, type CategoriaPerIlRecesso } from '@/lib/ordini/recesso-per-categoria';
 
 export const runtime = 'nodejs';
@@ -299,6 +301,11 @@ export const POST = withAdminAuth(async ({ user, req }) => {
     targetId: id,
     metadata: { seller_id: d.seller_id, external_marketplace: d.external_marketplace ?? null },
   });
+
+  // 11/12/2026 — Un prodotto nato già in vetrina si annuncia a Bing (IndexNow) dopo la risposta.
+  if (statoVoluto === 'available' && !negozioDiProva(d.seller_id)) {
+    dopoLaRisposta(async () => { await avvisaIndexNow([percorsoProdotto(id)]); }, 'avviso IndexNow del prodotto nuovo');
+  }
 
   return apiSuccess({ id });
 });

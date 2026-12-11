@@ -105,6 +105,10 @@ export const env = {
 
   // App URL pubblico (per link in email, redirect Stripe, ecc.)
   appUrl: () => indirizzoPubblico().url,
+
+  // IndexNow: la chiave con cui il sito avvisa Bing (e gli altri motori aderenti)
+  // quando nasce una pagina. Senza, l'avviso non parte (lib/seo/indexnow.ts).
+  indexNowKey: () => readEnv('INDEXNOW_KEY'),
 };
 
 /**

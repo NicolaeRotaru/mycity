@@ -4,6 +4,8 @@ import { ApiErrors, apiSuccess } from '@/lib/api/responses';
 import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { writeAudit } from '@/lib/audit';
 import { logger } from '@/lib/logger';
+import { dopoLaRisposta } from '@/lib/api/dopo-la-risposta';
+import { avvisaIndexNow, negozioDiProva, percorsoProdotto } from '@/lib/seo/indexnow';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { tabellaNonAncoraCreata } from '@/lib/digitalizzazione/tabella-mancante';
 import { messaggioDichiarazioniProtette, type CategoryRow } from '@/lib/products/aiPatch';
@@ -590,6 +592,11 @@ export const POST = withAdminAuthRateLimit(
     // «I clienti la vedono già» solo se il database mette il negozio in vetrina: un negozio in prova o in verifica
     // vende, ma il pubblico non lo vede (collaudo del 9/12 sera). Se non lo so, non lo prometto.
     const visibileAiClienti = pubblicato ? await negozioVisibile(admin, scheda.seller_id) : false;
+    // 11/12/2026 — La scheda è appena entrata in una vetrina pubblica: si annuncia a Bing (IndexNow) dopo la risposta.
+    if (visibileAiClienti === true && !negozioDiProva(scheda.seller_id)) {
+      const prodottoId = scheda.product_id;
+      dopoLaRisposta(async () => { await avvisaIndexNow([percorsoProdotto(prodottoId)]); }, 'avviso IndexNow della scheda pubblicata');
+    }
     const avvisato = await avvisaIlNegozio(
       admin,
       scheda,
