@@ -164,6 +164,7 @@ async function chiamaIlServer(
   token: string,
   body: unknown,
   attivi?: Set<AbortController>,
+  intestazioni?: Record<string, string>,
 ): Promise<{ res: Response; json: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const ctrl = new AbortController();
   attivi?.add(ctrl);
@@ -174,6 +175,7 @@ async function chiamaIlServer(
       headers: {
         'content-type': 'application/json',
         authorization: `Bearer ${token}`,
+        ...intestazioni,
       },
       body: JSON.stringify(body),
       signal: ctrl.signal,
@@ -239,7 +241,11 @@ export default function SupportProductAssistant() {
       insieme.clear();
     };
   }, []);
-  const chiama = (url: string, token: string, body: unknown) => chiamaIlServer(url, token, body, attivi.current);
+  const chiama = (url: string, token: string, body: unknown, intestazioni?: Record<string, string>) =>
+    chiamaIlServer(url, token, body, attivi.current, intestazioni);
+  // Una chiave di idempotenza per proposta (come SupportChatModal): la stessa bozza ritentata (doppio
+  // tocco, rete caduta) riusa la chiave; una proposta diversa, o una dopo una creazione riuscita, ne ha una nuova.
+  const creazione = useRef<{ chiave: string; firma: string } | null>(null);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -443,11 +449,26 @@ export default function SupportProductAssistant() {
       }
       // R36 — Allergeni e ingredienti letti dalle foto entrano nella bozza solo
       // se il negoziante li ha visti e confermati qui sotto.
-      const { res, json } = await chiama('/api/ai/catalog-create', session.access_token, {
-        imageUrls: nd.imageUrls,
-        draft: bozzaDaCreare(nd.draft, dichiarazioniConfermate),
-      });
+      const corpo = { imageUrls: nd.imageUrls, draft: bozzaDaCreare(nd.draft, dichiarazioniConfermate) };
+      const firma = JSON.stringify(corpo);
+      if (!creazione.current || creazione.current.firma !== firma) {
+        creazione.current = {
+          chiave:
+            typeof crypto !== 'undefined' && 'randomUUID' in crypto
+              ? crypto.randomUUID()
+              : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+          firma,
+        };
+      }
+      const chiave = creazione.current.chiave;
+      const { res, json } = await chiama(
+        '/api/ai/catalog-create',
+        session.access_token,
+        { ...corpo, idempotency_key: chiave },
+        { 'idempotency-key': chiave },
+      );
       if (!res.ok) throw new Error(apiErrorMessage(json, 'Errore'));
+      creazione.current = null;
 
       const product = json.product as ProductSnapshot;
       setFocused(product);

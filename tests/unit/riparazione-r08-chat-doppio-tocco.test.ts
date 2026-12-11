@@ -149,4 +149,49 @@ describe('R08-014 la chat prodotti non manda due volte con un doppio tocco', () 
     expect(testoVisibile(s.radice).split('Crea un nuovo prodotto da queste foto.').length - 1).toBe(1);
     s.smonta();
   });
+
+  it('R08-014 crea: manda la chiave di idempotenza, la stessa per la stessa proposta e un\'altra per una proposta diversa', async () => {
+    const viste: { chiave: string | null; nelCorpo: string | null; nome: string }[] = [];
+    let letture = 0;
+    globalThis.fetch = (async (input: unknown, init?: { headers?: Record<string, string>; body?: string }) => {
+      const url = String(input);
+      if (url.includes('/api/vision/extract-product')) {
+        letture++;
+        return { ok: true, status: 200, json: async () => ({ ...LETTURA, name: letture === 1 ? 'Focaccia' : 'Pizza' }) } as unknown as Response;
+      }
+      const corpo = JSON.parse(String(init?.body));
+      viste.push({ chiave: init?.headers?.['idempotency-key'] ?? null, nelCorpo: corpo.idempotency_key ?? null, nome: corpo.draft.name });
+      if (viste.length === 1) return { ok: false, status: 502, json: async () => ({ ok: false, error: { message: 'Riprova.' } }) } as unknown as Response;
+      return { ok: true, status: 200, json: async () => ({ ok: true, product: { ...PRODOTTO, id: 'n', status: 'draft', attributes: {} } }) } as unknown as Response;
+    }) as typeof fetch;
+    const s = accendi(Chat);
+    const input = s.radice.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, 'files', { value: [new File([new Uint8Array([1])], 'f.jpg', { type: 'image/jpeg' })], configurable: true });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    await aspettaChe(() => testoVisibile(s.radice).includes('Crea nuovo prodotto da queste foto'), 'la foto');
+    await act(async () => { clicca(pulsante(s.radice, 'Crea nuovo prodotto da queste foto')); });
+    await aspettaChe(() => testoVisibile(s.radice).includes('Crea bozza'), 'la bozza');
+    const bottoni = () => Array.from(s.radice.querySelectorAll('button')).filter((x) => testoVisibile(x).includes('Crea bozza')) as HTMLButtonElement[];
+    // Prima conferma: cade. Seconda della stessa bozza: stessa chiave.
+    await act(async () => { clicca(bottoni()[0]); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    await act(async () => { clicca(bottoni()[0]); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(viste).toHaveLength(2);
+    expect(viste[0].chiave, 'manca la chiave di idempotenza').toBeTruthy();
+    expect(viste[0].nelCorpo).toBe(viste[0].chiave);
+    expect(viste[1].chiave).toBe(viste[0].chiave);
+    // Una proposta diversa (altre foto, altra bozza): chiave diversa.
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    await aspettaChe(() => testoVisibile(s.radice).includes('Crea nuovo prodotto da queste foto'), 'la seconda foto');
+    await act(async () => { clicca(pulsante(s.radice, 'Crea nuovo prodotto da queste foto')); });
+    await aspettaChe(() => testoVisibile(s.radice).includes('Pizza'), 'la seconda bozza');
+    await act(async () => { clicca(bottoni()[bottoni().length - 1]); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(viste).toHaveLength(3);
+    expect(viste[2].nome).toBe('Pizza');
+    expect(viste[2].chiave).toBeTruthy();
+    expect(viste[2].chiave).not.toBe(viste[0].chiave);
+    s.smonta();
+  });
 });
