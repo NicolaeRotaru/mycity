@@ -74,6 +74,11 @@ export const COLONNE_148 = ['recovered_at'] as const;
  */
 export function colonnaNonTrovata(errore: ErroreDatabase, colonne?: readonly string[]): boolean {
   if (!errore) return false;
+  // 11/12/2026 — Con l'elenco delle colonne nuove, anche un 42703 (o il testo «column … does not exist») vale solo se
+  // la colonna che nomina è una di quelle: un trigger che cerca un'altra colonna non è «manca la colonna nuova». Se
+  // l'errore non nomina nessuna colonna, resta com'era: vale.
+  const nominata = errore.code === 'PGRST204' ? null : colonnaNominata(errore.message ?? '');
+  if (nominata && colonne && colonne.length > 0) return colonne.some((c) => c.toLowerCase() === nominata);
   if (eSchemaIndietro(errore)) return true;
   // 5/11/2026 — Con l'elenco delle colonne nuove, un PGRST204 vale solo se nomina una di quelle:
   // un nome scritto male in una scrittura non deve passare per «schema indietro».
@@ -84,6 +89,13 @@ export function colonnaNonTrovata(errore: ErroreDatabase, colonne?: readonly str
   }
   const testo = (errore.message ?? '').toLowerCase();
   return testo.includes('column') && (testo.includes('does not exist') || testo.includes('could not find'));
+}
+
+/** La colonna che il messaggio di Postgres nomina: `column "x" does not exist`, `column t.x does not exist`, `record "new" has no field "x"`. */
+function colonnaNominata(messaggio: string): string | null {
+  const m = /column\s+(?:"?\w+"?\.)?"?(\w+)"?(?:\s+of\s+relation\s+"?[\w.]+"?)?\s+does\s+not\s+exist/i.exec(messaggio)
+    ?? /record\s+"?\w+"?\s+has\s+no\s+field\s+"?(\w+)"?/i.exec(messaggio);
+  return m ? m[1].toLowerCase() : null;
 }
 
 export type EsitoRiprova = {
