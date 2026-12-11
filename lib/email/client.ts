@@ -112,6 +112,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
       logger.warn('[email] skipped: RESEND_API_KEY non configurata', { subject: input.subject });
     }
     const inCoda = await rimandaQuandoLaPostaTorna(input, 'RESEND_API_KEY non configurata');
+    if (inCoda === 'gia-spedita') return GIA_SPEDITA_DALLA_CODA;
     return { ok: false, skipped: true, reason: 'RESEND_API_KEY non configurata', ...(inCoda === undefined ? {} : { inCoda }) };
   }
 
@@ -136,6 +137,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
       subject: input.subject,
     });
     const inCoda = await rimandaQuandoLaPostaTorna(input, 'RESEND_FROM non configurata');
+    if (inCoda === 'gia-spedita') return GIA_SPEDITA_DALLA_CODA;
     return { ok: false, skipped: true, reason: 'RESEND_FROM non configurata', ...(inCoda === undefined ? {} : { inCoda }) };
   }
 
@@ -268,11 +270,16 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   // timeout no: il giro la rispedirebbe con una chiave nuova, e la stessa email arriverebbe due volte.
   // Chi legge l'esito (l'avviso agli amministratori) deve sapere se il messaggio è davvero in coda:
   // `inCoda` vale solo quando la riga in email_queue è stata scritta.
-  let inCoda = false;
+  let inCoda: boolean | 'gia-spedita' = false;
   if (input.rimandaA && tipo === 'transazionale' && !esitoIgnoto) inCoda = await rimettiInCoda(input, input.rimandaA, lastErr);
   else if (input.rimandaA && esitoIgnoto) logger.warn('[email] esito ignoto dopo il timeout: non si rimette in coda', { subject: input.subject });
+  // R04-008 — Con la stessa chiave la coda l'ha già spedito: è partito, non «in coda» e non «da avvisare a mano».
+  if (inCoda === 'gia-spedita') return GIA_SPEDITA_DALLA_CODA;
   return inCoda ? { ok: false, error: lastErr, inCoda: true } : { ok: false, error: lastErr };
 }
+
+/** L'esito di un messaggio che la coda ha già spedito con la stessa chiave: nessun avviso, niente da rimandare. */
+const GIA_SPEDITA_DALLA_CODA: SendEmailResult = { ok: true, id: 'gia-spedito-dalla-coda' };
 
 const TIMEOUT_INVIO = 'invio email oltre i 10 secondi';
 
@@ -291,7 +298,7 @@ const TIMEOUT_INVIO = 'invio email oltre i 10 secondi';
  * Risponde se la riga è entrata (vero o falso), o niente quando non c'era niente da mettere in coda:
  * l'esito `skipped` porta `inCoda` solo così, e un `false` dice che la scrittura è fallita.
  */
-async function rimandaQuandoLaPostaTorna(input: SendEmailInput, motivo: string): Promise<boolean | undefined> {
+async function rimandaQuandoLaPostaTorna(input: SendEmailInput, motivo: string): Promise<boolean | 'gia-spedita' | undefined> {
   if (!input.rimandaA || (input.tipo ?? 'transazionale') !== 'transazionale') return undefined;
   if (process.env.VERCEL_ENV !== 'production') return undefined;
   return rimettiInCoda(input, input.rimandaA, `posta spenta: ${motivo}`);
@@ -306,13 +313,19 @@ const POSTA_RIMANDATA = 'posta_rimandata';
  * le altre righe. Non lancia mai: chi spedisce è il webhook di Stripe o la creazione di un ordine.
  * Risponde se la riga è entrata davvero.
  */
-async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: string): Promise<boolean> {
+async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: string): Promise<boolean | 'gia-spedita'> {
   try {
     const { getAdminSupabase } = await import('@/lib/supabase/server');
     // 5/12/2026 — LO STESSO AVVISO ENTRA IN CODA UNA VOLTA. La riga porta la chiave di idempotenza
     // dell'invio; un secondo invio con la stessa chiave (la ripresa di un rimborso interrotto, con la
     // posta spenta) trova la riga di prima, ancora da spedire o già spedita, e non ne scrive un'altra.
-    if (input.idempotencyKey && (await giaInCoda(userId, input.idempotencyKey))) {
+    const prima = input.idempotencyKey ? await giaInCoda(userId, input.idempotencyKey) : null;
+    if (prima === 'spedita') {
+      // R04-008 — La riga di prima l'ha già spedita il giro send-emails: il messaggio è partito, non è «in coda».
+      logger.info('[email] messaggio con la stessa chiave già spedito dalla coda: non si rimette', { subject: input.subject });
+      return 'gia-spedita';
+    }
+    if (prima === 'da-spedire') {
       logger.info('[email] messaggio con la stessa chiave già in coda: non si rimette', { subject: input.subject });
       return true;
     }
@@ -345,28 +358,32 @@ async function rimettiInCoda(input: SendEmailInput, userId: string, motivo: stri
 }
 
 /**
- * C'è già in `email_queue` una riga rimandata con questa chiave, non annullata (da spedire o spedita)?
- * Se la lettura non riesce risponde no: meglio una riga in più (che il giro manda con una chiave per riga)
+ * C'è già in `email_queue` una riga rimandata con questa chiave, non annullata? `da-spedire` se aspetta il giro,
+ * `spedita` se il giro l'ha già mandata (`sent_at`), `null` se non c'è. R04-008: prima le due cose erano una sola,
+ * e chi leggeva l'esito diceva «è in coda» per un messaggio già partito.
+ * Se la lettura non riesce risponde `null`: meglio una riga in più (che il giro manda con una chiave per riga)
  * che un messaggio perso. Non lancia mai.
  */
-async function giaInCoda(userId: string, chiave: string): Promise<boolean> {
+async function giaInCoda(userId: string, chiave: string): Promise<'da-spedire' | 'spedita' | null> {
   try {
     const { getAdminSupabase } = await import('@/lib/supabase/server');
     const { data, error } = await getAdminSupabase()
       .from('email_queue')
-      .select('id')
+      .select('id, sent_at')
       .eq('user_id', userId)
       .eq('template', POSTA_RIMANDATA)
       .eq('metadata->>idempotencyKey', chiave)
       .is('cancelled_at', null)
       .limit(1);
     if (error) throw new Error(error.message);
-    return (data ?? []).length > 0;
+    const righe = (data ?? []) as Array<{ sent_at?: string | null }>;
+    if (righe.length === 0) return null;
+    return righe.some((r) => !r.sent_at) ? 'da-spedire' : 'spedita';
   } catch (err) {
     logger.warn('[email] coda non letta prima di rimettere il messaggio: si scrive la riga', {
       message: err instanceof Error ? err.message : String(err),
     });
-    return false;
+    return null;
   }
 }
 
