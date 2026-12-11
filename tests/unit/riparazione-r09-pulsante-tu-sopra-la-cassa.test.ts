@@ -29,7 +29,6 @@ import path from 'node:path';
 import type { ComponentType } from 'react';
 import { monta } from './aiuti/monta-componente';
 import { accendi } from './aiuti/schermo';
-import { fondoDiChiGalleggia, tutteLeCorsie } from '@/lib/ui/barra-in-fondo';
 
 const richiedi = createRequire(import.meta.url);
 const caricaConfig = richiedi('tailwindcss/loadConfig') as (p: string) => Record<string, unknown>;
@@ -38,8 +37,6 @@ const postcss = richiedi('postcss') as (plugins: unknown[]) => { process: (css: 
 
 const globali = globalThis as Record<string, unknown>;
 const GLOBALS = readFileSync('app/globals.css', 'utf8');
-/** Il cerchio è alto 56 pixel (w-14 h-14), come la cuffietta dell'assistenza. */
-const CERCHIO = 56;
 
 /**
  * Una misura CSS in pixel: px, rem, `calc` con + e *, `max`/`min`, `var(--x, ripiego)` e la barra
@@ -145,31 +142,27 @@ describe('R09-006 · il cerchio «Tu» non copre «Vai alla cassa» né «Aggiun
     }
   }, 60000);
 
-  it('quello del venditore sta sopra il posto dell’assistenza, e quindi anche sopra la barra', async () => {
+  it('quello del venditore sta sopra la barra che fa comprare, come quello dell’amministratore', async () => {
     const bottom = await fondoDelTu({ isAuthenticated: true, isSeller: true });
-    // La cuffietta dell'assistenza (components/SupportChatButton.tsx) si mette qui: oggi è spenta, ma
-    // rimetterla costa una riga, e il venditore è l'unico che ha tutti e due i cerchi.
-    const assistenza = fondoDiChiGalleggia(tutteLeCorsie(), '1.5rem');
+    const bottomAdmin = await fondoDelTu({ isAuthenticated: true, isAdmin: true });
+    // La cuffietta dell'assistenza non è più montata (app/layout.tsx): il venditore non le tiene più il posto.
     for (const { valori, gesto, nome } of situazioni()) {
       const tu = inPixel(bottom, valori, gesto);
-      const tettoAssistenza = inPixel(assistenza, valori, gesto) + CERCHIO;
-      expect(
-        tu,
-        `(${nome}) il «Tu» del venditore parte a ${tu}px, la cuffietta dell’assistenza arriva a ` +
-          `${tettoAssistenza}px: i due cerchi si coprono`,
-      ).toBeGreaterThanOrEqual(tettoAssistenza);
       expect(tu, `(${nome}) il «Tu» del venditore copre la barra che fa comprare`).toBeGreaterThanOrEqual(
         tettoDellaBarraCheFaComprare(valori, gesto),
+      );
+      expect(tu, `(${nome}) il «Tu» del venditore tiene ancora il posto della cuffietta che non c’è più`).toBe(
+        inPixel(bottomAdmin, valori, gesto),
       );
     }
   }, 60000);
 
-  it('sul telefono senza barre sotto, i cerchi restano dove erano (96 e 176 pixel)', async () => {
+  it('sul telefono senza barre sotto, il «Tu» sta a 96 pixel, anche per il venditore', async () => {
     const valori = {
       '--fondo-minimo': variabile('--fondo-minimo'),
       '--tabbar-altezza-vera': variabile('--tabbar-altezza-vera'),
     };
     expect(inPixel(await fondoDelTu({ isAuthenticated: true, isAdmin: true }), valori, 0)).toBe(96);
-    expect(inPixel(await fondoDelTu({ isAuthenticated: true, isSeller: true }), valori, 0)).toBe(176);
+    expect(inPixel(await fondoDelTu({ isAuthenticated: true, isSeller: true }), valori, 0)).toBe(96);
   }, 60000);
 });

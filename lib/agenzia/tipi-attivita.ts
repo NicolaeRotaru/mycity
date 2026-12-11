@@ -29,7 +29,7 @@ type Scheda = {
 };
 
 export const SCHEDE_ATTIVITA: Record<TipoAttivita, Scheda> = {
-  negozio:    { etichetta: 'Negozio o bottega',       esempi: 'Alimentari, abbigliamento, fiori, casa…',    il: 'il negozio',      del: 'del negozio' },
+  negozio:    { etichetta: 'Negozio o bottega',       esempi: 'Alimentari, fiori, casa, regali…',          il: 'il negozio',      del: 'del negozio' },
   bar:        { etichetta: 'Bar o caffetteria',       esempi: 'Colazioni, aperitivi, pasticceria…',         il: 'il locale',       del: 'del locale' },
   ristorante: { etichetta: 'Ristorante o pizzeria',   esempi: 'Piatti da asporto, gastronomia, pizzeria…', il: 'il locale',       del: 'del locale' },
   artigiano:  { etichetta: 'Artigiano o laboratorio', esempi: 'Pasta fresca, ceramica, sartoria…',          il: 'il laboratorio',  del: 'del laboratorio' },
