@@ -255,7 +255,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     >
       <head>
         {SUPABASE_HOST && <link rel="preconnect" href={SUPABASE_HOST} crossOrigin="anonymous" />}
-        <link rel="preconnect" href="https://js.stripe.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://api.stripe.com" />
         <link rel="dns-prefetch" href="https://challenges.cloudflare.com" />
         {/* R10-001 — Qui e non nei metadata: nel <body> Chrome non li legge (vedi sopra). */}
