@@ -1,342 +1,255 @@
 {
-  "sessione": "R06",
-  "aggiornato": "2026-12-11 12:10",
-  "finita": true,
-  "testa": "f44f73f343b01e45c677d3aed89025135e5700b3",
-  "verifica": {
-    "comando": "npm run verify",
-    "esito": "verde",
-    "testa": "f44f73f343b01e45c677d3aed89025135e5700b3",
-    "nota": "Dopo i revert chiesti dalla regia (collaudo K04): typecheck 0, lint 0 errori (57 avvisi), vitest 2933 file e 18700 prove verdi. guardia-ramo verde."
+ "sessione": "R06",
+ "aggiornato": "2026-12-12 00:40",
+ "finita": true,
+ "testa": "5079a9c229ba71af879be304fc33d52c2088684e",
+ "verifica": {
+  "comando": "npm run verify",
+  "esito": "verde",
+  "testa": "5079a9c229ba71af879be304fc33d52c2088684e",
+  "nota": "typecheck, lint (0 errori, 57 avvisi già presenti) e vitest: 3050 file passati, 1 saltato; 19228 prove passate, 3 saltate. SHA preso con git rev-parse HEAD nello stesso comando."
+ },
+ "voci": [
+  {
+   "id": "R06-001",
+   "chiave": "architettura|una richiesta «da fare» non si può scartare dall'admin: se il giro dell'ad non la manda, resta ferma (aperto)",
+   "esito": "riparato",
+   "commit": "f609d6b1945073343ee356ddb33974ebde061758",
+   "file_toccati": [
+    "app/api/admin/richieste-negozi/route.ts",
+    "app/admin/richieste-negozi/page.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r06-scarta-richiesta-da-fare.test.ts",
+    "tests/unit/riparazione-r06-scarta-richiesta-da-fare-pagina.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r06-scarta-richiesta-da-fare.test.ts tests/unit/riparazione-r06-scarta-richiesta-da-fare-pagina.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base a982b3ea1b3d3ac1c5d3df10028dc30a61edca4a^ --file app/api/admin/richieste-negozi/route.ts,app/admin/richieste-negozi/page.tsx --prove tests/unit/riparazione-r06-scarta-richiesta-da-fare.test.ts,tests/unit/riparazione-r06-scarta-richiesta-da-fare-pagina.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Lo stato 'scartata' era già ammesso dal vincolo (migrazione 999zs): nessuna migrazione. Route dietro la guardia admin di sempre: «scarta» prende la richiesta anche da 'da_fare', cambia solo stato/decisa_il/decisa_da/nota_nicola e avvisa il negozio; GET ?da_fare=1 elenca le ferme. Pagina: sezione «Ancora da preparare per l'AD» con lo stesso «Scarta» in due tempi e le stesse classi. Prova: admin 200, negozio 403, chi non è entrato 401, nessun delete né rpc, «approva» e «rimanda» su 'da_fare' restano 409, «scarta» su 'approvata' 409. Commit della voce: a982b3e e f609d6b.",
+   "verificato_da": "collaudo lotto 1: prova rimessa a982b3e^ → 0; 'scartata' ammesso dal vincolo (999zs:53); guardia admin anche sul GET nuovo; 403 e 401 coperti; niente si cancella; corsa col giro dell'AD sicura. Buco trovato (rimanda su da_fare non controllato) chiuso nel giro di correzione (f609d6b), varianti a mano prese; prova rimessa rifatta dal capo squadra su 5079a9c → 0."
   },
-  "voci": [
-    {
-      "id": "R06-011",
-      "chiave": "architettura|i voti detti senza stelle né conteggio passano ancora il controllo comune delle frasi",
-      "esito": "non_fatto",
-      "nota": "rompe_altro al collaudo K04: cadevano frasi lecite come «In media 4/5 post a settimana su Instagram.», «Giovedì 2/10 un post sui social media per la castagnata.», «Albergo 3 stelle a due passi dal Duomo.», «Ristorante con 1 stella Michelin.», «Minestrina con le stelline per i bambini.»; e passavano ancora «Voto: 9 per la pizza.», «Nove clienti su dieci ci consigliano.». Tutti i commit della voce sono stati annullati (f44f73f, c929c02): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
-      "commit_annullati": [
-        "19de4aaa743ae896c8770eaeb1a01487ef4f5b02",
-        "dfdc072fbd60bfc57574a85e518f34eb1ad8ecb3"
-      ],
-      "verificato_da": "collaudo K04 (regia): rompe_altro"
-    },
-    {
-      "id": "R06-012",
-      "chiave": "architettura|un obiettivo del piano come «raccogliere 30 recensioni entro marzo» viene scartato dal controllo comune delle frasi",
-      "esito": "non_fatto",
-      "nota": "rompe_altro al collaudo K04: conteggi di Google che sulla base erano scartati passavano, come «Raccogliamo 87 recensioni su Google.», «Arriviamo a 120 recensioni su Google.», «Raccogliere 30 recensioni: siamo a 120 su Maps.». Tutti i commit della voce sono stati annullati (617e289, db8152b): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
-      "commit_annullati": [
-        "3b31d6ee7fdf8774d8b53a425cb68747ec4831cd",
-        "5b94ca590d3e8c94cea7c59da6271bc2bca0631c"
-      ],
-      "verificato_da": "collaudo K04 (regia): rompe_altro"
-    },
-    {
-      "id": "R06-005",
-      "chiave": "architettura|il nome del locale si toglie anche dentro altre parole prima del controllo dei nomi di persona",
-      "esito": "non_fatto",
-      "nota": "rompe_altro al collaudo K04: col locale di un nome solo cadevano frasi lecite come «Gino Srl è in centro dal 1998.», «Benvenuti da Gino Piacenza, in centro.», «Aurora Café è in centro, vicino alla piazza.». Tutti i commit della voce sono stati annullati (9ec6cd2, fdc2b9f, 7c52744): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
-      "commit_annullati": [
-        "d1bf64400e5a9434bccaab05838c2711a5b58e7c",
-        "b07a91a2cf8bd7b53be7e5c1b00200c08c379ff6",
-        "c5bbe108eb5bef16b9d425e4240b3d65fc533b17"
-      ],
-      "verificato_da": "collaudo K04 (regia): rompe_altro"
-    },
-    {
-      "id": "R06-009",
-      "chiave": "architettura|il nome del locale si toglie anche dentro altre parole nel piano dell'ad",
-      "esito": "non_fatto",
-      "nota": "rompe_altro al collaudo K04: come nell analisi, cadevano «Gino Srl è in centro dal 1998.» e «Aurora Café è in centro…»; nel controllo su gioco e tabacco cadevano «In vetrina i tabacchi di una volta.» e «TABACCHI in vetrina.». Tutti i commit della voce sono stati annullati (372ab68, 0886225, ba15393): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
-      "commit_annullati": [
-        "16db78764af5c4c49afbd96de58e14d3a650454f",
-        "d1f159042dfa292e87588b0a258334ea45962b45",
-        "15ff777d6f78ba59b0707f5c7251a82e5afafb84"
-      ],
-      "verificato_da": "collaudo K04 (regia): rompe_altro"
-    },
-    {
-      "id": "R06-014",
-      "chiave": "architettura|il nome del locale si toglie anche dentro altre parole nella bozza del sito dell'ad",
-      "esito": "non_fatto",
-      "nota": "rompe_altro al collaudo K04: nella bozza del sito cadevano «Gino Srl è in centro dal 1998.», «Benvenuti da Gino Piacenza, in centro.», «Aurora Café è in centro…». Tutti i commit della voce sono stati annullati (fc64e48, 16e7f71, a73d12d): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
-      "commit_annullati": [
-        "1735a29f11806fb4724c3bd1884875244881360a",
-        "56e889eec01eeddbb8ef4c392f09afd2f74c2d26",
-        "45bb0a9213547bc417fe3c45d2955c144f7c75aa"
-      ],
-      "verificato_da": "collaudo K04 (regia): rompe_altro"
-    },
-    {
-      "id": "R06-006",
-      "chiave": "architettura|una sola frase scartata fa cadere l'analisi, la bozza del sito o il piano interi",
-      "esito": "scelta_di_nicola",
-      "domanda": "Quando il controllo scarta una frase dell'AD (prezzo, contatto, voto di Google, nome di persona), togliamo solo quella frase e teniamo il resto, oppure continuiamo a scartare tutta l'analisi, la bozza del sito o il piano e a chiederli di nuovo? E se togliamo, dopo quante frasi tolte si scarta comunque tutto?",
-      "verificato_da": "collaudo A (sonnet): la scelta è giustificata, gli schemi hanno minimi (analisi-dell-ordine-ad.ts:153-155) e lo scarto intero è voluto (:220)"
-    },
-    {
-      "id": "R06-008",
-      "chiave": "architettura|il campo «canali e tono» scritto dall'ad non è confrontato col listino",
-      "esito": "non_fatto",
-      "nota": "rompe_altro al collaudo K04: cadevano frasi lecite come «Su Instagram raccontiamo la colazione di tutti i giorni.» e «Su Instagram raccontiamo storie vere di Piacenza.», e passavano ancora promesse fuori listino come «Ogni settimana, sulla scheda Google, offerte nuove.», «Aggiorniamo ogni settimana la scheda Google.», «Tutti i giorni, un post su Instagram.», «Ventiquattro post al mese.». Tutti i commit della voce sono stati annullati (9c08559, 6e1c652, 94d255c): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
-      "commit_annullati": [
-        "c07484a1ba786ab68c7c47142ebef9ce635791c4",
-        "c55f6cc17bd7329738da1008754a288095145a1e",
-        "7dc8c59e0ed6b86726eb860af01f857fdc30be03"
-      ],
-      "verificato_da": "collaudo K04 (regia): rompe_altro"
-    },
-    {
-      "id": "R06-010",
-      "chiave": "architettura|il piano dell'ad toglie in silenzio frasi lecite come «rispondiamo ai commenti su instagram ogni giorno» da «canali e tono»",
-      "esito": "non_fatto",
-      "nota": "non_regge al collaudo K04: frasi lecite come «Rispondiamo ai commenti dei post ogni giorno.» sparivano ancora, e promesse come «Ogni giorno commenti, foto e post su Instagram.» o «Tutti i giorni: messaggi, post e reel su Instagram.» passavano. I suoi due commit poggiavano su quello del confronto col listino di «canali e tono», che il collaudo fa annullare (il revert andava in conflitto): annullati anche loro (981f469, 37b8613). piano-completo-ad.ts torna come sulla base.",
-      "commit_annullati": [
-        "e2b8a9f262cfbf7821662f9ef2c1e2557f17e38a",
-        "ba995bbd385211ba15cb73b3eb99b7f10631f5e7"
-      ],
-      "verificato_da": "collaudo K04 (regia): non_regge"
-    },
-    {
-      "id": "R06-001",
-      "chiave": "architettura|la card di «da approvare» legge al massimo 5.000 prodotti per tutti i negozi in coda insieme, l'«approva» 5.000 per negozio, senza ordine: possono confrontare liste diverse (aperto)",
-      "esito": "riparato",
-      "commit": "3a935f4eeac8d00463ce0234f4946bb5476533dc",
-      "file_toccati": [
-        "app/api/admin/schede-dalle-foto/route.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-schede-stessa-lista.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-schede-stessa-lista.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3a935f4eeac8d00463ce0234f4946bb5476533dc^ --file app/api/admin/schede-dalle-foto/route.ts --prove tests/unit/riparazione-r06-schede-stessa-lista.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "La card e l'«Approva» chiamano la stessa funzione altriProdottiDelNegozio: un negozio alla volta, in ordine di id, con lo stesso tetto e il conteggio esatto. Se il negozio ha più prodotti di quanti ne arrivano (PostgREST ne dà al massimo 1000), il troncamento finisce nel registro con logger.warn. Mostrarlo anche nella card richiederebbe la pagina admin, che non è mia.",
-      "verificato_da": "collaudo B (opus): prova rilanciata; con un PostgREST finto: guasto su un negozio di due → GET 503; guasto in POST → 503 con la scheda di nuovo in attesa e la bozza intatta; coda vuota → nessuna lettura; letture uguali nei due punti; permessi e scrittura invariati"
-    },
-    {
-      "id": "R06-016",
-      "chiave": "architettura|il controllo «manca la colonna» per la scelta su mycity è riscritto a parte, e rifà una svista già corretta nel controllo comune",
-      "esito": "riparato",
-      "commit": "7a2375014baef538156253a9d3ce83144e3b4f52",
-      "file_toccati": [
-        "lib/agenzia/solo-mycity.ts",
-        "lib/db/migrazione-148.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-scelta-su-mycity.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-scelta-su-mycity.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 7a2375014baef538156253a9d3ce83144e3b4f52^ --file lib/db/migrazione-148.ts --prove tests/unit/riparazione-r06-scelta-su-mycity.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "colonnaSuMyCityMancante chiama il controllo comune colonnaNonTrovata(e, [\"su_mycity\"]) (721fb96). Dopo il collaudo (7a23750) colonnaNonTrovata, quando chi chiama dà l elenco e il 42703 o il testo nomina una colonna, vale solo se quella colonna è nell elenco; senza elenco o senza nome vale come prima. Vale anche per le altre rotte che passano un elenco (prodotti, segnalazioni, riassunto delle recensioni, contestazione vinta): per loro un 42703 su un altra colonna non fa più scattare il ripiego, e le loro prove restano verdi. In d14eae6 l etichetta della prova dice il caso e non il testo di Postgres: la macchina la leggeva come errore di struttura (uscita 3) mentre la prova cadeva sul comportamento; con l etichetta nuova la rimessa regge (uscita 0).",
-      "verificato_da": "collaudo B (opus): PARZIALE, il 42703 che nomina un altra colonna passa ancora per «manca la colonna» nel controllo comune (lib/db/migrazione-148.ts:77,86). Correzione non ricollaudata da un altro agente (tetto di 6 raggiunto): R06 ha rilanciato la prova, che contiene tutti i casi del collaudo, e la rimessa.",
-      "rimessa_prima": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 721fb96de712b9fcd5ba7d2e09f8a20a5499d841^ --file lib/agenzia/solo-mycity.ts --prove tests/unit/riparazione-r06-scelta-su-mycity.test.ts --json"
-      },
-      "commit_precedenti": [
-        "721fb96de712b9fcd5ba7d2e09f8a20a5499d841"
-      ],
-      "commit_dopo": [
-        "d14eae6556f6c7eb51dd4099fb19f04c5c26ab3a"
-      ]
-    },
-    {
-      "id": "R06-007",
-      "chiave": "architettura|un canale scritto troppo lungo dà l'errore sotto il campo del sito, non sotto il canale sbagliato",
-      "esito": "riparato",
-      "commit": "d270d29b25698f138190e606f3b3ba4697152030",
-      "file_toccati": [
-        "lib/agenzia/canali.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-canali-errore-al-suo-campo.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-canali-errore-al-suo-campo.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d270d29b25698f138190e606f3b3ba4697152030^ --file lib/agenzia/canali.ts --prove tests/unit/riparazione-r06-canali-errore-al-suo-campo.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Ogni errore di Zod va sotto il suo campo (issue.path[0]), con messaggi in italiano («Massimo 400 caratteri.», «Scrivi il canale come testo.»). «Richiesta non leggibile.» sotto il sito resta solo per quello che non è di un campo.",
-      "verificato_da": "collaudo B (opus): instagram, google_maps e website di 450 caratteri, un null e un campo ignoto vanno sotto il loro campo; le chiavi coincidono con quelle che CanaliDelNegozio.tsx:85-90 mostra; 11 file di prove vicine verdi"
-    },
-    {
-      "id": "R06-004",
-      "chiave": "architettura|la vetrina scrive un avviso nel log a ogni disegno quando un pezzo del sito è scartato",
-      "esito": "riparato",
-      "commit": "8ea17db337bb8cf2e1c4dec586afdf4f15996524",
-      "file_toccati": [
-        "components/store-sections/useStorePageData.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-vetrina-avviso-una-volta.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-vetrina-avviso-una-volta.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8ea17db337bb8cf2e1c4dec586afdf4f15996524^ --file components/store-sections/useStorePageData.ts --prove tests/unit/riparazione-r06-vetrina-avviso-una-volta.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Il sito salvato si legge una volta per oggetto, con una WeakMap che ha per chiave lo store_site di React Query; un sito nuovo si rilegge. La prova monta il hook vero con una spia sul logger: con tre disegni esce un avviso solo (sulla base erano tre).",
-      "verificato_da": "collaudo C (sonnet): prova verde; un sito nuovo si rilegge (chiave WeakMap = oggetto store_site), la memoria non cresce; le 12 prove che usano il hook verdi (47 test)"
-    },
-    {
-      "id": "R06-013",
-      "chiave": "architettura|la vecchia regola «almeno un servizio» per il modulo dell'agente è rimasta nel codice, ma non la usa più nessuno",
-      "esito": "riparato",
-      "commit": "329b4b75336ed9e3498269ded16b8173da6e4fa9",
-      "file_toccati": [
-        "lib/agenzia/servizi-scelti.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-servizi-senza-regola-morta.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-servizi-senza-regola-morta.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 329b4b75336ed9e3498269ded16b8173da6e4fa9^ --file lib/agenzia/servizi-scelti.ts --prove tests/unit/riparazione-r06-servizi-senza-regola-morta.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Tolto ServiziInArrivo, che un grep su tutto il deposito (prove comprese) trovava solo nella sua definizione; il commento di ServiziFacoltativi dice che è lo schema del modulo dell'agente. La prova controlla che nessuno schema esportato rifiuti la lista vuota.",
-      "verificato_da": "collaudo C (sonnet): grep su tutto il deposito (tsx, mjs, scripts, migrations): ServiziInArrivo non usato altrove; prove vicine verdi (40 test); tsc pulito sul file"
-    },
-    {
-      "id": "R06-002",
-      "chiave": "architettura|il portale dell'abbonamento dice ancora che il suo interruttore sospende anche le sponsorizzate",
-      "esito": "gia_riparato_prima",
-      "prova": "Il commento non è superato: sulla base l'interruttore ABBONAMENTO_NEGOZI_ACCESO spegne ancora anche le sponsorizzate (app/api/sponsored/checkout/route.ts:35 «if (!ABBONAMENTO_NEGOZI_ACCESO) return ApiErrors.unavailable(...)», e app/seller/promote/page.tsx:133). Gli interruttori separati sono usciti il 4/12, e la voce stessa dice «da allineare se si riporta la separazione». Il cambio del commento fatto in 997bd65 è stato tolto in 9e0a695: il file è uguale alla base.",
-      "verificato_da": "collaudo C (sonnet): nessun interruttore separato per le sponsorizzate (solo ABBONAMENTO_NEGOZI_ACCESO, lib/funzioni-al-lancio.ts:137); il commento era vero; diff col portale della base vuoto; 9e0a695 è un revert pulito"
-    },
-    {
-      "id": "R06-003",
-      "chiave": "architettura|il commento del guscio del negozio dice che lo scheletro del negozio è tolto, ma c'è",
-      "esito": "riparato",
-      "commit": "03396bb2eafffb68e1e8f1531f49a1dd1883e876",
-      "file_toccati": [
-        "app/store/[id]/layout.tsx"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-guscio-negozio-commento.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-guscio-negozio-commento.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 03396bb2eafffb68e1e8f1531f49a1dd1883e876^ --file app/store/[id]/layout.tsx --prove tests/unit/riparazione-r06-guscio-negozio-commento.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Solo il commento: ora dice che sopra il guscio ci sono le due attese, app/store/loading.tsx (lo scheletro del negozio) e app/loading.tsx, e che fanno partire la risposta con 200 prima che il guscio decida la 404. Chiude anche il doppione del registro «un commento dice che lo scheletro del negozio è tolto, ma il file c'è ancora» (layout.tsx:144).",
-      "verificato_da": "collaudo C (sonnet): app/store/loading.tsx (ScheletroNegozio) e app/loading.tsx esistono e stanno sopra il guscio; il commit cambia solo 3 righe di commento più la prova"
-    },
-    {
-      "id": "R06-015",
-      "chiave": "architettura|commenti superati che descrivono la vetrina come «abbonamento o segno»",
-      "esito": "riparato",
-      "commit": "ac5476204f06474321f5158a1ec9b90df821c5cf",
-      "file_toccati": [
-        "lib/agenzia/solo-mycity.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-vetrina-non-solo-abbonamento-o-segno.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-vetrina-non-solo-abbonamento-o-segno.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ac5476204f06474321f5158a1ec9b90df821c5cf^ --file lib/agenzia/solo-mycity.ts --prove tests/unit/riparazione-r06-vetrina-non-solo-abbonamento-o-segno.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Il commento in testa a solo-mycity.ts descrive la regola di oggi di negozio_in_vetrina (999zm): negozio approvato, non archiviato, non «solo i servizi», e poi su_mycity vero, oppure il segno, oppure un abbonamento ai servizi attivo o in ritardo. La parte su lib/modalita-demo.ts:10-11 la voce la lega all'arrivo della regola «MyCity è gratis» (999zq), che sulla base non c'è ancora: è in nuovi_difetti_visti.",
-      "verificato_da": "collaudo C (sonnet): 999zm è l ultima a ridefinire negozio_in_vetrina (999zn-999zt non la nominano); il commento descrive esattamente il suo corpo"
-    }
-  ],
-  "nuovi_difetti_visti": [
-    {
-      "titolo": "Voti detti a parole («otto clienti su dieci», «il 98% dei clienti è soddisfatto», «voto: 9 su 10», «cinque stelle per la cucina») passano ancora il controllo comune delle frasi",
-      "dimensione": "architettura",
-      "severita": "minore",
-      "file": "lib/agenzia/rapporto.ts:115-125",
-      "descrizione": "La voce sui voti senza Google elencava le forme in cifre; le stesse forme scritte a parole o senza la parola-spia passano fraseMostrabile."
-    },
-    {
-      "titolo": "Il controllo dei nomi di persona non riconosce nomi tutti maiuscoli o minuscoli né un nome dopo il tipo di locale",
-      "dimensione": "architettura",
-      "severita": "minore",
-      "file": "lib/agenzia/nomi-di-persona.ts",
-      "descrizione": "haUnNomeDiPersona non vede «MARIO BIANCHI», «mario bianchi» né «Pizzeria Mario Bianchi»: con locale «Mario» queste frasi passano in analisi, piano e sito."
-    },
-    {
-      "titolo": "La lista dei tipi di locale e l aiutante che toglie il nome del locale sono copiati uguali in tre file",
-      "dimensione": "architettura",
-      "severita": "minore",
-      "file": "lib/agenzia/analisi-dell-ordine-ad.ts:13",
-      "descrizione": "TIPI_DI_LOCALE e senzaNomeDelLocale sono identici in analisi-dell-ordine-ad.ts, piano-completo-ad.ts e sito-dell-ordine-ad.ts: le copie possono disallinearsi. Unirli richiede due commit (prima l aiutante da solo, poi gli usi) perché la prova rimessa non dia 3."
-    },
-    {
-      "titolo": "Il controllo comune dello schema indietro conta qualunque 42703, senza guardare quale colonna nomina",
-      "dimensione": "architettura",
-      "severita": "minore",
-      "file": "lib/db/migrazione-124.ts:136-146",
-      "descrizione": "eSchemaIndietro è vero per ogni 42703, e anche il ripiego sul testo di colonnaNonTrovata (lib/db/migrazione-148.ts:85-86) non guarda il nome: un 42703 su un altra colonna, nella lettura di leggiSceltaMyCity, passa ancora per «manca la colonna». Per il PGRST204 il nome si guarda già."
-    },
-    {
-      "titolo": "Il commento della modalità demo dice che il pubblico non vede il negozio finché non attiva un abbonamento, ma con la 999zm basta su_mycity",
-      "dimensione": "architettura",
-      "severita": "minore",
-      "file": "lib/modalita-demo.ts:10-11",
-      "descrizione": "Diff proposta: «il pubblico non li vede finché non attiva un abbonamento ai servizi» → «il pubblico non li vede finché non è su MyCity per scelta (su_mycity vero, 999zm) o non attiva un abbonamento ai servizi; con su_mycity falso non si vede nemmeno con l abbonamento». La voce dei commenti superati di solo-mycity lo lega anche alla regola «MyCity è gratis» (999zq), non ancora sulla base."
-    },
-    {
-      "titolo": "Nel piano dell AD «Chi vi cerca su Google ogni giorno trova orari giusti.» si toglie come promessa fuori listino",
-      "dimensione": "architettura",
-      "severita": "minore",
-      "file": "lib/agenzia/piano-completo-ad.ts:326",
-      "descrizione": "L eccezione per «cercare» vale solo per la parola verso, non per la frequenza subito dopo «Google»: una frase lecita sulla ricerca dei clienti viene tolta. C era già sulla base."
-    },
-    {
-      "titolo": "Col locale di un nome solo, una frase lecita col nome seguito da un tipo di locale fuori elenco viene scartata",
-      "dimensione": "architettura",
-      "severita": "minore",
-      "file": "lib/agenzia/analisi-dell-ordine-ad.ts:15",
-      "descrizione": "La lista dei tipi di locale che salva la frase è chiusa: col locale «Gino», «Gino Sushi apre alle sette.» e «Gino Centro …» sono scartate (anche in piano-completo-ad.ts:18 e sito-dell-ordine-ad.ts:14). È per eccesso di prudenza; allargarla senza regola riaprirebbe i nomi di persona."
-    }
-  ],
-  "domande_per_nicola": [
-    "R06-006: quando il controllo scarta una frase dell AD (prezzo, contatto, voto di Google, nome di persona), togliamo solo quella frase e teniamo il resto, oppure continuiamo a scartare tutta l analisi, la bozza del sito o il piano e a chiederli di nuovo? E se togliamo, dopo quante frasi tolte si scarta comunque tutto?"
-  ],
-  "conto": {
-    "agenti": 6,
-    "nota": "6 subagenti: lotto 1 (sonnet), lotto 2 (opus), collaudi A (sonnet), B (opus), C (sonnet), giro di correzione (opus). Dopo il tetto R06 ha fatto da sé due ritocchi senza agenti: l etichetta di una prova (R06-016, la rimessa la leggeva come errore di struttura) e i sei lookbehind vietati dalla guardia s02-controllo-07 (cinque commit). Le correzioni dopo i collaudi non sono state ricollaudate da un altro agente. Costo letto con get_session prima della consegna: 25,25 $ (oltre il 70% del tetto di 35 $ per il verify e i ritocchi finali). Dopo il collaudo K04 la regia ha fatto annullare con git revert, senza subagenti, tutti i commit di 005, 008, 009, 011, 012, 014, e anche quelli di 010, che poggiavano su un commit di 008. Costo finale letto con get_session: 26,92 $.",
-    "subagenti": 6
+  {
+   "id": "R06-002",
+   "chiave": "architettura|il sito fatto da noi vale come sito solo perché è scritto nell’ordine: nessuno controlla che sia davvero online",
+   "esito": "scelta_di_nicola",
+   "domanda": "Cosa vuol dire che il sito fatto da noi è «online» per le dodici voci: basta che la nostra pagina /sito lo mostri (pagine presenti, attività non archiviata), o serve un controllo periodico che il dominio risponda davvero?",
+   "nota": "Il primo tentativo (commit 2212003: contare il sito solo con ordine.sito.stato === 'pronto') è stato annullato dal commit 8034c72 dopo il collaudo: non cambiava niente, perché lib/agenzia/lavoro-dell-ordine.ts:36,115-129 dà già l'indirizzo solo con sito_stato 'pronto' (provato su 45 combinazioni), e 'pronto' vuol dire «lavoro dell'AD finito», non online (sito_stato in da_collegare|in_corso|pronto|errore, migrazione 999h:74). Esempio vero del difetto: sito_stato 'pronto' con pagine [] → le dodici voci dicono «Il sito che abbiamo fatto per te è online» mentre la pagina /sito/… non lo mostra. Le due strade, secondo la risposta: (A) «basta che la pagina lo mostri»: in lib/agenzia/lavoro-dell-ordine.ts (file non di R06) dare l'indirizzo solo con gli stessi controlli di lib/agenzia/sito-finito/leggi.ts:115 (pagine presenti) e :201 (attività non archiviata); nessuna migrazione. (B) «il dominio deve rispondere»: serve migrazione: ALTER TABLE public.ordini_sdg ADD COLUMN IF NOT EXISTS sito_raggiungibile_il timestamptz, ADD COLUMN IF NOT EXISTS sito_raggiungibile boolean; COMMENT ON COLUMN public.ordini_sdg.sito_raggiungibile IS 'Ultimo controllo periodico che il sito (dominio proprio o pagina /sito) risponda'; più un giro programmato che lo scrive e le dodici voci (components/seller/usa-dodici-voci.ts, lib/digitalizzazione/dodici-voci.ts) che lo leggono."
   },
-  "costo_usd": 26.92
+  {
+   "id": "R06-003",
+   "chiave": "architettura|due azioni scritte nel registro amministrativo mancano dal catalogo: il conto stripe da chiudere di un account cancellato non si può filtrare e sparisce dopo 200 righe",
+   "esito": "riparato",
+   "commit": "e97159530ecbe6c04065d98b3a72496d3131ccaa",
+   "file_toccati": [
+    "lib/audit-azioni.ts"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r06-azioni-registro-nel-catalogo.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r06-azioni-registro-nel-catalogo.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e97159530ecbe6c04065d98b3a72496d3131ccaa^ --file lib/audit-azioni.ts --prove tests/unit/riparazione-r06-azioni-registro-nel-catalogo.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Aggiunte al catalogo 'account.cancellazione.conto_stripe_da_chiudere' e 'segnalazione_esito_comunicato' con etichette coerenti; il filtro di app/admin/audit nasce dal catalogo e ora le offre. La prova legge le azioni dai tre file che le scrivono.",
+   "verificato_da": "collaudo lotto 1: prova rimessa e971595^ → 0; varianti refuso ed etichetta=codice prese; stringhe identiche a potature-ritenzione.ts:81 e comunica.ts:141; il filtro usa opzioniFiltroAudit (page.tsx:100)."
+  },
+  {
+   "id": "R06-004",
+   "chiave": "microcopy|il riassunto degli abbonamenti promette il primo mese a metà anche quando lo sconto non vale",
+   "esito": "riparato",
+   "commit": "340d46a88f4b1d7fa1caa650cd9577593be4d64e",
+   "file_toccati": [
+    "components/seller/AbbonamentiInBreve.tsx",
+    "tests/unit/riparazione-r07-abbonamento-condizioni.test.ts"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r06-abbonamenti-primo-mese.test.ts",
+    "tests/unit/riparazione-r07-abbonamento-condizioni.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r06-abbonamenti-primo-mese.test.ts tests/unit/riparazione-r07-abbonamento-condizioni.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ad0a1811c4f32a872c5aa2d193719009109800bd^ --file components/seller/AbbonamentiInBreve.tsx --prove tests/unit/riparazione-r06-abbonamenti-primo-mese.test.ts,tests/unit/riparazione-r07-abbonamento-condizioni.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Il riassunto usa condizioniAbbonamento(primoMeseScontato), la stessa funzione della conferma e dell'abbonamento unico, invece della frase fissa: «Il primo mese costa la metà» compare solo se lo sconto vale (fonte: primoMeseAncoraScontato, la stessa che decide il prezzo vero). Prezzi e logica dello sconto invariati. Prova comune riparazione-r07-abbonamento-condizioni adattata (firma prove_comuni): con sconto non valido pretendeva la frase col primo mese a metà, cioè il difetto; ora confronta con testi fissi (frase intera con lo sconto, frase con la sola disdetta senza) e pretende che senza sconto la promessa non ci sia. Commit della voce: ad0a181 e 340d46a.",
+   "verificato_da": "collaudo lotto 2 (subagente diverso, worktree propria): codice giusto, ma la prima adattazione della prova comune era tautologica (rimessa con la sola r07 → 1); corretta nel giro di correzione con testi fissi (340d46a), varianti a mano prese (componente della base, condizioniAbbonamento che perde la disdetta); prova rimessa rifatta dal capo squadra su 5079a9c con le due prove → 0, e con la sola r07 → 0 secondo il giro di correzione."
+  },
+  {
+   "id": "R06-005",
+   "chiave": "pagamenti-stripe|quando si apre una contestazione e lo storno del compenso del fattorino non riesce, nessuno lo sa",
+   "esito": "riparato",
+   "commit": "331a97a84c7adb8573f78f547ec951bc7a7af695",
+   "file_toccati": [
+    "lib/stripe/webhook/dispute.ts"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r06-contestazione-fattorino-avviso.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r06-contestazione-fattorino-avviso.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 331a97a84c7adb8573f78f547ec951bc7a7af695^ --file lib/stripe/webhook/dispute.ts --prove tests/unit/riparazione-r06-contestazione-fattorino-avviso.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Nel catch dello storno al fattorino il log porta anche disputeId e a fine giro parte un avviso agli amministratori «Storno al fattorino da controllare» (notifyAdmins) con l'ordine, il motivo e dove guardare su Stripe. Chiamata di storno, importi, tentativi e risposta del webhook invariati.",
+   "verificato_da": "collaudo lotto 1 (subagente diverso, worktree propria): prova rimessa 331a97a^ → 0; variante «avviso anche a storno riuscito» presa; diff solo log/elenco/notifyAdmins, soldi invariati; notifyAdmins senza opzioni non lancia sugli errori del database."
+  },
+  {
+   "id": "R06-006",
+   "chiave": "privacy-legale|la pulizia dei buoni regalo mai pagati si spegne in silenzio con qualunque tabella mancante",
+   "esito": "riparato",
+   "commit": "480cef623b2f47dccf26bc21533324e0547a4cc3",
+   "file_toccati": [
+    "lib/privacy/potature-ritenzione.ts"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r06-buoni-non-pagati-potatura.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r06-buoni-non-pagati-potatura.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9ccb83ec37ca82d6455c790c4bb3b8b898ac9275^ --file lib/privacy/potature-ritenzione.ts --prove tests/unit/riparazione-r06-buoni-non-pagati-potatura.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Il passo dei buoni in attesa si salta in silenzio solo se l'errore di relazione mancante (42P01/PGRST205) nomina proprio gift_card_in_attesa, con o senza schema; ogni altro errore (un'altra relazione mancante, un permesso negato sulla stessa tabella) lancia e finisce nell'esito della notte e nel log. Cosa si cancella e quando non cambia. Commit della voce: 9ccb83e e 480cef6.",
+   "verificato_da": "collaudo lotto 1: prova rimessa 9ccb83e^ → 0; varianti regex prese; due varianti non prese (solo il nome senza codice, solo il nome con lo schema) chiuse nel giro di correzione (480cef6) con i casi 42501 e senza schema; prova rimessa rifatta dal capo squadra su 5079a9c → 0."
+  },
+  {
+   "id": "R06-007",
+   "chiave": "qa-flussi|la prova della guardia resta verde con partially_refunded tolto dai pagamenti aperti, con lo stato vuoto letto come delivered e con ready, assigned o picked_up messi…",
+   "esito": "parziale",
+   "commit": "c59decbac583577b0bcbb90b3938728a9458ca88",
+   "file_toccati": [
+    "tests/unit/riparazione-r15-cancellazione-ordine-aperto.test.ts"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r15-cancellazione-ordine-aperto.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r15-cancellazione-ordine-aperto.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "copre_tutta_la_voce": false,
+   "cosa_resta": "manca la prova rimessa: la correzione è solo nella prova",
+   "nota": "Decisione della regia: parziale finché la deroga rimessa_a_mano non è firmata. Mutanti messi a mano in lib/account/cancellazione.ts, poi rimesso con git checkout -- lib/account/cancellazione.ts. Comando: npx vitest run --reporter=dot tests/unit/riparazione-r15-cancellazione-ordine-aperto.test.ts. M1 pagamenti aperti = ['PAID'] (tolto PARTIALLY_REFUNDED): prova vecchia uscita 0, nuova uscita 1. M2 delivery_status ?? 'DELIVERED': vecchia 0, nuova 1. M3 'READY' tra le consegne chiuse: vecchia 0, nuova 1. M4 'ASSIGNED': vecchia 0, nuova 1. M5 'PICKED_UP': vecchia 0, nuova 1. Prova nuova senza mutante: 0 (14 casi). Ogni caduta è sul comportamento (casa azzerata, account chiuso). La guardia è giusta: nessun difetto vero.",
+   "cosa_ho_fatto": "Prova comune rafforzata (firma prove_comuni): un it.each per ogni stato ancora aperto (null, assente, READY, ASSIGNED, PICKED_UP, PARTIALLY_REFUNDED), la cancellazione aspetta e la casa resta. Solo casi aggiunti, nessuno tolto o indebolito.",
+   "verificato_da": "collaudo lotto 1: diff della prova +20/−0, nessun caso tolto; 5 mutanti rimessi a mano: prova nuova rossa con ognuno, prova vecchia verde (8/8) con ognuno; senza mutanti 14/14 verde."
+  },
+  {
+   "id": "R06-008",
+   "chiave": "qa-flussi|il finto database di una prova non sa fare .is e annulla.ts lo usa: si vede solo da un log di errore",
+   "esito": "serve_file_altrui",
+   "serve_file_altrui": [
+    {
+     "file": "tests/unit/riparazione-onda2-r06-011-turno-annullo-carta.test.ts",
+     "modifica": "(1) importare afterEach da vitest e logger da '@/lib/logger'; (2) dopo gli import: const erroriNelLog = vi.spyOn(logger, 'error').mockImplementation(() => undefined); const motiviNelLog = () => erroriNelLog.mock.calls.map((c) => JSON.stringify(c[1] ?? {})); (3) in beforeEach: erroriNelLog.mockClear(); e un afterEach che pretende motiviNelLog().filter((m) => /is not a function/.test(m)) uguale a []; (4) nel finto locale della scrittura che cade (quinto caso), for (const k of ['eq', 'neq', 'is', 'select']) al posto di ['eq', 'neq', 'select']; (5) in fondo al quinto caso: const nonTornato = erroriNelLog.mock.calls.find((c) => /non è tornato com era/.test(String(c[0]))); expect(nonTornato?.[1]).toMatchObject({ orderId: 'pane', motivo: 'connessione persa' }). Il diff esatto è quello del commit 811c0960b7ab69257b37abb481c1629834a72ff5 del ramo (annullato dal commit 57730f4 perché il file non è nel perimetro di R06): git show 811c0960b7ab69257b37abb481c1629834a72ff5 -- <il file>."
+    }
+   ],
+   "nota": "Decisione della regia (23:13): revert e serve_file_altrui, la riprende la regia all'unione se il file resta libero. guardia-ramo era rossa: la prova non importa e non nomina nessuno dei file di R06. Il difetto: annulla.ts:199 chiama .is('stock_restored_at', null); il finto locale del quinto caso non lo sa fare, il TypeError viene preso come motivo e la prova passa per la strada sbagliata (si vede solo dalla riga di log «…is is not a function»). L'aiutante condiviso carrello-finto.ts sa già fare .is. Mutanti (comando: npx vitest run --reporter=dot tests/unit/riparazione-onda2-r06-011-turno-annullo-carta.test.ts): prova vecchia sulla base → uscita 0, verde con la riga di log; prova nuova col mutante «'is' tolto dal finto» → uscita 1, rossa sul quinto caso e sul controllo in afterEach; prova nuova senza mutante → 0 (6 casi). Confermato dal collaudo del lotto 1. Nessun difetto vero in annulla.ts."
+  },
+  {
+   "id": "R06-009",
+   "chiave": "stati-ui|nell'elenco notifiche, i gruppi spenti si tolgono dopo aver scaricato le prime 50, e le pagine possono restare quasi vuote",
+   "esito": "riparato",
+   "commit": "5079a9c229ba71af879be304fc33d52c2088684e",
+   "file_toccati": [
+    "app/notifications/page.tsx",
+    "tests/unit/il-centro-notifiche-dell-admin-non-porta-nel-negozio.test.tsx",
+    "tests/unit/riparazione-r01-notifiche-di-chi-guarda.test.tsx",
+    "tests/unit/riparazione-r01-notifiche-segna-tutte.test.tsx",
+    "tests/unit/riparazione-r10-notifiche-carica-altre.test.ts",
+    "tests/unit/riparazione-r14-notifiche-promozioni-spente.test.tsx",
+    "tests/unit/riparazione-r22-campanello-oltre-le-cinquanta.test.ts"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r06-notifiche-gruppi-spenti-nella-domanda.test.tsx"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r06-notifiche-gruppi-spenti-nella-domanda.test.tsx",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base fb2890b0c8bd663379e6d91c5cbd55dbb59cb3a4^ --file app/notifications/page.tsx --prove tests/unit/riparazione-r06-notifiche-gruppi-spenti-nella-domanda.test.tsx --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "La domanda alle notifiche porta il filtro sulle categorie spente prima di order e limit, come il campanello, e parte solo con le preferenze già lette (prima domanda già giusta, una lettura sola); se le preferenze cambiano dopo, l'elenco si rilegge. Il filtro lato cliente resta come rete; il commento sul conto «ce ne sono altre» ora dice il vero. Prove comuni adattate (firma prove_comuni): nei finti database di 6 prove che montano la pagina ho solo aggiunto il metodo or, identità; nessuna asserzione toccata. Commit della voce: fb2890b e 5079a9c.",
+   "verificato_da": "collaudo lotto 2: prova rimessa fb2890b^ → 0; varianti prese; le 6 prove comuni non più deboli (solo il finto); sintassi PostgREST giusta. Note del collaudo (commento falso, prima lettura con le categorie di serie) chiuse nel giro di correzione (5079a9c), variante della pagina vecchia presa; 18 prove che montano la pagina verdi; prova rimessa rifatta dal capo squadra su 5079a9c → 0."
+  },
+  {
+   "id": "R06-010",
+   "chiave": "stati-ui|se la sessione manca, la pagina notifiche manda all'accesso senza ricordare da dove si veniva",
+   "esito": "riparato",
+   "commit": "5cf3a9240e954719fc12fdb939a326ed46afede6",
+   "file_toccati": [
+    "app/notifications/page.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r06-notifiche-senza-sessione-ritorno.test.tsx"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r06-notifiche-senza-sessione-ritorno.test.tsx",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 5cf3a9240e954719fc12fdb939a326ed46afede6^ --file app/notifications/page.tsx --prove tests/unit/riparazione-r06-notifiche-senza-sessione-ritorno.test.tsx --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Senza sessione la pagina manda a /sign-in?returnTo=/notifications, la convenzione returnTo che usano le altre pagine e che app/sign-in/page.tsx legge.",
+   "verificato_da": "collaudo lotto 2: prova rimessa 5cf3a92^ → 0; varianti redirect= e returnTo=/ prese; app/sign-in/page.tsx:133 legge returnTo con safeInternalPath; stessa forma di app/orders e app/messages. Prova rimessa rifatta dal capo squadra su 5079a9c (dopo il giro di correzione sullo stesso file) → 0."
+  }
+ ],
+ "nuovi_difetti_visti": [
+  {
+   "titolo": "Nella pagina unica «Da approvare» le richieste da fare si contano ma non si scartano",
+   "dimensione": "architettura",
+   "severita": "minore",
+   "file": "components/admin/RichiesteDeiNegozi.tsx:251",
+   "descrizione": "Lo scarto delle richieste ferme in «da_fare» è nella pagina /admin/richieste-negozi; il componente condiviso usato da /admin/da-approvare non lo offre. Andrebbe spostata la sezione nel componente (file non di R06)."
+  },
+  {
+   "titolo": "Gli insert scritti a mano nel registro amministrativo non sono tipizzati come azione del catalogo",
+   "dimensione": "architettura",
+   "severita": "minore",
+   "file": "lib/account/cancellazione.ts:1231-1237 · app/api/segnalazioni/esito/comunica.ts:141,178",
+   "descrizione": "Un cast «as unknown as» e due stringhe libere: un'azione nuova può di nuovo mancare dal catalogo senza che il compilatore lo dica."
+  },
+  {
+   "titolo": "Una terza azione scritta a mano nel registro amministrativo manca dal catalogo: il flusso del nuovo cliente partito",
+   "dimensione": "architettura",
+   "severita": "minore",
+   "file": "lib/agenzia/nuovo-cliente-una-volta.ts:20,39",
+   "descrizione": "'flusso_16_nuovo_cliente_partito' compare nella pagina Audit log col codice grezzo e il filtro non la offre. Fuori dal testo della voce sul catalogo: da valutare come voce nuova."
+  }
+ ],
+ "domande_per_nicola": [
+  "R06-002: cosa vuol dire che il sito fatto da noi è «online» per le dodici voci? Basta che la nostra pagina /sito lo mostri (pagine presenti, attività non archiviata), oppure serve un controllo periodico che il dominio risponda davvero (colonna nuova e giro programmato)?",
+  "R06-007: la correzione è solo nella prova, quindi prova-rimessa non può morderla; i 5 mutanti scritti a mano sono nella nota. Si firma «rimessa_a_mano» per quest'onda, così la voce si chiude?"
+ ],
+ "conto": {
+  "agenti": 5,
+  "nota": "2 lotti di riparazione (il grande sul modello grande, il piccolo su sonnet), 2 collaudi in worktree separate, 1 giro di correzione; tetto 6. Costo della sessione da get_session usage.cost_usd: 21,06 $ a referto finito."
+ }
 }
