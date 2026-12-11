@@ -180,9 +180,10 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
   if (fase === 'fatto') {
     const nomeFascia = fascia ? FASCE[fascia].nome : '';
     return (
-      <section className={c('riquadro fatto')} role="status" aria-live="polite">
-        {/* Collaudo del 2/12: con «No, solo i servizi» il titolo non dice «è su MyCity». */}
-        <h2>{mycity === false ? (gia ? `${nome} era già aggiunta: solo i servizi` : `${nome} è aggiunta, solo coi servizi`) : gia ? `${nome} era già su MyCity` : `${nome} è su MyCity`}</h2>
+      <section className={`${c('riquadro fatto')} gap-f2`} role="status" aria-live="polite">
+        {/* Collaudo del 2/12: con «No, solo i servizi» il titolo non dice «è su MyCity». Il titolo non declina il
+            nome al femminile (un bar, un forno, un caffè): la parola che si accorda è «attività», sempre uguale. */}
+        <h2>{mycity === false ? (gia ? `${nome}: attività già aggiunta, solo i servizi` : `${nome}: attività aggiunta, solo coi servizi`) : gia ? `${nome} era già su MyCity` : `${nome} è su MyCity`}</h2>
         {gratis
           ? segnato
             ? <p>Entra gratis, senza servizi. Sul marketplace la sua vetrina si vede dopo l’approvazione di Nicola, anche senza abbonamento, e vende col {PERCENTO_SUL_VENDUTO}.</p>

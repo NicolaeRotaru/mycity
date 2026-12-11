@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { giorniDiChiusura, orariImpostati, type StoreHours, type HoursInterval } from '@/lib/store-hours';
 import { giornoPiacenza } from '@/lib/tempo-piacenza';
@@ -60,19 +60,37 @@ export default function StoreHoursEditor({ value, onChange }: Props) {
   // serve a tornarci quando il negoziante annulla con la X tutte le fasce che ha aggiunto.
   const senzaOrari = useRef<StoreHours | null>(null);
   const [nuovaChiusura, setNuovaChiusura] = useState('');
-  const oggi = giornoPiacenza();
+  // R09-004 — Il giorno corrente è uno stato che si rilegge da solo (ogni minuto e al ritorno sulla
+  // scheda): una pagina lasciata aperta oltre la mezzanotte non tiene etichetta, `min` e bottoni sul
+  // giorno di ieri.
+  const [oggi, setOggi] = useState(giornoPiacenza);
+  useEffect(() => {
+    const aggiorna = () => setOggi(giornoPiacenza());
+    const ogniMinuto = setInterval(aggiorna, 60_000);
+    const alRitorno = () => { if (document.visibilityState !== 'hidden') aggiorna(); };
+    document.addEventListener('visibilitychange', alRitorno);
+    window.addEventListener('focus', aggiorna);
+    return () => {
+      clearInterval(ogniMinuto);
+      document.removeEventListener('visibilitychange', alRitorno);
+      window.removeEventListener('focus', aggiorna);
+    };
+  }, []);
   const chiusure = giorniDiChiusura(value);
   const prossimeChiusure = chiusure.filter((g) => g >= oggi);
   /** Il valore con queste chiusure (solo da oggi in poi); senza chiusure la chiave non si scrive. */
   const conChiusure = (base: StoreHours, giorni: string[]): StoreHours => {
     const { chiusure: _vecchie, ...resto } = base as OrariConChiusure;
-    const future = [...new Set(giorni.filter((g) => g >= oggi))].sort();
+    // R09-004 — «Da oggi» è il giorno del clic, non quello in cui la pagina è stata disegnata (una
+    // pagina lasciata aperta a mezzanotte avrebbe tenuto o buttato i giorni di ieri).
+    const adesso = giornoPiacenza();
+    const future = [...new Set(giorni.filter((g) => g >= adesso))].sort();
     return (future.length > 0 ? { ...resto, chiusure: future } : resto) as StoreHours;
   };
   const aggiungiChiusura = () => {
     // L'input dà «AAAA-MM-GG»: giorniDiChiusura lo rilegge e scarta un testo che non è una data vera.
     const giorno = giorniDiChiusura({ chiusure: [nuovaChiusura] })[0];
-    if (!giorno || giorno < oggi) return;
+    if (!giorno || giorno < giornoPiacenza()) return;
     onChange(conChiusure(value, [...chiusure, giorno]));
     setNuovaChiusura('');
   };
@@ -81,13 +99,15 @@ export default function StoreHoursEditor({ value, onChange }: Props) {
   };
   // R08-012 — Le due scorciatoie della prima ondata (vedi `giorniDiFila`).
   const finitoOggi = chiusure.includes(oggi);
-  const finitoPerOggi = () => onChange(conChiusure(value, [...chiusure, oggi]));
+  const finitoPerOggi = () => onChange(conChiusure(value, [...chiusure, giornoPiacenza()]));
   const giornoScelto = giorniDiChiusura({ chiusure: [nuovaChiusura] })[0];
   const fila = giornoScelto && giornoScelto >= oggi ? giorniDiFila(oggi, giornoScelto) : [];
   const filaTroppoLunga = !!giornoScelto && giornoScelto >= oggi && fila.length === 0;
   const chiusoFinoAl = () => {
-    if (fila.length === 0) return;
-    onChange(conChiusure(value, [...chiusure, ...fila]));
+    // Il giorno di partenza è quello del clic (R09-004), non quello del disegno.
+    const daOggi = giornoScelto ? giorniDiFila(giornoPiacenza(), giornoScelto) : [];
+    if (daOggi.length === 0) return;
+    onChange(conChiusure(value, [...chiusure, ...daOggi]));
     setNuovaChiusura('');
   };
   // 31/10/2026 — Si scrive sempre la settimana intera: un giorno mai toccato diventa «chiuso» (lista

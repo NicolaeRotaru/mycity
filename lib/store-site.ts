@@ -403,6 +403,13 @@ export function leggiSito(raw: unknown): { site: StoreSite; scartate: ParteScart
       return;
     }
     const dove = `pagina «${guscio.data.title}»`;
+    // R09-015 — La home valida non la taglia mai il limite: se le pagine sono già al massimo, si toglie
+    // l'ultima pagina letta (che non è la home, perché la home non c'è ancora) e la home prende il suo posto.
+    if (guscio.data.slug === '' && !slugs.has('') && pages.length >= MAX_PAGES) {
+      const fuori = pages.pop() as SitePage;
+      slugs.delete(fuori.slug);
+      scartate.push({ dove: `pagina «${fuori.title}»`, motivo: `oltre il massimo di ${MAX_PAGES} pagine: tolta per tenere la home` });
+    }
     if (slugs.has(guscio.data.slug) || pages.length >= MAX_PAGES) {
       scartate.push({ dove, motivo: pages.length >= MAX_PAGES ? `oltre il massimo di ${MAX_PAGES} pagine` : 'indirizzo doppio' });
       return;
@@ -417,6 +424,24 @@ export function leggiSito(raw: unknown): { site: StoreSite; scartate: ParteScart
     slugs.add(guscio.data.slug);
     pages.push({ ...guscio.data, sections });
   });
+
+  // Se la home salvata è stata scartata, non la sostituisce la prima pagina personalizzata (homePage
+  // ripiega sulla prima pagina): si rimette la home di partenza e si dice che l'originale è stata tolta.
+  const avevaLaHome = (Array.isArray(grezzo.pages) ? grezzo.pages : []).some(
+    (p: unknown) => !!p && typeof p === 'object' && (p as { slug?: unknown }).slug === '',
+  );
+  if (avevaLaHome && pages.length > 0 && !pages.some((p) => p.slug === '')) {
+    const home = defaultSite().pages[0];
+    const ids = new Set(pages.map((p) => p.id));
+    let n = 1;
+    while (ids.has(home.id)) home.id = `home-${n++}`;
+    if (pages.length >= MAX_PAGES) {
+      const fuori = pages.pop() as SitePage;
+      scartate.push({ dove: `pagina «${fuori.title}»`, motivo: `oltre il massimo di ${MAX_PAGES} pagine, dopo aver rimesso la home` });
+    }
+    pages.unshift(home);
+    scartate.push({ dove: 'home', motivo: 'la home salvata non era valida: al suo posto la home di partenza' });
+  }
 
   let menu: StoreSite['menu'] = { enabled: false, links: [] };
   const menuLetto = menuLettoSchema.safeParse(grezzo.menu);

@@ -1,0 +1,405 @@
+{
+ "sessione": "R09",
+ "aggiornato": "2026-12-11 11:00",
+ "finita": true,
+ "testa": "eaa48f166985ab6174b3fd98c40b8e8a658cc360",
+ "verifica": {
+  "comando": "npm run verify",
+  "esito": "verde",
+  "testa": "eaa48f166985ab6174b3fd98c40b8e8a658cc360",
+  "nota": "typecheck ok, lint 0 errori (57 avvisi), 2937 file di prova passati, 18720 prove; SHA preso con git rev-parse HEAD nello stesso comando"
+ },
+ "voci": [
+  {
+   "id": "R09-001",
+   "chiave": "dati-analytics|da «prodotti da inserire», «salva come bozza» dice «prodotto inserito nella vetrina» e lo conta fra gli inseriti",
+   "esito": "riparato",
+   "commit": "0e4c57b33d4f1b5e981563513fd61a27b09e0066",
+   "file_toccati": [
+    "app/admin/products/new/page.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r09-bozza-non-inserita.test.tsx"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-bozza-non-inserita.test.tsx",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 0e4c57b33d4f1b5e981563513fd61a27b09e0066^ --file app/admin/products/new/page.tsx --prove tests/unit/riparazione-r09-bozza-non-inserita.test.tsx --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "La pagina riceve l'intento dal modulo: per «Salva come bozza» il toast dice «Bozza salvata, non ancora in vetrina» e la bozza non entra in «Inseriti adesso»; «Pubblica» resta com'era.",
+   "verificato_da": "collaudo v1 (sonnet): prova rilanciata, rossa togliendo il file corretto; controllato che il modulo passi l'intento bozza/pubblica in tutte e due le vie (ProductForm.tsx:1237, :1674, :1126; page.tsx:238)"
+  },
+  {
+   "id": "R09-013",
+   "chiave": "stati-ui|la frase rossa «per salvare aggiungi gli allergeni» resta a video anche dopo averli scritti, o dopo aver scelto «esaurito», che invece si salva",
+   "esito": "riparato",
+   "commit": "95a64491f584c3fee85532b04f452df79bef97f1",
+   "file_toccati": [
+    "components/seller/ProductForm.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r09-frase-per-salvare-sparisce.test.tsx"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-frase-per-salvare-sparisce.test.tsx",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 95a64491f584c3fee85532b04f452df79bef97f1^ --file components/seller/ProductForm.tsx --prove tests/unit/riparazione-r09-frase-per-salvare-sparisce.test.tsx --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Un effetto toglie la frase «per salvare» quando cambiano gli attributi, la categoria o lo stato; il salvataggio dopo la rimette se serve ancora.",
+   "verificato_da": "collaudo v1 (sonnet): prova rilanciata, rossa togliendo la correzione (2 su 2); setPerSalvare è impostata solo dopo un rifiuto, quindi l'effetto non la cancella subito"
+  },
+  {
+   "id": "R09-012",
+   "chiave": "stati-ui|cercando il prodotto dal codice a barre, se la rete cade il negoziante non vede nessun avviso",
+   "esito": "riparato",
+   "commit": "ac7aac44fda0b774efb0dce1f9e60d46de36b8d5",
+   "file_toccati": [
+    "components/seller/ProductForm.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r09-codice-a-barre-senza-rete.test.tsx"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-codice-a-barre-senza-rete.test.tsx",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ac7aac44fda0b774efb0dce1f9e60d46de36b8d5^ --file components/seller/ProductForm.tsx --prove tests/unit/riparazione-r09-codice-a-barre-senza-rete.test.tsx --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Nel catch della ricerca per codice EAN il caricamento si chiude con un toast d'errore («Il codice EAN è salvato, ma la ricerca online non è riuscita. Compila a mano.») invece di sparire in silenzio.",
+   "verificato_da": "collaudo v1 (sonnet): prova rilanciata, rossa togliendo la correzione; risposta 500 controllata leggendo il codice (if (!res.ok) e res.json() che lancia finiscono nell'avviso)"
+  },
+  {
+   "id": "R09-003",
+   "chiave": "frontend-ux|il titolo della pagina dice «profilo negozio» mentre la voce del menu in verifica dice «dati del negozio»",
+   "esito": "riparato",
+   "commit": "126f824bbd6316da9a3058e6d32dba95641c6059",
+   "file_toccati": [
+    "app/seller/profile/page.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r09-titolo-dati-del-negozio.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-titolo-dati-del-negozio.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 126f824bbd6316da9a3058e6d32dba95641c6059^ --file app/seller/profile/page.tsx --prove tests/unit/riparazione-r09-titolo-dati-del-negozio.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Il titolo della pagina diventa «Dati del negozio», come la voce del menu in verifica e i link del pannello; nello stesso titolo text-2xl diventa text-aurea-1 (armonia). SellerShell non toccato.",
+   "verificato_da": "collaudo v1 (sonnet): prova rilanciata, rossa togliendo la correzione; il titolo e il menu in verifica coincidono. La tessera della dashboard e il menu approvato, fuori dalla voce, sono fra i difetti nuovi"
+  },
+  {
+   "id": "R09-004",
+   "chiave": "frontend-ux|«finito per oggi» e «chiuso fino al» usano il giorno in cui la pagina è stata disegnata",
+   "esito": "riparato",
+   "commit": "5400295f13b566096de8f16fa3bb5e9dd531e79e",
+   "commit_tutti": [
+    "f0392621f5b230515ed55eac224f77305e689d4a",
+    "5400295f13b566096de8f16fa3bb5e9dd531e79e"
+   ],
+   "file_toccati": [
+    "components/seller/StoreHoursEditor.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r09-orari-giorno-del-clic.test.tsx"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-orari-giorno-del-clic.test.tsx",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f039262^ --file components/seller/StoreHoursEditor.tsx --prove tests/unit/riparazione-r09-orari-giorno-del-clic.test.tsx --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "«Finito per oggi» e «Chiuso da oggi fino a…» leggono giornoPiacenza() al clic. In più il giorno corrente è uno stato che si aggiorna (ogni 60 s, al ritorno sulla scheda e al focus), così l'etichetta, le file, il minimo del campo e il disabled dei due bottoni seguono il giorno vero anche oltre la mezzanotte. La prova usa un orologio finto: disegno l'11/12 alle 23:59, poi avanzo oltre la mezzanotte.",
+   "verificato_da": "collaudo v1 (sonnet), due giri: il primo ha trovato i residui sul giorno del disegno, corretti in 5400295; il secondo ha rilanciato la prova (4/4), che è rossa togliendo 5400295 (2 su 4), più 25 file che nominano StoreHoursEditor (146 prove verdi); listener puliti all'unmount (letto)"
+  },
+  {
+   "id": "R09-011",
+   "chiave": "stati-ui|la pagina aiuto del fattorino promette il whatsapp rider dalle 7 alle 23 tutti i giorni, un presidio che nessuna fonte registra",
+   "esito": "riparato",
+   "commit": "f3287f6651fb571f116243f50e1c9b92dd753f57",
+   "commit_tutti": [
+    "ffbcd2b119d4ce052b1d9c4815a8ebba93e5ebbb",
+    "f3287f6651fb571f116243f50e1c9b92dd753f57"
+   ],
+   "file_toccati": [
+    "app/rider/help/page.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r09-aiuto-rider-senza-orari-inventati.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-aiuto-rider-senza-orari-inventati.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ffbcd2b^ --file app/rider/help/page.tsx --prove tests/unit/riparazione-r09-aiuto-rider-senza-orari-inventati.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Tolto l'orario «Lun-Dom 7-23» del WhatsApp rider, che nessuna fonte registra. La riga ora dice quello che fa il tasto: etichetta «Scrivici su WhatsApp», frase «Apre una chat WhatsApp con MyCity» (il link è linkWhatsApp di NEXT_PUBLIC_WHATSAPP_NUMBER). La prova è rossa se tornano un orario, un gruppo o una linea dedicata ai rider.",
+   "verificato_da": "collaudo v1 (sonnet), tre giri; il collaudo finale K01 ha trovato la promessa del «gruppo», corretta in f3287f6. Ultimo giro: prova verde 4/4, rossa togliendo f3287f6 (2 su 4) e alla base ffbcd2b^ (3 su 4); rimesse a mano un orario «dalle 7 alle 23», «Gruppo rider» nell'etichetta e «Scrivi al gruppo dei rider» nella frase, e la prova cade ogni volta; il link è linkWhatsApp del numero di MyCity (page.tsx:100, :167)"
+  },
+  {
+   "id": "R09-010",
+   "chiave": "qa-flussi|la prova del doppio clic sulle storie diventa rossa quando la macchina è carica, perché aspetta trenta millesimi di secondo invece di aspettare la pagina",
+   "esito": "serve_file_altrui",
+   "serve_file_altrui": [
+    {
+     "file": "tests/unit/riparazione-r16-storie-doppio-clic.test.tsx",
+     "modifica": "Importare waitFor da @testing-library/dom e sostituire l'helper aspetta(ms) con fino = (cond) => act(async () => { await waitFor(cond, { timeout: 5000 }) }). Dopo il render, al posto dei 30 ms: await screen.findByRole('button', { name: /Nuova storia/ }). Al posto dei 50 ms, nelle tre prove, aspettare stato.toastOk chiamato 1 volta (la terza prova aspetta prima toastErr, poi toastOk), poi controllare carica e insert. Nessun controllo tolto, niente .skip. Provata 5 volte di fila e 4 in parallelo: sempre 3 su 3 verdi. Diff esatta:\ndiff --git a/tests/unit/riparazione-r16-storie-doppio-clic.test.tsx b/tests/unit/riparazione-r16-storie-doppio-clic.test.tsx\nindex 83d22a8..c328250 100644\n--- a/tests/unit/riparazione-r16-storie-doppio-clic.test.tsx\n+++ b/tests/unit/riparazione-r16-storie-doppio-clic.test.tsx\n@@ -12,7 +12,7 @@\n import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';\n import { act, createElement } from 'react';\n import { createRoot, type Root } from 'react-dom/client';\n-import { screen, within, fireEvent } from '@testing-library/dom';\n+import { screen, within, fireEvent, waitFor } from '@testing-library/dom';\n import { QueryClient, QueryClientProvider } from '@tanstack/react-query';\n \n const stato = vi.hoisted(() => ({\n@@ -48,7 +48,8 @@ vi.mock('next/image', async () => {\n import SellerStoriesPage from '@/app/seller/stories/page';\n \n const accesi: Root[] = [];\n-const aspetta = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });\n+// Si aspetta la pagina (la condizione), non un numero di millisecondi: a macchina carica i tempi si allungano.\n+const fino = (condizione: () => void) => act(async () => { await waitFor(condizione, { timeout: 5000 }); });\n \n beforeEach(() => {\n   stato.insert.mockResolvedValue({ error: null });\n@@ -69,8 +70,8 @@ async function apriConUnaFoto() {\n   accesi.push(root);\n   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });\n   await act(async () => { root.render(createElement(QueryClientProvider, { client: qc }, createElement(SellerStoriesPage))); });\n-  await aspetta(30);\n-  await act(async () => { screen.getByRole('button', { name: /Nuova storia/ }).click(); });\n+  const nuova = await screen.findByRole('button', { name: /Nuova storia/ });\n+  await act(async () => { nuova.click(); });\n   const dialogo = screen.getByRole('dialog');\n   const foto = dialogo.querySelector('input[type=\"file\"]') as HTMLInputElement;\n   const file = new File([new Uint8Array([1, 2, 3])], 'fragole.jpg', { type: 'image/jpeg' });\n@@ -85,10 +86,9 @@ describe('R16-012 · un doppio clic su «Pubblica (24h)» pubblica una storia so\n       pubblica.click();\n       pubblica.click();\n     });\n-    await aspetta(50);\n+    await fino(() => expect(stato.toastOk).toHaveBeenCalledTimes(1));\n     expect(stato.carica).toHaveBeenCalledTimes(1);\n     expect(stato.insert).toHaveBeenCalledTimes(1);\n-    expect(stato.toastOk).toHaveBeenCalledTimes(1);\n   });\n \n   it('mentre carica il bottone è spento, e il secondo tocco non fa niente', async () => {\n@@ -96,7 +96,7 @@ describe('R16-012 · un doppio clic su «Pubblica (24h)» pubblica una storia so\n     await act(async () => { pubblica.click(); });\n     expect(pubblica.disabled).toBe(true);\n     await act(async () => { pubblica.click(); });\n-    await aspetta(50);\n+    await fino(() => expect(stato.toastOk).toHaveBeenCalledTimes(1));\n     expect(stato.insert).toHaveBeenCalledTimes(1);\n   });\n \n@@ -104,11 +104,9 @@ describe('R16-012 · un doppio clic su «Pubblica (24h)» pubblica una storia so\n     stato.insert.mockResolvedValueOnce({ error: { message: 'guasto' } });\n     const pubblica = await apriConUnaFoto();\n     await act(async () => { pubblica.click(); });\n-    await aspetta(50);\n-    expect(stato.toastErr).toHaveBeenCalledTimes(1);\n+    await fino(() => expect(stato.toastErr).toHaveBeenCalledTimes(1));\n     await act(async () => { pubblica.click(); });\n-    await aspetta(50);\n+    await fino(() => expect(stato.toastOk).toHaveBeenCalledTimes(1));\n     expect(stato.insert).toHaveBeenCalledTimes(2);\n-    expect(stato.toastOk).toHaveBeenCalledTimes(1);\n   });\n });\n"
+    }
+   ],
+   "nota": "Il file non è di R09 (importa la pagina delle storie, che in quest'onda è di R05): niente commit, come ha deciso la regista.",
+   "verificato_da": "collaudo v3 (sonnet): diff applicata in una copia, prova verde 3 volte su 3; nessun controllo tolto o indebolito, nessuna attesa fissa rimasta"
+  },
+  {
+   "id": "R09-015",
+   "chiave": "stati-ui|se a essere scartata è la home del sito del negozio, la prima pagina personalizzata diventa la home",
+   "esito": "riparato",
+   "commit": "d051764748091517d4a498bcbcc0e3499be40cc1",
+   "commit_tutti": [
+    "4fa796ee8877b7609c3564a00dba76aded8bed36",
+    "d051764748091517d4a498bcbcc0e3499be40cc1"
+   ],
+   "file_toccati": [
+    "lib/store-site.ts"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r09-home-scartata.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-home-scartata.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 4fa796e^ --file lib/store-site.ts --prove tests/unit/riparazione-r09-home-scartata.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Se la home salvata non è valida resta la home di partenza, non la prima pagina personalizzata. Il limite MAX_PAGES non taglia mai la home valida: si toglie l'ultima pagina che non è la home, e il motivo dice il vero. La prova copre anche una home valida oltre il massimo.",
+   "verificato_da": "collaudo v2 (sonnet), due giri: il primo ha trovato la home valida tagliata dal limite, corretta in d051764; il secondo ha rilanciato la prova, rossa senza d051764 (2 su 4), con 34 su 34 verdi compreso store-site.test.ts, e uno script con 9 casi di home e limite (home ultima, in mezzo, oltre il limite, assente, doppia, rotta)"
+  },
+  {
+   "id": "R09-006",
+   "chiave": "microcopy|dopo «no, solo i servizi» il modulo dell'agente scrive «bar sport duomo è aggiunta», al femminile qualunque sia il nome",
+   "esito": "riparato",
+   "commit": "57182a4158ed518d8dacac3234d785047eebd928",
+   "file_toccati": [
+    "components/agenti/AggiungiAttivita.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r09-titolo-solo-servizi.test.tsx"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-titolo-solo-servizi.test.tsx",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 57182a4158ed518d8dacac3234d785047eebd928^ --file components/agenti/AggiungiAttivita.tsx --prove tests/unit/riparazione-r09-titolo-solo-servizi.test.tsx --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Il titolo diventa «<nome>: attività aggiunta, solo coi servizi» (o «attività già aggiunta, solo i servizi»): si accorda con «attività», quindi va bene con qualunque nome. Armonia: gap-f2 sul riquadro.",
+   "verificato_da": "collaudo v2 (sonnet): prova rossa togliendo la correzione (2 su 2); nel file non resta nessun altro accordo col nome dell'attività"
+  },
+  {
+   "id": "R09-007",
+   "chiave": "microcopy|dopo il sì il sito di esempio del caffè promette ancora un'anteprima da approvare",
+   "esito": "riparato",
+   "commit": "4cc34e47bea6cc30259c2972f50c00edfb524084",
+   "file_toccati": [
+    "lib/agenzia/lavoro-consegnato/caffe-di-piacenza/sito.json"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r09-sito-caffe-dopo-il-si.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-sito-caffe-dopo-il-si.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 4cc34e47bea6cc30259c2972f50c00edfb524084^ --file lib/agenzia/lavoro-consegnato/caffe-di-piacenza/sito.json --prove tests/unit/riparazione-r09-sito-caffe-dopo-il-si.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Il passo «quando dici sì togliamo la scritta «Anteprima»…» diventa «Controllare testi, orari e menu con SDG, poi il sito si apre a Google». Nessuna prova esistente leggeva quella frase.",
+   "verificato_da": "collaudo v2 (sonnet): prova rossa togliendo solo il pezzo di questa voce (1 su 2); nel JSON non restano «Anteprima da approvare» né «quando dici sì»"
+  },
+  {
+   "id": "R09-008",
+   "chiave": "microcopy|la pagina del sito consegnato del caffè promette un dominio col nome del bar «da scegliere insieme», ma nessun codice compra o collega un dominio",
+   "esito": "riparato",
+   "commit": "60ee7027c4c2270aa18e6f8164ffe01bd9791eb6",
+   "commit_tutti": [
+    "8799e415a3ae211d98b9f722d90b5a51299173a2",
+    "60ee7027c4c2270aa18e6f8164ffe01bd9791eb6"
+   ],
+   "file_toccati": [
+    "lib/agenzia/lavoro-consegnato/caffe-di-piacenza/sito.json"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r09-sito-caffe-dominio.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-sito-caffe-dominio.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8799e41^ --file lib/agenzia/lavoro-consegnato/caffe-di-piacenza/sito.json --prove tests/unit/riparazione-r09-sito-caffe-dominio.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Tolte la voce «Dominio» da confermare e il passo «scegliere il dominio col nome del bar». «Pubblicare il sito a un indirizzo suo» diventa «Pubblicare il sito: appena è online lo apri da qui, dal vivo», che è quello che fa il codice: SitoConsegnato.tsx apre l'indirizzo scritto da SDG, senza un dominio proprio.",
+   "verificato_da": "collaudo v2 (sonnet), due giri: il primo ha trovato «a un indirizzo suo», corretto in 60ee702; il secondo ha visto che il passo corrisponde a SitoConsegnato.tsx:13-45, che nel JSON non resta nessuna promessa di dominio o indirizzo e che la prova è rossa su 60ee702^ (2 su 5)"
+  },
+  {
+   "id": "R09-009",
+   "chiave": "qa-flussi|una prova sql sul salvataggio dei prodotti è rossa su un database appena ricostruito",
+   "esito": "serve_file_altrui",
+   "serve_file_altrui": [
+    {
+     "file": "tests/sql/rls/onda3-r10-salva-prodotto-colonne-nuove.test.sql",
+     "modifica": "La riga 37 (UPDATE products SET tolto_dallo_staff_at …) usa una colonna aggiunta solo dalla 999k, mentre la prova controlla la funzione della 999z: con apply.sh e SALTA_MIGRAZIONI che salta la 999k, come fa .github/workflows/deriva-migrazioni-produzione.yml, la prova è rossa a riga 37. Cura: una tabella temporanea segno(presente) letta da information_schema.columns; l'UPDATE della riga 37 e quello di ④ vanno in DO $$ … IF presente THEN EXECUTE …; le patch di ① e ② aggiungono tolto_dallo_staff_at:null solo se la colonna c'è; si saltano solo i controlli sul segno (i due di ② e «④ e il segno è ancora lì»). Tutti gli altri controlli sulla funzione della 999z restano uguali. Va lanciata come utente postgres (il trigger della 999k lascia passare solo postgres, service_role e supabase_admin). Verificato su Postgres 16 locale: verde con tutte le migrazioni (9 ok); saltando la 999k verde con la modifica (6 ok) e rossa senza (riga 37); saltando la 999z la prova modificata è rossa (6 controlli rossi), quindi non è indebolita. Diff esatta:\ndiff --git a/tests/sql/rls/onda3-r10-salva-prodotto-colonne-nuove.test.sql b/tests/sql/rls/onda3-r10-salva-prodotto-colonne-nuove.test.sql\nindex a1f65da..5e3eeb2 100644\n--- a/tests/sql/rls/onda3-r10-salva-prodotto-colonne-nuove.test.sql\n+++ b/tests/sql/rls/onda3-r10-salva-prodotto-colonne-nuove.test.sql\n@@ -13,6 +13,14 @@\n --   ⑤ il negozio non cambia il proprietario del prodotto, come prima.\n -- Senza la sezione R10-009 di migrations/999z_minori_r10_database.sql\n -- ①, ② e ③ sono rossi. Tutto in transazione, ROLLBACK.\n+--\n+-- COLONNA DELLA 999k ASSENTE (database ricostruito come la produzione, con\n+-- SALTA_MIGRAZIONI: .github/workflows/deriva-migrazioni-produzione.yml): la colonna\n+-- tolto_dallo_staff_at esiste solo se c'è la 999k, mentre la funzione provata sta nella 999z. Dove\n+-- la colonna non c'è, le sole righe che la nominano si saltano: il «tolto dallo staff» di\n+-- partenza, il suo svuotamento in ① e ④, e i due controlli ② e ④-«ancora lì», che parlano\n+-- proprio di quel segno. Tutti gli altri controlli (① il salvataggio con le varianti, ③ le\n+-- colonne del servizio, ④ il rifiuto al negozio, ⑤ il proprietario) girano uguali in tutti e due i casi.\n -- =============================================================================\n \n BEGIN;\n@@ -22,6 +30,13 @@ SET LOCAL mycity.allow_profile_write = '1';\n CREATE TEMP TABLE esiti (nome text, ok boolean, dettaglio text) ON COMMIT DROP;\n GRANT ALL ON esiti TO anon, authenticated, service_role;\n \n+-- La colonna della 999k c'è? (vedi l'intestazione.)\n+CREATE TEMP TABLE segno (presente boolean) ON COMMIT DROP;\n+INSERT INTO segno SELECT EXISTS (\n+  SELECT 1 FROM information_schema.columns\n+   WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'tolto_dallo_staff_at');\n+GRANT ALL ON segno TO anon, authenticated, service_role;\n+\n INSERT INTO auth.users (id, email, raw_user_meta_data, email_confirmed_at) VALUES\n   ('e1090000-0000-0000-0000-000000000001', 'negozio-salva@test.it', '{\"role\":\"seller\"}', now());\n UPDATE public.profiles\n@@ -33,8 +48,13 @@ INSERT INTO public.products (id, seller_id, name, price, stock, status) VALUES\n   ('e1090000-0000-0000-0000-0000000000a2', 'e1090000-0000-0000-0000-000000000001', 'Sciarpa', 15, 5, 'draft'),\n   ('e1090000-0000-0000-0000-0000000000a3', 'e1090000-0000-0000-0000-000000000001', 'Taglio', 20, 5, 'available');\n -- La sciarpa è stata tolta dallo staff dopo una segnalazione accolta.\n-UPDATE public.products SET tolto_dallo_staff_at = now() - interval '1 day'\n- WHERE id = 'e1090000-0000-0000-0000-0000000000a2';\n+DO $$\n+BEGIN\n+  IF (SELECT presente FROM segno) THEN\n+    EXECUTE $q$UPDATE public.products SET tolto_dallo_staff_at = now() - interval '1 day'\n+                 WHERE id = 'e1090000-0000-0000-0000-0000000000a2'$q$;\n+  END IF;\n+END $$;\n \n CREATE FUNCTION pg_temp.salva(p_ruolo text, p_id uuid, p_patch jsonb) RETURNS text\n LANGUAGE plpgsql AS $$\n@@ -60,10 +80,12 @@ END $$;\n \n CREATE TEMP TABLE risposte ON COMMIT DROP AS\n SELECT 1 AS n, pg_temp.salva('servizio', 'e1090000-0000-0000-0000-0000000000a1',\n-         '{\"name\":\"Felpa blu\",\"status\":\"available\",\"tolto_dallo_staff_at\":null}') AS r\n+         ('{\"name\":\"Felpa blu\",\"status\":\"available\"}'::jsonb\n+          || CASE WHEN (SELECT presente FROM segno) THEN '{\"tolto_dallo_staff_at\":null}'::jsonb ELSE '{}'::jsonb END)) AS r\n UNION ALL\n SELECT 2, pg_temp.salva('servizio', 'e1090000-0000-0000-0000-0000000000a2',\n-         '{\"status\":\"available\",\"tolto_dallo_staff_at\":null}')\n+         ('{\"status\":\"available\"}'::jsonb\n+          || CASE WHEN (SELECT presente FROM segno) THEN '{\"tolto_dallo_staff_at\":null}'::jsonb ELSE '{}'::jsonb END))\n UNION ALL\n SELECT 3, pg_temp.salva('negozio', 'e1090000-0000-0000-0000-0000000000a3',\n          '{\"tipo\":\"servizio\",\"durata_minuti\":45,\"dove_servizio\":\"in_negozio\"}');\n@@ -75,11 +97,12 @@ INSERT INTO esiti SELECT '① e il nome nuovo è scritto, con la variante', p.na\n        p.name || ' · varianti ' || (SELECT count(*) FROM public.product_variants v WHERE v.product_id = p.id)\n   FROM public.products p WHERE p.id = 'e1090000-0000-0000-0000-0000000000a1';\n \n-INSERT INTO esiti SELECT '② lo staff rimette in vendita il prodotto tolto', r = 'salvato', r FROM risposte WHERE n = 2;\n+INSERT INTO esiti SELECT '② lo staff rimette in vendita il prodotto tolto', r = 'salvato', r\n+  FROM risposte WHERE n = 2 AND (SELECT presente FROM segno);\n INSERT INTO esiti SELECT '② il segno è svuotato e il prodotto è in vendita',\n-       p.status = 'available' AND p.tolto_dallo_staff_at IS NULL,\n-       p.status || ' · segno ' || coalesce(p.tolto_dallo_staff_at::text, 'vuoto')\n-  FROM public.products p WHERE p.id = 'e1090000-0000-0000-0000-0000000000a2';\n+       p.status = 'available' AND to_jsonb(p) ->> 'tolto_dallo_staff_at' IS NULL,\n+       p.status || ' · segno ' || coalesce(to_jsonb(p) ->> 'tolto_dallo_staff_at', 'vuoto')\n+  FROM public.products p WHERE p.id = 'e1090000-0000-0000-0000-0000000000a2' AND (SELECT presente FROM segno);\n \n INSERT INTO esiti SELECT '③ il negozio salva un servizio con le varianti', r = 'salvato', r FROM risposte WHERE n = 3;\n INSERT INTO esiti SELECT '③ tipo, durata e luogo sono scritti',\n@@ -88,15 +111,22 @@ INSERT INTO esiti SELECT '③ tipo, durata e luogo sono scritti',\n   FROM public.products p WHERE p.id = 'e1090000-0000-0000-0000-0000000000a3';\n \n -- ④ ⑤ dopo: il negozio prova a fare quello che non può.\n-UPDATE public.products SET tolto_dallo_staff_at = now(), status = 'draft'\n- WHERE id = 'e1090000-0000-0000-0000-0000000000a2';\n+DO $$\n+BEGIN\n+  IF (SELECT presente FROM segno) THEN\n+    EXECUTE $q$UPDATE public.products SET tolto_dallo_staff_at = now(), status = 'draft'\n+                 WHERE id = 'e1090000-0000-0000-0000-0000000000a2'$q$;\n+  ELSE\n+    UPDATE public.products SET status = 'draft' WHERE id = 'e1090000-0000-0000-0000-0000000000a2';\n+  END IF;\n+END $$;\n INSERT INTO esiti\n SELECT '④ il negozio non svuota il segno dello staff', r LIKE 'colonna_non_ammessa%', r\n   FROM (SELECT pg_temp.salva('negozio', 'e1090000-0000-0000-0000-0000000000a2',\n                              '{\"tolto_dallo_staff_at\":null}') AS r) t;\n INSERT INTO esiti\n-SELECT '④ e il segno è ancora lì', tolto_dallo_staff_at IS NOT NULL, coalesce(tolto_dallo_staff_at::text, 'vuoto')\n-  FROM public.products WHERE id = 'e1090000-0000-0000-0000-0000000000a2';\n+SELECT '④ e il segno è ancora lì', to_jsonb(p) ->> 'tolto_dallo_staff_at' IS NOT NULL, coalesce(to_jsonb(p) ->> 'tolto_dallo_staff_at', 'vuoto')\n+  FROM public.products p WHERE p.id = 'e1090000-0000-0000-0000-0000000000a2' AND (SELECT presente FROM segno);\n INSERT INTO esiti\n SELECT '⑤ il negozio non cambia il proprietario del prodotto', r LIKE 'colonna_non_ammessa%', r\n   FROM (SELECT pg_temp.salva('negozio', 'e1090000-0000-0000-0000-0000000000a3',\n"
+    }
+   ],
+   "nota": "Sulla base, con tutte le migrazioni, la prova è verde; è rossa solo sul database ricostruito saltando la 999k. Il file non è di R09: niente commit, come ha deciso la regista.",
+   "verificato_da": "collaudo v2 (sonnet), due giri: il primo ha smentito il gia_riparato_prima (rossa saltando la 999k); il secondo, su tre database Postgres locali, ha visto la diff verde con tutte le migrazioni (9 ok, compresi i controlli sul segno), verde senza la 999k (6 ok, mentre il vecchio file è rosso a riga 37) e rossa senza la 999z come il vecchio file"
+  },
+  {
+   "id": "R09-002",
+   "chiave": "flussi-conversione|una vetrina con un blocco non valido si riapre senza quel blocco, e il primo «salva» lo cancella senza dirlo",
+   "esito": "serve_file_altrui",
+   "serve_file_altrui": [
+    {
+     "file": "components/seller/site/SiteEditor.tsx",
+     "modifica": "In SiteEditor.tsx: importare leggiSito al posto di normalizeSite; lettura = useMemo(() => profile ? leggiSito(profile.store_site) : null), initial = lettura?.site, scartate = lettura?.scartate ?? []. Un solo pezzo const avvisoScartate (<div role=\"alert\">: quale parte è stata tolta e perché, e «Se premi «Salva sito» adesso, il sito pubblico resterà senza»), mostrato sia nella panoramica dopo SellerPageTitle sia nella schermata di pagina (if (editing)) subito prima di {saveBar}. Diff esatta:\ndiff --git a/components/seller/site/SiteEditor.tsx b/components/seller/site/SiteEditor.tsx\nindex c961029..7b4e623 100644\n--- a/components/seller/site/SiteEditor.tsx\n+++ b/components/seller/site/SiteEditor.tsx\n@@ -11,7 +11,7 @@ import { friendlyError } from '@/lib/errors';\n import { queryKeys } from '@/lib/queries/keys';\n import { LoadingState } from '@/components/ui/LoadingState';\n import SellerPageTitle from '@/components/seller/SellerPageTitle';\n-import { normalizeSite, storeSiteSchema, type StoreSite, type SitePage } from '@/lib/store-site';\n+import { leggiSito, storeSiteSchema, type StoreSite, type SitePage } from '@/lib/store-site';\n import { sanitizeRichText } from '@/lib/sanitize-html';\n import { normalizeCustomization, accentHex } from '@/lib/store-customization';\n import ThemePicker from './ThemePicker';\n@@ -72,7 +72,14 @@ export default function SiteEditor() {\n     },\n   });\n \n-  const initial = useMemo(() => (profile ? normalizeSite(profile.store_site) : null), [profile]);\n+  // Lettura tollerante: oltre al sito, dice cosa ha dovuto lasciare fuori (un blocco non valido, una pagina,\n+  // un link). Il primo «Salva sito» le toglie davvero dal database, quindi si dicono prima di salvare.\n+  const lettura = useMemo(() => {\n+    if (!profile) return null;\n+    return leggiSito(profile.store_site);\n+  }, [profile]);\n+  const initial = lettura?.site ?? null;\n+  const scartate = lettura?.scartate ?? [];\n   const [draft, setDraft] = useState<StoreSite | null>(null);\n   // dirty = bozza modificata ma non ancora salvata (guida l'avviso \"uscire senza salvare?\").\n   const [dirty, setDirty] = useState(false);\n@@ -201,6 +208,14 @@ export default function SiteEditor() {\n     </div>\n   );\n \n+  // L'avviso sta ovunque c'è «Salva sito»: la panoramica e l'editor di pagina (si arriva anche con `?page=`).\n+  const avvisoScartate = scartate.length > 0 ? (\n+    <div role=\"alert\" className=\"rounded-xl border border-secondary-200 bg-secondary-50 px-4 py-3 text-sm text-secondary-800\">\n+      <strong>{scartate.length === 1 ? 'Una parte del sito salvato non era valida ed è stata tolta' : `${scartate.length} parti del sito salvato non erano valide e sono state tolte`}</strong>\n+      {' '}({scartate.map((x) => `${x.dove}: ${x.motivo}`).join('; ')}). Se premi «Salva sito» adesso, il sito pubblico resterà senza: ricontrolla le pagine prima di salvare.\n+    </div>\n+  ) : null;\n+\n   // ---- Schermata: dettagli negozio (logo, nome, contatti, orari, aspetto) ----\n   // Ha un proprio salvataggio (VendorForm), quindi niente saveBar del sito.\n   if (showDetails && profile) {\n@@ -225,6 +240,7 @@ export default function SiteEditor() {\n           storeName={storeName}\n           storeSlug={storeSlug}\n         />\n+        {avvisoScartate}\n         {saveBar}\n       </div>\n     );\n@@ -253,6 +269,8 @@ export default function SiteEditor() {\n         action={previewBtn}\n       />\n \n+      {avvisoScartate}\n+\n       {/* Dettagli negozio (navigabile) */}\n       <button\n         type=\"button\"\n\nProva nuova, da mettere in tests/unit/riparazione-r09-avviso-blocco-scartato.test.tsx (verde con la diff; rossa senza; rossa nel caso ?page=chi se manca l'avviso della schermata di pagina):\nimport { describe, it, expect, vi, beforeEach } from 'vitest';\nimport { renderToStaticMarkup } from 'react-dom/server';\nimport { defaultSite } from '@/lib/store-site';\n\n/**\n * «SITO SALVATO!» E IL SITO TORNAVA QUELLO DI PARTENZA.\n *\n * Un testo incollato da un documento ha a-capo e spazi non separabili (U+00A0). Il negoziante lo\n * scrive a 3.836 caratteri, sotto il tetto di 4.000: il browser e il server lo accettavano. Poi il\n * server lo pulisce, ogni spazio non separabile diventa «&nbsp;» (cinque caratteri in più), e\n * salvava 4.036 caratteri senza ricontrollare. Alla rilettura un solo blocco fuori regola buttava\n * via TUTTO il sito: pagine in «non trovata», menu spento, tema «classico».\n */\n\nconst stato = vi.hoisted(() => ({\n  aggiorna: vi.fn(),\n  // Tutte le mutazioni del montaggio: la prima è il «Salva sito» di SiteEditor (il genitore si\n  // disegna prima dei figli, che hanno le loro).\n  mutazioni: [] as { mutationFn: (s: unknown) => Promise<unknown> }[],\n  profilo: null as null | Record<string, unknown>,\n  pagina: null as null | string,\n}));\n\nvi.mock('@/lib/api/middleware', () => ({\n  withSellerAuth: (h: (ctx: { user: { id: string }; req: Request }) => unknown) => (req: Request) =>\n    h({ user: { id: 'negozio-1' }, req }),\n}));\nvi.mock('@/lib/supabase/server', () => ({\n  getAdminSupabase: () => ({\n    from: () => ({ update: (v: unknown) => ({ eq: async () => { stato.aggiorna(v); return { error: null }; } }) }),\n  }),\n}));\nvi.mock('@/lib/supabase/client', () => ({\n  supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },\n}));\nvi.mock('next/navigation', () => ({\n  useRouter: () => ({ push: vi.fn() }), usePathname: () => '/seller/site', useSearchParams: () => new URLSearchParams(stato.pagina ? { page: stato.pagina } : {}),\n}));\nvi.mock('@tanstack/react-query', () => ({\n  useQueryClient: () => ({ invalidateQueries: vi.fn() }),\n  useMutation: (opzioni: { mutationFn: (s: unknown) => Promise<unknown> }) => {\n    stato.mutazioni.push(opzioni);\n    return { mutate: vi.fn(), isPending: false };\n  },\n  useQuery: () => ({ data: stato.profilo, isLoading: false, isError: false, refetch: vi.fn() }),\n}));\n\nconst { default: SiteEditor } = await import('@/components/seller/site/SiteEditor');\n\n// 40 righe da 92 caratteri, ognuna con uno spazio non separabile, unite da «<br>» (l'a-capo salvato).\n\nconst sitoConBloccoRotto = () => {\n  const base = defaultSite();\n  return {\n    ...base,\n    pages: [\n      base.pages[0],\n      { id: 'chi', slug: 'chi-siamo', title: 'Chi siamo', visibility: 'public', seo: { noindex: false },\n        sections: [\n          { id: 't1', type: 'richText', enabled: true, config: { heading: 'Storia', body: 'x'.repeat(5000) } },\n          { id: 'f1', type: 'faq', enabled: true, config: { heading: 'Domande', items: [{ q: 'Aprite?', a: 'Sì.' }] } },\n        ] },\n    ],\n  };\n};\n\nbeforeEach(() => { stato.mutazioni = []; stato.profilo = null; stato.pagina = null; });\n\ndescribe('la vetrina con un blocco non valido lo dice prima del «Salva sito»', () => {\n  it('con un blocco scartato l\\'editor avvisa, dice dove e che salvando resta fuori', () => {\n    stato.profilo = { id: 'negozio-1', store_name: 'Forno', store_site: sitoConBloccoRotto() };\n    const html = renderToStaticMarkup(<SiteEditor />);\n    expect(html).toContain('role=\"alert\"');\n    expect(html).toContain('Una parte del sito salvato non era valida ed è stata tolta');\n    expect(html).toContain('Chi siamo');\n    expect(html).toContain('blocco 1');\n  });\n  it('lo stesso avviso c\\'è nell\\'editor di pagina (?page=), dove sta anche «Salva sito»', () => {\n    stato.profilo = { id: 'negozio-1', store_name: 'Forno', store_site: sitoConBloccoRotto() };\n    stato.pagina = 'chi';\n    const html = renderToStaticMarkup(<SiteEditor />);\n    expect(html, 'controprova: è la schermata di pagina, col bottone').toContain('Salva sito');\n    expect(html).not.toContain('La tua vetrina');\n    expect(html).toContain('role=\"alert\"');\n    expect(html).toContain('Una parte del sito salvato non era valida ed è stata tolta');\n    expect(html).toContain('blocco 1');\n  });\n  it('nell\\'editor di pagina, con un sito tutto valido, nessun avviso', () => {\n    stato.profilo = { id: 'negozio-1', store_name: 'Forno', store_site: defaultSite() };\n    stato.pagina = defaultSite().pages[0].id;\n    const html = renderToStaticMarkup(<SiteEditor />);\n    expect(html).toContain('Salva sito');\n    expect(html).not.toContain('non era valida');\n  });\n  it('con un sito tutto valido non c\\'è nessun avviso', () => {\n    const base = defaultSite();\n    stato.profilo = { id: 'negozio-1', store_name: 'Forno', store_site: base };\n    expect(renderToStaticMarkup(<SiteEditor />)).not.toContain('non era valida');\n  });\n});\n\nConsiglio dal collaudo: dopo un salvataggio riuscito l'avviso resta finché il profilo non si rilegge (scartate deriva da profile). Si può nascondere con uno stato salvato messo in onSuccess (~righe 143-147)."
+    },
+    {
+     "file": "lib/store-site.ts",
+     "modifica": "Nessuna modifica: leggiSito esporta già scartate. Il blocco non valido non si può conservare fino al salvataggio, perché storeSiteSchema lo rifiuta nell'editor (SiteEditor.tsx:124) e nella rotta PUT (app/api/seller/site/route.ts:48): la voce si chiude solo con l'avviso nell'editor."
+    }
+   ],
+   "nota": "SiteEditor.tsx è di R08: niente commit. La stessa modifica chiude anche la voce gemella su «salva sito».",
+   "verificato_da": "collaudo v3 (sonnet), due giri: il primo ha trovato l'avviso mancante nella schermata di pagina; con la diff v2 la prova passa (4/4) e, tolto l'avviso da if (editing), è rossa (1 su 4); nessun'altra schermata ha «Salva sito»"
+  },
+  {
+   "id": "R09-014",
+   "chiave": "stati-ui|il blocco scartato dalla lettura tollerante non viene detto al negoziante e il primo «salva sito» lo cancella",
+   "esito": "serve_file_altrui",
+   "serve_file_altrui": [
+    {
+     "file": "components/seller/site/SiteEditor.tsx",
+     "modifica": "In SiteEditor.tsx: importare leggiSito al posto di normalizeSite; lettura = useMemo(() => profile ? leggiSito(profile.store_site) : null), initial = lettura?.site, scartate = lettura?.scartate ?? []. Un solo pezzo const avvisoScartate (<div role=\"alert\">: quale parte è stata tolta e perché, e «Se premi «Salva sito» adesso, il sito pubblico resterà senza»), mostrato sia nella panoramica dopo SellerPageTitle sia nella schermata di pagina (if (editing)) subito prima di {saveBar}. Diff esatta:\ndiff --git a/components/seller/site/SiteEditor.tsx b/components/seller/site/SiteEditor.tsx\nindex c961029..7b4e623 100644\n--- a/components/seller/site/SiteEditor.tsx\n+++ b/components/seller/site/SiteEditor.tsx\n@@ -11,7 +11,7 @@ import { friendlyError } from '@/lib/errors';\n import { queryKeys } from '@/lib/queries/keys';\n import { LoadingState } from '@/components/ui/LoadingState';\n import SellerPageTitle from '@/components/seller/SellerPageTitle';\n-import { normalizeSite, storeSiteSchema, type StoreSite, type SitePage } from '@/lib/store-site';\n+import { leggiSito, storeSiteSchema, type StoreSite, type SitePage } from '@/lib/store-site';\n import { sanitizeRichText } from '@/lib/sanitize-html';\n import { normalizeCustomization, accentHex } from '@/lib/store-customization';\n import ThemePicker from './ThemePicker';\n@@ -72,7 +72,14 @@ export default function SiteEditor() {\n     },\n   });\n \n-  const initial = useMemo(() => (profile ? normalizeSite(profile.store_site) : null), [profile]);\n+  // Lettura tollerante: oltre al sito, dice cosa ha dovuto lasciare fuori (un blocco non valido, una pagina,\n+  // un link). Il primo «Salva sito» le toglie davvero dal database, quindi si dicono prima di salvare.\n+  const lettura = useMemo(() => {\n+    if (!profile) return null;\n+    return leggiSito(profile.store_site);\n+  }, [profile]);\n+  const initial = lettura?.site ?? null;\n+  const scartate = lettura?.scartate ?? [];\n   const [draft, setDraft] = useState<StoreSite | null>(null);\n   // dirty = bozza modificata ma non ancora salvata (guida l'avviso \"uscire senza salvare?\").\n   const [dirty, setDirty] = useState(false);\n@@ -201,6 +208,14 @@ export default function SiteEditor() {\n     </div>\n   );\n \n+  // L'avviso sta ovunque c'è «Salva sito»: la panoramica e l'editor di pagina (si arriva anche con `?page=`).\n+  const avvisoScartate = scartate.length > 0 ? (\n+    <div role=\"alert\" className=\"rounded-xl border border-secondary-200 bg-secondary-50 px-4 py-3 text-sm text-secondary-800\">\n+      <strong>{scartate.length === 1 ? 'Una parte del sito salvato non era valida ed è stata tolta' : `${scartate.length} parti del sito salvato non erano valide e sono state tolte`}</strong>\n+      {' '}({scartate.map((x) => `${x.dove}: ${x.motivo}`).join('; ')}). Se premi «Salva sito» adesso, il sito pubblico resterà senza: ricontrolla le pagine prima di salvare.\n+    </div>\n+  ) : null;\n+\n   // ---- Schermata: dettagli negozio (logo, nome, contatti, orari, aspetto) ----\n   // Ha un proprio salvataggio (VendorForm), quindi niente saveBar del sito.\n   if (showDetails && profile) {\n@@ -225,6 +240,7 @@ export default function SiteEditor() {\n           storeName={storeName}\n           storeSlug={storeSlug}\n         />\n+        {avvisoScartate}\n         {saveBar}\n       </div>\n     );\n@@ -253,6 +269,8 @@ export default function SiteEditor() {\n         action={previewBtn}\n       />\n \n+      {avvisoScartate}\n+\n       {/* Dettagli negozio (navigabile) */}\n       <button\n         type=\"button\"\n\nProva nuova, da mettere in tests/unit/riparazione-r09-avviso-blocco-scartato.test.tsx (verde con la diff; rossa senza; rossa nel caso ?page=chi se manca l'avviso della schermata di pagina):\nimport { describe, it, expect, vi, beforeEach } from 'vitest';\nimport { renderToStaticMarkup } from 'react-dom/server';\nimport { defaultSite } from '@/lib/store-site';\n\n/**\n * «SITO SALVATO!» E IL SITO TORNAVA QUELLO DI PARTENZA.\n *\n * Un testo incollato da un documento ha a-capo e spazi non separabili (U+00A0). Il negoziante lo\n * scrive a 3.836 caratteri, sotto il tetto di 4.000: il browser e il server lo accettavano. Poi il\n * server lo pulisce, ogni spazio non separabile diventa «&nbsp;» (cinque caratteri in più), e\n * salvava 4.036 caratteri senza ricontrollare. Alla rilettura un solo blocco fuori regola buttava\n * via TUTTO il sito: pagine in «non trovata», menu spento, tema «classico».\n */\n\nconst stato = vi.hoisted(() => ({\n  aggiorna: vi.fn(),\n  // Tutte le mutazioni del montaggio: la prima è il «Salva sito» di SiteEditor (il genitore si\n  // disegna prima dei figli, che hanno le loro).\n  mutazioni: [] as { mutationFn: (s: unknown) => Promise<unknown> }[],\n  profilo: null as null | Record<string, unknown>,\n  pagina: null as null | string,\n}));\n\nvi.mock('@/lib/api/middleware', () => ({\n  withSellerAuth: (h: (ctx: { user: { id: string }; req: Request }) => unknown) => (req: Request) =>\n    h({ user: { id: 'negozio-1' }, req }),\n}));\nvi.mock('@/lib/supabase/server', () => ({\n  getAdminSupabase: () => ({\n    from: () => ({ update: (v: unknown) => ({ eq: async () => { stato.aggiorna(v); return { error: null }; } }) }),\n  }),\n}));\nvi.mock('@/lib/supabase/client', () => ({\n  supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },\n}));\nvi.mock('next/navigation', () => ({\n  useRouter: () => ({ push: vi.fn() }), usePathname: () => '/seller/site', useSearchParams: () => new URLSearchParams(stato.pagina ? { page: stato.pagina } : {}),\n}));\nvi.mock('@tanstack/react-query', () => ({\n  useQueryClient: () => ({ invalidateQueries: vi.fn() }),\n  useMutation: (opzioni: { mutationFn: (s: unknown) => Promise<unknown> }) => {\n    stato.mutazioni.push(opzioni);\n    return { mutate: vi.fn(), isPending: false };\n  },\n  useQuery: () => ({ data: stato.profilo, isLoading: false, isError: false, refetch: vi.fn() }),\n}));\n\nconst { default: SiteEditor } = await import('@/components/seller/site/SiteEditor');\n\n// 40 righe da 92 caratteri, ognuna con uno spazio non separabile, unite da «<br>» (l'a-capo salvato).\n\nconst sitoConBloccoRotto = () => {\n  const base = defaultSite();\n  return {\n    ...base,\n    pages: [\n      base.pages[0],\n      { id: 'chi', slug: 'chi-siamo', title: 'Chi siamo', visibility: 'public', seo: { noindex: false },\n        sections: [\n          { id: 't1', type: 'richText', enabled: true, config: { heading: 'Storia', body: 'x'.repeat(5000) } },\n          { id: 'f1', type: 'faq', enabled: true, config: { heading: 'Domande', items: [{ q: 'Aprite?', a: 'Sì.' }] } },\n        ] },\n    ],\n  };\n};\n\nbeforeEach(() => { stato.mutazioni = []; stato.profilo = null; stato.pagina = null; });\n\ndescribe('la vetrina con un blocco non valido lo dice prima del «Salva sito»', () => {\n  it('con un blocco scartato l\\'editor avvisa, dice dove e che salvando resta fuori', () => {\n    stato.profilo = { id: 'negozio-1', store_name: 'Forno', store_site: sitoConBloccoRotto() };\n    const html = renderToStaticMarkup(<SiteEditor />);\n    expect(html).toContain('role=\"alert\"');\n    expect(html).toContain('Una parte del sito salvato non era valida ed è stata tolta');\n    expect(html).toContain('Chi siamo');\n    expect(html).toContain('blocco 1');\n  });\n  it('lo stesso avviso c\\'è nell\\'editor di pagina (?page=), dove sta anche «Salva sito»', () => {\n    stato.profilo = { id: 'negozio-1', store_name: 'Forno', store_site: sitoConBloccoRotto() };\n    stato.pagina = 'chi';\n    const html = renderToStaticMarkup(<SiteEditor />);\n    expect(html, 'controprova: è la schermata di pagina, col bottone').toContain('Salva sito');\n    expect(html).not.toContain('La tua vetrina');\n    expect(html).toContain('role=\"alert\"');\n    expect(html).toContain('Una parte del sito salvato non era valida ed è stata tolta');\n    expect(html).toContain('blocco 1');\n  });\n  it('nell\\'editor di pagina, con un sito tutto valido, nessun avviso', () => {\n    stato.profilo = { id: 'negozio-1', store_name: 'Forno', store_site: defaultSite() };\n    stato.pagina = defaultSite().pages[0].id;\n    const html = renderToStaticMarkup(<SiteEditor />);\n    expect(html).toContain('Salva sito');\n    expect(html).not.toContain('non era valida');\n  });\n  it('con un sito tutto valido non c\\'è nessun avviso', () => {\n    const base = defaultSite();\n    stato.profilo = { id: 'negozio-1', store_name: 'Forno', store_site: base };\n    expect(renderToStaticMarkup(<SiteEditor />)).not.toContain('non era valida');\n  });\n});\n\nConsiglio dal collaudo: dopo un salvataggio riuscito l'avviso resta finché il profilo non si rilegge (scartate deriva da profile). Si può nascondere con uno stato salvato messo in onSuccess (~righe 143-147)."
+    },
+    {
+     "file": "lib/store-site.ts",
+     "modifica": "Nessuna modifica: leggiSito esporta già scartate. Il blocco non valido non si può conservare fino al salvataggio, perché storeSiteSchema lo rifiuta nell'editor (SiteEditor.tsx:124) e nella rotta PUT (app/api/seller/site/route.ts:48): la voce si chiude solo con l'avviso nell'editor."
+    }
+   ],
+   "nota": "SiteEditor.tsx è di R08: niente commit. È la stessa modifica della voce gemella sulla vetrina che si riapre senza il blocco: applicata una volta, chiude tutte e due.",
+   "verificato_da": "collaudo v3 (sonnet): la stessa verifica della voce gemella, con la stessa diff v2"
+  },
+  {
+   "id": "R09-005",
+   "chiave": "frontend-ux|il riquadro della dashboard promette la vetrina a chi ha scelto solo i servizi",
+   "esito": "riparato",
+   "commit": "eaa48f166985ab6174b3fd98c40b8e8a658cc360",
+   "commit_tutti": [
+    "40efeb5462b4ef9b0b238901358e2201808c6c51",
+    "eaa48f166985ab6174b3fd98c40b8e8a658cc360"
+   ],
+   "file_toccati": [
+    "lib/agenzia/riquadro-abbonamento.ts",
+    "tests/unit/i-servizi-sono-tre-e-l-abbonamento-sta-in-dashboard.test.tsx",
+    "tests/unit/riparazione-r07-demo-vetrina-gratis.test.ts"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r09-riquadro-solo-servizi.test.ts",
+    "tests/unit/i-servizi-sono-tre-e-l-abbonamento-sta-in-dashboard.test.tsx",
+    "tests/unit/riparazione-r07-demo-vetrina-gratis.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-riquadro-solo-servizi.test.ts tests/unit/i-servizi-sono-tre-e-l-abbonamento-sta-in-dashboard.test.tsx tests/unit/riparazione-r07-demo-vetrina-gratis.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8799e41 --file lib/agenzia/riquadro-abbonamento.ts --prove tests/unit/riparazione-r09-riquadro-solo-servizi.test.ts,tests/unit/i-servizi-sono-tre-e-l-abbonamento-sta-in-dashboard.test.tsx,tests/unit/riparazione-r07-demo-vetrina-gratis.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "prove_comuni_adattate": [
+    {
+     "file": "tests/unit/i-servizi-sono-tre-e-l-abbonamento-sta-in-dashboard.test.tsx",
+     "righe": [
+      280,
+      295,
+      326
+     ],
+     "expect_prima": 93,
+     "expect_dopo": 93,
+     "firma": "prove_comuni onda 1, Nicola 2026-12-11 10:40; assegnata dalla regista"
+    },
+    {
+     "file": "tests/unit/riparazione-r07-demo-vetrina-gratis.test.ts",
+     "righe": [
+      45,
+      81
+     ],
+     "expect_prima": 12,
+     "expect_dopo": 12,
+     "firma": "prove_comuni onda 1, Nicola 2026-12-11 10:40; assegnata dalla regista"
+    }
+   ],
+   "cosa_ho_fatto": "Il riquadro e la pillola del cruscotto non promettono più la vetrina. Il testo sotto la offre «se vuoi»; i titoli non dicono più «ancora» («La tua vetrina non è sul marketplace», «Approvato, non visibile sul marketplace»). statoRiquadro(attivo, inVetrina, suMyCity?) e statoDelNegozio(approvato, inVetrina, suMyCity?) hanno uno stato proprio per chi ha scelto solo i servizi (vetrina 'fuori' e tipo 'solo_servizi'), con testi veri e l'offerta «se cambi idea, scrivici dall'Aiuto». Senza l'argomento il comportamento resta quello di prima. Nelle due prove comuni è cambiata solo la stringa attesa, con lo stesso numero di asserzioni.",
+   "nota": "Perché lo stato «solo servizi» si veda a schermo, i chiamanti (non di R09) devono passare l'argomento: (1) components/seller/RiquadroAbbonamento.tsx: statoRiquadro(p.attivo, approvato ? inVetrina : null, p.suMyCity) a riga ~69; nel ramo !p (~55-65), con suMyCity === false, TESTI_RIQUADRO.fuori/fuoriSotto; nel ramo normale (~109) fuori = stato.vetrina === 'fuori', con tono giallo, LinkAiuto e i testi fuori/fuoriSotto. (2) app/seller/dashboard/page.tsx: statoDelNegozio(approvato, useNegozioInVetrina(...), suMyCity) a riga 287, ed EyeOff anche per tipo === 'solo_servizi' (~355). (3) app/api/seller/preventivo/route.ts e components/seller/preventivo-agenzia.ts: la rotta restituisce suMyCity (boolean | null) letto con leggiSceltaMyCity, e il tipo ha suMyCity?: boolean | null. Anche senza questi passaggi la voce è chiusa: nessun testo promette più la vetrina.",
+   "verificato_da": "collaudo v3 (sonnet), tre giri; il collaudo finale K01 ha trovato i titoli con «ancora», corretti in eaa48f1. Ultimo giro: nelle prove comuni cambiano solo 5 stringhe attese, con lo stesso numero di expect, e la riga 295 controlla ancora qualcosa di vero; togliendo la correzione dal solo lib le prove comuni sono rosse (4 casi), con la correzione 60 su 60 verdi; tsc esce 0 e i chiamanti non si rompono; nelle stringhe non resta nessun «ancora» né promessa senza condizione. I rami 'fuori' e 'solo_servizi' non si vedono a schermo finché i chiamanti non passano suMyCity (vedi nota): la voce è chiusa dai testi comuni."
+  }
+ ],
+ "nuovi_difetti_visti": [
+  {
+   "titolo": "Il menu del negozio approvato chiama «Profilo» la pagina che il menu in verifica e il titolo chiamano «Dati del negozio»",
+   "dimensione": "frontend-ux",
+   "severita": "minore",
+   "file": "components/seller/SellerShell.tsx:74",
+   "descrizione": "La voce nominava solo il menu in verifica. Nel menu del negozio approvato la stessa pagina /seller/profile resta «Profilo»."
+  },
+  {
+   "titolo": "La tessera della dashboard del negozio dice ancora «Profilo negozio»",
+   "dimensione": "frontend-ux",
+   "severita": "minore",
+   "file": "app/seller/dashboard/page.tsx:502",
+   "descrizione": "La tessera verso /seller/profile usa ancora il vecchio nome, diverso dal titolo «Dati del negozio»."
+  },
+  {
+   "titolo": "Senza la migrazione 999k, una modifica dello staff che manda «tolto dallo staff» fallisce",
+   "dimensione": "qa-flussi",
+   "severita": "minore",
+   "file": "migrations/999z (sezione delle colonne ammesse al service role)",
+   "descrizione": "La 999z mette tolto_dallo_staff_at fra le colonne ammesse al service role, ma la colonna la crea solo la 999k: su un database a cui manca la 999k, l'UPDATE con quel campo fallisce. Va solo saputo, se la 999k manca in produzione."
+  }
+ ],
+ "domande_per_nicola": [],
+ "conto": {
+  "agenti": 6,
+  "subagenti": 6,
+  "costo_usd": 12.85,
+  "nota": "2 lotti, 3 collaudi, 1 giro di correzione, tutti sonnet; il secondo giro di correzione (dopo il collaudo finale K01) e i ricontrolli li hanno fatti gli stessi subagenti, ripresi con un messaggio. Costo da usage.cost_usd di get_session alle 10:35"
+ }
+}

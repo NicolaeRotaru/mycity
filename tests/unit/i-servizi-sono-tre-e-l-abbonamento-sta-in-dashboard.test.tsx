@@ -277,7 +277,7 @@ describe('il riquadro «Abbonamento» in dashboard', () => {
     const r = await monta(RiquadroAbbonamento, { posizione: 'cima' });
     const q = r.querySelector('[data-testid="riquadro-abbonamento"]')!;
     expect(q).not.toBeNull();
-    expect(q.textContent).toContain('La tua vetrina non è ancora visibile sul marketplace');
+    expect(q.textContent).toContain('La tua vetrina non è sul marketplace');
     for (const nome of ['Base', 'Business', 'Premium', 'Consigliato']) expect(q.textContent).not.toContain(nome);
     expect(q.textContent).toContain('Abbonamento: 100 € al mese, il primo mese gratis');
     expect([...q.querySelectorAll('a')].some((a) => /per attivarlo/.test(a.textContent ?? ''))).toBe(true);
@@ -292,7 +292,7 @@ describe('il riquadro «Abbonamento» in dashboard', () => {
   it('un negozio già online senza abbonamento non legge che la vetrina non si vede', async () => {
     stato.inVetrina = true;
     const r = await monta(RiquadroAbbonamento, { posizione: 'cima' });
-    expect(r.textContent).not.toContain('non è ancora visibile');
+    expect(r.textContent).not.toContain('non è sul marketplace');
     expect(r.textContent).toContain('Scegli il tuo abbonamento ai servizi');
     // 07/12/2026 — Il pulsante non porta più alla scelta delle fasce: chiede l'abbonamento unico.
     expect(r.querySelector('[data-testid="abbonamento-unico"]')).not.toBeNull();
@@ -323,7 +323,7 @@ describe('il riquadro «Abbonamento» in dashboard', () => {
   it('se i dati dei servizi non si leggono, in demo resta almeno l avviso', async () => {
     stato.preventivo = undefined;
     const r = await monta(RiquadroAbbonamento, { posizione: 'cima' });
-    expect(r.textContent).toContain('La tua vetrina non è ancora visibile sul marketplace');
+    expect(r.textContent).toContain('La tua vetrina non è sul marketplace');
     stato.inVetrina = null;
     const nulla = await monta(RiquadroAbbonamento, { posizione: 'cima' });
     expect(nulla.textContent).toBe('');

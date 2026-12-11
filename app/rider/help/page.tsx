@@ -173,8 +173,8 @@ export default function RiderHelpPage() {
                 <MessageCircle size={17} className="text-olive-700" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-ink-900">WhatsApp rider</p>
-                <p className="text-xs text-ink-500">Lun-Dom 7-23</p>
+                <p className="text-sm font-bold text-ink-900">Scrivici su WhatsApp</p>
+                <p className="text-xs text-ink-500">Apre una chat WhatsApp con MyCity</p>
               </div>
             </a>
           )}

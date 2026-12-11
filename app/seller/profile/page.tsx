@@ -137,7 +137,7 @@ export default function SellerProfilePage() {
     <div className="max-w-3xl space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold font-serif text-ink-900">Profilo negozio</h1>
+          <h1 className="text-aurea-1 font-bold font-serif text-ink-900">Dati del negozio</h1>
           <p className="text-sm text-ink-500">Contatti e impostazioni private del tuo negozio</p>
         </div>
         {profile?.is_approved && profile?.id && (

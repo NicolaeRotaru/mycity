@@ -19,13 +19,19 @@ import { hrefServizio } from './indirizzi-servizi';
  */
 
 export type StatoRiquadro =
-  | { tipo: 'scegli'; vetrina: 'nascosta' | 'visibile' | 'sconosciuta' }
+  | { tipo: 'scegli'; vetrina: 'nascosta' | 'visibile' | 'sconosciuta' | 'fuori' }
   | { tipo: 'attivo'; fascia: NonNullable<Preventivo['attivo']>['fascia'] }
   | { tipo: 'in_ritardo'; fascia: NonNullable<Preventivo['attivo']>['fascia'] };
 
-export function statoRiquadro(attivo: Preventivo['attivo'], inVetrina: boolean | null | undefined): StatoRiquadro {
+/**
+ * R09-005 — `suMyCity` è la scelta del venditore (`su_mycity`, lib/agenzia/scelte-del-venditore.ts): `false` = ha scelto
+ * solo i servizi, quindi la vetrina fuori dal marketplace è una sua scelta e non una vetrina «da mettere online».
+ * Se manca (o è `null`) il comportamento è quello di sempre.
+ */
+export function statoRiquadro(attivo: Preventivo['attivo'], inVetrina: boolean | null | undefined, suMyCity?: boolean | null): StatoRiquadro {
   if (attivo?.stato === 'active') return { tipo: 'attivo', fascia: attivo.fascia };
   if (attivo?.stato === 'past_due') return { tipo: 'in_ritardo', fascia: attivo.fascia };
+  if (suMyCity === false) return { tipo: 'scegli', vetrina: 'fuori' };
   return { tipo: 'scegli', vetrina: inVetrina === false ? 'nascosta' : inVetrina === true ? 'visibile' : 'sconosciuta' };
 }
 
@@ -33,10 +39,15 @@ export function statoRiquadro(attivo: Preventivo['attivo'], inVetrina: boolean |
 export const inCimaAllaPagina = (s: StatoRiquadro) => s.tipo !== 'attivo';
 
 export const TESTI_RIQUADRO = {
-  nascosta: 'La tua vetrina non è ancora visibile sul marketplace',
+  nascosta: 'La tua vetrina non è sul marketplace',
   // 4/12/2026 — Era «Scegli un abbonamento: appena è attivo, la tua vetrina va online»: un pedaggio, mentre stare su
   // MyCity è gratis (Nicola, 1/12, lib/agenzia/solo-mycity.ts). L'abbonamento si offre come servizio in più.
-  nascostaSotto: 'Stare su MyCity è gratis, anche senza abbonamento: scrivici dall’Aiuto e mettiamo online la tua vetrina. L’abbonamento è un servizio in più: foto e video, sito, social e analisi li facciamo noi.',
+  // R09-005 — Chi ha scelto solo i servizi sta fuori dal marketplace per sua scelta: il testo non gli promette la
+  // vetrina online, la offre «se vuoi» (stessa offerta per tutti, anche in `nascostoDettaglio`).
+  nascostaSotto: 'Stare su MyCity è gratis, anche senza abbonamento: se vuoi la vetrina sul marketplace, scrivici dall’Aiuto e la mettiamo online. L’abbonamento è un servizio in più: foto e video, sito, social e analisi li facciamo noi.',
+  // R09-005 — Chi ha scelto solo i servizi (`suMyCity === false`): titolo e offerta veri, senza «ancora».
+  fuori: 'Hai scelto solo i servizi: la tua vetrina non è sul marketplace',
+  fuoriSotto: 'Se cambi idea, scrivici dall’Aiuto e la mettiamo online: stare su MyCity è gratis. L’abbonamento è un servizio in più: foto e video, sito, social e analisi li facciamo noi.',
   aiuto: 'Scrivici dall’Aiuto',
   visibile: 'Scegli il tuo abbonamento ai servizi',
   visibileSotto: 'Foto e video, sito web, gestione dei social con Google Maps e analisi del business: li facciamo noi, tu resti al bancone.',
@@ -78,7 +89,7 @@ export function pulsantiServizi(
  * vetrina. Se la domanda al database non ha risposto (`null`), si dice solo quello che si sa: approvato.
  */
 export type StatoDelNegozio = {
-  tipo: 'visibile' | 'nascosto' | 'approvato' | 'in_verifica';
+  tipo: 'visibile' | 'nascosto' | 'approvato' | 'in_verifica' | 'solo_servizi';
   /** La scritta corta: la pillola del cruscotto e l'inizio della riga del Profilo. */
   etichetta: string;
   /** Il seguito, col motivo quando non si vede; `null` se non c'è niente di vero da aggiungere. */
@@ -88,14 +99,18 @@ export type StatoDelNegozio = {
 export const TESTI_NEGOZIO = {
   visibile: 'Negozio attivo',
   visibileDettaglio: 'I tuoi prodotti sono visibili nel marketplace',
-  nascosto: 'Approvato, non ancora visibile sul marketplace',
-  nascostoDettaglio: 'I clienti non vedono ancora la tua vetrina né i tuoi prodotti. Stare su MyCity è gratis: scrivici dall’Aiuto e la mettiamo online.',
+  nascosto: 'Approvato, non visibile sul marketplace',
+  // R09-005 — Chi ha scelto solo i servizi (`suMyCity === false`).
+  soloServizi: 'Approvato, solo servizi: non sei sul marketplace',
+  soloServiziDettaglio: 'Hai scelto solo i servizi, quindi la tua vetrina non è sul marketplace. Se cambi idea, scrivici dall’Aiuto e la mettiamo online: stare su MyCity è gratis.',
+  nascostoDettaglio: 'I clienti non vedono la tua vetrina né i tuoi prodotti. Stare su MyCity è gratis, anche senza abbonamento: se vuoi la vetrina sul marketplace, scrivici dall’Aiuto e la mettiamo online.',
   approvato: 'Negozio approvato',
   inVerifica: 'Negozio in verifica',
 } as const;
 
-export function statoDelNegozio(approvato: boolean, inVetrina: boolean | null | undefined): StatoDelNegozio {
+export function statoDelNegozio(approvato: boolean, inVetrina: boolean | null | undefined, suMyCity?: boolean | null): StatoDelNegozio {
   if (!approvato) return { tipo: 'in_verifica', etichetta: TESTI_NEGOZIO.inVerifica, dettaglio: null };
+  if (suMyCity === false) return { tipo: 'solo_servizi', etichetta: TESTI_NEGOZIO.soloServizi, dettaglio: TESTI_NEGOZIO.soloServiziDettaglio };
   if (inVetrina === true) return { tipo: 'visibile', etichetta: TESTI_NEGOZIO.visibile, dettaglio: TESTI_NEGOZIO.visibileDettaglio };
   if (inVetrina === false) return { tipo: 'nascosto', etichetta: TESTI_NEGOZIO.nascosto, dettaglio: TESTI_NEGOZIO.nascostoDettaglio };
   return { tipo: 'approvato', etichetta: TESTI_NEGOZIO.approvato, dettaglio: null };
