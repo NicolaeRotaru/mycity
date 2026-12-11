@@ -273,7 +273,9 @@ async function eseguiRiordino(validi: ArticoloDaRiordinare[], impronta: string, 
     if (quanti < a.quantity) ridotti += 1;
     if (quanti <= 0) continue;
     const adesso = prezzi.get(a.productId);
-    if (adesso != null && Math.round(adesso * 100) !== Math.round(a.prezzoStorico * 100)) prezziCambiati += 1;
+    // Un prezzo non finito (NaN, Infinity) da una delle due parti non conta come cambiato.
+    if (adesso != null && Number.isFinite(adesso) && Number.isFinite(a.prezzoStorico)
+      && Math.round(adesso * 100) !== Math.round(a.prezzoStorico * 100)) prezziCambiati += 1;
     addToCart({
       id: a.productId,
       name: a.name,

@@ -84,4 +84,14 @@ describe('R10-002 R10-007 — il riordino vede il cambio di un centesimo', () =>
     await riordina([riga(2)]);
     expect(stato.successi[0]).not.toMatch(/prezz/);
   });
+
+  it('un prezzo non numerico (NaN) da una delle due parti non conta come cambiato', async () => {
+    stato.prodotti = [{ id: 'p', price: 2, status: 'available', stock: 10 }];
+    expect(await (await carica()).riordina([riga(Number.NaN)])).toBe(1);
+    expect(stato.successi[0]).not.toMatch(/prezz/);
+    stato.successi = []; stato.carrello = [];
+    stato.prodotti = [{ id: 'p', price: Number.NaN, status: 'available', stock: 10 }];
+    expect(await (await carica()).riordina([riga(2)])).toBe(1);
+    expect(stato.successi[0]).not.toMatch(/prezz/);
+  });
 });
