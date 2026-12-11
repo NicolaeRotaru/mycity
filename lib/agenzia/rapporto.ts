@@ -104,29 +104,28 @@ const NUMERO_DI_GOOGLE = /(google|maps|tripadvisor)[^.]*(\d[.,]\d|\d\s*stell|\bv
 // Una data come «31/5» non è un voto (collaudo finale): «/5» conta solo dopo un decimale («4,6/5»).
 const UN_VOTO = /\d\s*([.,]\s*\d)?\s*su\s*(5|cinque)\b|\d[.,]\d\s*\/\s*5\b/i;
 /**
- * Un obiettivo del piano («Raccogliere 30 recensioni entro marzo», «Obiettivo del primo mese: 30 recensioni nuove»,
- * «Puntiamo a 30 recensioni») nomina un numero di recensioni da raggiungere, non uno letto su Google: quel numero non
- * conta come conteggio. Vale solo se fra il verbo (all'infinito, al futuro, «puntiamo», «vogliamo») o «obiettivo» e il
- * numero ci sono solo parole di tempo («del primo mese:», «entro marzo,», «in tre mesi», «per il 2027:»), e se nella
- * frase non c'è un altro numero (anni e date a parte) né un «già», un «oggi», un «abbiamo»: «… oggi sono 87», «… dopo
- * le 120 già presenti», «partendo da 87» restano scartate come sulla base. «Raccogliamo 87 recensioni su Google» e
- * «Arriviamo a 120 recensioni su Google» dicono un fatto e restano scartate. Se Google sta prima del verbo, solo come
- * titolo («Scheda Google: raccogliere…»): «Su Google leggiamo che puntiamo a 120 recensioni» resta scartata.
+ * Un obiettivo del piano («Raccogliere 30 recensioni entro marzo», «Obiettivo del mese: 30 recensioni nuove») nomina un
+ * numero di recensioni da raggiungere, non uno letto su Google: il pezzo «verbo + numero + recensioni» si toglie prima
+ * del controllo. Il verbo è all'infinito, al futuro o è «obiettivo»: «Raccogliamo 87 recensioni su Google» e «Arriviamo
+ * a 120 recensioni su Google» dicono un fatto e restano scartate. Se Google sta prima del verbo, solo come titolo
+ * («Scheda Google: raccogliere…»): «Su Google leggiamo che puntiamo a 120 recensioni» resta scartata. Se nel resto c'è
+ * ancora un conteggio («… siamo a 120 su Maps», «… ne abbiamo 120», «oltre alle 120 già presenti») la frase si scarta.
  */
-const VERBO_DI_OBIETTIVO = '(?:raccogliere|raccoglieremo|ottenere|otterremo|arrivare|arriveremo|puntare|punteremo|puntiamo|portare|porteremo|raggiungere|raggiungeremo|collezionare|ricevere|riceveremo|chiedere|chiederemo|mirare|miriamo|vogliamo|vorremmo|obiettivo|traguardo)';
-const PAROLA_DI_TEMPO = '(?:a|ad|al|alle|ai|almeno|quota|circa|altre|ulteriori|ben|un|una|totale|di|del|della|dei|delle|per|il|la|i|le|l|in|nel|nei|nelle|entro|ogni|fine|primo|prima|primi|prime|prossimo|prossima|prossimi|prossime|mese|mesi|settimana|settimane|trimestre|semestre|anno|stagione|estate|inverno|autunno|primavera|natale|pasqua|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|realistico|semplice|concreto|minimo|due|tre|quattro|sei|dodici|è|sarà|(?:19|20)\\d{2})';
-const OBIETTIVO_DI_RECENSIONI = new RegExp(`(?<!\\p{L})${VERBO_DI_OBIETTIVO}(?:[\\s:,'’–-]+${PAROLA_DI_TEMPO}(?![\\p{L}\\d]))*[\\s:,–-]+\\d+(?:\\s*[-–]\\s*\\d+)?\\s+(?:nuove\\s+|altre\\s+)?recension`, 'iu');
-const GIA_FATTO = /(?<!\p{L})(?:già|raggiunt\p{L}*|superat\p{L}*|oggi|ora|adesso|attualmente|abbiamo|siamo|ne\s+ha|ci\s+sono)(?!\p{L})/iu;
-const ANNI_E_DATE = /(?<!\d)(?:(?:19|20)\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)(?!\d)/g;
+const VERBO_DI_OBIETTIVO = '(?:raccogliere|raccoglieremo|ottenere|otterremo|arrivare|arriveremo|puntare|punteremo|portare|porteremo|raggiungere|raggiungeremo|collezionare|ricevere|chiedere|chiederemo|(?:obiettivo|traguardo)(?:\\s+(?:del|della|di|per)\\s+[\\p{L}]+){0,2})';
+const OBIETTIVO_DI_RECENSIONI = new RegExp(`\\b${VERBO_DI_OBIETTIVO}\\b(?:\\s*:)?(?:\\s+(?:a|ad|alle|almeno|quota|circa|altre|ulteriori|le|ben|un|totale|di))*\\s*\\d+\\s*(?:nuove\\s+|altre\\s+)?recension\\w*`, 'giu');
+const GIA_PRESENTI = /\d+\s+(?:già|attuali|presenti|esistenti)\b|\boltre\s+(?:alle|le|ai|i)\s+\d+|\b(?:siamo\s+(?:già\s+)?a|ne\s+abbiamo|ne\s+ha|ne\s+ho|abbiamo\s+già|ha\s+già|già)\s+\d{2,}\b|\d+\s+su\s+(?:google|maps|tripadvisor)\b/i;
+const GOOGLE_PRIMA = /(?:google|maps|tripadvisor)/i;
 function numeroDiGoogleInUnaFrase(t: string): boolean {
-  const m = OBIETTIVO_DI_RECENSIONI.exec(t);
-  if (!m) return NUMERO_DI_GOOGLE.test(t);
-  const prima = t.slice(0, m.index);
-  const g = [...prima.matchAll(/google|maps|tripadvisor/gi)].pop();
-  const googlePrimaDelVerbo = !!g && !/^[\s:,;–-]*$/.test(prima.slice((g.index ?? 0) + g[0].length));
-  const resto = `${prima} ${t.slice(m.index + m[0].length)}`;
-  if (googlePrimaDelVerbo || GIA_FATTO.test(resto) || /\d/.test(resto.replace(ANNI_E_DATE, ' '))) return NUMERO_DI_GOOGLE.test(t);
-  return NUMERO_DI_GOOGLE.test(resto);
+  let tolto = false;
+  const resto = t.replace(OBIETTIVO_DI_RECENSIONI, (pezzo: string, da: number) => {
+    const prima = t.slice(0, da);
+    const g = [...prima.matchAll(new RegExp(GOOGLE_PRIMA, 'gi'))].pop();
+    // Google prima del verbo va bene solo come titolo: «Scheda Google: raccogliere…».
+    if (g && !/^[\s:,;–-]*$/.test(prima.slice((g.index ?? 0) + g[0].length))) return pezzo;
+    tolto = true;
+    return ' ';
+  });
+  return NUMERO_DI_GOOGLE.test(resto) || (tolto && GIA_PRESENTI.test(resto));
 }
 /**
  * Un voto detto senza «Google» e senza un conto di recensioni («un 4 e mezzo», «quattro virgola sette», «il 95% delle
