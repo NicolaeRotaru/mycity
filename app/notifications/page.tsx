@@ -230,7 +230,8 @@ export default function NotificationsPage() {
   // Il salto alla pagina di accesso sta in un effetto, non dentro il render: navigare mentre React
   // sta disegnando e' un effetto collaterale nel posto sbagliato, e prima era scritto cosi'.
   useEffect(() => {
-    if (serveAccesso) router.push('/sign-in');
+    // R06-010 — Come le altre pagine del sito: l'accesso riporta qui con `returnTo`.
+    if (serveAccesso) router.push('/sign-in?returnTo=/notifications');
   }, [serveAccesso, router]);
 
   if ((isLoading || utenteInLettura) && !ultimoElenco) {
