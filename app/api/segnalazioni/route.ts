@@ -446,8 +446,39 @@ async function leggiRecensione(admin: ReturnType<typeof getAdminSupabase>, tabel
   return admin.from(tabella).select(colonne).eq('id', id).maybeSingle();
 }
 
+/**
+ * R03-002 — GET /api/segnalazioni?segnalazione=<id> — solo amministratori: il testo del messaggio segnalato.
+ *
+ * Per una segnalazione su un messaggio della chat il pannello mostrava solo il codice, e lo staff
+ * decideva senza sapere cosa c'era scritto. La chat la leggono solo i due partecipanti (regola del
+ * database), quindi si legge col client di servizio, come la recensione qui sopra, dentro tre
+ * confini: solo un amministratore (withAdminAuth), solo il messaggio indicato dalla segnalazione
+ * (mai la conversazione né chi l'ha scritto), e solo finché la segnalazione esiste ed è su un
+ * messaggio. Risponde `messaggio: null` se il messaggio non c'è più.
+ */
+const IdSegnalazione = z.string().uuid();
+
+async function leggiMessaggioSegnalato(valore: string | null): Promise<NextResponse> {
+  const id = IdSegnalazione.safeParse(valore);
+  if (!id.success) return ApiErrors.invalidRequest('Segnalazione non valida');
+  const admin = getAdminSupabase();
+  const { data: s, error: e1 } = await admin.from('segnalazioni').select('tipo, oggetto_id').eq('id', id.data).maybeSingle();
+  if (e1) return ApiErrors.internal('Segnalazione non letta: riprova');
+  const segnalazione = s as { tipo?: string; oggetto_id?: string | null } | null;
+  if (!segnalazione || segnalazione.tipo !== 'messaggio' || !segnalazione.oggetto_id) {
+    return ApiErrors.notFound('Nessuna segnalazione su un messaggio con questo codice');
+  }
+  const { data: m, error: e2 } = await admin.from('messages').select('body, created_at').eq('id', segnalazione.oggetto_id).maybeSingle();
+  if (e2) return ApiErrors.internal('Messaggio non letto: riprova');
+  if (!m) return NextResponse.json({ messaggio: null });
+  const r = m as { body: string | null; created_at: string | null };
+  return NextResponse.json({ messaggio: { testo: r.body, scritto: r.created_at } });
+}
+
 export const GET = withAdminAuth(async ({ req }) => {
-  const id = IdRecensione.safeParse(new URL(req.url).searchParams.get('recensione'));
+  const parametri = new URL(req.url).searchParams;
+  if (parametri.has('segnalazione')) return leggiMessaggioSegnalato(parametri.get('segnalazione'));
+  const id = IdRecensione.safeParse(parametri.get('recensione'));
   if (!id.success) return ApiErrors.invalidRequest('Recensione non valida');
   const admin = getAdminSupabase();
   const { data: p, error: e1 } = await leggiRecensione(admin, 'reviews', 'product_id, rating, comment, created_at', id.data);
