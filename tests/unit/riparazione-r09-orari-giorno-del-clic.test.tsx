@@ -60,3 +60,49 @@ describe('R09-004 · il giorno si legge al clic, non al disegno', () => {
     expect(chiusure(onChange)).toEqual(['2026-12-12', '2026-12-13', '2026-12-14']);
   });
 });
+
+describe('R09-004 · con la pagina aperta oltre la mezzanotte, etichetta, min e bottoni seguono il giorno vero', () => {
+  async function disegnaAlle2359() {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(new Date('2026-12-11T22:59:00Z')); // 23:59 a Piacenza
+    const onChange = vi.fn();
+    div = document.createElement('div');
+    document.body.appendChild(div);
+    root = createRoot(div);
+    const value = { ...SETTIMANA, chiusure: ['2026-12-12'] } as StoreHours;
+    await act(async () => { root.render(createElement(StoreHoursEditor, { value, onChange })); });
+    return onChange;
+  }
+  const campo = () => div.querySelector('#giorno-di-chiusura') as HTMLInputElement;
+  const scrivi = async (v: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(campo(), v);
+      campo().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+
+  it('dopo la mezzanotte: min, «Finito per oggi» e bottone «fino a» mostrano il 12/12', async () => {
+    await disegnaAlle2359();
+    expect(campo().min).toBe('2026-12-11');
+    expect(bottone(/^Finito per oggi$/), 'l’11 il 12 non è «oggi»').toBeTruthy();
+    await scrivi('2026-12-12');
+    expect(( bottone(/Chiuso da oggi fino a questo giorno/) as HTMLButtonElement).disabled).toBe(false);
+
+    vi.setSystemTime(new Date('2026-12-11T23:01:00Z')); // 00:01 del 12/12
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(campo().min).toBe('2026-12-12');
+    expect(div.textContent).toContain('Finito per oggi: niente più ordini');
+    expect(bottone(/^Finito per oggi$/)).toBeUndefined();
+  });
+
+  it('un giorno diventato passato disabilita i bottoni, e al ritorno sulla scheda si aggiorna', async () => {
+    await disegnaAlle2359();
+    await scrivi('2026-12-11');
+    expect(( bottone(/Chiuso questo giorno/) as HTMLButtonElement).disabled).toBe(false);
+    vi.setSystemTime(new Date('2026-12-11T23:30:00Z'));
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(( bottone(/Chiuso questo giorno/) as HTMLButtonElement).disabled).toBe(true);
+    expect(( bottone(/Chiuso da oggi fino a questo giorno/) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

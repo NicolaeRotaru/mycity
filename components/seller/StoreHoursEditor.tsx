@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { giorniDiChiusura, orariImpostati, type StoreHours, type HoursInterval } from '@/lib/store-hours';
 import { giornoPiacenza } from '@/lib/tempo-piacenza';
@@ -60,7 +60,22 @@ export default function StoreHoursEditor({ value, onChange }: Props) {
   // serve a tornarci quando il negoziante annulla con la X tutte le fasce che ha aggiunto.
   const senzaOrari = useRef<StoreHours | null>(null);
   const [nuovaChiusura, setNuovaChiusura] = useState('');
-  const oggi = giornoPiacenza();
+  // R09-004 — Il giorno corrente è uno stato che si rilegge da solo (ogni minuto e al ritorno sulla
+  // scheda): una pagina lasciata aperta oltre la mezzanotte non tiene etichetta, `min` e bottoni sul
+  // giorno di ieri.
+  const [oggi, setOggi] = useState(giornoPiacenza);
+  useEffect(() => {
+    const aggiorna = () => setOggi(giornoPiacenza());
+    const ogniMinuto = setInterval(aggiorna, 60_000);
+    const alRitorno = () => { if (document.visibilityState !== 'hidden') aggiorna(); };
+    document.addEventListener('visibilitychange', alRitorno);
+    window.addEventListener('focus', aggiorna);
+    return () => {
+      clearInterval(ogniMinuto);
+      document.removeEventListener('visibilitychange', alRitorno);
+      window.removeEventListener('focus', aggiorna);
+    };
+  }, []);
   const chiusure = giorniDiChiusura(value);
   const prossimeChiusure = chiusure.filter((g) => g >= oggi);
   /** Il valore con queste chiusure (solo da oggi in poi); senza chiusure la chiave non si scrive. */
