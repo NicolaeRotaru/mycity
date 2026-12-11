@@ -884,7 +884,7 @@ export function disponibilitaDalPatch(
  * scrivere erano la stessa riga copiata due volte. Adesso le leggono tutti e
  * due da qui.
  */
-export function tagDelPatch(tags: readonly unknown[]): string[] {
+export function tagDelPatch(tags: readonly unknown[], opzioni: { maxLunghezza?: number } = {}): string[] {
   const next: string[] = [];
   for (const raw of tags) {
     // 27/11/2026 (R02-009) — Via anche gli spazi fra le virgole finali: «Dolci ,»
@@ -892,7 +892,8 @@ export function tagDelPatch(tags: readonly unknown[]): string[] {
     // passa una volta, il server una seconda: la scheda mostrava un doppione
     // che il server non salvava. Adesso un passaggio o due danno lo stesso.
     const t = String(raw).trim().toLowerCase().replace(/[\s,]+$/, '');
-    if (t && !next.includes(t) && next.length < 15) next.push(t);
+    // R02-011 — Il tetto per voce lo mettono le rotte che propongono i tag (seo, traduzione).
+    if (t && (!opzioni.maxLunghezza || t.length <= opzioni.maxLunghezza) && !next.includes(t) && next.length < 15) next.push(t);
   }
   return next;
 }
