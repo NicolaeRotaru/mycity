@@ -1,4 +1,5 @@
 import { getAdminSupabase } from '@/lib/supabase/server';
+import { leggiInBlocchi } from '@/lib/supabase/blocchi';
 import { aspettaLaBozza, senzaPrezzoTranneOrari, type InAttesa } from './bozza-sito-ad';
 import { leggiRisultatoSito } from './analisi';
 import { leggiGiudizioSito, sitoDaRifareInQualcheFascia } from './offerta-su-misura';
@@ -43,35 +44,41 @@ export type NegozioInAttesa = {
 
 export async function negoziCheAspettanoLaBozza(opzioni: { conIDati?: boolean } = {}): Promise<NegozioInAttesa[]> {
   const admin = getAdminSupabase();
-  const [negozi, bozze, schede, visibili, abbonamenti, misure] = await Promise.all([
-    admin
-      .from('profiles')
-      .select('id, role, store_name, business_type, store_address, store_description, store_customization, approval_status, created_at')
-      .eq('role', 'seller')
-      .order('created_at', { ascending: false })
-      .limit(TETTO_NEGOZI),
-    admin.from('bozze_sito').select('id_attivita, ricevuta_il').limit(TETTO_NEGOZI),
+  const negozi = await admin
+    .from('profiles')
+    .select('id, role, store_name, business_type, store_address, store_description, store_customization, approval_status, created_at')
+    .eq('role', 'seller')
+    .order('created_at', { ascending: false })
+    .limit(TETTO_NEGOZI);
+  if (negozi.error) throw new Error(`negozi non letti: ${negozi.error.message}`);
+  // R04-006 — PostgREST dà al massimo mille righe per lettura, sempre. Le altre letture non
+  // erano legate ai negozi dell'elenco: oltre mille righe in tabella ne perdevano, e le bozze già fatte
+  // sparivano (il negozio tornava «da fare» per l'AD). Adesso si chiede solo di questi negozi, cento per volta.
+  const ids = ((negozi.data ?? []) as Array<{ id: unknown }>).map((n) => String(n.id));
+  const perBlocchi = (tabella: string, colonna: string, colonne: string, dimensione?: number) =>
+    leggiInBlocchi<Record<string, unknown>>(ids, (blocco) => admin.from(tabella).select(colonne).in(colonna, blocco) as never, dimensione);
+  const [bozze, schede, visibili, abbonamenti, misure] = await Promise.all([
+    perBlocchi('bozze_sito', 'id_attivita', 'id_attivita, ricevuta_il'),
     // 25/11/2026 — Il giudizio dell'AD sul sito serve sempre: decide se chi ha un sito aspetta la bozza («ok sito»).
     // E il sito trovato dal flusso 16 (25/11 sera): un sito noto conta come sito, anche se la vetrina non lo dice.
-    admin
-      .from('schede_clienti')
-      .select(opzioni.conIDati ? 'id_attivita, aggiornata_il, scheda' : 'id_attivita, aggiornata_il, giudizio:scheda->analisi->giudizio_sito, sito_ufficiale:scheda->campi->sito_ufficiale->>valore, sito_stato:scheda->campi->sito_ufficiale->>stato')
-      .limit(TETTO_NEGOZI),
+    perBlocchi(
+      'schede_clienti',
+      'id_attivita',
+      opzioni.conIDati
+        ? 'id_attivita, aggiornata_il, scheda'
+        : 'id_attivita, aggiornata_il, giudizio:scheda->analisi->giudizio_sito, sito_ufficiale:scheda->campi->sito_ufficiale->>valore, sito_stato:scheda->campi->sito_ufficiale->>stato',
+    ),
     // 25/11/2026 — La scheda di n8n si usa solo dopo l'abbonamento (lib/agenzia/scheda-dopo-abbonamento.ts):
     // per chi è in demo l'AD scrive la bozza con l'analisi e la vetrina, senza i campi della scheda.
     // Due letture facoltative: se cadono, la scheda resta chiusa per tutti.
-    opzioni.conIDati
-      ? admin.from('profiles').select('id, visibile_senza_abbonamento').eq('role', 'seller').limit(TETTO_NEGOZI)
-      : Promise.resolve({ data: [], error: null }),
+    opzioni.conIDati ? perBlocchi('profiles', 'id', 'id, visibile_senza_abbonamento') : Promise.resolve({ data: [], error: null }),
     // Sempre: serve anche a sapere quando la scheda si è aperta, e quindi se la bozza va rifatta.
     // `*`: regge anche prima della migrazione 999 (l'abbonamento in contanti fermato non apre la scheda).
-    admin.from('abbonamenti_servizi').select('*').limit(TETTO_NEGOZI * 5),
+    // Più righe per negozio: blocchi da 50 negozi, perché mille righe a lettura sono il tetto.
+    perBlocchi('abbonamenti_servizi', 'seller_id', '*', 50),
     // 25/11/2026 — La misura di Google del sito che hanno già. Facoltativa: se cade, chi ha un sito non aspetta.
-    Promise.resolve()
-      .then(() => admin.from('analisi_negozi').select('id_attivita, sito').limit(TETTO_NEGOZI))
-      .catch(() => ({ data: [], error: { message: 'non letta' } })),
+    perBlocchi('analisi_negozi', 'id_attivita', 'id_attivita, sito').catch(() => ({ data: [], error: { message: 'non letta' } })),
   ]);
-  if (negozi.error) throw new Error(`negozi non letti: ${negozi.error.message}`);
   if (bozze.error) throw new Error(`bozze non lette: ${bozze.error.message}`);
   // La scheda è facoltativa (migrazione 708): senza, si va avanti senza dati di n8n.
   const bozzaIl = new Map(((bozze.data ?? []) as { id_attivita: string; ricevuta_il: string }[]).map((b) => [b.id_attivita, b.ricevuta_il]));
