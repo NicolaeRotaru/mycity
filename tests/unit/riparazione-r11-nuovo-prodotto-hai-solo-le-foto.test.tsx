@@ -65,11 +65,13 @@ const { default: Pagina } = await import('@/app/seller/products/new/page');
 let root: Root | null = null;
 let div: HTMLDivElement | null = null;
 const gira = async (n = 8) => { for (let i = 0; i < n; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 5)); }); };
-async function monta() {
+async function monta(rottaGiaAccesa = false) {
   div = document.createElement('div');
   document.body.appendChild(div);
   root = createRoot(div);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+  // Risposta della rotta già in cache come «accesa»: così, se la pagina la leggesse anche con ?from=, il riquadro lo mostrerebbe.
+  if (rottaGiaAccesa) qc.setQueryData(['seller', 'schede-dalle-foto', 'accesa'], true);
   await act(async () => { root!.render(createElement(QueryClientProvider, { client: qc }, createElement(Pagina))); });
   await gira();
 }
@@ -118,5 +120,12 @@ describe('R11-001 «Nuovo prodotto»: il riquadro «Hai solo le foto?»', () => 
     await monta();
     expect(riquadro()).toBeUndefined();
     expect(mondo.chiamate).not.toContain('/api/seller/schede-dalle-foto');
+  });
+
+  it('«Duplica prodotto» (?from=) con la rotta che direbbe «acceso»: il riquadro resta nascosto', async () => {
+    mondo.indirizzo = 'from=p-1';
+    await monta(true);
+    expect(riquadro(), 'il riquadro si vede in «Duplica prodotto»').toBeUndefined();
+    expect(div!.textContent).toContain('Duplica prodotto');
   });
 });
