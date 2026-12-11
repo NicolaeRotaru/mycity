@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { leggiTutteLeRighe } from '@/lib/supabase/blocchi';
 import type { ColonneSalvo } from '@/lib/db-rows';
+import { giornoPiacenza, inizioGiornoPiacenza } from '@/lib/tempo-piacenza';
 import { GIORNI_DI_ORDINI_RECENTI, QUANTI_ORDINI_RECENTI } from '@/lib/ordini-recenti';
 
 /**
@@ -120,9 +121,8 @@ export async function leggiCruscottoOggi(
   supabase: SupabaseClient,
   adesso: Date = new Date(),
 ): Promise<CruscottoOggi> {
-  const todayStart = new Date(adesso);
-  todayStart.setHours(0, 0, 0, 0);
-  const inizioOggi = todayStart.toISOString();
+  // La mezzanotte di «oggi» è quella di Roma, non quella del dispositivo.
+  const inizioOggi = inizioGiornoPiacenza(giornoPiacenza(adesso)).toISOString();
   const fermoDa = new Date(adesso.getTime() - ORE_PRIMA_DI_CHIAMARLO_FERMO * 60 * 60_000).toISOString();
   const nonPrimaDi = new Date(adesso.getTime() - GIORNI_DI_ORDINI_FERMI * 86_400_000).toISOString();
   // La tabella in fondo guarda indietro quanto dice la sua costante, e non «da
