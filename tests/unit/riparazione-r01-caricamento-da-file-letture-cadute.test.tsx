@@ -13,6 +13,8 @@ import { createRoot } from 'react-dom/client';
 const stato = vi.hoisted(() => ({
   categorie: { data: null, error: { message: 'rete' } } as { data: unknown; error: unknown },
   utente: 'ok' as 'ok' | 'cade',
+  // Vero = la promessa della lettura delle categorie viene rifiutata (non torna un `error`: cade proprio).
+  categorieRifiutate: false,
 }));
 const errori = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/client', () => ({
@@ -21,7 +23,7 @@ vi.mock('@/lib/supabase/client', () => ({
       getUser: () => (stato.utente === 'cade' ? Promise.reject(new Error('rete')) : Promise.resolve({ data: { user: { id: 'u-1' } } })),
       getSession: async () => ({ data: { session: { access_token: 'gettone' } } }),
     },
-    from: () => ({ select: () => Promise.resolve(stato.categorie) }),
+    from: () => ({ select: () => (stato.categorieRifiutate ? Promise.reject(new Error('rete')) : Promise.resolve(stato.categorie)) }),
   },
 }));
 vi.mock('next-intl', () => ({ useTranslations: () => (k: string) => k }));
@@ -51,7 +53,7 @@ async function apri() {
   return box;
 }
 
-beforeEach(() => { errori.mockClear(); stato.utente = 'ok'; stato.categorie = { data: null, error: { message: 'rete' } }; });
+beforeEach(() => { errori.mockClear(); stato.utente = 'ok'; stato.categorieRifiutate = false; stato.categorie = { data: null, error: { message: 'rete' } }; });
 
 describe('caricamento da file: letture iniziali cadute', () => {
   it('categorie non lette: errore chiaro, file fermo, nessuna riga «non esiste»', async () => {
@@ -83,5 +85,17 @@ describe('caricamento da file: letture iniziali cadute', () => {
     const box = await apri();
     expect(box.querySelector('[role="alert"]')?.textContent).toContain('accesso');
     expect(box.querySelector('a[href^="/sign-in"]')).toBeTruthy();
+  });
+
+  it('lettura delle categorie rifiutata (la promessa cade): compare l\'avviso e il file resta fermo', async () => {
+    stato.categorieRifiutate = true;
+    const box = await apri();
+    expect(box.querySelector('[role="alert"]')?.textContent).toContain('Non riesco a leggere le categorie');
+    const input = box.querySelector('input[type="file"]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File([CSV], 'prodotti.csv', { type: 'text/csv' })] });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    await flush();
+    expect(errori).toHaveBeenCalledWith(expect.stringContaining('Non riesco a leggere le categorie'));
+    expect(box.querySelectorAll('tbody tr')).toHaveLength(0);
   });
 });

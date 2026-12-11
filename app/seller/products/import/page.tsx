@@ -220,7 +220,7 @@ function CaricamentoDaFile() {
 
   if (sessioneIllegibile && !userId) {
     return (
-      <div className="space-y-3" role="alert">
+      <div className="space-y-f2" role="alert">
         <p className="text-sm text-ink-700">Non riesco a controllare il tuo accesso. Riprova tra poco, oppure accedi di nuovo.</p>
         <Link href="/sign-in?returnTo=/seller/products/import" className="text-sm font-semibold text-primary-700 underline">Accedi</Link>
       </div>
@@ -276,7 +276,7 @@ function CaricamentoDaFile() {
       <section className="bg-white border border-cream-300 rounded-2xl p-6 shadow-warm">
         <h2 className="font-serif font-bold text-lg text-ink-900 mb-3">Step 2 · Carica il tuo CSV</h2>
         {categorieIllegibili && (
-          <p role="alert" className="mb-3 rounded-lg bg-secondary-50 px-3 py-2 text-sm text-secondary-700">Non riesco a leggere le categorie, riprova (ricarica la pagina). Finché non si leggono, il file non si può controllare.</p>
+          <p role="alert" className="mb-f2 rounded-lg bg-secondary-50 px-f2 py-f1 text-sm text-secondary-700">Non riesco a leggere le categorie, riprova (ricarica la pagina). Finché non si leggono, il file non si può controllare.</p>
         )}
         <label className="block rounded-xl focus-within:ring-2 focus-within:ring-primary-700 focus-within:ring-offset-2">
           {/* R18-002 — Era `hidden` (display:none): da tastiera il riquadro non esisteva. `sr-only` lo lascia raggiungibile con Tab. */}
