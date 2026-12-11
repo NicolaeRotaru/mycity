@@ -243,6 +243,8 @@
   "domande_per_nicola": [],
   "conto": {
     "agenti": 5,
-    "nota": "2 riparatori (lotti), 2 collaudatori (uno per lotto, in copie separate), 1 giro di correzione; tutti col modello piccolo. Rimesse del giro rifatte dal capo squadra."
-  }
+    "nota": "2 riparatori (lotti), 2 collaudatori (uno per lotto, in copie separate), 1 giro di correzione; tutti col modello piccolo. Rimesse del giro rifatte dal capo squadra. Costo letto da get_session (usage.cost_usd) alle 23:36: 7,46 $.",
+    "subagenti": 5
+  },
+  "costo_usd": 7.46
 }
