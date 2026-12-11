@@ -23,12 +23,12 @@
 export const CHIAVE_CATEGORIE_PIENE = ['categories', 'con-prodotti'] as const;
 
 /**
- * Quanti prodotti si guardano al massimo per sapere quali categorie sono piene, e in pagine da
- * quante righe: il database ne restituisce al massimo mille per domanda (`max_rows`), quindi un
- * `limit(5000)` secco ne portava mille, in un ordine qualunque, e oltre una categoria vera poteva
- * sparire. Ora si sfoglia per id, mille alla volta.
+ * Il database restituisce al massimo mille righe per domanda (`max_rows`): prodotti e negozi si sfogliano per id,
+ * mille alla volta, fino in fondo. Il tetto qui sotto non taglia in silenzio: se un catalogo lo supera la lettura
+ * fallisce, e si mostrano tutte le categorie come quando la rete cade, invece di far sparire quelle in fondo.
  */
-const PRODOTTI_LETTI_PER_LE_CATEGORIE = 5000;
+const PRODOTTI_LETTI_PER_LE_CATEGORIE = 200_000;
+const NEGOZI_LETTI_PER_LE_CATEGORIE = 20_000;
 const RIGHE_PER_PAGINA = 1000;
 
 /**
@@ -67,16 +67,24 @@ export function domandaCategoriePiene(supa: ClientPiene) {
       // 5/11/2026 — Contano solo i prodotti dei negozi approvati, come nella mappa del sito: un
       // venditore collegato vede anche i suoi prodotti per le regole del database, e per lui una
       // categoria con soli prodotti di un negozio non approvato risultava piena.
-      const [cat, negozi] = await Promise.all([
-        supa.from('categories').select('id, parent_id'),
-        supa.from('seller_public_profiles').select('id').limit(2000),
-      ]);
+      const cat = await supa.from('categories').select('id, parent_id');
       if (cat.error) throw cat.error;
-      if (negozi.error) throw negozi.error;
-      const approvati = new Set(((negozi.data ?? []) as { id: string }[]).map((n) => n.id));
+      const approvati = new Set<string>();
+      let ultimoNegozio: string | null = null;
+      for (;;) {
+        let qn = supa.from('seller_public_profiles').select('id').order('id', { ascending: true }).limit(RIGHE_PER_PAGINA);
+        if (ultimoNegozio) qn = qn.gt('id', ultimoNegozio);
+        const paginaNegozi = await qn;
+        if (paginaNegozi.error) throw paginaNegozi.error;
+        const negozi = (paginaNegozi.data ?? []) as { id: string }[];
+        for (const n of negozi) approvati.add(n.id);
+        if (negozi.length < RIGHE_PER_PAGINA) break;
+        if (approvati.size >= NEGOZI_LETTI_PER_LE_CATEGORIE) throw new Error('categorie piene: troppi negozi per il conto');
+        ultimoNegozio = negozi[negozi.length - 1].id;
+      }
       const prodotti: { id: string; category_id: string | null; seller_id: string | null }[] = [];
       let ultimo: string | null = null;
-      while (prodotti.length < PRODOTTI_LETTI_PER_LE_CATEGORIE) {
+      for (;;) {
         let q = supa
           .from('products')
           .select('id, category_id, seller_id')
@@ -89,6 +97,7 @@ export function domandaCategoriePiene(supa: ClientPiene) {
         const righe = (pagina.data ?? []) as typeof prodotti;
         prodotti.push(...righe);
         if (righe.length < RIGHE_PER_PAGINA) break;
+        if (prodotti.length >= PRODOTTI_LETTI_PER_LE_CATEGORIE) throw new Error('categorie piene: troppi prodotti per il conto');
         ultimo = righe[righe.length - 1].id;
       }
       return categorieConProdotti(cat.data ?? [], prodotti.filter((p) => !!p.seller_id && approvati.has(p.seller_id)));
