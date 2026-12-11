@@ -59,6 +59,8 @@ describe('solo i servizi: i testi non si contraddicono', () => {
     const c = await monta({ mycity: false, fascia: 'base', servizi: ['sito_web'] });
     const base = c.querySelector('[data-fascia="base"]')!.textContent ?? '';
     expect(base).not.toMatch(/vendere|vendita/i);
+    // al posto della promessa di vendere, una frase che dice cosa c'è davvero (foto, sito, social)
+    expect(base).toContain('foto, sito e social');
   });
 
   it('MyCity «sì»: restano la frase «entri gratis» e il Base che vende', async () => {
