@@ -5,7 +5,7 @@ Buyer, Seller, Rider, Admin — un singolo prodotto, 3+1 ruoli.
 
 ## Stack
 
-- **Frontend**: Next.js 14 (App Router, Server Components, Server Actions)
+- **Frontend**: Next.js 15 (App Router, Server Components, Server Actions)
 - **Backend**: Supabase (Postgres + Auth + Storage + Realtime + RLS)
 - **Payments**: Stripe Checkout + Connect (escrow) + COD
 - **Email**: Resend (transactional)
@@ -19,7 +19,7 @@ Buyer, Seller, Rider, Admin — un singolo prodotto, 3+1 ruoli.
 
 ### Prerequisiti
 
-- Node.js 20+
+- Node.js 24 (`engines` di `package.json`: `24.x`)
 - npm 10+
 - Account Supabase (free tier ok)
 - Account Stripe (test mode)
@@ -88,9 +88,9 @@ Le migrations stanno in `migrations/`. Sono numerate (`001_`, `002_`, ...).
 Per applicarle:
 
 1. Vai sul tuo Supabase project → SQL Editor
-2. Esegui in ordine `001_*.sql` → `037_*.sql` (l'ultima al momento di scrittura)
+2. Esegui in ordine (`sort -V`) tutti i file di `migrations/`, da `001_*.sql` fino all'ultima (oggi `999zt_*`)
 3. Verifica nell'output che non ci siano errori
-4. Tutte le migrations sono **idempotenti** — puoi ri-eseguirle senza paura
+4. Le migrations **non** sono tutte idempotenti (`001` e `002` hanno `CREATE TABLE` senza `IF NOT EXISTS`): non ri-eseguire i file già applicati. Per applicare solo quelle che mancano usa `scripts/applica-migrazioni-mancanti.sh`, che le registra in `supabase_migrations.schema_migrations`
 
 ### 4. Avvia in dev
 
@@ -122,8 +122,7 @@ npx tsc --noEmit # type check (no emit)
 
 ## Cron jobs esterni
 
-Gli endpoint cron sono pronti ma devono essere triggerati da fuori (es.
-[cron-job.org](https://cron-job.org) free):
+Gli endpoint cron girano su Vercel Cron: l'elenco e gli orari stanno in `vercel.json` (`crons`), non servono servizi esterni. Alcuni esempi:
 
 | Endpoint | Frequenza | Cosa fa |
 |---|---|---|
@@ -162,16 +161,16 @@ lib/
   geo.ts                # Haversine distance
   format.ts             # i18n number/date formatting
   errors.ts             # SQL code → IT user-friendly translation
-migrations/             # SQL migrations (idempotenti, numerate)
+migrations/             # SQL migrations (numerate, da applicare in ordine una sola volta)
 public/                 # Static assets
 ```
 
 ## Roadmap migrazioni
 
-Le migrations da 001 a 037 sono già applicate (vedi `migrations/`).
+Le migrations già presenti sono quelle in `migrations/` (da `001` a `999zt` oggi); quelle applicate in produzione le dice `npm run db:check-drift`.
 Quando aggiungi una nuova migration:
 
-1. Numerala (es. `038_...`)
+1. Numerala dopo l'ultima presente in `migrations/` (guarda il nome più alto, non partire da `038_`)
 2. Rendila idempotente (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE … ADD COLUMN IF NOT EXISTS`, `DROP POLICY IF EXISTS` prima del `CREATE POLICY`)
 3. Aggiungi `NOTIFY pgrst, 'reload schema';` in fondo per refresh PostgREST
 4. Documenta gli "Esperti senior consultati" in cima al file
