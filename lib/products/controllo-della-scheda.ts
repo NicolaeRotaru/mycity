@@ -609,7 +609,7 @@ const STATO_DEL_GEMELLO: Readonly<Record<string, string>> = Object.freeze({
  */
 // «ripieni» subito dopo una preposizione o un articolo è l'uso («ideale per ripieni di tortelli»), non la ricetta.
 const RIPIENI_COME_USO = String.raw`\s(?:per|con|di|da|in|nei|negli|nelle|dei|degli|delle|i|gli|le)\s+ripien[ie]\b`;
-const FINE_DEL_CONSIGLIO = String.raw`(?:${RIPIENI_COME_USO}|(?!\s(?:fatt[oaie](?!\s+in\s+(?:casa|famiglia)\b)|ripien[oaie]|contiene(?!\s+(?:\d+|un|una|due|tre|quattro|cinque|sei|otto|dieci|dodici)\b)|ingredienti(?!\s+(?:per|da|che)\b))\b)[^.;:!?\n])*`;
+const FINE_DEL_CONSIGLIO = String.raw`(?:${RIPIENI_COME_USO}|(?!\s(?:fatt[oaie]|ripien[oaie]|contiene|ingredienti)\b)[^.;:!?\n])*`;
 const CONSIGLI_D_USO = new RegExp(
   String.raw`(ideal[ei]|ottim[oaie]|perfett[oaie]|indicat[oaie]|consigliat[oaie]|buonissim[oaie]|squisit[oaie])\s+(per|con|da|su|sul|sulla|sui|sulle|nel|nella|nei|nelle|in|a|al|alla)\b(?:\s+ripien[ie]\b)?` +
     FINE_DEL_CONSIGLIO +
