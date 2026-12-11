@@ -230,7 +230,10 @@ export default function SellerStoriesPage() {
         // che si mostra resta quello del salvataggio.
         if (percorsoFoto) {
           try {
-            await supabase.storage.from(SECCHIO_STORIE).remove([percorsoFoto]);
+            const { error: fotoRestata } = await supabase.storage.from(SECCHIO_STORIE).remove([percorsoFoto]);
+            // Se anche togliere la foto non riesce, lo si scrive nella console: al negoziante si
+            // mostra comunque l'errore del salvataggio.
+            if (fotoRestata) console.warn('[storie] la foto non si è tolta dal magazzino:', fotoRestata.message);
           } catch {
             /* la foto resta, ma la storia no: l'errore da dire è quello del salvataggio */
           }
