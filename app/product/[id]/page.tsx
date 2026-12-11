@@ -344,9 +344,11 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
       // ma la regola di lettura della 999zo all'autore non la mostra più. Se il database dice «c'è già» e
       // la lettura riuscita non la trova, è nascosta. Se la lettura cade si resta alla frase di sempre.
       if (error?.code === '23505') {
-        const { data: mia, error: erroreMia } = await supabase.from('reviews')
-          .select('id').eq('product_id', id).eq('user_id', user.id).limit(1);
-        if (!erroreMia && (mia?.length ?? 0) === 0) {
+        // 11/12/2026 — All'amministratore la regola di lettura dà anche le nascoste: la riga torna, ma con
+        // nascosta_il pieno. Quindi «nascosta» vale se la riga non torna (cliente) o se torna nascosta (staff).
+        let stato: MiaRecensione | null = null;
+        try { stato = await leggiLaMiaRecensione(id, user.id); } catch { /* la lettura cade: frase di sempre */ }
+        if (stato === 'nessuna' || stato === 'nascosta') {
           throw Object.assign(new Error(RECENSIONE_NASCOSTA), { code: 'RECENSIONE_NASCOSTA' });
         }
       }
