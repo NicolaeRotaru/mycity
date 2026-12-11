@@ -19,14 +19,15 @@ export function coloreDi(c: Pick<Cliente, 'stato' | 'presa'> & { suMyCity?: bool
   return 'libera';
 }
 
-export const COLORI: Record<Colore, { tinta: string; parola: string }> = {
+/** `spunta`: il segnaposto porta la spunta bianca, e la legenda la deve mostrare uguale. */
+export const COLORI: Record<Colore, { tinta: string; parola: string; spunta?: true }> = {
   libera: { tinta: '#3B6EA8', parola: 'libera' },
   mia: { tinta: '#C0492C', parola: 'presa da me' },
   altro: { tinta: '#8A8580', parola: 'presa da un altro' },
   visitata: { tinta: '#E8A33D', parola: 'visitata' },
   si: { tinta: '#5A7C42', parola: 'sì / iscritta' },
   // 1/12/2026: lo stesso verde di «sì / iscritta», ma col segno di spunta nel segnaposto: è già dentro, non si visita.
-  mycity: { tinta: '#5A7C42', parola: 'già su MyCity' },
+  mycity: { tinta: '#5A7C42', parola: 'già su MyCity', spunta: true },
   no: { tinta: '#651C1A', parola: 'no' },
 };
 
