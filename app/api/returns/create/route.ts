@@ -177,7 +177,13 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
     .eq('id', body.orderId)
     .single();
 
-  if (oErr || !order) return ApiErrors.notFound('Ordine non trovato');
+  // R04 — Una lettura caduta non è un ordine che manca: PGRST116 («nessuna riga») è il solo «non c'è»,
+  // il resto è un guasto passeggero (503, «riprova»), come in decide e avanza.
+  if (oErr && (oErr as { code?: string }).code !== 'PGRST116') {
+    logger.warn('[returns] ordine del reso non letto', { orderId: body.orderId, code: (oErr as { code?: string }).code });
+    return ApiErrors.unavailable('Non riesco a leggere l\'ordine: riprova fra poco.');
+  }
+  if (!order) return ApiErrors.notFound('Ordine non trovato');
   if (order.user_id !== user.id) return ApiErrors.forbidden();
   if (order.delivery_status !== 'DELIVERED') return ApiErrors.invalidRequest("L'ordine non risulta consegnato");
 
@@ -209,12 +215,16 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
   // di un prodotto di un ALTRO ordine, e il negoziante si trovava una richiesta
   // che non torna con niente. Se c'è un articolo, deve essere di quest'ordine.
   if (body.orderItemId) {
-    const { data: riga } = await supa
+    const { data: riga, error: errRiga } = await supa
       .from('order_items')
       .select('id')
       .eq('id', body.orderItemId)
       .eq('order_id', body.orderId)
       .maybeSingle();
+    if (errRiga) {
+      logger.warn('[returns] articolo del reso non letto', { orderId: body.orderId, code: (errRiga as { code?: string }).code });
+      return ApiErrors.unavailable('Non riesco a controllare l\'articolo dell\'ordine: riprova fra poco.');
+    }
     if (!riga) return ApiErrors.invalidRequest("L'articolo indicato non appartiene a questo ordine");
   }
 
