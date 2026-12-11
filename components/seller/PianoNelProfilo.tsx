@@ -34,6 +34,10 @@ export default function PianoNelProfilo() {
     queryKey: queryKeys.seller.profile,
     enabled: false,
   });
+  // 11/12/2026 — Finché la pagina non ha letto il profilo non si sa se l'Aiuto è aperto: nel primo disegno un
+  // negozio approvato col pagamento fallito leggeva «Scrivici» verso il modulo contatti. Il canale si nomina
+  // solo a stato noto.
+  const statoNoto = profile != null;
   const aiutoAperto =
     decidiAccessoArea({
       role: profile?.role === 'seller' || profile?.role === 'admin' ? profile.role : undefined,
@@ -50,7 +54,9 @@ export default function PianoNelProfilo() {
         ? `Attivo · si rinnova il ${formatDate(attivo.rinnovoIl)}`
         : 'Attivo'
       : daSistemare
-        ? aiutoAperto
+        ? !statoNoto
+          ? 'Il pagamento non è riuscito.'
+          : aiutoAperto
           ? 'Il pagamento non è riuscito: scrivici dall’Aiuto e lo sistemiamo insieme.'
           : 'Il pagamento non è riuscito: scrivici e lo sistemiamo insieme.'
         : etichetta.tono === 'nessuno'
@@ -70,12 +76,14 @@ export default function PianoNelProfilo() {
             <p className="mt-0.5 font-serif text-xl font-bold text-ink-900" data-testid="piano-nel-profilo">{etichetta.testo}</p>
           )}
           <p className={`mt-0.5 text-sm ${daSistemare ? 'font-semibold text-amber-700' : 'text-ink-500'}`}>{sotto}</p>
+          {(!daSistemare || statoNoto) && (
           <Link
             href={daSistemare ? (aiutoAperto ? AIUTO_DEL_PANNELLO : CONTATTI_PUBBLICI) : PERCORSO_ABBONAMENTO}
             className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-700"
           >
             {daSistemare ? (aiutoAperto ? 'Scrivici dall’Aiuto' : 'Scrivici') : pulsante} <ArrowRight size={16} aria-hidden />
           </Link>
+          )}
         </div>
       </section>
     </Card>
