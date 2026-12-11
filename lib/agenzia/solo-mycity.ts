@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
+import { colonnaNonTrovata, type ErroreDatabase } from '@/lib/db/migrazione-148';
 import { COMMISSIONE_PERCENTO } from '@/app/seller/earnings/commissione';
 import { ABBONAMENTI, type Abbonamento } from './preventivo';
 
@@ -87,9 +88,13 @@ export async function segnaSuMyCity(
   }
 }
 
-/** La colonna della 999zm non c'è ancora (PostgREST o Postgres). */
-function colonnaSuMyCityMancante(e: { code?: string; message?: string }): boolean {
-  return e.code === 'PGRST204' || e.code === '42703' || (/su_mycity/.test(e.message ?? '') && /column|colonna|schema/i.test(e.message ?? ''));
+/**
+ * La colonna della 999zm non c'è ancora (PostgREST o Postgres). È il controllo comune (lib/db/migrazione-148.ts), non
+ * una copia: un PGRST204 conta solo se nomina `su_mycity`. Uno su un'altra colonna (`visibile_senza_abbonamento`) è un
+ * altro guasto, e il registro deve dire quello, non «manca la 999zm».
+ */
+function colonnaSuMyCityMancante(e: ErroreDatabase): boolean {
+  return colonnaNonTrovata(e, ['su_mycity']);
 }
 
 /**
