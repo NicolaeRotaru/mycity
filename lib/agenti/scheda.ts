@@ -287,12 +287,13 @@ const SOPRA: Record<IdFascia, RegExp | null> = {
 const DI = new Set(['del', 'della', 'dei', 'delle', 'degli', 'di', 'dello']);
 export function promessaFuoriFascia(id: IdFascia, t: string): boolean {
   const sopra = SOPRA[id];
-  if (!sopra) return false;
+  // Il Premium dà tutto il resto: lì si confrontano solo i numeri di post e video col listino.
+  const soloNumeri = !sopra;
   const f = FASCE[id];
   for (const pezzo of t.split(/[.;:!?]+/)) {
     if (!pezzo.trim()) continue;
     if (/\boggi\b/i.test(pezzo) && !/\bda\s+oggi\b/i.test(pezzo)) continue; // descrive com'è oggi
-    if (sopra.test(pezzo)) continue; // la mette a confronto con una fascia più alta
+    if (sopra?.test(pezzo)) continue; // la mette a confronto con una fascia più alta
     const w = pezzo.toLowerCase().split(/\s+/).map((x) => x.replace(/[^\p{L}\d]/gu, '')).filter(Boolean);
     const negata = (i: number) => w.slice(Math.max(0, i - 5), i).some((x) => NEGAZIONE.has(x));
     const fuori = (i: number) => !negata(i);
@@ -318,6 +319,7 @@ export function promessaFuoriFascia(id: IdFascia, t: string): boolean {
         if (w.some((y) => y === 'video' || y === 'reel' || y === 'reels')) { if (alMeseDi > f.video) return true; }
         else if (w.some((y) => /^(?:post|contenuti|pubblic\w*|foto)$/.test(y)) && alMeseDi > f.post) return true;
       }
+      if (soloNumeri) continue;
       if ((x === 'storie' || x === 'stories' || x === 'story') && fuori(i)) {
         const racconto = DI.has(w[i + 1] ?? '') && !/^(?:instagram|facebook|tiktok)$/.test(w[i + 2] ?? '');
         if (!racconto) return true;
@@ -333,6 +335,7 @@ export function promessaFuoriFascia(id: IdFascia, t: string): boolean {
         if (/^(?:risposte|rispondiamo|risponderemo)$/.test(x) && w.slice(i + 1, i + 4).includes('recensioni') && fuori(i)) return true;
       }
     }
+    if (soloNumeri) continue;
     const diAnalisi = /\b(?:analisi|rapporto|concorrent\w*)\b/i.test(pezzo);
     if (diAnalisi && id === 'base' && /\bogni\s+(?:mese|settimana)\b|\bsettimanal\w*|\bmensil\w*/i.test(pezzo)) return true;
     if (diAnalisi && id === 'business' && /\bogni\s+settimana\b|\bsettimanal\w*/i.test(pezzo)) return true;
@@ -447,7 +450,7 @@ export function pulisci(grezza: unknown): RispostaPulita {
     attenzione: testi(r.attenzione, 5, 'attenzione'),
     su_misura: leggiSuMisura(r.su_misura, (t, dove, id) => {
       if (!passa(t, dove, true)) return false;
-      if (promessaFuoriFascia(id, t)) { scartati.push(`${dove}: prometteva una cosa che il ${FASCE[id].nome} non dà (video, storie, più pagine, referente o visite)`); return false; }
+      if (promessaFuoriFascia(id, t)) { scartati.push(`${dove}: ${id === 'premium' ? 'prometteva più post o video del listino' : `prometteva una cosa che il ${FASCE[id].nome} non dà (video, storie, più pagine, referente o visite)`}`); return false; }
       return true;
     }),
     scartati,
