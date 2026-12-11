@@ -21,6 +21,8 @@ const mondo = vi.hoisted(() => ({
   inserimenti: 0,
   // Vero = database prima della 999zo: chiedere la colonna nascosta_il è un errore.
   senzaColonna: false,
+  // Vero = la lettura di «la mia recensione» cade per un errore che NON è di colonna mancante.
+  erroreGenerico: false,
   admin: false,
 }));
 const { nulla, domanda } = vi.hoisted(() => {
@@ -40,6 +42,8 @@ const { nulla, domanda } = vi.hoisted(() => {
         if (tabella === 'order_items') esito = { data: [{ id: 'oi-1' }], error: null };
         else if (tabella === 'reviews' && inserisce) {
           esito = { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "reviews_product_user_unique"' } };
+        } else if (tabella === 'reviews' && mondo.erroreGenerico && colonne === 'id, nascosta_il') {
+          esito = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
         } else if (tabella === 'reviews' && mondo.senzaColonna && colonne.includes('nascosta_il')) {
           esito = { data: null, error: { code: '42703', message: 'column reviews.nascosta_il does not exist' } };
         } else if (tabella === 'reviews') esito = { data: mondo.righe.filter((r) => filtri.every((f) => f(r))), error: null };
@@ -147,7 +151,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root?.unmount()); root = null; box?.remove(); box = null;
-  mondo.avvisi = []; mondo.righe = []; mondo.inserimenti = 0; mondo.senzaColonna = false; mondo.admin = false;
+  mondo.avvisi = []; mondo.righe = []; mondo.inserimenti = 0; mondo.senzaColonna = false; mondo.erroreGenerico = false; mondo.admin = false;
   vi.useRealTimers();
 });
 
@@ -191,5 +195,22 @@ describe('R01-004 · chi ha già una recensione visibile lo sa all\'apertura, se
     const sezione = await apri();
     expect(modulo()).toBeNull();
     expect(sezione).toContain('Hai già recensito questo prodotto');
+  });
+
+  it('un errore che NON è di colonna mancante non si aggira rileggendo senza filtro: il modulo resta', async () => {
+    mondo.erroreGenerico = true;
+    mondo.righe = [{ id: 'r-1', product_id: 'p-1', user_id: 'cliente-1', nascosta_il: null }];
+    const sezione = await apri();
+    expect(modulo(), 'la lettura è caduta: la scheda deve restare al modulo').not.toBeNull();
+    expect(sezione).not.toContain('Hai già recensito');
+  });
+
+  it('la propria recensione nascosta (la vede lo staff) non è «pubblicata»', async () => {
+    mondo.admin = true;
+    mondo.righe = [{ id: 'r-1', product_id: 'p-1', user_id: 'cliente-1', nascosta_il: '2026-12-01T09:00:00Z' }];
+    const sezione = await apri();
+    expect(sezione).not.toContain('Hai già recensito questo prodotto: la tua recensione è pubblicata');
+    expect(sezione).not.toContain('la tua recensione è pubblicata');
+    expect(box!.querySelector('[data-testid="recensione-gia-lasciata"]')).toBeNull();
   });
 });
