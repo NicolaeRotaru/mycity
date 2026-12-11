@@ -429,6 +429,12 @@ const PAROLE_DEL_CIBO: readonly string[] = Object.freeze([
     // Trovati mancanti dal collaudo del 10/12.
     'confetti', 'colomba pasquale', 'propoli', 'bresaola', 'robiola', 'fontina', 'lardo', 'speck', 'strolghino',
     'arancin*', 'tigell*', 'crescentin*', 'chisolin*', 'castagnaccio',
+    // Piatti e dolci con la ricetta in coda («Trofie alla genovese», «Pastiera», «Barrette proteiche cioccolato»).
+    'pastiera', 'trofie', 'orecchiette', 'pizzoccheri', 'penne', 'rigatoni', 'fusilli', 'bucatini', 'linguine',
+    'strozzapreti', 'cappelletti', 'agnolotti', 'tortelli', 'tortellini', 'cavatelli', 'paccheri', 'mezzelune',
+    'sfogliatell*', 'zeppol*', 'cassata', 'baba', 'ciambell*', 'plumcake', 'muffin', 'brownies', 'cookies',
+    'wafer', 'granola', 'muesli', 'pesto', 'ragu', 'sfoglia', 'barretta proteica', 'barrette proteiche',
+    'barretta energetica', 'barrette energetiche', 'barretta ai cereali', 'barrette ai cereali',
   ]),
 ]);
 
@@ -494,7 +500,7 @@ const COSMETICO =
   /(^|\s)(detergent[a-z]*|struccant[a-z]*|idratant[a-z]*|emollient[a-z]*|lenitiv[a-z]*|corpo|viso|mani|piedi|capelli|labbra|karite|solar[ei]|abbronzant[a-z]*|doposole|massaggio|cosmetic[a-z]*|bagnoschiuma|docciaschiuma|deodorant[a-z]*|mandorle dolci|olio essenziale|oli essenziali|per il bagno|sali da bagno|bava di lumaca)(\s|$)/;
 
 /** «Gelatiera», «yogurtiera», «bistecchiera»: l'attrezzo, non il cibo. */
-const ATTREZZO = /ier[ae]$/;
+const ATTREZZO = /^(?!pastiera$).*ier[ae]$/;
 
 /** La parola che fa sembrare il nome un alimento, o null. */
 export function sembraUnAlimento(nome: string): string | null {
