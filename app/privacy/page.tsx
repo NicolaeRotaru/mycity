@@ -43,6 +43,7 @@ const TOC = [
   { id: 'data-breach', label: 'Data breach' },
   { id: 'cookie', label: 'Cookie' },
   { id: 'modifiche', label: 'Modifiche' },
+  { id: 'attivita-da-visitare', label: 'Le attività che andiamo a trovare' },
 ];
 
 export default function PrivacyPage() {
@@ -64,6 +65,10 @@ export default function PrivacyPage() {
           Versione {VERSION} — in vigore dal {EFFECTIVE_DATE}
           <br />
           Ai sensi degli artt. 13-14 Reg. UE 2016/679 (GDPR)
+          {/* 11/12/2026 — La versione resta 2.0 di proposito: è legata alla riaccettazione degli
+              iscritti (lib/legal/versione.ts), e la sezione 10 parla a chi iscritto non è. */}
+          <br />
+          Ultimo aggiornamento: 11 dicembre 2026 (sezione 10, per le attività che andiamo a trovare)
         </>
       }
       summary="Non vendiamo i tuoi dati a terzi. Li trattiamo solo per erogare il servizio, rispettare gli obblighi di legge e — previo consenso — per il marketing. Li condividiamo con il negozio e il rider del tuo ordine e con i fornitori tecnici elencati nella sezione 4."
@@ -499,6 +504,104 @@ export default function PrivacyPage() {
               abbiamo un canale attivo per chiederle: è un guasto nostro, non tuo.
             </>
           )}
+        </p>
+      </LegalSection>
+
+      {/* 11/12/2026 (t-acb868) — LA FILA DELLE ATTIVITA' NON AVEVA UN'INFORMATIVA.
+          Il flusso 16 prende da OpenStreetMap le attivita' entro 5 km da un negozio iscritto, le
+          mette in fila con un punteggio e il sito le mostra agli agenti (lib/agenti/clienti.ts,
+          docs/agenti/mappa-clienti.md, tabella clienti_da_visitare). Chi ha un'attivita' non ci ha
+          dato i dati: e' l'art. 14 GDPR, e la fonte va detta (art. 14.2.f). Qui solo quello che il
+          codice fa: le attivita' uscite dalla fila si spengono (in_fila = false), non si cancellano,
+          e una durata massima non c'e' ancora. Sta in fondo, come sezione 10, perche' le prove della
+          sezione 9 leggono la pagina da «9. Modifiche» alla fine: per questo i recapiti qui sono un
+          rimando alle sezioni 1 e 5, non un secondo modulo dei contatti. Bozza da far validare a un
+          legale abilitato, come il resto della pagina. */}
+      <LegalSection id="attivita-da-visitare" heading="10. Le attività che andiamo a trovare">
+        <p>
+          Questa parte è per chi ha un&apos;attività (un negozio, un bar, una bottega, uno studio) e
+          non si è mai iscritto a MyCity. Ti spiega perché un nostro agente potrebbe telefonarti o
+          passare a trovarti. E ti dice da dove abbiamo preso i dati della tua attività, che non ci
+          hai dato tu (art. 14 GDPR). Se l&apos;attività è di una persona sola, per esempio una ditta
+          individuale, il suo nome e il suo telefono sono dati personali: per questo te lo diciamo.
+        </p>
+        <p>
+          <strong>Da dove prendiamo i dati.</strong> Da{' '}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="text-primary-700 underline">
+            OpenStreetMap
+          </a>
+          , la mappa libera scritta da volontari. Sono dati pubblici, che chiunque può usare con la
+          licenza Open Database License (ODbL): © OpenStreetMap contributors. Prendiamo le attività
+          che si trovano entro 5 chilometri da un negozio già iscritto a MyCity.
+        </p>
+        <p><strong>Quali dati.</strong></p>
+        <ul className="list-disc list-inside space-y-1">
+          <li>
+            <strong>Presi dalla mappa:</strong> il nome e il tipo di attività, l&apos;indirizzo, la
+            posizione e il codice dell&apos;attività su OpenStreetMap. Il numero di telefono e il
+            sito internet li prendiamo solo se sono scritti lì.
+          </li>
+          <li>
+            <strong>Aggiunti da noi:</strong> la distanza dal negozio iscritto, un punteggio che
+            decide in che ordine fare le visite, una breve nota sul perché proporti MyCity,
+            l&apos;offerta da proporti e, per alcune attività (al massimo 30 a settimana), una scheda
+            di presentazione scritta con l&apos;aiuto dell&apos;intelligenza artificiale. Dopo la
+            visita aggiungiamo l&apos;esito (visitata, interessata, iscritta oppure non interessata)
+            e quale agente se ne occupa.
+          </li>
+        </ul>
+        <p>
+          <strong>Perché, e su quale base.</strong> Per proporti di persona il servizio di MyCity.
+          La base giuridica è il nostro legittimo interesse a far conoscere il servizio alle
+          attività del territorio (art. 6.1.f GDPR). Lo abbiamo pesato contro i tuoi diritti: usiamo
+          solo dati che l&apos;attività ha già reso pubblici sulla mappa, li usiamo solo per una
+          telefonata o una visita, e puoi dirci di no in qualsiasi momento. Il punteggio decide solo
+          l&apos;ordine delle visite: nessuna decisione automatica ha effetti su di te.
+        </p>
+        <p>
+          <strong>Niente messaggi automatici.</strong> Non ti mandiamo email, SMS, WhatsApp o altri
+          messaggi automatici. Il primo contatto è sempre una persona: una telefonata o una visita
+          in negozio.
+        </p>
+        <p><strong>Chi li riceve.</strong></p>
+        <ul className="list-disc list-inside space-y-1">
+          <li>
+            <strong>Gli agenti di MyCity:</strong> persone autorizzate da noi e tenute alla
+            riservatezza, che vedono la lista delle attività sul telefono, in un&apos;area riservata
+            del sito. Vedono i dati della tua attività e se un collega l&apos;ha già presa, ma non chi
+            l&apos;ha presa.
+          </li>
+          <li>
+            <strong>L&apos;amministratore di MyCity</strong>, che vede anche quale agente si occupa
+            di quale attività.
+          </li>
+          <li>
+            <strong>I fornitori tecnici</strong> che li conservano o li elaborano per nostro conto,
+            già elencati nella sezione 4. Supabase tiene il database. Vercel ospita il sito che
+            mostra la lista agli agenti. Anthropic fornisce l&apos;intelligenza artificiale con cui
+            scriviamo le schede. Per i trasferimenti fuori dall&apos;Unione europea vale quanto
+            scritto nella sezione 4.
+          </li>
+        </ul>
+        <p>Non vendiamo e non cediamo questi dati a nessuno.</p>
+        <p>
+          <strong>Quanto li teniamo.</strong> Finché l&apos;attività è nella lista delle visite.
+          Ogni settimana la lista si rifà: un&apos;attività che non c&apos;è più viene spenta, cioè
+          non si mostra più agli agenti, ma oggi non viene cancellata. Un tempo massimo dopo cui
+          cancellare anche le attività spente non l&apos;abbiamo ancora fissato: lo scriveremo qui
+          appena deciso.
+        </p>
+        <p>
+          <strong>Come dirci di no.</strong> Puoi opporti in qualsiasi momento, senza dare
+          spiegazioni (art. 21 GDPR): basta dirlo all&apos;agente che ti chiama o ti viene a trovare,
+          oppure scriverci ai{' '}
+          <a href="#titolare" className="text-primary-700 underline">recapiti della sezione 1</a>{' '}
+          o nei{' '}
+          <a href="#diritti" className="text-primary-700 underline">modi della sezione 5</a>. Togliamo
+          la tua attività dalla lista e non torna nelle settimane dopo. Puoi anche chiederci di
+          vedere i dati che abbiamo, di correggerli o di cancellarli (artt. 15, 16 e 17 GDPR). Se li
+          cancelliamo, teniamo solo il codice della tua attività sulla mappa: serve a non rimetterla
+          in lista. Resta il diritto di reclamo al Garante (sezione 5).
         </p>
       </LegalSection>
 
