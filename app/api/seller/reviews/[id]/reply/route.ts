@@ -2,7 +2,7 @@ import { type NextRequest } from 'next/server';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { withSellerAuth } from '@/lib/api/middleware';
 import { ApiErrors, apiSuccess } from '@/lib/api/responses';
-import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
+import { jsonRichiesta, rispostaCorpoTroppoGrande, TETTO_JSON } from '@/lib/api/corpo';
 
 export const runtime = 'nodejs';
 
@@ -19,7 +19,9 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
   let body: { reply?: unknown };
   try {
     body = await jsonRichiesta(req, TETTO_JSON);
-  } catch {
+  } catch (e) {
+    const troppo = rispostaCorpoTroppoGrande(e);
+    if (troppo) return troppo;
     return ApiErrors.invalidRequest('Corpo della richiesta non valido');
   }
 

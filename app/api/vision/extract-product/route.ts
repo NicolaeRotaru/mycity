@@ -16,7 +16,7 @@ import { sanitizeImageUrls } from '@/lib/ai/productContext';
 import { REGOLA_TESTO_DI_TERZI, recinta } from '@/lib/ai/recinto';
 import { CATEGORY_ATTRIBUTES } from '@/lib/category-attributes';
 import { CAMPI_DICHIARATIVI, eCampoDichiarativo } from '@/lib/products/aiPatch';
-import { jsonRichiesta, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
+import { jsonRichiesta, rispostaCorpoTroppoGrande, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
 
 /**
  * Estrazione prodotto da foto (vision).
@@ -199,7 +199,7 @@ type MediaType = TipoImmagine;
 
 const ImageItem = z.object({
   image_base64: z.string().min(1),
-  media_type: z.enum(MEDIA_TYPES),
+  media_type: z.enum(MEDIA_TYPES, { message: 'media_type deve essere image/jpeg, image/png o image/webp.' }),
 });
 
 // Accetta images[] (2-4 foto: fronte + etichetta), il payload singolo legacy,
@@ -207,7 +207,7 @@ const ImageItem = z.object({
 const BodySchema = z.object({
   images: z.array(ImageItem).min(1).max(4).optional(),
   image_base64: z.string().min(1).optional(),
-  media_type: z.enum(MEDIA_TYPES).optional(),
+  media_type: z.enum(MEDIA_TYPES, { message: 'media_type deve essere image/jpeg, image/png o image/webp.' }).optional(),
   image_urls: z.array(z.string().url()).min(1).max(4).optional(),
 });
 
@@ -237,13 +237,15 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   let json: unknown;
   try {
     json = await jsonRichiesta(req, TETTO_JSON_CON_FOTO);
-  } catch {
+  } catch (e) {
+    const troppo = rispostaCorpoTroppoGrande(e);
+    if (troppo) return troppo;
     return ApiErrors.invalidRequest('Body JSON non valido.');
   }
   const parsed = BodySchema.safeParse(json);
   if (!parsed.success) {
-    // media_type non valido o struttura images[] errata
-    return ApiErrors.invalidRequest('media_type deve essere image/jpeg, image/png o image/webp.');
+    // media_type sbagliato, troppe foto, indirizzo non valido...: si dice quale.
+    return ApiErrors.invalidRequest(parsed.error.issues[0]?.message ?? 'Dati non validi.');
   }
 
   // Blocchi immagine riusati sia per l'estrazione che per l'eventuale verifica.

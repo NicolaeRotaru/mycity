@@ -12,6 +12,9 @@
  * limite: nessuna intestazione da credere sulla parola.
  */
 
+import type { NextResponse } from 'next/server';
+import { ApiErrors } from '@/lib/api/responses';
+
 /** Legge il corpo fino a `maxBytes`. Oltre, restituisce null senza continuare. */
 export async function leggiCorpoConTetto(req: Request, maxBytes: number): Promise<Buffer | null> {
   const body = req.body as ReadableStream<Uint8Array> | null | undefined;
@@ -119,4 +122,14 @@ export async function jsonRichiesta(req: Request, maxBytes: number = TETTO_JSON)
   // rotta con un corpo vuoto: si deve comportare come quello che sostituisce.
   if (dati === null) throw new SyntaxError('Corpo della richiesta non è JSON valido');
   return dati;
+}
+
+/**
+ * La risposta giusta per un corpo oltre il tetto: 413 col suo messaggio.
+ * Restituisce `null` per qualunque altro errore, e la rotta risponde come prima
+ * (400 «dati non validi»). Si mette per prima nel `catch` della lettura:
+ * `const troppo = rispostaCorpoTroppoGrande(e); if (troppo) return troppo;`
+ */
+export function rispostaCorpoTroppoGrande(errore: unknown): NextResponse | null {
+  return errore instanceof CorpoTroppoGrande ? ApiErrors.payloadTooLarge(errore.message) : null;
 }

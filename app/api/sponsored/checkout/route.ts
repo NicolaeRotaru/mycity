@@ -6,7 +6,7 @@ import { logger } from '@/lib/logger';
 import { withAuthRateLimit } from '@/lib/api/middleware';
 import { ApiErrors } from '@/lib/api/responses';
 import { ABBONAMENTO_NEGOZI_ACCESO } from '@/lib/funzioni-al-lancio';
-import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
+import { jsonRichiesta, rispostaCorpoTroppoGrande, TETTO_JSON } from '@/lib/api/corpo';
 
 export const runtime = 'nodejs';
 
@@ -39,6 +39,8 @@ export const POST = withAuthRateLimit(
     try {
       body = Body.parse(await jsonRichiesta(req, TETTO_JSON));
     } catch (e) {
+      const troppo = rispostaCorpoTroppoGrande(e);
+      if (troppo) return troppo;
       return ApiErrors.invalidRequest('Dati non validi', e instanceof Error ? e.message : undefined);
     }
 
