@@ -93,8 +93,10 @@ export type SendEmailResult =
  *
  * In produzione servono DUE cose, non una: la chiave (RESEND_API_KEY) e il
  * mittente (RESEND_FROM). Se manca una delle due si esce subito con
- * `skipped` e una riga di errore nei log, senza chiamare Resend. Monitorare
- * `[email] skipped` per accorgersene; il semaforo /api/health guarda tutte e
+ * `skipped` e una riga di errore nei log, senza chiamare Resend. Sul sito vero
+ * le righe da sorvegliare sono `[email] posta spenta` (chiave mancante) e
+ * `[email] mittente non configurato` (mittente mancante); `[email] skipped`
+ * esce solo in anteprima e in locale. Il semaforo /api/health guarda tutte e
  * due le variabili e passa a «degradato» se ne manca una.
  */
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {

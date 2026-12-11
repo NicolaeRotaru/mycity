@@ -94,6 +94,8 @@ describe('ondata 3 · la recensione segnalata dal pannello', () => {
   });
 
   it('una recensione nascosta si rimette visibile dal pannello', async () => {
+    // R11 — «Rimetti visibile» avvisa l'autore: prima chiede conferma.
+    const conferma = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const box = await apri(true);
     await vi.waitFor(() => { if (!box.querySelector('[data-recensione-nascosta] button')) throw new Error('tasto non ancora disegnato'); }, { timeout: 5000 });
     const tasto = box.querySelector('[data-recensione-nascosta] button') as HTMLButtonElement;
@@ -102,5 +104,7 @@ describe('ondata 3 · la recensione segnalata dal pannello', () => {
     await flush();
     const rimetti = chiamate.find((c) => c.url.includes('/api/admin/segnalazioni/accogli'));
     expect(JSON.parse(rimetti!.body!)).toEqual({ id: RIGA.id, azione: 'rimetti' });
+    expect(conferma).toHaveBeenCalledTimes(1);
+    conferma.mockRestore();
   });
 });

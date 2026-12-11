@@ -2,7 +2,6 @@ import { jsonRichiesta, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
 import { NextResponse } from 'next/server';
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import { getAdminSupabase } from '@/lib/supabase/server';
 import { rateLimitAsync } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
 import { withSellerAuth } from '@/lib/api/middleware';
@@ -187,7 +186,7 @@ ${ATTR_REFERENCE}`;
 const TEMPO_ROTTA_MS = 120_000;
 const MARGINE_RISPOSTA_MS = 10_000;
 
-export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> => {
+export const POST = withSellerAuth(async ({ user, req, supaUtente }): Promise<NextResponse> => {
   const inizio = Date.now();
   if (!env.anthropicKey()) return ApiErrors.unavailable('Servizio AI non configurato sul server.');
 
@@ -225,7 +224,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
   // Categorie caricate una volta: risoluzione in memoria per ogni prodotto. Si leggono PRIMA di chiamare il modello:
   // con la lettura caduta le bozze tornerebbero tutte senza categoria, dopo una chiamata pagata.
-  const { data: categoriesData, error: erroreCategorie } = await getAdminSupabase()
+  const { data: categoriesData, error: erroreCategorie } = await supaUtente
     .from('categories')
     .select('id, name, slug, parent_id')
     .order('name');

@@ -93,8 +93,10 @@ const IN_CODA_FINCHE_LA_POSTA_TORNA =
 export function segnaLaCodaSeLaPostaESpenta<T>(esito: T, rimandaA: string | null | undefined): T {
   const e = esito as { ok?: unknown; skipped?: unknown; inCoda?: unknown } | null | undefined;
   if (!rimandaA || !e || typeof e !== 'object' || e.ok !== false || e.skipped !== true) return esito;
-  if (typeof e.inCoda === 'boolean') return esito;
-  return { ...e, inCoda: true } as T;
+  // Un `skipped` senza `inCoda` è un messaggio che lib/email/client.ts non ha nemmeno tentato di mettere in
+  // coda (email non transazionale, o fuori dal sito vero): nessuna riga in email_queue, quindi niente «È in coda».
+  // `inCoda` lo scrive sempre il client, vero o falso, quando la riga è stata tentata.
+  return esito;
 }
 
 /**

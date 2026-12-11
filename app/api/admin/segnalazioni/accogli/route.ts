@@ -82,6 +82,23 @@ async function nascondiORimetti(
       continue;
     }
     logger.info('[segnalazioni] recensione ' + (nascondi ? 'nascosta' : 'rimessa visibile'), { recensione: riga.id, tabella, admin: adminId });
+    // R11 — La recensione è di nuovo pubblica: una segnalazione che dice ancora «accolta» (il
+    // contenuto è stato rimosso) direbbe il contrario di quello che è online. Le accolte di questa
+    // recensione tornano «in esame», senza data di decisione, e lo staff registra la decisione nuova.
+    // false = quella scrittura è caduta: la recensione è visibile, la segnalazione dice ancora «accolta».
+    let segnalazioniRiaperte: boolean | undefined;
+    if (!nascondi) {
+      const { error: erroreSegnalazioni } = await admin
+        .from('segnalazioni')
+        .update({ stato: 'in_esame', deciso_at: null, deciso_da: adminId })
+        .eq('tipo', 'recensione')
+        .eq('oggetto_id', riga.id)
+        .eq('stato', 'accolta');
+      if (erroreSegnalazioni) {
+        logger.error('[segnalazioni] recensione rimessa visibile ma segnalazioni ancora accolte', { recensione: riga.id, error: erroreSegnalazioni.message });
+      }
+      segnalazioniRiaperte = !erroreSegnalazioni;
+    }
     const link = riga.product_id ? `/product/${riga.product_id}` : riga.store_id ? `/store/${riga.store_id}` : null;
     // R03-004 — false = la notifica è caduta; null = la recensione non ha un autore da avvisare.
     let autoreAvvisato: boolean | null = riga.user_id ? false : null;
@@ -99,7 +116,7 @@ async function nascondiORimetti(
       if (erroreNotifica) logger.error('[segnalazioni] autore della recensione non avvisato', { recensione: riga.id, error: erroreNotifica.message });
       else autoreAvvisato = true;
     }
-    return NextResponse.json({ ok: true, recensione: riga.id, nascosta: nascondi, autoreAvvisato }, { status: 200 });
+    return NextResponse.json({ ok: true, recensione: riga.id, nascosta: nascondi, autoreAvvisato, segnalazioniRiaperte }, { status: 200 });
   }
   // Non c'è in nessuna delle due tabelle: cancellata da chi l'aveva scritta, quindi è già fuori.
   if (!nascondi) return ApiErrors.notFound('La recensione non c\'è più');
