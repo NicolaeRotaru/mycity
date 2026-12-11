@@ -1,13 +1,13 @@
 {
   "sessione": "R04",
-  "aggiornato": "2026-12-11 10:41",
+  "aggiornato": "2026-12-11 11:27",
   "finita": true,
-  "testa": "739e9cdad8076596268c78a33c60c7a971b7c7ae",
+  "testa": "83f5e578108ab4e85de1d288c95739b70496c853",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "739e9cdad8076596268c78a33c60c7a971b7c7ae",
-    "nota": "typecheck 0 errori, lint 0 errori (57 avvisi già presenti), vitest 2941 file passati e 1 saltato (lo skip c'era già), 18773 prove passate."
+    "testa": "83f5e578108ab4e85de1d288c95739b70496c853",
+    "nota": "Dopo il giro del collaudo K03 su R04-007: typecheck 0 errori, lint 0 errori (57 avvisi già presenti), vitest 2941 file passati e 1 saltato (lo skip c'era già), 18776 prove passate."
   },
   "voci": [
     {
@@ -165,14 +165,21 @@
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e427af6^ --file lib/agenzia/preventivo.ts --prove tests/unit/riparazione-r04-preventivo-sito-che-c-e-gia.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Nuovo sitoMancante(): «Non hai ancora un sito tutto tuo» (cosaCiGuadagni) e «mancano … sito web» (fasciaConsigliata) escono solo se il sito manca davvero. Per chi ha un sito la fascia resta Business, e dopo il giro di correzione (3503a7b) il testo dice «Il tuo sito c’è: col Business lo colleghiamo alla vetrina», senza promettere di rifarlo (per un sito di pregio l'offerta dice «Non lo rifacciamo»).",
+      "cosa_ho_fatto": "Nuovo sitoMancante(): «Non hai ancora un sito tutto tuo» (cosaCiGuadagni) e «mancano … sito web» (fasciaConsigliata) escono solo se il sito manca davvero. Dopo il collaudo K03 (83f5e57): il perché della fascia non promette più di collegare il sito, perché l'offerta della stessa pagina col Business lo rifà per un sito medio o semplice. Dice solo ciò che vale in ogni caso dell'offerta, «il Business ci lavora più del Base». L'avviso agli amministratori (testoAvvisoPreventivo) non mette più il sito che c'è fra le cose che mancano e scrive «Il sito c’è già». Fascia e prezzo invariati.",
       "commit_correzione": "3503a7b299aad116dfb87d0100b1afd5eeb2989e",
       "rimessa_correzione": {
         "esito": "regge",
         "uscita": 0,
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3503a7b^ --file lib/agenzia/preventivo.ts --prove tests/unit/riparazione-r04-preventivo-sito-che-c-e-gia.test.ts --json"
       },
-      "verificato_da": "revisore B (modello grande): difetto rimesso (2 su 3 rosse), 11 casi di confine (senza sito, vuoto, solo social, linktr.ee, indirizzo nostro); ha trovato «il tuo sito si può rifare» in contraddizione con l'offerta per il pregio, chiuso in 3503a7b; 41-48 prove vicine verdi."
+      "verificato_da": "revisore B (modello grande): difetto rimesso (2 su 3 rosse), 11 casi di confine (senza sito, vuoto, solo social, linktr.ee, indirizzo nostro); ha trovato «il tuo sito si può rifare» in contraddizione con l'offerta per il pregio, chiuso in 3503a7b; 41-48 prove vicine verdi. Collaudo K03 (pieno): rompe_altro su avviso e testo, chiuso in 83f5e57.",
+      "commit_collaudo": "83f5e578108ab4e85de1d288c95739b70496c853",
+      "rimessa_collaudo": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 83f5e57^ --file lib/agenzia/preventivo.ts --prove tests/unit/riparazione-r04-preventivo-sito-che-c-e-gia.test.ts --json"
+      },
+      "nota": "cosaCiGuadagni oggi non la chiama nessuna pagina (lo nota K03): la correzione lì vive nella funzione e nella prova. Il giro del collaudo K03 l'ha fatto il capo squadra senza un subagente nuovo, per restare nel tetto di 6."
     },
     {
       "id": "R04-008",
@@ -440,9 +447,9 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "3 che riparano (lotto 1 sonnet, lotto 2 sonnet, lotto 3 sulla sola R04-003 col modello grande), 2 revisori in sola lettura (A sonnet con 8 voci, B modello grande con 8 voci, come ha deciso la regista), 1 giro di correzione col modello grande. Nessun Workflow. Spesa letta da usage.cost_usd: 19,86 $ di listino a fine lavoro (tetto 35 $).",
+    "nota": "3 che riparano (lotto 1 sonnet, lotto 2 sonnet, lotto 3 sulla sola R04-003 col modello grande), 2 revisori in sola lettura (A sonnet con 8 voci, B modello grande con 8 voci, come ha deciso la regista), 1 giro di correzione col modello grande. Nessun Workflow. Spesa letta da usage.cost_usd: 22,21 $ di listino dopo il giro K03 (tetto 35 $). Il giro K03 l'ha fatto il capo squadra, senza un settimo subagente.",
     "subagenti": 6,
-    "costo_usd": 19.86
+    "costo_usd": 22.21
   },
-  "costo_usd": 19.86
+  "costo_usd": 22.21
 }
