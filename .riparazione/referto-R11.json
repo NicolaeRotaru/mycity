@@ -1,6 +1,6 @@
 {
   "sessione": "R11",
-  "aggiornato": "2026-12-11 18:20",
+  "aggiornato": "2026-12-11 18:22",
   "finita": true,
   "testa": "6384d877d865591f8650b948dd114f839596528e",
   "verifica": {
@@ -361,6 +361,9 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "3 lotti di riparazione (1 modello grande, 2 sonnet) e 3 revisori (1 modello grande, 2 sonnet): tetto di 6 raggiunto, nessun giro di correzione interno; le voci smentite sono state annullate o tornate parziali"
-  }
+    "subagenti": 6,
+    "costo_usd": 18.01,
+    "nota": "3 lotti di riparazione (1 modello grande, 2 sonnet) e 3 revisori (1 modello grande, 2 sonnet): tetto di 6 raggiunto, nessun giro di correzione interno. Costo letto con get_session senza id alle 18:21: 18,01 $ (usage.cost_usd)."
+  },
+  "costo_usd": 18.01
 }
