@@ -24,7 +24,6 @@
  */
 import { eSchemaIndietro } from '@/lib/db/migrazione-124';
 import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
-import { logger } from '@/lib/logger';
 
 export const TIPI_DI_ANNUNCIO = ['prodotto', 'servizio'] as const;
 export type TipoDiAnnuncio = (typeof TIPI_DI_ANNUNCIO)[number];
@@ -146,11 +145,6 @@ export async function leggiServizi(supa: unknown, ids: string[]): Promise<Map<st
     const { data, error } = await client.from('products').select('id, durata_minuti, dove_servizio').in('id', blocco).eq('tipo', 'servizio');
     if (error) {
       if (eSchemaIndietro(error)) return mappa; // prima della 999g: nessun servizio
-      // Un blocco che non si legge non vale «nessun servizio»: i suoi annunci restano nella mappa, senza
-      // dettagli, e le griglie li trattano da servizio (niente «+» del carrello, si apre la scheda) invece di
-      // offrirli come prodotti. Meglio un «+» in meno che un servizio da mettere nel carrello.
-      logger.warn('Lettura dei servizi non riuscita per un blocco di annunci', { code: (error as { code?: string } | null)?.code, righe: blocco.length });
-      for (const id of blocco) mappa.set(id, { durata_minuti: null, dove_servizio: null });
       continue;
     }
     if (!Array.isArray(data)) continue;
