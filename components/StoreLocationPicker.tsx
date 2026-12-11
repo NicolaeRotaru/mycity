@@ -90,7 +90,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(
     hadInvalidStoredCoords
-      ? 'Le coordinate salvate non sono valide. Cerca di nuovo l\'indirizzo o trascina il pin sulla mappa, poi salva.'
+      ? 'Le coordinate salvate non sono valide. Cerca di nuovo l\'indirizzo o trascina il segnaposto sulla mappa, poi salva.'
       : eraIlVecchioPuntoDiPartenza
         ? 'La posizione salvata non è il tuo negozio: era il punto in cui si apriva la mappa, a Roma. Cerca l\'indirizzo o tocca la mappa sul negozio, poi salva.'
         : null
@@ -217,21 +217,21 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         if (superata()) return;
         setError(
           corpo?.error === 'rate_limited'
-            ? 'Hai fatto troppe ricerche di indirizzi in un minuto. Riprova fra poco, o sposta il pin sulla mappa.'
-            : 'Il servizio che cerca gli indirizzi non risponde in questo momento. Riprova fra poco, o sposta il pin sulla mappa.',
+            ? 'Hai fatto troppe ricerche di indirizzi in un minuto. Riprova fra poco, o sposta il segnaposto sulla mappa.'
+            : 'Il servizio che cerca gli indirizzi non risponde in questo momento. Riprova fra poco, o sposta il segnaposto sulla mappa.',
         );
         return;
       }
       const data = await res.json();
       if (superata()) return;
       if (!data || data.lat == null || data.lng == null) {
-        setError('Indirizzo non trovato. Prova ad essere più specifico o sposta il pin sulla mappa.');
+        setError('Indirizzo non trovato. Prova ad essere più specifico o sposta il segnaposto sulla mappa.');
         return;
       }
       const lat = data.lat as number;
       const lng = data.lng as number;
       if (!isValidLatLng(lat, lng)) {
-        setError('Posizione non valida ricevuta dal servizio. Sposta il pin sulla mappa.');
+        setError('Posizione non valida ricevuta dal servizio. Sposta il segnaposto sulla mappa.');
         return;
       }
       const nome = typeof data.nome === 'string' && data.nome.trim() ? data.nome.trim() : null;
@@ -402,7 +402,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
 
       <p className="text-xs text-ink-500 flex items-start gap-1">
         <Lightbulb size={16} aria-hidden className="shrink-0 mt-0.5" />
-        <span>Cerca un indirizzo, usa la tua posizione, oppure <strong>trascina il pin</strong> sulla mappa per impostare la posizione esatta del negozio.</span>
+        <span>Cerca un indirizzo, usa la tua posizione, oppure <strong>trascina il segnaposto</strong> sulla mappa per impostare la posizione esatta del negozio.</span>
       </p>
     </div>
   );
