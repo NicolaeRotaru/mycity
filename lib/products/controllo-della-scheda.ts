@@ -578,9 +578,11 @@ const STATO_DEL_GEMELLO: Readonly<Record<string, string>> = Object.freeze({
  * Si ferma solo dove comincia la ricetta: «fatti», «ripieno», «contiene», «ingredienti» («ideali per la colazione,
  * fatti con farina e nocciole» tiene le nocciole). Misurato dal collaudo del 10/12: 0 falsi allarmi su 34 consigli.
  */
-const FINE_DEL_CONSIGLIO = String.raw`(?:(?!\s(?:fatt[oaie]|ripien[oaie]|contiene|ingredienti)\b)[^.;:!?\n])*`;
+// «ripieni» subito dopo una preposizione o un articolo è l'uso («ideale per ripieni di tortelli»), non la ricetta.
+const RIPIENI_COME_USO = String.raw`\s(?:per|con|di|da|in|nei|negli|nelle|dei|degli|delle|i|gli|le)\s+ripien[oaie]\b`;
+const FINE_DEL_CONSIGLIO = String.raw`(?:${RIPIENI_COME_USO}|(?!\s(?:fatt[oaie]|ripien[oaie]|contiene|ingredienti)\b)[^.;:!?\n])*`;
 const CONSIGLI_D_USO = new RegExp(
-  String.raw`(ideal[ei]|ottim[oaie]|perfett[oaie]|indicat[oaie]|consigliat[oaie]|buonissim[oaie]|squisit[oaie])\s+(per|con|da|su|sul|sulla|sui|sulle|nel|nella|nei|nelle|in|a|al|alla)\b` +
+  String.raw`(ideal[ei]|ottim[oaie]|perfett[oaie]|indicat[oaie]|consigliat[oaie]|buonissim[oaie]|squisit[oaie])\s+(per|con|da|su|sul|sulla|sui|sulle|nel|nella|nei|nelle|in|a|al|alla)\b(?:\s+ripien[oaie]\b)?` +
     FINE_DEL_CONSIGLIO +
     String.raw`|(da (gustare|abbinare|accompagnare|servire|mangiare|spalmare|provare)|si abbina|accompagna|abbinat[oaie]|accompagnat[oaie])\b` +
     FINE_DEL_CONSIGLIO,
