@@ -269,8 +269,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** L'ordine a cui è legata una riga rimandata, se chi l'ha messa in coda l'ha scritto. */
 function ordineDellaRiga(row: { template: string; metadata?: Record<string, unknown> | null }): string | null {
   if (row.template !== POSTA_RIMANDATA) return null;
-  const id = (row.metadata ?? {})[ORDINE_DELLA_RIGA];
-  return typeof id === 'string' && UUID.test(id) ? id : null;
+  const dati = row.metadata ?? {};
+  const id = dati[ORDINE_DELLA_RIGA];
+  if (typeof id === 'string' && UUID.test(id)) return id;
+  // R03-016 — Chi mette in coda (lib/email/client.ts, webhook di Stripe) non scrive la chiave: l'ordine si
+  // riconosce da quello che la riga già contiene. Il «Nuovo ordine» al negozio (newOrderSellerTemplate) ha
+  // l'oggetto «Nuovo ordine — …» e nel corpo il link /seller/orders/<id>: solo con tutti e due.
+  if (typeof dati.subject === 'string' && dati.subject.startsWith('Nuovo ordine —') && typeof dati.html === 'string') {
+    const m = /\/seller\/orders\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![0-9a-z-])/i.exec(dati.html);
+    if (m) return m[1];
+  }
+  return null;
 }
 
 /**
