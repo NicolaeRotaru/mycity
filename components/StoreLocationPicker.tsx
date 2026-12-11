@@ -13,6 +13,9 @@ import { dentroLAreaServita, FRASE_NEGOZIO_FUORI_AREA } from '@/lib/ordini/zona-
 // raggio di consegna (lib/ordini/zona-di-consegna.ts). Ora il punto di partenza è il centro di
 // Piacenza, e finché il negozio non cerca l'indirizzo, usa il GPS o tocca la mappa, la posizione
 // mandata al modulo ha `confermata: false`: il modulo non la salva e dice cosa fare.
+// 11/12/2026 — La città della zona servita: la usa la ricerca quando manca la città e l'esempio del campo
+// indirizzo, così l'esempio è sempre un indirizzo che il selettore accetta.
+const CITTA_DELLA_ZONA = 'Piacenza';
 const DEFAULT_MAP_CENTER = { lat: 45.0532, lng: 9.6914 };
 // Il punto di partenza di prima. Un negozio salvato con queste coordinate esatte non ha mai dato
 // la sua posizione: si tratta come «posizione mai data», non come il suo negozio.
@@ -225,7 +228,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       const res = await fetch('/api/geocode', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ q: `${testo}${haCitta ? '' : ', Piacenza'}, Italia`, ancheSoloLaVia: true }),
+        body: JSON.stringify({ q: `${testo}${haCitta ? '' : `, ${CITTA_DELLA_ZONA}`}, Italia`, ancheSoloLaVia: true }),
       });
       if (superata()) return;
       // Servizio degli indirizzi giù o limitato (429, 5xx): non è «indirizzo non trovato».
@@ -351,7 +354,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
                 searchAddress();
               }
             }}
-            placeholder="Es. Via Roma 1, Milano"
+            placeholder={`Es. Via Roma 1, ${CITTA_DELLA_ZONA}`}
             className="w-full sm:flex-1 min-w-0 border p-2 rounded focus:outline-none focus:ring-2 focus:ring-primary-700"
           />
           <Button
