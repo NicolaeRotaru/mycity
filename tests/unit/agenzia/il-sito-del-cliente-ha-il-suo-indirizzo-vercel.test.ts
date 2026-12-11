@@ -22,6 +22,8 @@ describe('quale indirizzo è di un cliente', () => {
     for (const h of [
       'mycity-phi.vercel.app', 'mycity-palestra.vercel.app', 'mycity.vercel.app',
       'mycity-k3j2h1-nicolaerotarus-projects.vercel.app', 'mycity-git-main-nicolaerotarus-projects.vercel.app',
+      // Nono collaudo (A-3): un altro progetto della stessa squadra su Vercel resta nostro anche senza «mycity» davanti.
+      'pannello-git-main-nicolaerotarus-projects.vercel.app',
       'www.mycity-marketplace.com', 'mycity-marketplace.com', 'localhost:3000', 'localhost',
       'a.b.vercel.app', 'vercel.app', '.vercel.app', 'raquel-cafe.vercel.app.evil.com', '-x.vercel.app', '', null, undefined,
     ]) expect(eUnHostDiUnSitoCliente(h as string), String(h)).toBe(false);

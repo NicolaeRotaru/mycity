@@ -29,6 +29,34 @@ export function nuovoDb(): DbFinto {
 let contatore = 0;
 const nuovoId = () => `00000000-0000-4000-8000-${String(++contatore).padStart(12, '0')}`;
 
+/**
+ * Il valore di una colonna, o di un percorso dentro un jsonb come lo scrive PostgREST («sito->pagine->0»,
+ * «metadata->>origine»). Come in Postgres: un numero vale dentro un elenco (e un valore semplice vale come elenco di
+ * un elemento), una parola solo dentro un oggetto; altrimenti `null`. `->>` dà il testo.
+ */
+export function valoreDi(r: Record<string, unknown>, k: string): unknown {
+  const pezzi = k.split(/(->>|->)/);
+  let v: unknown = r[pezzi[0]];
+  for (let i = 1; i < pezzi.length; i += 2) {
+    const passo = pezzi[i + 1];
+    if (v === null || v === undefined) return null;
+    if (/^-?\d+$/.test(passo)) {
+      const n = Number(passo);
+      // Postgres tratta un valore semplice (testo, numero, sì/no) come un elenco di un elemento.
+      if (!Array.isArray(v)) {
+        if (typeof v === 'object' || (n !== 0 && n !== -1)) return null;
+      } else {
+        v = v[n < 0 ? v.length + n : n];
+      }
+    } else {
+      v = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>)[passo] : null;
+    }
+    if (v === undefined) return null;
+    if (pezzi[i] === '->>' && v !== null) v = typeof v === 'string' ? v : JSON.stringify(v);
+  }
+  return v;
+}
+
 export function supabaseFinto(db: DbFinto) {
   return {
     from(tabella: string) {
@@ -120,7 +148,9 @@ export function supabaseFinto(db: DbFinto) {
           return q;
         },
         range(da: number, a: number) { limite = a + 1; inizio = da; return q; },
-        not(k: string, op: string, v: unknown) { if (op === 'is' && v === null) filtri.push((r) => r[k] !== null && r[k] !== undefined); return q; },
+        // 10/12/2026 (ottavo collaudo, A2) — Anche un percorso dentro un jsonb, come lo legge PostgREST: «sito->pagine->0»
+        // è la prima pagina (un numero è la posizione in un elenco, una parola la chiave di un oggetto).
+        not(k: string, op: string, v: unknown) { if (op === 'is' && v === null) filtri.push((r) => valoreDi(r, k) !== null && valoreDi(r, k) !== undefined); return q; },
         order(k: string, o: { ascending?: boolean } = {}) { ordini.push({ k, asc: o.ascending !== false }); return q; },
         limit(n: number) { limite = n; return q; },
         async maybeSingle() {

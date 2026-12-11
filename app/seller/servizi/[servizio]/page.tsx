@@ -12,6 +12,8 @@ import { FASCE, FRASE_PARTNER, LISTINO, servizioDaSlug } from '@/lib/agenzia/pre
 import AbbonamentoUnico from '@/components/seller/AbbonamentoUnico';
 import { PERCORSO_ABBONAMENTO } from '@/lib/agenzia/indirizzi-servizi';
 import AnteprimaServizio from '@/components/seller/AnteprimaServizio';
+import GeneraIlSito, { DOMANDA_DEL_SITO, cosaMostra, letturaDaMostrare } from '@/components/seller/GeneraIlSito';
+import { GIA_A_POSTO, pulsanteFermo } from '@/lib/agenzia/sito-dal-pulsante-pagina';
 import AnalisiDelBusiness from '@/components/seller/AnalisiDelBusiness';
 import OffertaSuMisura from '@/components/seller/OffertaSuMisura';
 import SitoConsegnato from '@/components/seller/lavoro-consegnato/SitoConsegnato';
@@ -68,8 +70,35 @@ export default function PaginaDelServizio() {
   const ordine = letto?.ordine ?? null;
   const parteOrdine = parte ? null : parteDellOrdine(id, ordine);
   const voce = LISTINO[id];
-  const riga = p?.righe.find((r) => r.id === id) ?? null;
-  const giaAPosto = !!p && !riga && p.giaAPosto.includes(id);
+  // La stessa domanda del riquadro (una lettura sola): col riquadro visibile la pagina non manda più all'Aiuto per
+  // rifare il sito, perché il riquadro sopra lo rifà (M5).
+  const { data: sitoLetto, isError: sitoNonLetto } = useQuery({ ...DOMANDA_DEL_SITO, enabled: id === 'sito_web' });
+  const letturaSito = letturaDaMostrare(sitoLetto, sitoNonLetto);
+  // 10/12/2026 (sesto collaudo, M1) — Il sito del pulsante online è un sito. Il server lo conta già nel preventivo
+  // (`p.sitoDelPulsante`, lib/agenzia/sito-del-pulsante-conta.ts); la lettura del riquadro serve quando il sito arriva
+  // con la pagina aperta e il preventivo letto prima. Settimo collaudo (m-a): il sì del server vale anche quando la
+  // lettura del riquadro non riesce o il negozio non è approvato. Decisione di Nicola del 10/12/2026 alle 22:10: il sito
+  // del pulsante conta dappertutto, senza interruttore. Nono collaudo (G-1): tutte e due le strade leggono la riga del
+  // negozio nel database, mai l'indirizzo scritto in «I tuoi canali».
+  const sitoDelPulsante = id === 'sito_web' && (p?.sitoDelPulsante === true || letturaSito?.stato?.online === true);
+  const riga = sitoDelPulsante ? null : (p?.righe.find((r) => r.id === id) ?? null);
+  const giaAPosto = !!p && !riga && (p.giaAPosto.includes(id) || sitoDelPulsante);
+  // 10/12/2026 (quinto collaudo del pulsante «Genera il mio sito»). Il riquadro aspetta la vetrina: prima si vedeva
+  // «Genera il mio sito» per un attimo anche a chi un sito suo ce l'ha. Se la vetrina non si legge, la scelta
+  // prudente è trattarla come «a posto»: il riquadro si mostra solo se ha qualcosa da dire.
+  const invitoNascosto = giaAPosto || isError;
+  const riquadroVisibile = id === 'sito_web' && !isLoading && cosaMostra(letturaSito, invitoNascosto) === 'riquadro';
+  // Settimo collaudo (m-e): «lo rifai dal riquadro» solo se il riquadro ha il pulsante acceso.
+  const statoDelRiquadro = !riquadroVisibile
+    ? 'nascosto'
+    : letturaSito?.stato?.stato === 'in_corso'
+      ? 'in_corso'
+      : pulsanteFermo(letturaSito?.stato?.conto ?? null) ? 'fermo' : 'pulsante';
+  const fraseGiaAPosto = statoDelRiquadro === 'in_corso'
+    ? GIA_A_POSTO.inCorso
+    : statoDelRiquadro === 'pulsante'
+      ? GIA_A_POSTO.rifallo
+      : sitoDelPulsante ? GIA_A_POSTO.delPulsante : null;
 
   return (
     <div className="max-w-2xl">
@@ -92,6 +121,11 @@ export default function PaginaDelServizio() {
         <LavoroDellOrdineDelTitolare parte={parteOrdine} ordine={ordine} />
       ) : (
         <>
+      {/* 09/12/2026 — Nicola: il negozio preme, l'AD scrive il sito e il sito va online qui (migrazione 999zt).
+          Solo per chi non ha un lavoro consegnato né il sito dall'ordine: per loro ci sono i due rami qui sopra.
+          10/12 (collaudo): a chi un sito suo ce l'ha già («Questo ce l'hai già») il riquadro si nasconde da sé, ma
+          solo se non ha niente da dire: una corsa in corso o un sito del pulsante online restano visibili. */}
+      {id === 'sito_web' && !isLoading && <GeneraIlSito giaAPosto={invitoNascosto} />}
       {isLoading && <LoadingState />}
 
       {isError && (
@@ -126,18 +160,23 @@ export default function PaginaDelServizio() {
           <p className="font-semibold text-ink-900 inline-flex items-center gap-2">
             <Check size={18} className="text-olive-700" aria-hidden /> Questo ce l&apos;hai già
           </p>
-          <p className="mt-1 text-sm text-ink-700">
-            Dalla tua vetrina risulta a posto. Se vuoi rifarlo o migliorarlo,{' '}
-            <Link href="/seller/help" className="font-semibold text-primary-700 underline underline-offset-2">scrivici dall&apos;Aiuto</Link>.
-          </p>
+          {fraseGiaAPosto ? (
+            // Sesto collaudo (M1): col sito del pulsante «dalla tua vetrina» non era vero (la vetrina non lo mostra).
+            <p className="mt-1 text-sm text-ink-700">{fraseGiaAPosto}</p>
+          ) : (
+            <p className="mt-1 text-sm text-ink-700">
+              Dalla tua vetrina risulta a posto. Se vuoi rifarlo o migliorarlo,{' '}
+              <Link href="/seller/help" className="font-semibold text-primary-700 underline underline-offset-2">scrivici dall&apos;Aiuto</Link>.
+            </p>
+          )}
         </section>
       )}
 
       {/* Cosa ricevi, già pronto: si vede anche prima di sceglierlo (Nicola, 23/11). L'analisi del
           business (24/11) è la sua analisi vera, coi canali da scrivere. */}
-      {p && id === 'analisi' && <AnalisiDelBusiness scheda={scheda} fascia={p.attivo?.fascia ?? null} haPagato={haPagato} letturaFallita={!schedaInLettura && schedaNonLetta} />}
+      {p && id === 'analisi' && <AnalisiDelBusiness scheda={scheda} fascia={p.attivo?.fascia ?? null} haPagato={haPagato} letturaFallita={!schedaInLettura && schedaNonLetta} sitoDelPulsante={p.sitoDelPulsante === true} indirizzoNostro={p.indirizzoNostro ?? null} />}
       {p && !giaAPosto && id !== 'analisi' && (
-        <AnteprimaServizio id={id} nome={p.attivita} tipo={p.tipoAttivita} giorno={p.data} nascita={p.nascitaAttivita} scheda={scheda} bozzaAd={bozzaAd} />
+        <AnteprimaServizio id={id} nome={p.attivita} tipo={p.tipoAttivita} giorno={p.data} nascita={p.nascitaAttivita} scheda={scheda} bozzaAd={bozzaAd} riquadroDelSito={statoDelRiquadro} />
       )}
 
       {/* 28/11/2026 — Nicola, su «PROVA - Raquel Cafè»: «perché c'è la scelta dell'abbonamento se il cliente è già

@@ -40,6 +40,8 @@ vi.mock('@/lib/supabase/server', () => ({
       c.eq = () => c;
       c.in = () => c;
       c.order = () => c;
+      // 10/12/2026 — Il preventivo legge anche il sito del pulsante (`.not('sito', 'is', null)`): qui non c'è.
+      c.not = () => c;
       // Nessun abbonamento pagato, nessun prodotto: SDG il Premium non l'ha mai comprato.
       c.limit = async () => ({ data: [], error: null });
       c.maybeSingle = async () =>

@@ -124,7 +124,19 @@ export type BozzaSitoOrdine = {
   pubblicata: false;
 };
 
-const corto = (t: string) => t.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+/**
+ * 10/12/2026 (quinto collaudo del pulsante «Genera il mio sito», G1) — Postgres non salva nel jsonb un surrogato
+ * rimasto solo (mezza emoji) né il carattere NUL: risponde 22P02 o 22P05, e il sito pronto non si salvava mai.
+ * `corto` rende il testo ben formato (`toWellFormed`: una mezza emoji arrivata dall'AD diventa «�») e toglie i
+ * caratteri di controllo, anche quelli da U+0080 a U+009F; `taglia` taglia senza spezzare un'emoji. Vale anche per
+ * il sito dell'ordine di SDG, che passa da qui.
+ */
+const corto = (t: string) => t.toWellFormed().replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
+/** I primi `max` caratteri, senza lasciare in fondo la prima metà di un'emoji. */
+export const taglia = (t: string, max: number) => {
+  const pezzo = t.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(pezzo) ? pezzo.slice(0, -1) : pezzo;
+};
 const testo = (min: number, max: number) => z.string().transform(corto).pipe(z.string().min(min).max(max));
 const percorso = z.string().regex(/^\/[a-z0-9-]{0,40}$/);
 
@@ -134,10 +146,10 @@ const disegno = z.string().max(40);
  * parola sola («Comodo.» troppo corto, una nota troppo lunga). Qui: mai vuoto, e oltre il tetto si taglia invece di
  * buttare tutto. I divieti veri (prezzi, contatti, orari, nomi) restano severi più sotto.
  */
-const pieno = (max: number) => z.string().transform(corto).pipe(z.string().min(1)).transform((t) => t.slice(0, max));
-const facoltativo = (max: number) => z.string().nullable().transform((t) => (t ? corto(t).slice(0, max) : ''));
+const pieno = (max: number) => z.string().transform(corto).pipe(z.string().min(1)).transform((t) => taglia(t, max));
+const facoltativo = (max: number) => z.string().nullable().transform((t) => (t ? taglia(corto(t), max) : ''));
 const lista = <T extends z.ZodTypeAny>(voce: T, max: number) => z.array(voce).transform((a) => a.slice(0, max));
-const frasi = (max: number) => z.array(z.string()).transform((a) => a.map(corto).filter(Boolean).map((t) => t.slice(0, 700)).slice(0, max));
+const frasi = (max: number) => z.array(z.string()).transform((a) => a.map(corto).filter(Boolean).map((t) => taglia(t, 700)).slice(0, max));
 const ContenutoRisposta = z.object({
   occhiello: facoltativo(100),
   titolo: pieno(90),
@@ -147,8 +159,8 @@ const ContenutoRisposta = z.object({
   momenti: z.array(z.object({ titolo: pieno(70), testo: pieno(400), disegno })).min(1).transform((a) => a.slice(0, 3)),
   perche: lista(z.object({ titolo: pieno(70), testo: pieno(400) }), 3),
   locale: z.object({ titolo: pieno(90), paragrafi: frasi(3) }).nullable(),
-  offerta: lista(z.object({ categoria: pieno(70), descrizione: facoltativo(400), voci: z.array(z.string()).transform((a) => a.map(corto).filter(Boolean).map((t) => t.slice(0, 70)).slice(0, 12)), disegno }), 6),
-  citta: z.object({ titolo: pieno(90), paragrafi: frasi(2), vicino: z.array(z.string()).transform((a) => a.map(corto).filter(Boolean).map((t) => t.slice(0, 70)).slice(0, 5)) }).nullable(),
+  offerta: lista(z.object({ categoria: pieno(70), descrizione: facoltativo(400), voci: z.array(z.string()).transform((a) => a.map(corto).filter(Boolean).map((t) => taglia(t, 70)).slice(0, 12)), disegno }), 6),
+  citta: z.object({ titolo: pieno(90), paragrafi: frasi(2), vicino: z.array(z.string()).transform((a) => a.map(corto).filter(Boolean).map((t) => taglia(t, 70)).slice(0, 5)) }).nullable(),
   come_arrivare: facoltativo(400),
   novita: z.object({ titolo: pieno(90), paragrafi: frasi(2) }).nullable(),
   domande: lista(z.object({ domanda: pieno(160), risposta: pieno(400) }), 6),
@@ -169,7 +181,8 @@ const RispostaSito = z.object({
   })).min(1).max(5).optional(),
   contenuto: ContenutoRisposta.optional(),
   da_confermare: z.array(z.object({ voce: testo(2, 120), perche: testo(2, 300) })).max(8),
-  fonti: z.array(z.string().max(500).regex(/^https:\/\/[^\s"'<>]+$/)).max(10),
+  // Anche le fonti passano da `corto` (quinto collaudo): un NUL dentro un indirizzo arrivava fino al database.
+  fonti: z.array(z.string().transform(corto).pipe(z.string().max(500).regex(/^https:\/\/[^\s"'<>]+$/))).max(10),
   note: z.array(testo(2, 300)).max(4),
 }).refine((r) => !!r.pagine || !!r.contenuto, { message: 'servono il contenuto o le pagine', path: ['contenuto'] });
 

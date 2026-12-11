@@ -304,6 +304,16 @@ jobs:
       - name: L'ultima migrazione regge un database con dentro degli ordini
         run: bash tests/sql/harness/migrazione-su-database-pieno.sh mycity_pieno_ci
 
+      # 10/12/2026 — Il pulsante «Genera il mio sito» (migrazione 999zt), settimo collaudo (A-m3). Due prove del
+      # sesto giro che nessuno lanciava: un controllo che non gira non e' una rete.
+      #  - La 999zt si riapplica sopra la sua prima versione di prova (la colonna `nome_richiesto` che mancava).
+      #  - La prova dei due clic insieme, senza dblink, in CI e' rossa invece di dire «SALTATA» ed essere verde.
+      - name: La 999zt si riapplica sopra la sua prima versione
+        run: bash tests/sql/harness/999zt-si-riapplica-sopra-la-prima-prova.sh mycity_999zt_ci
+
+      - name: La prova dei due clic non si salta in CI
+        run: bash tests/sql/harness/la-prova-dei-due-clic-non-si-salta-in-ci.sh postgres
+
       # 28/8/2026 — L'IDEMPOTENZA DEL RILASCIO SI PROVA, NON SI DICHIARA.
       #
       # Il passo del rilascio applicava TUTTI i file a ogni pubblicazione, con

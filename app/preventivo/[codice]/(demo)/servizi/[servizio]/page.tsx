@@ -9,7 +9,8 @@ import { hrefFascia } from '@/lib/agenzia/indirizzi-servizi';
 import AnalisiAziendale from '@/components/seller/AnalisiAziendale';
 import CanaliAnalizzati from '@/components/seller/CanaliAnalizzati';
 import AnteprimaServizio from '@/components/seller/AnteprimaServizio';
-import OffertaSuMisura from '@/components/seller/OffertaSuMisura';
+import OffertaSuMisura, { proposteMostrate } from '@/components/seller/OffertaSuMisura';
+import { GIA_A_POSTO } from '@/lib/agenzia/sito-dal-pulsante-pagina';
 
 /**
  * UN SERVIZIO NEL PANNELLO DEMO — 25/11/2026.
@@ -41,6 +42,16 @@ export default async function ServizioDemo({ params }: { params: Promise<{ codic
   const voce = LISTINO[id];
   const riga = p.righe.find((r) => r.id === id) ?? null;
   const giaAPosto = !riga && p.giaAPosto.includes(id);
+  // 10/12/2026 (ottavo collaudo, B m-2) — «Se vuoi rifarlo o migliorarlo, lo diciamo nel preventivo» si leggeva anche
+  // quando il preventivo, qui sopra, non diceva niente su questo servizio: per esempio col solo sito del pulsante. Ora
+  // la frase guarda il riquadro dell'offerta con la stessa regola che lo disegna (`proposteMostrate`).
+  const mostrate = proposteMostrate(p.offerta, p.consigliato, [id]);
+  const offertaQui = mostrate.comprese.length > 0 || mostrate.inPiu.length > 0;
+  const fraseGiaAPosto = offertaQui
+    ? 'Dai tuoi dati risulta a posto. Cosa possiamo aggiungere lo trovi qui sopra.'
+    : id === 'sito_web' && p.sitoDelPulsante
+      ? `${GIA_A_POSTO.delPulsante} ${GIA_A_POSTO.dalPannello}`
+      : 'Dai tuoi dati risulta a posto: qui non c’è niente da aggiungere.';
 
   return (
     <div className="max-w-2xl">
@@ -67,7 +78,7 @@ export default async function ServizioDemo({ params }: { params: Promise<{ codic
           <p className="inline-flex items-center gap-2 font-semibold text-ink-900">
             <Check size={18} className="text-olive-700" aria-hidden /> Questo ce l&apos;hai già
           </p>
-          <p className="mt-1 text-sm text-ink-700">Dai tuoi dati risulta a posto. Se vuoi rifarlo o migliorarlo, lo diciamo nel preventivo.</p>
+          <p className="mt-1 text-sm text-ink-700">{fraseGiaAPosto}</p>
         </section>
       )}
 

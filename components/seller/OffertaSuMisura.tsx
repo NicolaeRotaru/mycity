@@ -29,8 +29,13 @@ type Props = {
   corta?: boolean;
 };
 
-export default function OffertaSuMisura({ offerta, fascia, servizi, titolo, completa = true, corta = false }: Props) {
-  if (!offerta) return null;
+/**
+ * Le proposte che il riquadro mostra davvero: quelle comprese nella fascia e quelle «in più» salendo. Ottavo collaudo
+ * (B m-2): la pagina di un servizio nel link pubblico diceva «lo diciamo nel preventivo» anche quando il riquadro qui
+ * sopra era vuoto. Adesso la pagina chiede a questa stessa regola se il riquadro dice qualcosa.
+ */
+export function proposteMostrate(offerta: Offerta | null | undefined, fascia: Abbonamento, servizi?: readonly Proposta['servizio'][], corta = false) {
+  if (!offerta) return { comprese: [] as Proposta[], salendo: null as ReturnType<typeof inPiuSalendo>, inPiu: [] as Array<{ id: string; cosa: string }> };
   const delServizio = (x: Proposta) => (!servizi || servizi.includes(x.servizio)) && !(corta && x.generica);
   const comprese = offerta.proposte.filter((x) => delServizio(x) && cosaInFascia(x, fascia) !== null);
   const salendo = corta ? null : inPiuSalendo(offerta, fascia);
@@ -38,6 +43,12 @@ export default function OffertaSuMisura({ offerta, fascia, servizi, titolo, comp
     const x = offerta.proposte.find((p) => p.id === v.id);
     return x ? delServizio(x) : false;
   });
+  return { comprese, salendo, inPiu };
+}
+
+export default function OffertaSuMisura({ offerta, fascia, servizi, titolo, completa = true, corta = false }: Props) {
+  if (!offerta) return null;
+  const { comprese, salendo, inPiu } = proposteMostrate(offerta, fascia, servizi, corta);
   if (comprese.length === 0 && inPiu.length === 0) return null;
   const riepilogo = completa && !corta;
   const gruppi = SERVIZI_AGENZIA.filter((s) => comprese.some((x) => x.servizio === s));

@@ -1,4 +1,5 @@
 import { slugify } from '@/lib/store-site';
+import { eUnNomeDelNostroProgettoSuVercel, PROGETTO_SU_VERCEL } from '@/lib/agenzia/indirizzi-nostri';
 
 /**
  * L'INDIRIZZO TUTTO SUO: nome.vercel.app — 29/11/2026.
@@ -28,9 +29,15 @@ export function pulisciHost(host: string | null | undefined): string {
  *  - tutto ciò che contiene il nome della squadra su Vercel (gli indirizzi delle singole pubblicazioni:
  *    `mycity-<codice>-nicolaerotarus-projects.vercel.app`).
  */
-function eDelMarketplace(nome: string): boolean {
-  return nome === 'mycity' || nome.startsWith('mycity-') || nome.includes('nicolaerotarus-projects');
+// Decimo collaudo (A D1), 11/12/2026: questa regola è più larga di quella che riconosce gli indirizzi nostri
+// (lib/agenzia/indirizzi-nostri.ts), e deve esserlo. A un cliente non diamo un nome che sembra nostro, anche se non lo
+// è: `mycity-palestra` è libero, ma non va a una palestra. Chi riconosce gli indirizzi scritti dal negozio guarda solo
+// i nomi davvero nostri: `mycity-pizzeria.vercel.app` scritto da un negozio è il suo sito, non la vetrina di MyCity.
+// I nomi davvero nostri stanno dentro questa regola: quello che riconosciamo come nostro non lo diamo mai a un cliente.
+export function eUnNomeDaNonDareAiClienti(nome: string): boolean {
+  return nome === PROGETTO_SU_VERCEL || nome.startsWith(`${PROGETTO_SU_VERCEL}-`) || eUnNomeDelNostroProgettoSuVercel(nome);
 }
+const eDelMarketplace = eUnNomeDaNonDareAiClienti;
 
 /**
  * Questo host è l'indirizzo del sito di un cliente? Vero solo per `<un nome>.vercel.app` che non sia uno degli

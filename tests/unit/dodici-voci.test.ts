@@ -60,13 +60,33 @@ describe('le dodici voci europee', () => {
     expect(dodiciVoci(s).puntiConAbbonamento).toBe(0);
   });
 
-  it('la vetrina su MyCity non vale come sito, nemmeno se il titolare ne incolla l’indirizzo; il sito fatto da noi su /sito/ sì', () => {
+  it('la vetrina su MyCity non vale come sito, nemmeno se il titolare ne incolla l’indirizzo', () => {
     expect(stato(gratis, 'sito')).toBe('con_abbonamento');
     expect(stato({ ...gratis, sitoWeb: 'https://www.mycity-marketplace.com/store/pane-quotidiano' }, 'sito')).toBe('con_abbonamento');
-    expect(stato({ ...gratis, sitoWeb: 'mycity.it/negozi/pane' }, 'sito')).toBe('con_abbonamento');
-    expect(stato({ ...gratis, sitoWeb: 'https://www.mycity-marketplace.com/sito/raquel-cafe-ffb27af9' }, 'sito')).toBe('si');
+    expect(stato({ ...gratis, sitoWeb: 'mycity-marketplace.com/negozi/pane' }, 'sito')).toBe('con_abbonamento');
     expect(eLaVetrinaSuMyCity('https://notmycity.it/store/x')).toBe(false);
-    expect(eLaVetrinaSuMyCity('https://shop.mycity.it/x')).toBe(true);
+    expect(eLaVetrinaSuMyCity('https://shop.mycity-marketplace.com/x')).toBe(true);
+    // Nono collaudo (A-3): `mycity.it` non è un dominio che il codice sa essere nostro (lib/contatti-pubblici.ts).
+    expect(eLaVetrinaSuMyCity('https://shop.mycity.it/x')).toBe(false);
+  });
+
+  it('un sito fatto da noi su /sito/ conta solo col sito del pulsante del negozio: l’indirizzo scritto non basta (nono collaudo, G-1)', () => {
+    const scritto = { ...gratis, sitoWeb: 'https://www.mycity-marketplace.com/sito/raquel-cafe-ffb27af9' };
+    // Può essere il sito di un altro negozio, o quello nato con un ordine: la prova è la riga del pulsante.
+    expect(stato(scritto, 'sito')).toBe('con_abbonamento');
+    expect(dodiciVoci(scritto).righe.find((x) => x.voce === 'sito')?.spiegazione).toContain('non risulta generato da te');
+    expect(stato({ ...scritto, abbonamento: 'pagato' as const }, 'sito')).toBe('a_meta');
+    expect(stato({ ...scritto, sitoDelPulsante: true }, 'sito')).toBe('si');
+    expect(stato({ ...gratis, sitoDelPulsante: true }, 'sito')).toBe('si');
+  });
+
+  it('all’abbonato senza sito la voce non promette che un sito fatto da noi scritto a mano conta (collaudo 8-B, M-1)', () => {
+    // La voce diceva «Scrivi… l’indirizzo del tuo sito, anche quello fatto da noi: così conta», e scritto un /sito/…
+    // la stessa voce diceva «non conta come sito tuo». Adesso conta solo la riga del pulsante, e la frase non lo promette.
+    for (const sitoWeb of [null, 'facebook.com/forno', 'non ho un sito']) {
+      const r = dodiciVoci({ ...gratis, abbonamento: 'pagato', sitoWeb }).righe.find((x) => x.voce === 'sito');
+      expect(r?.spiegazione, String(sitoWeb)).not.toMatch(/fatto da noi/);
+    }
   });
 
   it('un indirizzo fatto di soli spazi non conta come sito né come social', () => {

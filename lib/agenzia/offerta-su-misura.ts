@@ -1,5 +1,6 @@
 import { ABBONAMENTI, FASCE, FOTO_LOCALE_CONSIGLIATE, PRODOTTI_PER_IL_PREMIUM, type Abbonamento, type DatiAttivita, type ServizioAgenzia } from './preventivo';
 import { datoDi, prodottiTipici, senzaPrezzo, sitoUfficialeDi, vociSenzaPrezzo, type SchedaCliente } from './scheda-cliente';
+import { eUnIndirizzoNostro, senzaIlNostroSito } from './indirizzi-nostri';
 import { LIVELLO_SOCIAL_IN_PAROLE, livelloSocial, votoDi, type AnalisiAziendale, type AnalisiCanali, type RisultatoSito } from './analisi';
 import type { TipoAttivita } from './tipi-attivita';
 
@@ -86,6 +87,11 @@ export type DatiPerLOfferta = {
    * flusso 16 e confermato o con la scheda aperta). Conta come sito, ma non come «canale che ci hai dato».
    */
   sitoTrovato?: boolean;
+  /**
+   * Settimo collaudo (10/12/2026): il negozio ha online un sito fatto col pulsante «Genera il mio sito»
+   * (lib/agenzia/sito-del-pulsante-conta.ts). Conta come sito: niente «Non hai ancora un sito tutto tuo».
+   */
+  sitoDelPulsante?: boolean;
 };
 
 /**
@@ -226,7 +232,12 @@ const VIDEO_PER_TIPO: Record<TipoAttivita, string> = {
 export function offertaSuMisura(d: DatiPerLOfferta): OffertaSuMisura {
   const p: Proposta[] = [];
   const aggiungi = (x: Proposta) => p.push(x);
-  const { dati, scheda, canali, sito, tipo, giudizioSito } = d;
+  const { scheda, canali, tipo, giudizioSito } = d;
+  // Nono collaudo (M-3) — Un indirizzo nostro (la vetrina, un sito fatto da noi) non è il sito suo, da qualunque parte
+  // arrivi: scritto nei canali o misurato da Google. leggiPreventivo lo toglie già; qui si toglie di nuovo, con la
+  // stessa domanda (lib/agenzia/indirizzi-nostri.ts), così l'offerta non dipende da chi la chiama.
+  const dati = { ...d.dati, socials: senzaIlNostroSito(d.dati.socials) };
+  const sito = d.sito && !eUnIndirizzoNostro(d.sito.url) ? d.sito : null;
 
   /* ─────────── FOTO E VIDEO ─────────── */
   const prodotti = dati.prodotti.length;
@@ -287,7 +298,16 @@ export function offertaSuMisura(d: DatiPerLOfferta): OffertaSuMisura {
   /* ─────────── SITO WEB ─────────── */
   // 25/11/2026 sera — Un sito noto conta come sito, anche senza la misura di Google: scritto nella vetrina (o dal
   // modulo 12, che lo scrive lì), misurato da Google, o trovato dal flusso 16 (`campi.sito_ufficiale`). Mai «non hai un sito».
-  const haSito = pieno(dati.socials, 'website') || !!sito || !!sitoUfficialeDi(scheda) || d.sitoTrovato === true;
+  // Ottavo collaudo (M-B), nono (M-3): il sito trovato dal flusso 16 che è un indirizzo nostro non è il sito suo.
+  const ufficiale = sitoUfficialeDi(scheda);
+  const haSitoSuo = pieno(dati.socials, 'website') || !!sito || (!!ufficiale && !eUnIndirizzoNostro(ufficiale)) || d.sitoTrovato === true;
+  // Settimo collaudo — Il sito del pulsante conta come sito. Ma le frasi del «sito che ha già», qui sotto, sono scritte
+  // per un sito fatto da altri e misurato da Google: «rifacciamo il tuo sito», «sembra fatto in casa», i voti di Google,
+  // e un consiglio di salire al Business «perché lo rifacciamo». Per un sito scritto da noi, senza misura, sarebbero
+  // false. Ottavo collaudo (A8): col solo sito del pulsante l'offerta non propone niente sul sito, nemmeno il pulsante
+  // «Prenota» qui sotto. Il negozio lo rifà dal pulsante, e il sito del pulsante non lo scrive nessuno di noi a mano.
+  // (`socials` arriva già senza il nostro indirizzo: lo toglie leggiPreventivo.)
+  const haSito = haSitoSuo || d.sitoDelPulsante === true;
   const indirizzo = datoDi(scheda, 'indirizzo');
   const orariGrezzi = datoDi(scheda, 'orari');
   const orari = orariGrezzi && orariCitabili(orariGrezzi.valore) ? orariGrezzi : null;
@@ -323,7 +343,10 @@ export function offertaSuMisura(d: DatiPerLOfferta): OffertaSuMisura {
       });
     }
   }
-  if (prenota && tipo !== 'negozio') {
+  // Ottavo collaudo (A8): «Il pulsante «Prenota» sul sito» vale per il sito suo (lo colleghiamo) e per il sito nuovo
+  // dell'abbonamento (lo scriviamo noi). Non per il solo sito del pulsante: lo scrive l'AD dai dati della vetrina, senza
+  // la scheda dove sta il link per prenotare, e nessuno ci aggiunge il pulsante dopo.
+  if (prenota && tipo !== 'negozio' && (haSitoSuo || !haSito)) {
     aggiungi({
       id: 'sito-prenota',
       servizio: 'sito_web',
@@ -338,7 +361,7 @@ export function offertaSuMisura(d: DatiPerLOfferta): OffertaSuMisura {
   // rifatto dal Business; pregio → tenuto nel Base e nel Business, rifatto solo nel Premium e solo con le
   // migliorie scritte dall'AD. Senza giudizio vale «medio». La tabella non guarda Google: Google dà solo il perché,
   // e le frasi dicono il vero sia a occhio sia per Google (mai «fatto bene» accanto a un voto basso).
-  if (haSito) {
+  if (haSitoSuo) {
     const { lento, googleMale, daSistemare, aspettoDebole, googleSegnala } = difettiDelSito(sito, giudizioSito);
     const livello = livelloDelSito(giudizioSito);
     const giudicato = !!giudizioSito?.livello;

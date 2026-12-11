@@ -52,6 +52,8 @@ vi.mock('@/lib/supabase/server', () => ({
       c.eq = () => c;
       c.in = () => c;
       c.order = () => c;
+      // 10/12/2026 — Il preventivo legge anche il sito del pulsante (`.not('sito', 'is', null)`): qui non c'è.
+      c.not = () => c;
       c.limit = async () =>
         tabella === 'abbonamenti_servizi'
           ? { data: stato.erroreAbbonamenti ? null : stato.abbonamenti, error: stato.erroreAbbonamenti }
@@ -59,7 +61,9 @@ vi.mock('@/lib/supabase/server', () => ({
       c.maybeSingle = async () =>
         tabella === 'profiles'
           ? { data: stato.profilo, error: null }
-          : stato.erroreImpostazioni
+          : tabella === 'siti_dal_pulsante'
+            ? { data: null, error: null }
+            : stato.erroreImpostazioni
             ? { data: null, error: stato.erroreImpostazioni }
             : { data: { agenzia: stato.agenzia }, error: null };
       return c;

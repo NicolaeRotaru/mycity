@@ -3098,6 +3098,39 @@ export interface Database {
         };
         Relationships: [];
       };
+      richieste_sito_dal_pulsante: {
+        Row: {
+          id: number;
+          seller_id: string;
+          lavoro: string;
+          abbonato: boolean;
+          chiesta_il: string;
+          giorno: string | null;
+          stato: string;
+          motivo: string | null;
+        };
+        Insert: {
+          id: number;
+          seller_id: string;
+          lavoro: string;
+          abbonato: boolean;
+          chiesta_il?: string;
+          giorno?: string | null;
+          stato?: string;
+          motivo?: string | null;
+        };
+        Update: {
+          id?: number;
+          seller_id?: string;
+          lavoro?: string;
+          abbonato?: boolean;
+          chiesta_il?: string;
+          giorno?: string | null;
+          stato?: string;
+          motivo?: string | null;
+        };
+        Relationships: [];
+      };
       rider_reviews: {
         Row: {
           id: string;
@@ -3455,6 +3488,75 @@ export interface Database {
           updated_at?: string;
           updated_by?: string | null;
           agenzia?: Json;
+        };
+        Relationships: [];
+      };
+      siti_dal_pulsante: {
+        Row: {
+          seller_id: string;
+          nome_attivita: string;
+          nome_richiesto: string | null;
+          fascia: string;
+          sito: Json | null;
+          sito_stato: string;
+          lavoro_sito: string | null;
+          sito_errore: string | null;
+          sito_il: string | null;
+          creato_il: string;
+          aggiornato_il: string;
+        };
+        Insert: {
+          seller_id: string;
+          nome_attivita: string;
+          nome_richiesto?: string | null;
+          fascia: string;
+          sito?: Json | null;
+          sito_stato?: string;
+          lavoro_sito?: string | null;
+          sito_errore?: string | null;
+          sito_il?: string | null;
+          creato_il?: string;
+          aggiornato_il?: string;
+        };
+        Update: {
+          seller_id?: string;
+          nome_attivita?: string;
+          nome_richiesto?: string | null;
+          fascia?: string;
+          sito?: Json | null;
+          sito_stato?: string;
+          lavoro_sito?: string | null;
+          sito_errore?: string | null;
+          sito_il?: string | null;
+          creato_il?: string;
+          aggiornato_il?: string;
+        };
+        Relationships: [];
+      };
+      siti_dal_pulsante_archivio: {
+        Row: {
+          id: number;
+          seller_id: string;
+          nome_attivita: string;
+          sito: Json;
+          online_dal: string | null;
+          archiviato_il: string;
+        };
+        Insert: {
+          id: number;
+          seller_id: string;
+          nome_attivita: string;
+          sito: Json;
+          online_dal?: string | null;
+          archiviato_il?: string;
+        };
+        Update: {
+          id?: number;
+          seller_id?: string;
+          nome_attivita?: string;
+          sito?: Json;
+          online_dal?: string | null;
+          archiviato_il?: string;
         };
         Relationships: [];
       };

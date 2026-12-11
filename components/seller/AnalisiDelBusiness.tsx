@@ -21,6 +21,7 @@ import {
   type Voto,
 } from '@/lib/agenzia/analisi';
 import { haCanali } from '@/lib/agenzia/canali';
+import { eUnIndirizzoNostro, indirizzoNostroDaMostrare, sitoScrittoSuo, type IndirizzoNostroDelNegozio } from '@/lib/agenzia/indirizzi-nostri';
 import { CHIAVE_ANALISI, CHIAVE_CANALI, CHIAVE_PAGELLA, analizzaIlSito, leggiAnalisiDelNegozio, leggiCanali, leggiPagella } from '@/components/seller/preventivo-agenzia';
 import type { Pagella } from '@/lib/agenzia/pagella';
 
@@ -75,7 +76,34 @@ function Elenco({ titolo, voci }: { titolo: string; voci: string[] }) {
   );
 }
 
-export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, letturaFallita = false }: { scheda?: SchedaCliente | null; fascia?: Abbonamento | null; haPagato?: boolean | null; letturaFallita?: boolean }) {
+/**
+ * Ottavo collaudo (M-A) — Le frasi del blocco «Il tuo sito» quando un sito suo da analizzare non c'è. Col solo sito del
+ * pulsante la stessa schermata diceva in alto «qui non lo misuriamo» e qui sotto «Se hai un sito, scrivi l'indirizzo in
+ * «I tuoi canali»… Se non ce l'hai, guarda il servizio «Sito web»». Il negozio scriveva lì l'indirizzo del sito del
+ * pulsante, e l'offerta lo trattava come un sito fatto da altri. Adesso il blocco sa del sito del pulsante, e non
+ * invita mai a scrivere il nostro indirizzo.
+ *
+ * Nono collaudo (G-1, M-3): ogni indirizzo nostro scritto in «I tuoi canali» ha la sua frase. La vetrina non è un
+ * sito. Un sito fatto da noi è il sito del pulsante solo se la riga del negozio nel database lo dice
+ * (`sitoDelPulsante`, dal preventivo): altrimenti può essere quello di un altro negozio, e la frase lo dice.
+ */
+export const FRASI_DEL_TUO_SITO = {
+  nostroScritto: 'L’indirizzo che hai scritto in «I tuoi canali» è un sito fatto da MyCity: qui non lo misuriamo. Se hai anche un sito tuo fatto da altri, scrivi quello e lo analizziamo.',
+  nostroNonTuo: 'L’indirizzo che hai scritto in «I tuoi canali» è un sito fatto da MyCity, ma non risulta generato da te: qui non lo misuriamo. Se hai un sito tuo fatto da altri, scrivi quello e lo analizziamo.',
+  vetrina: 'L’indirizzo che hai scritto in «I tuoi canali» è la tua vetrina su MyCity, che non è un sito: qui non la misuriamo. Se hai un sito tuo fatto da altri, scrivi quello e lo analizziamo.',
+  // Decimo collaudo (B M-1): la vetrina di un altro negozio, o un'altra pagina di MyCity, non è «la tua vetrina».
+  vetrinaAltrui: 'L’indirizzo che hai scritto in «I tuoi canali» è la vetrina di un altro negozio su MyCity, non la tua: non è un sito, e qui non la misuriamo. Se hai un sito tuo fatto da altri, scrivi quello e lo analizziamo.',
+  pagina: 'L’indirizzo che hai scritto in «I tuoi canali» è una pagina di MyCity, non un sito tuo: qui non la misuriamo. Se hai un sito tuo fatto da altri, scrivi quello e lo analizziamo.',
+  delPulsante: 'Il sito che hai generato col pulsante non lo misuriamo qui. Se hai anche un sito tuo fatto da altri, scrivi il suo indirizzo in «I tuoi canali» e lo analizziamo.',
+  nessuno: 'Se hai un sito, scrivi l’indirizzo in «I tuoi canali» e lo analizziamo. Se non ce l’hai, guarda il servizio «Sito web».',
+} as const;
+
+/**
+ * `sitoDelPulsante`: il negozio ha online il sito del pulsante «Genera il mio sito» (dal preventivo, settimo collaudo).
+ * `indirizzoNostro`: l'indirizzo nostro scritto in «I tuoi canali», detto dal server per questo negozio (decimo collaudo,
+ * B M-1): «la tua vetrina» solo se è la sua.
+ */
+export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, letturaFallita = false, sitoDelPulsante = false, indirizzoNostro = null }: { scheda?: SchedaCliente | null; fascia?: Abbonamento | null; haPagato?: boolean | null; letturaFallita?: boolean; sitoDelPulsante?: boolean; indirizzoNostro?: IndirizzoNostroDelNegozio | null }) {
   const qc = useQueryClient();
   const { data: analisi } = useQuery({ queryKey: CHIAVE_ANALISI, queryFn: leggiAnalisiDelNegozio });
   const { data: canali } = useQuery({ queryKey: CHIAVE_CANALI, queryFn: leggiCanali });
@@ -84,8 +112,14 @@ export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, le
   // nessun blocco che uno davanti a chi è in demo. Se la lettura non riesce lo si dice, senza parlare di pagella.
   const { data: pagella, isError: pagellaNonLetta } = useQuery({ queryKey: CHIAVE_PAGELLA, queryFn: leggiPagella });
   const attivita = analisiDellAttivita(scheda);
-  const sito = analisi?.sito ?? null;
-  const haSito = Boolean((canali?.website ?? '').trim());
+  // Ottavo collaudo (M-B), nono (M-3): un indirizzo nostro scritto in «I tuoi canali» (un sito fatto da noi, la vetrina)
+  // non è il sito suo. Non si analizza con Google, e una misura fatta prima di questa regola non si mostra come misura
+  // del suo sito.
+  const scritto = canali?.website ?? '';
+  const nostroScritto = indirizzoNostroDaMostrare(scritto, indirizzoNostro);
+  const misurato = analisi?.sito ?? null;
+  const sito = misurato && !eUnIndirizzoNostro(misurato.url) ? misurato : null;
+  const haSito = sitoScrittoSuo(scritto);
   const sitoGiaFattoOggi = Boolean(sito && !sitoDaRifare(sito.fatta_il, new Date()));
 
   const analizza = useMutation({
@@ -106,7 +140,7 @@ export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, le
         Già pronta con quello che sappiamo oggi. Usiamo solo fonti pubbliche e gratuite; dove un’analisi non c’è ancora, te lo diciamo.
       </p>
 
-      <RapportoImprenditore scheda={scheda} canali={analisi?.canali} sito={sito} haPagato={haPagato} letturaFallita={letturaFallita} fascia={fascia} haSito={haSito || !!sito} canaliScritti={canali ?? null} />
+      <RapportoImprenditore scheda={scheda} canali={analisi?.canali} sito={sito} haPagato={haPagato} letturaFallita={letturaFallita} fascia={fascia} haSito={haSito || !!sito} sitoDelPulsante={sitoDelPulsante} canaliScritti={canali ?? null} />
 
       {pagella && (
         <Blocco icona={ClipboardCheck} titolo="La tua pagella su MyCity">
@@ -182,7 +216,17 @@ export default function AnalisiDelBusiness({ scheda, fascia, haPagato = null, le
           <NonAncora>
             {haSito
               ? 'Il tuo sito non l’abbiamo ancora analizzato: premi il pulsante e Google lo legge in meno di un minuto.'
-              : 'Se hai un sito, scrivi l’indirizzo in «I tuoi canali» e lo analizziamo. Se non ce l’hai, guarda il servizio «Sito web».'}
+              : nostroScritto === 'vetrina-sua'
+                ? FRASI_DEL_TUO_SITO.vetrina
+                : nostroScritto === 'vetrina-altrui'
+                ? FRASI_DEL_TUO_SITO.vetrinaAltrui
+                : nostroScritto === 'pagina'
+                ? FRASI_DEL_TUO_SITO.pagina
+                : nostroScritto === 'sito'
+                  ? sitoDelPulsante ? FRASI_DEL_TUO_SITO.nostroScritto : FRASI_DEL_TUO_SITO.nostroNonTuo
+                  : sitoDelPulsante
+                  ? FRASI_DEL_TUO_SITO.delPulsante
+                  : FRASI_DEL_TUO_SITO.nessuno}
           </NonAncora>
         )}
         {haSito && (

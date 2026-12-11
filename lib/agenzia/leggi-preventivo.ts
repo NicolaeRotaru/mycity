@@ -18,6 +18,8 @@ import { leggiGiudizioSito, offertaSuMisura } from '@/lib/agenzia/offerta-su-mis
 import { conLAnalisi, schedaEPagellaAperte, schedaPerIlSito, statoCheApre } from '@/lib/agenzia/scheda-dopo-abbonamento';
 import { primoMeseAncoraScontato } from '@/lib/agenzia/abbonamento-contanti';
 import { abbonamentoIncluso } from '@/lib/agenzia/abbonamento-di-sdg';
+import { haIlSitoDelPulsante } from '@/lib/agenzia/sito-del-pulsante-conta';
+import { cheIndirizzoNostroDelNegozio, eUnIndirizzoNostro, senzaIlNostroSito } from '@/lib/agenzia/indirizzi-nostri';
 
 /**
  * IL PREVENTIVO LETTO DAL DATABASE — una funzione sola per la dashboard (/api/seller/preventivo) e
@@ -58,7 +60,7 @@ function abbonamentoAttivo(r: { data: unknown; error: { message: string } | null
  */
 export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, opzioni: { pubblico?: boolean } = {}): Promise<Letti> {
   const admin = getAdminSupabase();
-  const [profilo, prodotti, impostazioni, abbonamento, schedaLetta, analisiLetta] = await Promise.all([
+  const [profilo, prodotti, impostazioni, abbonamento, schedaLetta, analisiLetta, rigaDelPulsante] = await Promise.all([
     admin
       .from('profiles')
       .select('*')
@@ -85,12 +87,18 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
     // 25/11/2026 — Nel link pubblico entra il sito misurato da Google PageSpeed (Nicola: «sì, anche nel
     // link»): è una misura di Google, non un dato da confermare. Dal 25/11 sera anche i social: sono pagine pubbliche.
     admin.from('analisi_negozi').select('sito, canali').eq('id_attivita', idAttivita).maybeSingle(),
+    // 10/12/2026 (sesto e settimo collaudo, M1) — Il sito del pulsante «Genera il mio sito» online (999zt): un sito
+    // c'è. La risposta e la scelta di contarlo stanno in un posto solo (lib/agenzia/sito-del-pulsante-conta.ts).
+    haIlSitoDelPulsante(admin, idAttivita),
   ]);
   if (profilo.error) throw new Error(`profilo non letto: ${profilo.error.message}`);
   if (!profilo.data) throw new Error('profilo non trovato');
   // «Non ho letto i prodotti» non è «non hai prodotti»: senza questa riga un catalogo
   // di quaranta schede senza foto risulterebbe a posto.
   if (prodotti.error) throw new Error(`prodotti non letti: ${prodotti.error.message}`);
+  // Decimo collaudo (B m-3): lo stesso per il sito del pulsante. «Non so se ce l'hai» non è «non ce l'hai»: senza
+  // questa riga il preventivo diceva «non hai un sito» mentre la pagina «Sito web» diceva «ce l'hai già».
+  if (rigaDelPulsante === null) throw new Error('riga del sito del pulsante non letta');
   // Le impostazioni dell'agenzia sono facoltative. Riga vuota, o migrazione 703 non ancora
   // applicata (la colonna non c'è): valgono il nome e il listino scritti nel codice.
   // Qualunque altro errore di lettura: tutti i prezzi «su richiesta». Se Nicola ha tolto un
@@ -110,10 +118,19 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
   const p = profilo.data as Record<string, unknown>;
   const personalizzazione = p.store_customization as { socials?: unknown } | null | undefined;
   const socials = personalizzazione?.socials ?? null;
+  // 10/12/2026 (ottavo collaudo, M-B; nono collaudo, G-1 e M-3) — Un indirizzo nostro scritto in «I tuoi canali» (la
+  // vetrina, un sito fatto da noi) non è il sito suo: niente «rifacciamo il tuo sito», niente voti di Google, niente «ci
+  // hai scritto il sito, lo leggiamo». E non è nemmeno il sito del pulsante: quello lo dice solo la riga del negozio
+  // nel database (decisione di Nicola del 10/12 alle 22:10, lib/agenzia/sito-del-pulsante-conta.ts).
+  // Decimo collaudo (B M-1): detto per questo negozio, «la tua vetrina» solo se è la sua.
+  const indirizzoNostroScritto = cheIndirizzoNostroDelNegozio((socials as { website?: unknown } | null)?.website, idAttivita);
+  const sitoDelPulsante = rigaDelPulsante;
   // 25/11/2026 — Il sito che ha già, misurato da Google: se c'è, il preventivo parla del suo sito. Un
-  // sito misurato è un sito che esiste, anche se nei canali della vetrina non è ancora scritto.
+  // sito misurato è un sito che esiste, anche se nei canali della vetrina non è ancora scritto. Ottavo collaudo: la
+  // misura di un sito fatto da noi (fatta prima di questa regola) non conta come sito suo.
   const analisi = analisiLetta.error ? null : (analisiLetta.data as { sito?: unknown; canali?: unknown } | null);
-  const sitoMisurato = leggiRisultatoSito(analisi?.sito);
+  const sitoMisuratoLetto = leggiRisultatoSito(analisi?.sito);
+  const sitoMisurato = sitoMisuratoLetto && !eUnIndirizzoNostro(sitoMisuratoLetto.url) ? sitoMisuratoLetto : null;
   const canaliLetti = leggiAnalisiCanali(analisi?.canali);
   const schedaLettaIntera = schedaLetta.error ? null : leggiSchedaSalvata((schedaLetta.data as { scheda?: unknown } | null)?.scheda);
   // 25/11/2026 — La scheda del cliente vale solo dopo l'abbonamento (Nicola): prima, dell'offerta su
@@ -126,12 +143,13 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
   // anche il modulo 12) e alla misura, quello che il flusso 16 ha trovato (`campi.sito_ufficiale`), ma solo se è
   // confermato o se la scheda è aperta: prima dell'abbonamento un dato non confermato non decide frasi pubbliche.
   // Non entra fra i canali «che ci hai scritto»: il titolare non l'ha scritto (dal collaudo).
-  const sitoTrovato = !!sitoMisurato || !!sitoUfficialeDi(aperta ? schedaLettaIntera : soloConfermati(schedaLettaIntera));
+  const sitoUfficiale = sitoUfficialeDi(aperta ? schedaLettaIntera : soloConfermati(schedaLettaIntera));
+  const sitoTrovato = !!sitoMisurato || (!!sitoUfficiale && !eUnIndirizzoNostro(sitoUfficiale));
   // I profili trovati dall'analisi: mai «nessun profilo» se c'è, ma nemmeno «ci hai scritto Instagram».
   const profiliTrovati = (['instagram', 'facebook', 'tiktok'] as const)
     .filter((k) => ['fatta', 'privato'].includes(canaliLetti?.canali[k]?.stato ?? ''))
     .map((k) => ({ instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' })[k]);
-  const socialsPerIlConto = socials;
+  const socialsPerIlConto = senzaIlNostroSito(socials);
   const sitoOggi = sitoMisurato
     ? [`Il tuo sito c’è, e Google l’ha misurato:`, ...sitoInParole(sitoMisurato).map((v) => `${v.titolo}: ${v.punteggio} su 100. ${v.frase}`)]
     : undefined;
@@ -146,6 +164,8 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
       socials: socialsPerIlConto,
       sitoOggi,
       sitoTrovato,
+      sitoDelPulsante,
+      indirizzoNostroScritto,
       profiliTrovati,
     },
     impostazioni: impostazioni.error
@@ -185,6 +205,7 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
       giudizioSito: leggiGiudizioSito((schedaIntera?.analisi as Record<string, unknown> | undefined)?.giudizio_sito),
       analisiAziendale: analisiAziendale(schedaIntera),
       sitoTrovato,
+      sitoDelPulsante,
     });
     // Il sito che si rifà in qualche fascia non è «già a posto»: la pagina del servizio non deve dire «ce l'hai già» (dal collaudo).
     if (preventivo.offerta.proposte.some((x) => x.id === 'sito-rifatto')) preventivo.giaAPosto = preventivo.giaAPosto.filter((x) => x !== 'sito_web');
