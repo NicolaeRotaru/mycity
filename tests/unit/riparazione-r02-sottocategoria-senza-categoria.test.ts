@@ -1,10 +1,14 @@
 /**
  * R02: su un prodotto senza categoria, una sottocategoria che non c'è scrive la sola radice:
- * la chat (e il lavoro in blocco e il lotto, che leggono gli stessi `rifiutati`) lo dicono,
- * come fa il modulo, invece di «Modifiche salvate».
+ * la chat lo dice, come fa il modulo, invece di «Modifiche salvate».
+ * La frase non entra nei `rifiutati` di `resolveAiPatch`: li leggono anche il piano dell'AD e
+ * l'anteprima admin delle schede dalle foto, che la mostravano due volte e a Nicola con le parole per il negozio.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { esitoModificaDallaChat, resolveAiPatch, type CategoryRow } from '@/lib/products/aiPatch';
+import { cosaEntraDallaScheda } from '@/lib/products/schede-dalle-foto-server';
+import { pianoDelLavoro, type ProdottoDelNegozio } from '@/lib/ad/richieste-dei-negozi-server';
+import type { ProductRow } from '@/lib/products/aiSnapshot';
 const db = vi.hoisted(() => ({
   prodotti: [] as Record<string, unknown>[],
   scritture: [] as Record<string, unknown>[],
@@ -80,14 +84,37 @@ describe('sottocategoria che non c\'è su un prodotto senza categoria', () => {
     expect(esito.testo).toMatch(/non c'è la sottocategoria «Giardinaggio»/);
   });
 
-  it('il lavoro in blocco e il lotto leggono lo stesso avviso da resolveAiPatch', () => {
+  it('resolveAiPatch scrive la radice ma non mette la frase fra i rifiuti, che leggono anche AD e anteprima admin', () => {
     const { update, rifiutati } = resolveAiPatch({
       patch: { category_slug: 'casa', subcategory_name: 'Giardinaggio' },
       current: { attributes: null, category_id: null, has_variants: false, price: 12 },
       categories: db.categorie as CategoryRow[],
     });
     expect(update.category_id).toBe('casa');
-    expect(rifiutati.map((x) => x.motivo).join(' ')).toMatch(/non c'è la sottocategoria «Giardinaggio»/);
+    expect(rifiutati.map((x) => x.motivo).join(' ')).not.toMatch(/Giardinaggio/);
+  });
+
+  it('l\'anteprima admin delle schede dalle foto non mostra a Nicola la frase scritta per il negozio', () => {
+    const esito = cosaEntraDallaScheda({
+      proposta: { description: 'Vaso di terracotta fatto a mano, alto trenta centimetri.', category_slug: 'casa', subcategory_name: 'Giardinaggio' },
+      bozzaIniziale: null,
+      attuale: bozza as unknown as ProductRow,
+      categorie: db.categorie as CategoryRow[],
+    });
+    expect(esito.update.category_id).toBe('casa');
+    expect(esito.rifiutati.map((x) => x.motivo).join(' ')).not.toMatch(/Giardinaggio/);
+  });
+
+  it('nel piano dell\'AD la sottocategoria che non c\'è compare una volta sola', () => {
+    const piano = pianoDelLavoro({
+      proposta: { riassunto: 'Categoria', messaggio: 'Ho messo la categoria', prodotti: [{ product_id: 'p1', cambia: { category_slug: 'casa', subcategory_name: 'Giardinaggio' } }] },
+      sellerId: 'forno-1',
+      prodotti: [bozza as unknown as ProdottoDelNegozio],
+      categorie: db.categorie as CategoryRow[],
+      descrizioneNegozio: null,
+    });
+    const sullaSottocategoria = piano.prodotti[0].problemi.filter((p) => /Giardinaggio/.test(p));
+    expect(sullaSottocategoria).toHaveLength(1);
   });
 
   it('con la sottocategoria giusta non c\'è nessun avviso', async () => {

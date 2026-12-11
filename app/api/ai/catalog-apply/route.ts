@@ -84,7 +84,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   const categories = (categoriesData ?? []) as CategoryRow[];
   const current = row as unknown as ProductRow;
 
-  const { update, changed, protetti, rifiutati, restaDove } = resolveAiPatch({
+  const { update, changed, protetti, rifiutati, restaDove, sottocategoriaMancante } = resolveAiPatch({
     patch,
     current: {
       attributes: current.attributes ?? null,
@@ -235,7 +235,11 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   return NextResponse.json({
     ok: true,
     changed,
-    rifiutati,
+    // R02-003 — La chat dice «Modifica applicata solo in parte» leggendo `rifiutati`: la sottocategoria che non c'è
+    // ci entra qui, solo nella risposta al negoziante.
+    rifiutati: sottocategoriaMancante
+      ? [...rifiutati, { campo: 'subcategory_name', motivo: sottocategoriaMancante }]
+      : rifiutati,
     product: productSnapshot(updated as unknown as ProductRow, categories),
   });
 });
