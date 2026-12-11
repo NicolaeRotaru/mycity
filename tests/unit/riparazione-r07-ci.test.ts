@@ -38,3 +38,17 @@ describe("R07 CI: la prova delle semine demo gira nel lavoro del Postgres", () =
     expect(ci.split(script).length - 1).toBe(1);
   });
 });
+
+describe("R07 CI: il salto della prova del contratto n8n e' dichiarato", () => {
+  it("il lavoro unit-tests stampa un ::warning:: se manca il deposito N8N", () => {
+    const l = lavoro("unit-tests");
+    expect(l).toContain("N8N/flussi/14-scheda-venditore/codice/controlla-lavoro.js");
+    expect(l).toMatch(/::warning[^\n]*SALTATA/);
+    expect(l.indexOf("::warning")).toBeLessThan(l.indexOf("run: npm run test"));
+  });
+
+  it("il percorso controllato e' lo stesso che la prova legge", () => {
+    const prova = readFileSync(join(root, "tests/unit/agenti/fasce-inviti-contratto.test.ts"), "utf8");
+    expect(prova).toContain("'N8N', 'flussi', '14-scheda-venditore', 'codice', 'controlla-lavoro.js'");
+  });
+});

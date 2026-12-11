@@ -134,6 +134,21 @@ jobs:
           fi
           echo "PostgreSQL c'e' e risponde: le prove col database vero girano."
 
+      # 11/12/2026 — LA PROVA DEL CONTRATTO CON IL FLUSSO N8N SI SALTA, E ORA LO DICE.
+      #
+      # tests/unit/agenti/fasce-inviti-contratto.test.ts gira solo se accanto a questo
+      # deposito c'e' il deposito N8N (../N8N/flussi/14-scheda-venditore/codice/
+      # controlla-lavoro.js). In CI c'e' solo il checkout di mycity: la prova si salta
+      # sempre e il verde non lo dice. Qui il salto diventa un'annotazione visibile.
+      - name: Dichiara se la prova del contratto con il flusso n8n si salta
+        run: |
+          NODO="$GITHUB_WORKSPACE/../N8N/flussi/14-scheda-venditore/codice/controlla-lavoro.js"
+          if [ -f "$NODO" ]; then
+            echo "Il deposito N8N c'e': la prova del contratto con il flusso degli inviti gira."
+          else
+            echo "::warning title=Prova del contratto n8n SALTATA::fasce-inviti-contratto.test.ts non gira in CI: manca il deposito N8N accanto a questo ($NODO). Il corpo che MyCity manda al flusso 14 non e' verificato qui; va provato in locale con i due depositi affiancati."
+          fi
+
       # Unit test + guardia integrita' file migration + le prove col database vero.
       # Che PostgreSQL ci sia e risponda lo garantisce il passo qui sopra (fallisce se manca):
       # nessuna variabile serve a rendere obbligatorie le prove, nessun file di prova ne legge una.
