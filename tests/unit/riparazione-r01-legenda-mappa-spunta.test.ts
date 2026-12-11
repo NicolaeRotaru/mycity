@@ -23,6 +23,8 @@ describe('la pagina disegna la spunta nella legenda', () => {
   const pagina = readFileSync(join(process.cwd(), 'app', 'agente', 'clienti', 'page.tsx'), 'utf8');
   const legenda = pagina.slice(pagina.indexOf('Legenda dei colori'), pagina.indexOf('Legenda delle icone'));
   it('il pallino di ogni stato con `spunta` contiene la spunta', () => {
-    expect(legenda).toMatch(/v\.spunta\s*&&\s*<Check\b/);
+    // `{v.spunta && <Check` e basta: né negata (`!v.spunta`) né sull'oggetto di un altro (`x.v.spunta`).
+    expect(legenda).toMatch(/\{\s*v\.spunta\s*&&\s*<Check\b/);
+    expect(legenda, 'la spunta è negata: starebbe su tutti gli stati tranne «già su MyCity»').not.toMatch(/!\s*v\.spunta/);
   });
 });
