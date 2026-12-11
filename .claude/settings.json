@@ -21,7 +21,7 @@
       {
         "matcher": "Agent|Task|Workflow",
         "hooks": [
-          { "type": "command", "command": "d=\"${AD_MYCITY_DIR:-${CLAUDE_PROJECT_DIR:-.}/../ad-mycity}\"; f=\"$d/cervello/riparazione/freno-subagenti.mjs\"; if [ -f \"$f\" ]; then exec node \"$f\"; fi; echo \"🛑 freno sugli agenti: non trovo $f. Clona ad-mycity accanto al sito, o indica la sua cartella con AD_MYCITY_DIR: senza il freno gli aiutanti non si contano, quindi il lancio e' bloccato.\" >&2; exit 2", "timeout": 10 }
+          { "type": "command", "command": "node ../ad-mycity/cervello/riparazione/freno-subagenti.mjs", "timeout": 10 }
         ]
       }
     ]
