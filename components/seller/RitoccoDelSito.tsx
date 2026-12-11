@@ -32,8 +32,12 @@ export const CHIAVE_RITOCCO = ['seller', 'sito-ritocco'] as const;
 /** La lettura della chat. Una risposta che non è del ritocco (o un guasto) diventa `null`: la pagina rifà tutto il sito. */
 export async function leggiRitocco(): Promise<StatoDelRitocco | null> {
   const r = await fetch('/api/seller/sito-generato/ritocco', { cache: 'no-store', signal: AbortSignal.timeout(13_000) });
+  // Collaudo dell'11/12 (D1): una risposta che non è andata (un 503, la sessione scaduta) LANCIA. Prima diventava
+  // `null`, cioè «il ritocco non c'è», e «Rifai il sito» rifaceva tutto il sito spendendo una pressione.
+  if (!r.ok) throw new Error(FRASI_RITOCCO.nonLetto);
   const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: unknown } | null;
-  return r.ok && corpo?.ok ? letturaDelRitocco(corpo.data) : null;
+  if (!corpo?.ok) throw new Error(FRASI_RITOCCO.nonLetto);
+  return letturaDelRitocco(corpo.data);
 }
 
 type Invio = { azione: 'inizia'; pezzo: Pezzo; messaggio: string } | { azione: 'rispondi'; messaggio: string };

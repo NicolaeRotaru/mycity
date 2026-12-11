@@ -30,6 +30,8 @@ const stato = vi.hoisted(() => ({
   guasti: {} as Record<string, number>,
   corpi: [] as { lavoro: string; job: { compito: string; dati: Record<string, unknown>; schema: unknown } }[],
   lavori: {} as Record<string, unknown>,
+  /** Come risponde n8n alla consegna (collaudo dell'11/12, D2: «di sicuro non preso»). */
+  avvio: { ok: true } as { ok: boolean; errore?: string; forseArrivato?: true },
 }));
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
@@ -41,7 +43,7 @@ vi.mock('@/lib/agenti/n8n', async () => {
     adCollegato: () => true,
     avviaLavoro: vi.fn(async (lavoro: string, _v: string, _n: string, _p: unknown, job: { compito: string; dati: Record<string, unknown>; schema: unknown }) => {
       stato.corpi.push({ lavoro, job });
-      return { ok: true };
+      return stato.avvio;
     }),
     leggiLavoro: vi.fn(async (lavoro: string) => stato.lavori[lavoro] ?? { stato: 'in_corso' }),
   };
@@ -98,6 +100,13 @@ function rpcDelRitocco(s: StatoFinto) {
       scrivi(rit, 'ad', a.p_frase);
       return { data: true, error: null };
     }
+    if (nome === 'ritocco_sito_non_partito') {
+      const rimessa = await base('sito_dal_pulsante_non_partito', { p_lavoro: a.p_lavoro, p_motivo: a.p_motivo });
+      s.chiamate.push({ nome, a });
+      const rit = t('ritocchi_sito_dal_pulsante').find((x) => x.lavoro === a.p_lavoro && (x.stato === 'in_corso' || x.stato === 'domanda'));
+      if (rit) { rit.stato = 'chiuso'; if (rimessa.data === true) scrivi(rit, 'ad', a.p_messaggio); }
+      return rimessa;
+    }
     if (nome === 'ritocco_sito_senza_modifica') {
       const chiusa = await base('sito_dal_pulsante_senza_sito', { p_lavoro: a.p_lavoro, p_motivo: a.p_motivo });
       s.chiamate.push({ nome, a });
@@ -115,7 +124,7 @@ vi.mock('@/lib/supabase/server', async () => {
 });
 
 const { esitoDelRitocco, chiediRitocco, rispondiAlRitocco, statoDelRitocco, COMPITO_RITOCCO_SITO, schemaDelRitocco, rispostaDalContenuto } = await import('@/lib/agenzia/ritocco-del-sito');
-const { COMPITO_SITO_DAL_PULSANTE } = await import('@/lib/agenzia/sito-dal-pulsante');
+const { COMPITO_SITO_DAL_PULSANTE, statoPerIlNegozio } = await import('@/lib/agenzia/sito-dal-pulsante');
 const { sitoDallaRisposta } = await import('@/lib/agenzia/sito-dell-ordine-ad');
 const { PEZZI, ORDINE_DEI_PEZZI, FRASI_RITOCCO, fraseFuoriTema } = await import('@/lib/agenzia/ritocco-del-sito-pagina');
 const { MOTIVI } = await import('@/lib/agenzia/sito-dal-pulsante-pagina');
@@ -212,7 +221,7 @@ beforeEach(() => {
   stato.db = preparaDb();
   stato.utente = NEGOZIO; stato.archiviata = false; stato.risposta = null;
   stato.usati = 0; stato.oggi = 0; stato.oggiNegozio = 0;
-  stato.chiamate = []; stato.guasti = {}; stato.corpi = []; stato.lavori = {};
+  stato.chiamate = []; stato.guasti = {}; stato.corpi = []; stato.lavori = {}; stato.avvio = { ok: true };
 });
 
 describe('(c) i tre esiti e il conto della pressione', () => {
@@ -281,7 +290,7 @@ describe('(c) i tre esiti e il conto della pressione', () => {
     const s = await statoDelRitocco(NEGOZIO);
     expect(chiamate('ritocco_sito_fatto'), 'non si salva').toBe(0);
     expect(JSON.stringify(riga().sito), 'il sito di prima resta online').toBe(JSON.stringify(sito));
-    expect(riga().sito_errore).toBe(MOTIVI.nonAmmesso);
+    expect(riga().sito_errore).toBe(MOTIVI.ritoccoNonAmmesso);
     expect(stato.usati).toBe(0);
     expect(s?.corrente?.messaggi.at(-1)?.testo).toBe(FRASI_RITOCCO.scartato);
   });
@@ -294,7 +303,7 @@ describe('(c) i tre esiti e il conto della pressione', () => {
     await statoDelRitocco(NEGOZIO);
     // Scritto con le cifre spezzate lo ferma già il controllo dei numeri (`fraseMostrabile`) o quello del codice:
     // in tutti e due i casi il pezzo non va online.
-    expect([MOTIVI.codiceInterno, MOTIVI.nonAmmesso]).toContain(riga().sito_errore);
+    expect([MOTIVI.ritoccoCodiceInterno, MOTIVI.ritoccoNonAmmesso]).toContain(riga().sito_errore);
     expect(chiamate('ritocco_sito_fatto')).toBe(0);
     expect(JSON.stringify(riga().sito)).toBe(JSON.stringify(sito));
     expect(stato.usati).toBe(0);
@@ -325,6 +334,48 @@ describe('(c) i tre esiti e il conto della pressione', () => {
     expect(stato.usati, 'un ritocco fatto conta').toBe(1);
     expect(s?.corrente?.stato).toBe('fatto');
     expect(s?.corrente?.messaggi.at(-1)?.testo).toBe(`Ho aggiunto la focaccia. ${FRASI_RITOCCO.fatto}`);
+  });
+
+  it('collaudo D2 — n8n non prende il ritocco: la corsa si rimette e non conta, il ritocco si chiude con la frase dell’AD nella chat, una volta sola', async () => {
+    const sito = conSitoOnline();
+    stato.avvio = { ok: false, errore: 'rifiutato' };
+    const r = await chiediRitocco(NEGOZIO, 'offerta', 'Manca la focaccia');
+    expect(r.esito).toBe('non_partito');
+    expect(stato.usati, 'la richiesta non conta').toBe(0);
+    expect(chiamate('ritocco_sito_non_partito')).toBe(1);
+    const s = await statoDelRitocco(NEGOZIO);
+    expect(s?.corrente?.stato, 'il ritocco è chiuso, non resta «in corso»').toBe('chiuso');
+    expect(s?.corrente?.messaggi.at(-1)).toMatchObject({ chi: 'ad', testo: FRASI_RITOCCO.nonPartito });
+    expect(s?.corrente?.messaggi.filter((m) => m.testo === FRASI_RITOCCO.nonPartito)).toHaveLength(1);
+    expect(JSON.stringify(riga().sito)).toBe(JSON.stringify(sito));
+    // Chiamarla di nuovo (un secondo tentativo) non restituisce due volte né riscrive la frase.
+    const { getAdminSupabase } = await import('@/lib/supabase/server');
+    const lavoro = ultimoLavoro().lavoro;
+    const di_nuovo = await getAdminSupabase().rpc('ritocco_sito_non_partito', { p_lavoro: lavoro, p_motivo: 'x', p_messaggio: 'x' });
+    expect(di_nuovo.data).toBe(false);
+    expect(stato.usati).toBe(0);
+  });
+
+  it('collaudo D3 — una domanda dell’AD scartata dai controlli chiude con una frase sulla domanda, non sul «testo nuovo»', async () => {
+    conSitoOnline();
+    await chiediRitocco(NEGOZIO, 'offerta', 'Manca un prodotto');
+    stato.lavori[ultimoLavoro().lavoro] = pronta({ esito: 'domanda', contenuto: null, cosa_ho_cambiato: null, domanda: 'Mi chiami al 333 1234567?', messaggio: null });
+    const s = await statoDelRitocco(NEGOZIO);
+    expect(s?.corrente?.stato).toBe('chiuso');
+    expect(s?.corrente?.messaggi.at(-1)?.testo).toBe(FRASI_RITOCCO.domandaScartata);
+    expect(s?.corrente?.messaggi.at(-1)?.testo).not.toBe(FRASI_RITOCCO.scartato);
+    expect(stato.usati).toBe(0);
+  });
+
+  it('collaudo D4 — dopo un ritocco scartato il riquadro dice il motivo del pezzo, non del «sito nuovo»', async () => {
+    conSitoOnline();
+    await chiediRitocco(NEGOZIO, 'offerta', 'Metti il prezzo');
+    stato.lavori[ultimoLavoro().lavoro] = pronta({ esito: 'fatto', contenuto: { offerta: [{ categoria: 'Pane', descrizione: 'Il pane a 2 €.', voci: [], disegno: 'pane' }] }, cosa_ho_cambiato: 'x', domanda: null, messaggio: null });
+    await statoDelRitocco(NEGOZIO);
+    const st = await statoPerIlNegozio(NEGOZIO);
+    expect(st?.motivo).toBe(MOTIVI.ritoccoNonAmmesso);
+    expect(st?.motivo).toMatch(/pezzo/);
+    expect(st?.motivo).not.toMatch(/sito nuovo/i);
   });
 
   it('senza un sito online il ritocco non parte e non consuma niente', async () => {

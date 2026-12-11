@@ -117,6 +117,50 @@ describe('«Rifai il sito» su un pezzo solo, a schermo', () => {
     s.smonta();
   }, 60000);
 
+  it('collaudo D1 — la lettura del ritocco arriva dopo 800 ms: toccare il pulsante prima NON rifà tutto il sito; il pulsante resta fermo con «Un attimo…»', async () => {
+    const post: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'POST') { post.push(url); return json({ ok: true, data: { esito: 'partito', stato: { ...base, stato: 'in_corso' } } }); }
+      if (url.includes('/ritocco')) { await new Promise((r) => setTimeout(r, 800)); return json({ ok: true, data: ritocco }); }
+      return json({ ok: true, data: base });
+    });
+    const s = await monto();
+    await lascia(60);
+    const principale = () => Array.from(s.radice.querySelectorAll('button')).find((b) => ['Rifai il sito', 'Un attimo…'].includes(testoVisibile(b))) as HTMLButtonElement | undefined;
+    expect(principale(), 'il pulsante c’è').toBeTruthy();
+    await act(async () => { clicca(principale()!); });
+    await lascia(60);
+    expect(post, 'nessuna pressione del sito intero').toEqual([]);
+    expect(testoVisibile(principale()!)).toBe('Un attimo…');
+    expect(principale()!.disabled).toBe(true);
+    await lascia(900);
+    await act(async () => { clicca(pulsante(s.radice, 'Rifai il sito')!); });
+    expect(s.radice.querySelector('[data-testid="ritocco-scelta"]'), 'arrivata la lettura, si apre la scelta').toBeTruthy();
+    expect(post).toEqual([]);
+    s.smonta();
+  }, 60000);
+
+  it('collaudo D1 — la lettura del ritocco cade (503): «Rifai il sito» non ripiega sul sito intero, mostra l’errore con «Riprova»', async () => {
+    const post: string[] = [];
+    let ritocchiLetti = 0;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'POST') { post.push(url); return json({ ok: true, data: { esito: 'partito', stato: { ...base, stato: 'in_corso' } } }); }
+      if (url.includes('/ritocco')) { ritocchiLetti += 1; return ritocchiLetti === 1 ? json({ ok: false, error: { message: 'Servizio non disponibile' } }, 503) : json({ ok: true, data: ritocco }); }
+      return json({ ok: true, data: base });
+    });
+    const s = await monto();
+    await lascia(60);
+    await act(async () => { clicca(pulsante(s.radice, 'Rifai il sito')!); });
+    await lascia(60);
+    expect(post, 'nessuna pressione del sito intero').toEqual([]);
+    expect(testoVisibile(s.radice.querySelector('[data-testid="ritocco-non-letto"]'))).toContain('Non riesco a leggere i pezzi del tuo sito');
+    await act(async () => { clicca(pulsante(s.radice, 'Riprova')!); });
+    await lascia(60);
+    expect(s.radice.querySelector('[data-testid="ritocco-scelta"]'), 'riletto, si apre la scelta dei pezzi').toBeTruthy();
+    expect(post).toEqual([]);
+    s.smonta();
+  }, 60000);
+
   it('senza il ritocco acceso (prima della migrazione) «Rifai il sito» rifà tutto il sito come prima', async () => {
     const post: string[] = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {

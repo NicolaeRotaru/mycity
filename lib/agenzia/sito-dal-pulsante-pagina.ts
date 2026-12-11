@@ -71,6 +71,10 @@ export const MOTIVI = {
   // richiesta non riguarda il pezzo, o ha fatto una seconda domanda. Il pezzo resta com'era e la pressione torna.
   ritoccoNonFatto: `Il pezzo del sito non è cambiato: resta online com’era. ${NON_CONTATO}`,
   ritoccoSenzaRisposta: `La domanda sul sito è rimasta senza risposta: il sito resta com’era. ${NON_CONTATO}`,
+  // Collaudo dell'11/12 (D4): dopo un ritocco i motivi parlano del PEZZO, non del «sito nuovo» (che non c'era).
+  ritoccoNonAmmesso: `Il pezzo nuovo non ha passato i nostri controlli e non l’abbiamo messo online: un prezzo, un telefono, un orario o il nome di una persona non li pubblichiamo mai in automatico. Il sito resta com’era. ${NON_CONTATO}`,
+  ritoccoCodiceInterno: `Il pezzo nuovo conteneva un nostro codice interno, che online non deve andare, e non l’abbiamo pubblicato. Non dipende dai dati della tua vetrina. ${NON_CONTATO}`,
+  ritoccoNonArrivato: `Il pezzo nuovo non è arrivato: il sito resta com’era. ${NON_CONTATO}`,
 } as const;
 
 /**

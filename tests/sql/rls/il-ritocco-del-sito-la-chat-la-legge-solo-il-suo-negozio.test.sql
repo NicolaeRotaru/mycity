@@ -16,7 +16,8 @@
 --   ④ l'AD fa una domanda sola: la seconda la funzione la rifiuta; la risposta del negozio non scrive
 --     una richiesta nuova (è la stessa pressione);
 --   ⑤ la fine senza modifica restituisce la pressione del mese e chiude il ritocco, una volta sola;
---   ⑥ il pezzo «fatto» va online e il sito di prima entra in archivio (non si cancella).
+--   ⑥ il pezzo «fatto» va online e il sito di prima entra in archivio (non si cancella);
+--   ⑦ n8n che non prende il ritocco: la corsa si rimette e non conta, il ritocco si chiude con una frase.
 -- Tutto in transazione con ROLLBACK: non lascia dati.
 -- =============================================================================
 
@@ -73,6 +74,7 @@ DECLARE
   c constant uuid := '5e1e0000-0000-4000-8000-0000000002c3';
   lavoro_a constant uuid := '5e1e0000-0000-4000-8000-00000000a001';
   lavoro_b constant uuid := '5e1e0000-0000-4000-8000-00000000b001';
+  lavoro_b2 constant uuid := '5e1e0000-0000-4000-8000-00000000b002';
   risposta_a constant uuid := '5e1e0000-0000-4000-8000-00000000a002';
   v text;
   n int;
@@ -178,6 +180,24 @@ BEGIN
     (SELECT count(*) FROM public.messaggi_ritocco_sito WHERE seller_id = b)::text);
   v := (SELECT sito->>'versione' FROM public.siti_dal_pulsante WHERE seller_id = b);
   INSERT INTO esiti VALUES ('⑤ il sito di prima resta online', v = '1', v);
+
+  -- ⑦ (collaudo dell'11/12, D2) n8n non prende il ritocco: la corsa si rimette, non conta, il ritocco si chiude con la frase
+  v := pg_temp.ritocca(b, lavoro_b2);
+  INSERT INTO esiti VALUES ('⑦ un nuovo ritocco del negozio B parte', v = 'presa', v);
+  SELECT count(*) INTO n FROM public.messaggi_ritocco_sito WHERE seller_id = b;
+  v := public.ritocco_sito_non_partito(lavoro_b2, 'Il sito non è partito.', 'La richiesta non è partita, non conta: riprova tra poco.')::text;
+  INSERT INTO esiti VALUES ('⑦ il ritocco non partito si rimette', v = 'true', v);
+  v := (SELECT stato FROM public.richieste_sito_dal_pulsante WHERE lavoro = lavoro_b2);
+  INSERT INTO esiti VALUES ('⑦ la richiesta non conta (non_partita)', v = 'non_partita', v);
+  v := (SELECT stato FROM public.ritocchi_sito_dal_pulsante WHERE lavoro = lavoro_b2);
+  INSERT INTO esiti VALUES ('⑦ il ritocco non partito si chiude', v = 'chiuso', v);
+  v := public.ritocco_sito_non_partito(lavoro_b2, 'di nuovo', 'di nuovo')::text;
+  INSERT INTO esiti VALUES ('⑦ rimettere due volte non fa niente la seconda', v = 'false', v);
+  INSERT INTO esiti VALUES ('⑦ la frase dell AD entra nella chat una volta sola',
+    (SELECT count(*) FROM public.messaggi_ritocco_sito WHERE seller_id = b) = n + 1,
+    (SELECT count(*) FROM public.messaggi_ritocco_sito WHERE seller_id = b)::text);
+  v := pg_temp.come(b, 'authenticated', format($q$SELECT public.ritocco_sito_non_partito(%L, 'x', 'y')::text$q$, lavoro_b2));
+  INSERT INTO esiti VALUES ('⑦ il browser non chiama la funzione che rimette il ritocco', v = 'negato', v);
 END $$;
 
 DO $$

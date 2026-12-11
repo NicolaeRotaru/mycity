@@ -144,7 +144,7 @@ export type EsitoDelRitocco =
   | { esito: 'domanda'; domanda: string }
   | { esito: 'seconda_domanda' }
   | { esito: 'fuori_tema'; messaggio: string }
-  | { esito: 'scartato'; motivo: string; perIlTeam: string };
+  | { esito: 'scartato'; motivo: string; perIlTeam: string; frase: string };
 
 /** Una frase che il negozio legge nella chat: corta, e senza prezzi, contatti, orari o nomi di persona. */
 function fraseDellaChat(t: unknown, nomeLocale: string): string | null {
@@ -175,27 +175,27 @@ export function esitoDelRitocco(
   domandeFatte: number,
 ): EsitoDelRitocco {
   const letta = RispostaRitocco.safeParse(grezza);
-  if (!letta.success) return { esito: 'scartato', motivo: MOTIVI.nonAmmesso, perIlTeam: 'la risposta del ritocco non ha la forma giusta' };
+  if (!letta.success) return { esito: 'scartato', motivo: MOTIVI.ritoccoNonAmmesso, perIlTeam: 'la risposta del ritocco non ha la forma giusta', frase: FRASI_RITOCCO.scartato };
   const r = letta.data;
   if (r.esito === 'fuori_tema') return { esito: 'fuori_tema', messaggio: fraseFuoriTema(pezzo) };
   if (r.esito === 'domanda') {
     if (domandeFatte >= 1) return { esito: 'seconda_domanda' };
     const domanda = fraseDellaChat(r.domanda, nomeLocale);
-    if (!domanda) return { esito: 'scartato', motivo: MOTIVI.nonAmmesso, perIlTeam: 'la domanda dell’AD è vuota o ha un dato che non mostriamo' };
+    if (!domanda) return { esito: 'scartato', motivo: MOTIVI.ritoccoNonAmmesso, perIlTeam: 'la domanda dell’AD è vuota o ha un dato che non mostriamo', frase: FRASI_RITOCCO.domandaScartata };
     if (codici.some((c) => contieneIlCodiceDellaCorsa({ testo: domanda } as unknown as BozzaSitoOrdine, c))) {
-      return { esito: 'scartato', motivo: MOTIVI.codiceInterno, perIlTeam: 'la domanda contiene il codice della corsa' };
+      return { esito: 'scartato', motivo: MOTIVI.ritoccoCodiceInterno, perIlTeam: 'la domanda contiene il codice della corsa', frase: FRASI_RITOCCO.domandaScartata };
     }
     return { esito: 'domanda', domanda };
   }
 
   // «fatto»
   const prima = sito.contenuto;
-  if (!prima) return { esito: 'scartato', motivo: MOTIVI.nonAmmesso, perIlTeam: 'il sito online non ha un contenuto da ritoccare' };
+  if (!prima) return { esito: 'scartato', motivo: MOTIVI.ritoccoNonAmmesso, perIlTeam: 'il sito online non ha un contenuto da ritoccare', frase: FRASI_RITOCCO.scartato };
   const pezzoNuovo = r.contenuto ?? null;
   const attese = chiaviAdDelPezzo(pezzo);
   const arrivate = pezzoNuovo ? Object.keys(pezzoNuovo) : [];
   if (!pezzoNuovo || arrivate.some((k) => !attese.includes(k)) || attese.some((k) => !(k in pezzoNuovo))) {
-    return { esito: 'scartato', motivo: MOTIVI.nonAmmesso, perIlTeam: `il ritocco di ${pezzo} tocca chiavi diverse da quelle del pezzo (${arrivate.join(', ') || 'nessuna'})` };
+    return { esito: 'scartato', motivo: MOTIVI.ritoccoNonAmmesso, perIlTeam: `il ritocco di ${pezzo} tocca chiavi diverse da quelle del pezzo (${arrivate.join(', ') || 'nessuna'})`, frase: FRASI_RITOCCO.scartato };
   }
   const intero = { ...rispostaDalContenuto(prima), ...pezzoNuovo };
   const controllato = sitoDallaRisposta(
@@ -203,12 +203,12 @@ export function esitoDelRitocco(
     sito.fascia,
     nomeLocale,
   );
-  if (!controllato.ok || !controllato.sito.contenuto) return { esito: 'scartato', motivo: MOTIVI.nonAmmesso, perIlTeam: controllato.ok ? 'senza contenuto' : controllato.motivo };
+  if (!controllato.ok || !controllato.sito.contenuto) return { esito: 'scartato', motivo: MOTIVI.ritoccoNonAmmesso, perIlTeam: controllato.ok ? 'senza contenuto' : controllato.motivo, frase: FRASI_RITOCCO.scartato };
   const dopo = controllato.sito.contenuto;
   const soloIlPezzo = Object.fromEntries(PEZZI[pezzo].chiavi.map((k) => [k, dopo[k]])) as Partial<ContenutoSito>;
   const contenuto: ContenutoSito = { ...prima, ...soloIlPezzo };
   const nuovo: BozzaSitoOrdine = { ...sito, contenuto, pagine: pagineDalContenuto(contenuto, sito.fascia) };
-  if (codici.some((c) => contieneIlCodiceDellaCorsa(nuovo, c))) return { esito: 'scartato', motivo: MOTIVI.codiceInterno, perIlTeam: 'il pezzo contiene il codice della corsa' };
+  if (codici.some((c) => contieneIlCodiceDellaCorsa(nuovo, c))) return { esito: 'scartato', motivo: MOTIVI.ritoccoCodiceInterno, perIlTeam: 'il pezzo contiene il codice della corsa', frase: FRASI_RITOCCO.scartato };
   const frase = fraseDellaChat(r.cosa_ho_cambiato, nomeLocale) ?? `Ho riscritto ${PEZZI[pezzo].nome}.`;
   return { esito: 'fatto', sito: nuovo, frase: `${frase} ${FRASI_RITOCCO.fatto}` };
 }
@@ -276,22 +276,22 @@ export async function aggiornaIlRitocco(admin: SupabaseClient, riga: RigaSitoDal
   try {
     // Il negozio non ha ancora risposto alla domanda: nessun lavoro da leggere, solo i 45 minuti.
     if (ritocco.stato === 'domanda') return scaduta ? await senzaModifica(MOTIVI.ritoccoSenzaRisposta, FRASI_RITOCCO.senzaRisposta) : riga;
-    if (ritocco.stato !== 'in_corso') return scaduta ? await senzaModifica(MOTIVI.fuoriTempo, null) : riga;
+    if (ritocco.stato !== 'in_corso') return scaduta ? await senzaModifica(MOTIVI.ritoccoNonArrivato, null) : riga;
     const r = await leggiLavoro(ritocco.lavoro_ad);
     if (r.stato === 'pronta' && r.venditore === VENDITORE_DEL_PULSANTE) {
-      if (!riga.sito) return await senzaModifica(MOTIVI.nonAmmesso, FRASI_RITOCCO.scartato);
+      if (!riga.sito) return await senzaModifica(MOTIVI.ritoccoNonAmmesso, FRASI_RITOCCO.scartato);
       const e = esitoDelRitocco(riga.sito, ritocco.pezzo, r.risultato, riga.nome_attivita, [lavoro, ritocco.lavoro_ad], ritocco.domande);
       if (e.esito === 'fatto') {
         const salvato = await admin.rpc('ritocco_sito_fatto', { p_lavoro: lavoro, p_lavoro_ad: ritocco.lavoro_ad, p_sito: e.sito, p_frase: e.frase });
         if (!salvato.error) return await rileggi();
         logger.warn('[ritocco-del-sito] pezzo non salvato', { sellerId: riga.seller_id, message: salvato.error.message });
-        return scaduta ? await senzaModifica(MOTIVI.fuoriTempo, FRASI_RITOCCO.nonArrivato) : riga;
+        return scaduta ? await senzaModifica(MOTIVI.ritoccoNonArrivato, FRASI_RITOCCO.nonArrivato) : riga;
       }
       if (e.esito === 'domanda') {
         const fatta = await admin.rpc('ritocco_sito_domanda', { p_lavoro_ad: ritocco.lavoro_ad, p_domanda: e.domanda });
         if (fatta.error) {
           logger.warn('[ritocco-del-sito] domanda non salvata', { sellerId: riga.seller_id, message: fatta.error.message });
-          return scaduta ? await senzaModifica(MOTIVI.fuoriTempo, FRASI_RITOCCO.nonArrivato) : riga;
+          return scaduta ? await senzaModifica(MOTIVI.ritoccoNonArrivato, FRASI_RITOCCO.nonArrivato) : riga;
         }
         // `false`: il database rifiuta la seconda domanda (o il ritocco non è più in corso). Fine senza modifica.
         if (fatta.data !== true) return await senzaModifica(MOTIVI.ritoccoNonFatto, FRASI_RITOCCO.secondaDomanda);
@@ -300,16 +300,16 @@ export async function aggiornaIlRitocco(admin: SupabaseClient, riga: RigaSitoDal
       if (e.esito === 'seconda_domanda') return await senzaModifica(MOTIVI.ritoccoNonFatto, FRASI_RITOCCO.secondaDomanda);
       if (e.esito === 'fuori_tema') return await senzaModifica(MOTIVI.ritoccoNonFatto, e.messaggio);
       logger.warn('[ritocco-del-sito] il pezzo dell’AD non regge i controlli', { sellerId: riga.seller_id, lavoro, motivo: e.perIlTeam });
-      return await senzaModifica(e.motivo, FRASI_RITOCCO.scartato);
+      return await senzaModifica(e.motivo, e.frase);
     }
-    if (r.stato === 'errore') return await senzaModifica(MOTIVI.nonFinito, FRASI_RITOCCO.nonArrivato);
-    if (scaduta) return await senzaModifica(MOTIVI.fuoriTempo, FRASI_RITOCCO.nonArrivato);
+    if (r.stato === 'errore') return await senzaModifica(MOTIVI.ritoccoNonArrivato, FRASI_RITOCCO.nonArrivato);
+    if (scaduta) return await senzaModifica(MOTIVI.ritoccoNonArrivato, FRASI_RITOCCO.nonArrivato);
     return riga;
   } catch (e) {
     logger.warn('[ritocco-del-sito] esito non letto', { sellerId: riga.seller_id, errore: String(e) });
     if (!scaduta) return riga;
     try {
-      return await senzaModifica(MOTIVI.fuoriTempo, FRASI_RITOCCO.nonArrivato);
+      return await senzaModifica(MOTIVI.ritoccoNonArrivato, FRASI_RITOCCO.nonArrivato);
     } catch {
       return riga;
     }
@@ -439,6 +439,25 @@ async function manda(sellerId: string, riga: RigaSitoDalPulsante, pezzo: Pezzo, 
 }
 
 /**
+ * Collaudo dell'11/12 (D2) — n8n di sicuro non ha preso il ritocco. `ritocco_sito_non_partito` (999zu) rimette la corsa
+ * con la funzione della 999zt (la richiesta non conta da nessuna parte, una volta sola), chiude il ritocco e lascia la
+ * frase dell'AD nella chat, nella stessa transazione: prima il ritocco restava «in corso» e la chat muta. Due tentativi;
+ * se la funzione non risponde, almeno la corsa si rimette come per il sito intero. Vero se la corsa è rimessa.
+ */
+async function rimettiIlRitocco(admin: SupabaseClient, sellerId: string, lavoro: string, motivo: string): Promise<boolean> {
+  for (let tentativo = 1; tentativo <= 2; tentativo += 1) {
+    try {
+      const r = await admin.rpc('ritocco_sito_non_partito', { p_lavoro: lavoro, p_motivo: motivo, p_messaggio: FRASI_RITOCCO.nonPartito });
+      if (!r.error) return true;
+      logger.warn('[ritocco-del-sito] ritocco non rimesso', { sellerId, lavoro, tentativo, message: r.error.message });
+    } catch (e) {
+      logger.warn('[ritocco-del-sito] ritocco non rimesso', { sellerId, lavoro, tentativo, errore: String(e) });
+    }
+  }
+  return await rimettiLaCorsa(admin, sellerId, lavoro, motivo);
+}
+
+/**
  * Il negozio sceglie un pezzo e scrive cosa cambiare (la prima domanda l'ha fatta la pagina). Prende la corsa nel
  * database coi tetti del sito intero (`chiedi_ritocco_sito_dal_pulsante`, che usa `sito_dal_pulsante_prendi` della
  * 999zt) e scrive il ritocco e i due messaggi nella stessa transazione; poi manda il lavoro all'AD. Se n8n di sicuro
@@ -490,7 +509,7 @@ export async function chiediRitocco(sellerIdGrezzo: string, pezzoGrezzo: unknown
     const inviato = await manda(sellerId, riga, pezzo, lavoro, chat, 0);
     const inCorso: RigaSitoDalPulsante = { ...riga, sito_stato: 'in_corso', lavoro_sito: lavoro, sito_errore: null, aggiornato_il: new Date(adesso).toISOString() };
     if (inviato.partito) return { esito: 'partito', stato: await statoDelRitoccoDa(admin, sellerId, inCorso, adesso) };
-    if (await rimettiLaCorsa(admin, sellerId, lavoro, inviato.motivo)) return { esito: 'non_partito', messaggio: inviato.motivo };
+    if (await rimettiIlRitocco(admin, sellerId, lavoro, inviato.motivo)) return { esito: 'non_partito', messaggio: inviato.motivo };
     logger.error('[ritocco-del-sito] corsa non rimessa: resta in corso fino ai 45 minuti', { sellerId, lavoro });
     return { esito: 'partito', stato: await statoDelRitoccoDa(admin, sellerId, inCorso, adesso) };
   } catch (e) {
@@ -532,7 +551,7 @@ export async function rispondiAlRitocco(sellerIdGrezzo: string, messaggioGrezzo:
     const chat = (await messaggiDel(admin, d.ritocco, sellerId)).map((x) => ({ chi: x.chi, testo: x.testo }));
     const inviato = await manda(sellerId, riga, d.pezzo, lavoroAd, chat, 1);
     if (!inviato.partito) {
-      await admin.rpc('ritocco_sito_senza_modifica', { p_lavoro: d.lavoro, p_motivo: inviato.motivo, p_messaggio: FRASI_RITOCCO.nonArrivato });
+      await admin.rpc('ritocco_sito_senza_modifica', { p_lavoro: d.lavoro, p_motivo: inviato.motivo, p_messaggio: FRASI_RITOCCO.nonPartito });
       return { esito: 'non_partito', messaggio: inviato.motivo };
     }
     const dopo = await rigaAggiornata(admin, sellerId, adesso);

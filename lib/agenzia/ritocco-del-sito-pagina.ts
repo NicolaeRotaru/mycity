@@ -130,6 +130,12 @@ export const FRASI_RITOCCO = {
   /** Il pezzo riscritto non ha passato i controlli: resta online quello di prima. */
   scartato: 'Ho provato a riscriverlo, ma il testo nuovo non ha passato i nostri controlli: resta quello di prima.',
   nonArrivato: 'La risposta non è arrivata, quindi il pezzo resta com’era.',
+  /** Collaudo dell'11/12 (D3): la domanda dell'AD non ha passato i controlli (vuota, o con un dato che non mostriamo). */
+  domandaScartata: 'Non sono riuscito a farti una domanda chiara, quindi il pezzo resta com’era. Scrivi di nuovo in poche parole cosa vuoi cambiare.',
+  /** Collaudo dell'11/12 (D2): n8n di sicuro non ha preso la richiesta. Non conta da nessuna parte. */
+  nonPartito: 'La richiesta non è partita, non conta: riprova tra poco.',
+  /** Collaudo dell'11/12 (D1): i pezzi del sito non si leggono. Il sito intero parte solo se il negozio lo sceglie. */
+  nonLetto: 'Non riesco a leggere i pezzi del tuo sito adesso. Riprova fra poco, oppure rifai tutto il sito.',
   senzaRisposta: 'La domanda è rimasta senza risposta, quindi il pezzo resta com’era.',
   inLavoro: (pezzo: Pezzo) => `Sto cambiando ${PEZZI[pezzo].nome}: di solito ci vogliono pochi minuti. Puoi chiudere la pagina, quando torni trovi qui la risposta.`,
   fatto: 'Fatto. Il pezzo nuovo è già online.',

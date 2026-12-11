@@ -7,7 +7,7 @@
 -- → «90 · Chiedi all'AD»): l'AD riscrive solo quel pezzo, fa UNA domanda se non capisce, o dice di no
 -- con gentilezza se la richiesta non riguarda il pezzo (lib/agenzia/ritocco-del-sito.ts).
 --
--- SOLO AGGIUNTE: due tabelle nuove e sei funzioni nuove. Le tabelle e le funzioni della 999zt non si
+-- SOLO AGGIUNTE: due tabelle nuove e sette funzioni nuove. Le tabelle e le funzioni della 999zt non si
 -- toccano: le funzioni nuove le chiamano.
 --
 -- IL CONTO È QUELLO DELLA 999zt. Un ritocco è una pressione: prende la corsa con
@@ -62,6 +62,7 @@
 --   DROP FUNCTION IF EXISTS public.ritocco_sito_risposta(uuid, uuid, text);
 --   DROP FUNCTION IF EXISTS public.ritocco_sito_fatto(uuid, uuid, jsonb, text);
 --   DROP FUNCTION IF EXISTS public.ritocco_sito_senza_modifica(uuid, text, text);
+--   DROP FUNCTION IF EXISTS public.ritocco_sito_non_partito(uuid, text, text);
 --   DROP FUNCTION IF EXISTS public.ritocco_sito_scrivi(bigint, uuid, text, text);
 --   DROP TABLE IF EXISTS public.messaggi_ritocco_sito;
 --   DROP TABLE IF EXISTS public.ritocchi_sito_dal_pulsante;
@@ -321,6 +322,34 @@ BEGIN
 END
 $fn$;
 
+-- Collaudo dell'11/12 (D2): n8n di sicuro non ha preso il ritocco. La corsa si rimette con la
+-- funzione della 999zt (la richiesta non conta da nessuna parte), il ritocco si chiude e l'AD lascia
+-- la sua frase, nella stessa transazione. Chiamarla due volte rimette una volta sola e scrive una volta.
+CREATE OR REPLACE FUNCTION public.ritocco_sito_non_partito(p_lavoro uuid, p_motivo text, p_messaggio text)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_rimessa boolean;
+  v_rit record;
+BEGIN
+  v_rimessa := public.sito_dal_pulsante_non_partito(p_lavoro, p_motivo);
+  SELECT id, seller_id INTO v_rit
+    FROM public.ritocchi_sito_dal_pulsante
+   WHERE lavoro = p_lavoro AND stato IN ('in_corso', 'domanda')
+     FOR UPDATE;
+  IF FOUND THEN
+    UPDATE public.ritocchi_sito_dal_pulsante SET stato = 'chiuso', aggiornato_il = now() WHERE id = v_rit.id;
+    IF v_rimessa THEN
+      PERFORM public.ritocco_sito_scrivi(v_rit.id, v_rit.seller_id, 'ad', p_messaggio);
+    END IF;
+  END IF;
+  RETURN v_rimessa;
+END
+$fn$;
+
 -- Permessi delle funzioni: le chiama solo il server. Quella che scrive un messaggio non la chiama
 -- nemmeno lui: la usano le altre, coi permessi del proprietario.
 REVOKE ALL ON FUNCTION public.ritocco_sito_scrivi(bigint, uuid, text, text) FROM PUBLIC;
@@ -341,6 +370,10 @@ GRANT EXECUTE ON FUNCTION public.ritocco_sito_risposta(uuid, uuid, text) TO serv
 REVOKE ALL ON FUNCTION public.ritocco_sito_fatto(uuid, uuid, jsonb, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ritocco_sito_fatto(uuid, uuid, jsonb, text) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.ritocco_sito_fatto(uuid, uuid, jsonb, text) TO service_role;
+
+REVOKE ALL ON FUNCTION public.ritocco_sito_non_partito(uuid, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ritocco_sito_non_partito(uuid, text, text) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.ritocco_sito_non_partito(uuid, text, text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.ritocco_sito_senza_modifica(uuid, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ritocco_sito_senza_modifica(uuid, text, text) FROM anon, authenticated;

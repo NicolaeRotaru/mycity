@@ -18,7 +18,7 @@ import {
   testoDelPulsante,
   type StatoPerIlNegozio,
 } from '@/lib/agenzia/sito-dal-pulsante-pagina';
-import { letturaDelRitocco, ritoccoAperto, type Pezzo } from '@/lib/agenzia/ritocco-del-sito-pagina';
+import { FRASI_RITOCCO, letturaDelRitocco, ritoccoAperto, type Pezzo } from '@/lib/agenzia/ritocco-del-sito-pagina';
 import { CHIAVE_RITOCCO, ChatDelPezzo, SceltaDelPezzo, leggiRitocco } from './RitoccoDelSito';
 
 /**
@@ -162,7 +162,7 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
   const [scelta, setScelta] = useState(false);
   const [pezzoScelto, setPezzoScelto] = useState<Pezzo | null>(null);
   const [chatChiusa, setChatChiusa] = useState('');
-  const { data: rilettoRitocco } = useQuery({
+  const { data: rilettoRitocco, isPending: ritoccoInLettura, isError: ritoccoNonLetto, refetch: rileggiRitocco } = useQuery({
     queryKey: CHIAVE_RITOCCO,
     queryFn: leggiRitocco,
     retry: false,
@@ -172,6 +172,13 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
   });
   // Solo una risposta che è davvero del ritocco: qualunque altra cosa vuol dire «rifai tutto il sito, come prima».
   const ritocco = data?.stato?.online ? letturaDelRitocco(rilettoRitocco) : null;
+  // Collaudo dell'11/12 (D1): finché la lettura del ritocco non è arrivata, o se è caduta senza una lettura buona,
+  // «Rifai il sito» NON ripiega sul sito intero (sarebbe una pressione spesa per una cosa che il negozio non ha
+  // scelto). Mentre arriva il pulsante resta fermo con «Un attimo…»; se è caduta si apre la scelta con l'errore e
+  // «Riprova», e il sito intero parte solo se il negozio tocca «Tutto il sito, da capo».
+  const ritoccoAttesoOnline = !!data?.stato?.online;
+  const ritoccoInAttesa = ritoccoAttesoOnline && rilettoRitocco === undefined && ritoccoInLettura && !ritoccoNonLetto;
+  const ritoccoCaduto = ritoccoAttesoOnline && rilettoRitocco === undefined && ritoccoNonLetto;
   const azione = useMutation({
     mutationFn: premi,
     onSuccess: (r) => {
@@ -241,7 +248,8 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
   const chatDelDatabase = !!corrente && (ritoccoAperto(ritocco) || firmaChat !== chatChiusa);
   const ritoccoInCorso = ritoccoAperto(ritocco);
   const puoRitoccare = !!ritocco?.acceso && s.online && !inCorso;
-  const pulsanteApreLaScelta = puoRitoccare && !chatDelDatabase && !pezzoScelto;
+  const pulsanteApreLaScelta = (puoRitoccare || (ritoccoCaduto && s.online && !inCorso)) && !chatDelDatabase && !pezzoScelto;
+  const fermoPerIlRitocco = ritoccoInAttesa && s.online && !inCorso;
   const tuttoDaCapo = () => { setScelta(false); setAvviso(null); premutoSu.current = firmaDello(s); azione.mutate(); };
 
   return (
@@ -300,6 +308,16 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
           </div>
         )}
 
+        {pulsanteApreLaScelta && scelta && !ritocco && ritoccoCaduto && (
+          <div className="rounded-xl border border-cream-300 bg-cream-50 p-f2" data-testid="ritocco-non-letto">
+            <p role="alert" className="text-sm text-ink-900">{FRASI_RITOCCO.nonLetto}</p>
+            <div className="mt-f1 flex flex-wrap gap-f1">
+              <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => { void rileggiRitocco(); }}>Riprova</Button>
+              <Button variant="secondary" size="sm" onClick={tuttoDaCapo} disabled={fermo || azione.isPending}>Tutto il sito, da capo</Button>
+              <Button variant="secondary" size="sm" onClick={() => setScelta(false)}>Chiudi</Button>
+            </div>
+          </div>
+        )}
         {pulsanteApreLaScelta && scelta && ritocco && (
           <SceltaDelPezzo
             ritocco={ritocco}
@@ -315,10 +333,10 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
             <Button
               onClick={pulsanteApreLaScelta ? () => { setAvviso(null); setScelta(true); } : () => { setAvviso(null); premutoSu.current = firmaDello(s); azione.mutate(); }}
               loading={azione.isPending}
-              disabled={azione.isPending || fermo}
+              disabled={azione.isPending || fermo || fermoPerIlRitocco}
               icon={s.online || s.motivo ? RefreshCw : Sparkles}
             >
-              {pulsanteApreLaScelta ? 'Rifai il sito' : testoDelPulsante(s)}
+              {fermoPerIlRitocco ? 'Un attimo…' : pulsanteApreLaScelta ? 'Rifai il sito' : testoDelPulsante(s)}
             </Button>
           </div>
         )}
