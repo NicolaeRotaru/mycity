@@ -161,7 +161,7 @@ function paragrafoBonifico(cartaAccesa: boolean): ParagrafoCommissione {
     tema: 'bonifico',
     prima: `${quando.charAt(0).toUpperCase()}${quando.slice(1)} `,
     forte: 'la tua parte passa sul tuo conto Stripe',
-    dopo: `; sul conto in banca arriva dopo, secondo il calendario dei versamenti di Stripe (di solito qualche giorno lavorativo, la prima volta di più).${reso}`,
+    dopo: `; sul conto in banca arriva dopo, secondo il calendario dei versamenti di Stripe (di solito qualche giorno lavorativo, la prima volta di più). Gli ordini pagati in contanti alla consegna, finché non passano da Stripe, te li versiamo noi con un bonifico ogni lunedì, per le consegne della settimana prima.${reso}`,
   };
 }
 
