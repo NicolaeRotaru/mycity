@@ -294,8 +294,13 @@ function PendingNotice({ requestedAt, onModifica, manca, dettaglio }: { requeste
         )}
       </p>
       <p className="text-sm text-ink-500 mb-6">
-        Ti contatteremo entro <strong>{TEMPO_RISPOSTA_NEGOZI}</strong> via email e con una notifica in piattaforma.
-        Nel frattempo puoi continuare a comprare normalmente.
+        {/* Con «ci manca…» qui sotto, la richiesta non si approva ancora: la promessa parte da quando i dati ci sono. */}
+        {manca.length > 0 ? (
+          <>Completa quello che manca e ti rispondiamo entro <strong>{TEMPO_RISPOSTA_NEGOZI}</strong>, via email e con una notifica in piattaforma.</>
+        ) : (
+          <>Ti contatteremo entro <strong>{TEMPO_RISPOSTA_NEGOZI}</strong> via email e con una notifica in piattaforma.</>
+        )}
+        {' '}Nel frattempo puoi continuare a comprare normalmente.
       </p>
       {manca.length > 0 && (
         <p className="text-sm font-semibold text-ink-900 mb-f3 rounded-lg bg-accent-50 border border-accent-200 px-f2 py-f1">
