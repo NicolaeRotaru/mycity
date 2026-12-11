@@ -39,7 +39,10 @@ const eHttps = (u: string | null | undefined): u is string => {
 };
 
 function Fonte({ url }: { url: string | null }) {
+  const testo = url?.trim() ?? '';
   if (eHttps(url)) return <a className={c('fonte')} href={url} target="_blank" rel="noopener noreferrer">{dominio(url)}</a>;
+  // Una fonte c'è ma non è https: si legge come testo, senza link. «nessuna fonte» solo quando manca davvero.
+  if (testo) return <span className={c('fonte')}>{testo}</span>;
   return <span className={c('fonte nessuna')}>nessuna fonte</span>;
 }
 

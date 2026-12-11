@@ -54,3 +54,23 @@ test('nella tabella dei dati una fonte http o javascript non è un link', () => 
   const href = [...radice.querySelectorAll('table a')].map((a) => a.getAttribute('href'));
   expect(href).toEqual(['https://www.esempio.it/a']);
 });
+
+test('nella tabella dei dati una fonte non https si legge come testo, e «nessuna fonte» resta solo se manca', () => {
+  const s = primaScheda({ letto, osm: null, misura: null, citta: 'Piacenza', data: '2026-11-26 18:00' });
+  s.campi = [
+    { voce: 'A', valore: 'a', stato: 'confermato', fonte: 'http://www.esempio.it/c' },
+    { voce: 'B', valore: 'b', stato: 'confermato', fonte: null },
+  ];
+  const radice = document.createElement('div');
+  document.body.appendChild(radice);
+  const root = createRoot(radice);
+  act(() => root.render(<Scheda s={s} />));
+  aperti.push({ root, radice });
+  act(() => (radice.querySelector('nav[aria-label="Parti della scheda"] button[data-pagina="dati"]') as HTMLElement).click());
+  const righe = [...radice.querySelectorAll('table tr')].filter((r) => /^(A|B)/.test(r.querySelector('td')?.textContent ?? ''));
+  expect(righe).toHaveLength(2);
+  expect(righe[0].querySelector('a')).toBeNull();
+  expect(righe[0].textContent).toContain('http://www.esempio.it/c');
+  expect(righe[0].textContent).not.toContain('nessuna fonte');
+  expect(righe[1].textContent).toContain('nessuna fonte');
+});
