@@ -134,4 +134,19 @@ describe('R08-014 la chat prodotti non manda due volte con un doppio tocco', () 
     expect(quante('/api/ai/catalog-create')).toBe(1);
     s.smonta();
   });
+
+  it('crea da foto: due tocchi su «Crea nuovo prodotto da queste foto» = una sola lettura delle foto e un solo messaggio', async () => {
+    rete({ '/api/vision/extract-product': LETTURA });
+    const s = accendi(Chat);
+    const input = s.radice.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const files = [new File([new Uint8Array([1, 2, 3])], 'focaccia.jpg', { type: 'image/jpeg' })];
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    await aspettaChe(() => testoVisibile(s.radice).includes('Crea nuovo prodotto da queste foto'), 'la foto caricata');
+    await doppioTocco(pulsante(s.radice, 'Crea nuovo prodotto da queste foto'));
+    await aspettaChe(() => testoVisibile(s.radice).includes('Crea bozza'), 'la bozza');
+    expect(quante('/api/vision/extract-product')).toBe(1);
+    expect(testoVisibile(s.radice).split('Crea un nuovo prodotto da queste foto.').length - 1).toBe(1);
+    s.smonta();
+  });
 });

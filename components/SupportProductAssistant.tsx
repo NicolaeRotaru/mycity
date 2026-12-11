@@ -221,6 +221,7 @@ export default function SupportProductAssistant() {
   const invioInCorso = useRef(false);
   const applicaInCorso = useRef(false);
   const creaInCorso = useRef(false);
+  const daFotoInCorso = useRef(false);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -355,12 +356,13 @@ export default function SupportProductAssistant() {
   // Crea un nuovo prodotto dalle SOLE foto: estrae i campi con l'AI (vision) e
   // propone una bozza da confermare.
   const createFromPhotos = async () => {
-    if (creating || loading) return;
+    if (creating || loading || daFotoInCorso.current) return;
     const imgs = Array.from(new Set([...sessionImages, ...pending])).slice(-MAX_IMAGES);
     if (imgs.length === 0) {
       toast.error('Allega prima una foto del prodotto.');
       return;
     }
+    daFotoInCorso.current = true;
     setMessages((prev) => [
       ...prev,
       { role: 'user', content: 'Crea un nuovo prodotto da queste foto.', images: imgs },
@@ -403,6 +405,7 @@ export default function SupportProductAssistant() {
         },
       ]);
     } finally {
+      daFotoInCorso.current = false;
       setCreating(false);
     }
   };
