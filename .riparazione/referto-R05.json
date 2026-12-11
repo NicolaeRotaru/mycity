@@ -1,0 +1,345 @@
+{
+ "sessione": "R05",
+ "aggiornato": "2026-12-11 11:22",
+ "finita": true,
+ "testa": "d13054355a3624e1d10c8b8afeab165b1acfb486",
+ "verifica": {
+  "comando": "npm run verify",
+  "esito": "verde",
+  "testa": "d13054355a3624e1d10c8b8afeab165b1acfb486",
+  "nota": "verde su d130543: 2936 file di prova passati, 1 saltato (preesistente), 0 rossi; tsc e lint puliti. Il primo verify (su 0726299) aveva 2 rossi: l'invariante il-negoziante-giudicato-da-una-lettura-fallita (mio, corretto in 4d5579b) e tests/unit/riparazione-r04-campanella-del-contante.test.ts (non importa miei file, da sola 3/3: instabile sotto carico, nel secondo verify verde)."
+ },
+ "voci": [
+  {
+   "id": "R05-001",
+   "chiave": "api-backend|nella vetrina dei negozi una lettura caduta diventa «nessuna recensione»",
+   "esito": "riparato",
+   "commit": "9d1bd84497d40eeaeb1c66a3e457549ed0bb5102",
+   "file_toccati": [
+    "lib/queries/vetrina-negozi.ts"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r05-vetrina-lettura-caduta.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r05-vetrina-lettura-caduta.test.ts --reporter=dot",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9d1bd84497d40eeaeb1c66a3e457549ed0bb5102^ --file lib/queries/vetrina-negozi.ts --prove tests/unit/riparazione-r05-vetrina-lettura-caduta.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "La lettura lancia l'errore di store_review_stats e della lettura di ripiego dei prodotti invece di restituire «nessuna recensione / nessun prodotto»; StoreShowcase mostra già lo stato d'errore con «riprova».",
+   "verificato_da": "qa: l'unico chiamante (StoreShowcase, useQuery) gestisce isError con ErrorState e «riprova»: l'errore lanciato non fa cadere la pagina; store_review_stats esiste dalla 052"
+  },
+  {
+   "id": "R05-002",
+   "chiave": "api-backend|nessuna prova a due sessioni sul lucchetto dell'«approva»: togliere il for update lascia tutto verde (aperto)",
+   "esito": "non_fatto",
+   "nota": "prova scritta nei commit 1ee71a2 e 2a313d7 (tests/sql/rls/riparazione-r05-lucchetto-approva.test.sql, due sessioni con dblink, collegamento con porta e utente della sessione come le prove sorelle); la rimessa a mano (uscita senza correzione 3, con correzione 0, rifatta dopo il secondo commit) aspetta la firma rimessa_a_mano di Nicola",
+   "commit": "2a313d73f5f3c1960085b8eef5fa96e340b15a94",
+   "prova_file": [
+    "tests/sql/rls/riparazione-r05-lucchetto-approva.test.sql"
+   ],
+   "a_mano": {
+    "comando": "estratto da migrations/999zs_le_richieste_dei_negozi.sql il CREATE OR REPLACE FUNCTION public.applica_richiesta_negozio, tolto il FOR UPDATE del SELECT della richiesta, applicato col psql al solo db locale mycity_r05, rilanciata la prova; poi riapplicata la funzione vera e rilanciata",
+    "uscita_senza_correzione": 3,
+    "uscita_con_correzione": 0
+   },
+   "verificato_da": "qa: lanciata due volte di fila sul db locale, uscita 0 e nessun resto; su una copia con il FOR UPDATE tolto diventa rossa (uscita 3) e si ripulisce; attesa su pg_stat_activity con limite 20 s, non un sleep fisso; la CI (postgres, run.sh) la esegue",
+   "commit_precedenti": [
+    "1ee71a2670d947e774b649f5f57f82cb38a4a78c"
+   ]
+  },
+  {
+   "id": "R05-003",
+   "chiave": "frontend-ux|senza la 999zm il link di un'iscrizione senza venditore (modulo 12) offre ancora il «no» a mycity, che il server rifiuta con 409",
+   "esito": "riparato",
+   "commit": "5f727389a2394e7e2d203513492db902cd7cf941",
+   "file_toccati": [
+    "app/preventivo/[codice]/ConfermaAbbonamento.tsx",
+    "app/preventivo/[codice]/page.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r05-mycity-fermo.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r05-mycity-fermo.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 5f727389a2394e7e2d203513492db902cd7cf941^ --file \"app/preventivo/[codice]/ConfermaAbbonamento.tsx,app/preventivo/[codice]/page.tsx\" --prove tests/unit/riparazione-r05-mycity-fermo.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "page.tsx passa a ConfermaAbbonamento la prop senzaColonnaMyCity; se vera, anche con il campo venditore vuoto il «su MyCity» si mostra fermo, senza il «no» da togliere che il server rifiuterebbe con 409. Provato anche con la colonna presente (la casella resta).",
+   "verificato_da": "qa: prova verde; senza colonna la casella e il «no» spariscono (3 fasce restano), con la colonna la casella resta; page.tsx passa la prop dal dato vero"
+  },
+  {
+   "id": "R05-004",
+   "chiave": "frontend-ux|anche la pagina di un servizio manda all'aiuto chiuso il negozio in verifica",
+   "esito": "riparato",
+   "commit": "8b1387a1db08dd263349f1505e9716450fb65466",
+   "file_toccati": [
+    "app/seller/servizi/[servizio]/page.tsx",
+    "tests/unit/la-pagina-del-servizio-regge-se-la-rotta-sbaglia.test.tsx",
+    "tests/unit/pagina-servizio-con-lavoro-consegnato.test.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r05-servizio-in-verifica.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r05-servizio-in-verifica.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8b1387a1db08dd263349f1505e9716450fb65466^ --file \"app/seller/servizi/[servizio]/page.tsx\" --prove tests/unit/riparazione-r05-servizio-in-verifica.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "La pagina usa useProfile e decidiAccessoArea su /seller/help (stessa regola di PianoNelProfilo): approvato → Aiuto, in verifica → /contact «scrivici». Due prove comuni che importano la pagina ricevono un finto useProfile (negozio approvato), nessun controllo tolto (eccezione firmata onda 1).",
+   "prove_comuni_adattate": [
+    "tests/unit/la-pagina-del-servizio-regge-se-la-rotta-sbaglia.test.tsx",
+    "tests/unit/pagina-servizio-con-lavoro-consegnato.test.tsx"
+   ],
+   "nota": "prove comuni adattate con l'assenso della regista (11/12, «restano tue»), eccezione firmata onda 1: aggiunto solo un finto useProfile, nessun controllo tolto",
+   "verificato_da": "qa: prova vera (approvato → /seller/help, in verifica → /contact, il portiere apre davvero il link); col profilo non caricato esce /contact, mai un link chiuso; le due prove comuni adattate non sono più deboli"
+  },
+  {
+   "id": "R05-005",
+   "chiave": "frontend-ux|con «chiuso fino al…» la scheda orari elenca un giorno alla volta",
+   "esito": "parziale",
+   "commit": "c0b2fdce322e129d00fe5aa5c46a7be1e8ed72c7",
+   "file_toccati": [
+    "components/store-sections/HoursSection.tsx",
+    "tests/unit/onda3-cucitura-r12-009-i-giorni-chiusi-si-scrivono-e-si-vedono.test.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r05-orari-chiuso-dal-al.test.tsx"
+   ],
+   "prove_comuni_adattate": [
+    "tests/unit/onda3-cucitura-r12-009-i-giorni-chiusi-si-scrivono-e-si-vedono.test.tsx"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r05-orari-chiuso-dal-al.test.tsx",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c0b2fdce322e129d00fe5aa5c46a7be1e8ed72c7^ --file components/store-sections/HoursSection.tsx --prove tests/unit/riparazione-r05-orari-chiuso-dal-al.test.tsx,tests/unit/onda3-cucitura-r12-009-i-giorni-chiusi-si-scrivono-e-si-vedono.test.tsx --json"
+   },
+   "copre_tutta_la_voce": false,
+   "cosa_ho_fatto": "HoursSection unisce i giorni chiusi consecutivi (anche a cavallo d'anno): serie di 2+ giorni → «Chiuso dal gg/mm al gg/mm», giorni isolati «Chiuso il gg/mm», anno su ciascun estremo con la regola di prima. Prova comune: solo i due expect 25/12 e 26/12 diventano «Chiuso dal 25/12 al 26/12» (assenso della regista «tienila tu», 11/12). Armonia: mb-2→mb-f1 sul paragrafo toccato.",
+   "nota": "prova comune adattata con l'assenso della regista (11/12, «tienila tu»): i due expect «Chiuso il 25/12» e «Chiuso il 26/12» diventano «Chiuso dal 25/12 al 26/12» più un expect che «Chiuso il 25/12» non compaia (commit d130543, chiesto dalla regista per la guardia: il conto delle asserzioni resta 31, la prova è più stretta di prima); rimessa rifatta dopo d130543: uscita 0",
+   "cosa_resta": "la voce dice anche «lo stesso per i bollini dell'editor»: components/seller/StoreHoursEditor.tsx non è un mio file e lì ogni bollino ha la sua X per togliere un giorno, quindi raggrupparli è una scelta di progetto (domanda per Nicola). La vetrina (HoursSection) è riparata e provata.",
+   "verificato_da": "qa: varianti con orologio finto (duplicati, fuori ordine, date passate, 31/12→01/01, 30/12–01/01) uguali con TZ UTC, Los Angeles e Auckland; prova comune adattata non più debole; segnalato il resto dell'editor",
+   "commit_aggiuntivi": [
+    "d13054355a3624e1d10c8b8afeab165b1acfb486"
+   ]
+  },
+  {
+   "id": "R05-006",
+   "chiave": "layout-responsive|sul computer i riquadri di mycity e dell'abbonamento fermo sono larghi quasi il doppio di quelli sotto, e la casella di mycity finisce a 673 px dal suo titolo",
+   "esito": "riparato",
+   "commit": "5d8cfa884fa2cc459e756aa34fa61768aa2c7615",
+   "file_toccati": [
+    "app/preventivo/[codice]/ConfermaAbbonamento.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r05-larghezza-riquadri.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r05-larghezza-riquadri.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 5d8cfa884fa2cc459e756aa34fa61768aa2c7615^ --file \"app/preventivo/[codice]/ConfermaAbbonamento.tsx\" --prove tests/unit/riparazione-r05-larghezza-riquadri.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Il fieldset «Su MyCity» e quello dell'abbonamento fermo a scheda singola prendono mx-auto max-w-xl (con le tre fasce resta a tutta cornice); armonia: p-f3 sulle caselle di MyCity, gap-f2 sulla griglia. page.tsx non serviva: la cornice max-w-5xl serve alle tre colonne.",
+   "verificato_da": "qa: prova verde; fieldset «Su MyCity» e abbonamento fermo a mx-auto max-w-xl, 3 fasce a tutta cornice, su telefono nulla si restringe; p-f3/gap-f2 sono il passo di armonia consentito dalla regola 6 della campagna, solo nella parte riparata"
+  },
+  {
+   "id": "R05-007",
+   "chiave": "microcopy|nelle pagine degli abbonamenti di sdg si dice ancora «il tuo negozio» invece di «la tua attività»",
+   "esito": "riparato",
+   "commit": "a6ba45b99273a6547a84e1e2129ca71b9ff5e82b",
+   "file_toccati": [
+    "app/preventivo/[codice]/ConfermaAbbonamento.tsx",
+    "lib/agenzia/prodotti-sdg.ts"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r05-sdg-la-tua-attivita.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r05-sdg-la-tua-attivita.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base a6ba45b99273a6547a84e1e2129ca71b9ff5e82b^ --file \"app/preventivo/[codice]/ConfermaAbbonamento.tsx,lib/agenzia/prodotti-sdg.ts\" --prove tests/unit/riparazione-r05-sdg-la-tua-attivita.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Il riquadro «solo servizi» dice «La tua attività non compare sul marketplace…»; in prodotti-sdg.ts «Abbonamento della tua attività» nel ramo col pagamento online acceso (oggi spento; la prova lo accende con un finto).",
+   "verificato_da": "qa: prova verde sulle due frasi della voce (il fix chiede «nelle due frasi»); la stessa frase in lib/products/sdgSeller.ts:48 (ramo dormiente, file non mio) è in nuovi_difetti_visti"
+  },
+  {
+   "id": "R05-008",
+   "chiave": "performance|il testo ricco della vetrina non c'è nell'html che leggono google e chi non ha javascript",
+   "esito": "riparato",
+   "commit": "6b4c6f00d18c21543bdc1df66cbb476f3c039fc4",
+   "file_toccati": [
+    "components/store-sections/SectionRenderer.tsx",
+    "components/store-sections/RichTextSection.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r05-testo-ricco-nell-html-iniziale.test.tsx"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r05-testo-ricco-nell-html-iniziale.test.tsx --reporter=dot",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6b4c6f00d18c21543bdc1df66cbb476f3c039fc4^ --file components/store-sections/SectionRenderer.tsx --prove tests/unit/riparazione-r05-testo-ricco-nell-html-iniziale.test.tsx --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Tolto ssr:false dal dynamic di RichTextSection: il blocco si disegna sul server, con DOMPurify che pulisce prima che l'html parta (e resta sul client); il chunk resta separato. In RichTextSection solo il passo di armonia (p-6→p-f3, mb-3→mb-f2), per questo non è in --file della rimessa.",
+   "verificato_da": "qa: in Node isomorphic-dompurify usa jsdom e toglie script/onerror/javascript:, l'html non pulito non parte dal server; rimettendo ssr:false o togliendo la sanificazione la prova diventa rossa; la prova usa il vero app-dynamic; p-f3/mb-f2 sono il passo di armonia (regola 6)"
+  },
+  {
+   "id": "R05-009",
+   "chiave": "qa-flussi|la fascia persa con l'ordine già nato non avvisa gli amministratori, il carrello scaduto sì",
+   "esito": "riparato",
+   "commit": "f4f110af33b288881ad3fa9b9c7b328ac6308bfb",
+   "file_toccati": [
+    "lib/stripe/webhook/fascia-al-pagamento.ts",
+    "tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r05-fascia-persa-avvisa-admin.test.ts",
+    "tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r05-fascia-persa-avvisa-admin.test.ts tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts --reporter=dot",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f4f110af33b288881ad3fa9b9c7b328ac6308bfb^ --file lib/stripe/webhook/fascia-al-pagamento.ts --prove tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts,tests/unit/riparazione-r05-fascia-persa-avvisa-admin.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Con la fascia persa e l'ordine già nato parte notifyAdmins come nel carrello scaduto (titolo «Fascia non più possibile con ordini già creati», link /admin/orders, chiave una-volta fascia-persa-ordini-nati:<pc> perché il gestore prosegue e una riconsegna ripasserebbe di qui). L'avviso è in try/catch con logger.error: il risultato resta false come prima; rimborsi, carrello, merce e ordine invariati.",
+   "nota": "prova comune tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts:107 adattata con l'assenso della regista (11/12, «tienila tu») nel commit 0726299: si aspettava nessun avviso agli amministratori, ora si aspetta l'avviso che la voce chiede; non è un controllo tolto, gli altri 3 test del file invariati",
+   "verificato_da": "qa: diff e notifyAdmins letti; prova 5/5 (promessa rifiutata ed errore sincrono); il ramo ritorna false come prima, nessun effetto su rimborsi/carrello/rpc/idempotenza/risposta a Stripe; chiave distinta da fascia-persa:<pc>, una riconsegna dà 23505 → «già mandato»; 254/255 prove del webhook verdi (la R12 attesa), tsc 0",
+   "commit_aggiuntivi": [
+    "072629963c9fec682ca45a467646f667ac044a47"
+   ],
+   "prove_comuni_adattate": [
+    "tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts"
+   ]
+  },
+  {
+   "id": "R05-010",
+   "chiave": "qa-flussi|la prova del carrello «il conto solo sulle righe ordinabili» è instabile quando la macchina è carica: aspetta 12 giri del ciclo degli eventi (aperto)",
+   "esito": "serve_file_altrui",
+   "serve_file_altrui": [
+    {
+     "file": "tests/unit/onda3-r18-006-il-conto-solo-sulle-righe-ordinabili.test.ts",
+     "modifica": "diff --git a/tests/unit/onda3-r18-006-il-conto-solo-sulle-righe-ordinabili.test.ts b/tests/unit/onda3-r18-006-il-conto-solo-sulle-righe-ordinabili.test.ts\nindex 9fbf4c1..9c173df 100644\n--- a/tests/unit/onda3-r18-006-il-conto-solo-sulle-righe-ordinabili.test.ts\n+++ b/tests/unit/onda3-r18-006-il-conto-solo-sulle-righe-ordinabili.test.ts\n@@ -61,8 +61,18 @@ async function carrelloDellaPalestra() {\n     { id: 'tazza', name: 'Tazza', price: 5, quantity: 1, sellerId: 'q6m-forno', storeName: 'Forno' },\n   ]));\n   schermo = accendi(CartPage);\n-  for (let i = 0; i < 12; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });\n   const s = schermo;\n+  // Si aspetta la condizione (le righe non ordinabili segnate e escluse dal conto), non un numero\n+  // fisso di giri del ciclo degli eventi: con la macchina carica i giri non bastavano. Un giro alla\n+  // volta dentro `act`, perché gli aggiornamenti si applicano solo all'uscita da `act`.\n+  const scadenza = Date.now() + 10_000;\n+  const pronto = () => {\n+    const testo = s.radice.textContent ?? '';\n+    return testo.includes('Non più disponibile') && testo.includes('Esclusi 2 articoli non disponibili');\n+  };\n+  while (!pronto() && Date.now() < scadenza) {\n+    await act(async () => { await new Promise((r) => setTimeout(r, 5)); });\n+  }\n   const cifreAccantoA = (etichetta: string) =>\n     [...s.radice.querySelectorAll('span, div')]\n       .filter((el) => (el.textContent ?? '').trim() === etichetta)\n"
+    }
+   ],
+   "prova_eseguita": true,
+   "nota": "La regista ha deciso serve_file_altrui (la prova importa app/cart/page e file di nessuno). Diff provata: 20 giri di fila con 4 «yes > /dev/null» su 4 core, 0 rossi; poi file rimesso com'era. waitFor dentro act non funziona (gli aggiornamenti si applicano all'uscita da act): per questo un giro di act breve per volta con scadenza 10 s (testTimeout 15 s)."
+  },
+  {
+   "id": "R05-011",
+   "chiave": "stati-ui|la pagina del resoconto per un negozio entrato gratis si apre col titolo «adesso tocca a sdg», poi cambia in «iscrizione su mycity»",
+   "esito": "riparato",
+   "commit": "76d077e0004330c1cca5dee77c35126995a75367",
+   "file_toccati": [
+    "app/agente/tocca-a-sdg/page.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r05-titolo-tocca-a-sdg.test.ts"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r05-titolo-tocca-a-sdg.test.ts",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 76d077e0004330c1cca5dee77c35126995a75367^ --file app/agente/tocca-a-sdg/page.tsx --prove tests/unit/riparazione-r05-titolo-tocca-a-sdg.test.ts --json"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Durante la lettura e in errore il titolo è neutro («L’iscrizione del cliente»); a dati letti «Iscrizione su MyCity» (gratis) o «Adesso tocca a SDG».",
+   "verificato_da": "qa: prova vera (pagina montata in jsdom con fetch finto): in lettura ed errore titolo neutro, a dati letti gratis «Iscrizione su MyCity», con abbonamento «Adesso tocca a SDG»"
+  },
+  {
+   "id": "R05-012",
+   "chiave": "stati-ui|storie: se il salvataggio della storia fallisce, la foto già caricata resta nel magazzino senza storia",
+   "esito": "riparato",
+   "commit": "c7a737027952aa93cf99fae13adfd7b48851e182",
+   "file_toccati": [
+    "app/seller/stories/page.tsx"
+   ],
+   "prova_file": [
+    "tests/unit/riparazione-r05-storie-foto-orfana.test.tsx"
+   ],
+   "prova_comando": "npx vitest run tests/unit/riparazione-r05-storie-foto-orfana.test.tsx --reporter=dot",
+   "prova_tipo": "comando",
+   "prova_eseguita": true,
+   "rimessa": {
+    "esito": "regge",
+    "uscita": 0,
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c7a737027952aa93cf99fae13adfd7b48851e182^ --file app/seller/stories/page.tsx --prove tests/unit/riparazione-r05-storie-foto-orfana.test.tsx --json (rifatta dopo 4d5579b: uscita 0)"
+   },
+   "copre_tutta_la_voce": true,
+   "cosa_ho_fatto": "Se l'insert della storia fallisce, la pagina toglie dal magazzino «stories» la foto appena caricata (percorso restituito da caricaImmagine) e legge l'esito della rimozione (se cade, lo scrive nella console); l'errore mostrato resta quello del salvataggio. Il secondo commit fa leggere l'errore della rimozione: senza, l'invariante «nessuna chiamata al database resta cieca» (il-negoziante-giudicato-da-una-lettura-fallita) era rossa.",
+   "verificato_da": "qa: la policy di cancellazione del magazzino stories permette al proprietario di togliere la propria foto (035); se la rimozione lancia resta l'errore del salvataggio; la prova cade senza la correzione",
+   "nota": "il fix del registro dava due strade («inserire prima la riga» oppure «rimuovere la foto se l'insert fallisce (archiviare, non cancellare)»): scelta la rimozione della foto appena caricata e mai mostrata, perché non c'è un archivio del magazzino stories; resta scoperto il caso (raro) di un insert che lancia invece di restituire {error}",
+   "commit_aggiuntivi": [
+    "4d5579b9d62b6c1796de34ece80fb09d7f07fea3"
+   ]
+  }
+ ],
+ "nuovi_difetti_visti": [
+  {
+   "titolo": "nel profilo del negozio il link all'Aiuto dipende da una copia della cache che si riempie solo in «Dati del negozio»",
+   "dimensione": "frontend-ux",
+   "severita": "minore",
+   "file": "components/seller/PianoNelProfilo.tsx:32-36",
+   "descrizione": "legge il profilo con enabled:false dalla copia di queryKeys.seller.profile: se la copia è vuota, il negozio approvato vede «scrivici» e il link porta a /contact invece che all'Aiuto."
+  },
+  {
+   "titolo": "nel messaggio sull'abbonamento fuori dal carrello si dice ancora «del tuo negozio» sul lato SDG",
+   "dimensione": "microcopy",
+   "severita": "minore",
+   "file": "lib/products/sdgSeller.ts:48",
+   "descrizione": "MESSAGGIO_ABBONAMENTO_NON_IN_CARRELLO, ramo col pagamento online dei servizi acceso (oggi spento): «pagina Abbonamento del tuo negozio» → «della tua attività», come già in lib/agenzia/prodotti-sdg.ts."
+  },
+  {
+   "titolo": "nella pagina di un servizio il negozio approvato vede per un attimo «scrivici» mentre il profilo carica",
+   "dimensione": "stati-ui",
+   "severita": "minore",
+   "file": "app/seller/servizi/[servizio]/page.tsx:181",
+   "descrizione": "finché useProfile non risponde, role e approved sono vuoti e il link va a /contact; cosmetico, senza prova per il caso «profilo non caricato»."
+  },
+  {
+   "titolo": "il carrello scaduto con ordini già nati avvisa gli amministratori due volte a ogni riconsegna di Stripe",
+   "dimensione": "qa-flussi",
+   "severita": "minore",
+   "file": "lib/stripe/webhook/pagamento-senza-ordine.ts:101",
+   "descrizione": "notifyAdmins senza chiave una-volta (il ramo gemello della fascia persa ora la usa): una riconsegna dello stesso evento manda un secondo avviso. Inoltre, in entrambi i rami l'avviso è atteso senza tempo limite."
+  }
+ ],
+ "domande_per_nicola": [
+  "Orari (R05-005): nella vetrina i giorni chiusi di fila ora si scrivono «Chiuso dal … al …». Vuoi lo stesso anche nei bollini dell'editor degli orari, dove oggi ogni giorno ha la sua X per toglierlo? (Se sì, un bollino per serie con una X che toglie tutta la serie.)"
+ ],
+ "conto": {
+  "agenti": 5,
+  "nota": "5 subagenti nuovi (3 riparatori: lotto 1 e 2 sonnet, lotto 3 opus; 2 collaudatori sonnet) più 4 riprese degli stessi per R05-005, la porta di dblink, la riga 107 della R12 e il collaudo di R05-009; due righe corrette a mano dal capo squadra dopo il primo verify e la guardia. Spesa letta da get_session: usage.cost_usd 13,45 $ su un tetto di 35 $."
+ }
+}
