@@ -110,9 +110,23 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   // rifiutato: con un prezzo fuori banda chiesto insieme agli allergeni, o su
   // una scheda incompleta, il negoziante leggeva solo l'altro messaggio e non
   // sapeva che il prezzo non era entrato. La rotta in blocco lo faceva già.
+  // R02-001 — Il messaggio lo mostra la chat con `friendlyError`, che sopra i 200 caratteri lo cambia in «Qualcosa
+  // non ha funzionato». Con più motivi insieme (prezzo fuori banda e sottocategoria che non c'è) si tengono quelli
+  // che stanno nel limite e si dice che c'è altro; i motivi interi restano in `rifiutati`.
+  const unaFrase = (motivi: string[]) => {
+    const intero = motivi.join('; ');
+    if (intero.length < 190) return intero;
+    const coda = ' (c’è altro: controlla la scheda)';
+    let testo = motivi[0];
+    for (const m of motivi.slice(1)) {
+      if ((testo + '; ' + m + coda).length >= 195) break;
+      testo += `; ${m}`;
+    }
+    return motivi.length > 1 ? testo + coda : testo;
+  };
   const conIlPrezzo = (messaggio: string, dettagli?: Record<string, unknown>) =>
     rifiutati.length > 0
-      ? ApiErrors.invalidRequest([messaggio, ...rifiutati.map((r) => r.motivo)].join('; '), { ...(dettagli ?? {}), rifiutati })
+      ? ApiErrors.invalidRequest(unaFrase([messaggio, ...rifiutati.map((r) => r.motivo)]), { ...(dettagli ?? {}), rifiutati })
       : ApiErrors.invalidRequest(messaggio, dettagli);
 
   if (Object.keys(update).length === 0) {
@@ -124,7 +138,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
     // 1/11/2026 — Se l'unica modifica era un prezzo rifiutato, il motivo
     // arriva al negoziante invece di un «nessuna modifica valida» muto.
     if (rifiutati.length > 0) {
-      return ApiErrors.invalidRequest(rifiutati.map((r) => r.motivo).join('; '), { rifiutati });
+      return ApiErrors.invalidRequest(unaFrase(rifiutati.map((r) => r.motivo)), { rifiutati });
     }
     // R02-005 — La sola radice su un prodotto già nella sua sottocategoria: non c'è niente da scrivere, e si dice perché.
     if (restaDove) return ApiErrors.invalidRequest(restaDove);
