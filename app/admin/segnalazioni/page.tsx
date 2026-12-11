@@ -169,43 +169,6 @@ function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazione
   );
 }
 
-type MessaggioSegnalato = { testo: string | null; scritto: string | null };
-
-/**
- * R03-002 — LO STAFF DECIDE LEGGENDO IL MESSAGGIO.
- *
- * Per un messaggio della chat c'era solo il codice: la decisione si prendeva alla cieca. Il testo
- * lo legge la rotta delle segnalazioni, solo per un amministratore e solo il messaggio segnalato.
- */
-function MessaggioDaDecidere({ segnalazioneId }: { segnalazioneId: string }) {
-  const lettura = useQuery({
-    queryKey: [...CHIAVE, 'messaggio', segnalazioneId],
-    queryFn: async (): Promise<MessaggioSegnalato | null> => {
-      const r = await fetch(`/api/segnalazioni?segnalazione=${encodeURIComponent(segnalazioneId)}`);
-      if (!r.ok) throw new Error('Messaggio non letto');
-      const corpo = (await r.json().catch(() => null)) as { messaggio?: MessaggioSegnalato | null } | null;
-      if (!corpo || !('messaggio' in corpo)) throw new Error('Messaggio non letto');
-      return corpo.messaggio ?? null;
-    },
-  });
-  if (lettura.isPending) return <p className="mt-f1 text-xs text-ink-500">Sto leggendo il messaggio…</p>;
-  if (lettura.isError) {
-    return <p className="mt-f1 text-xs text-red-700">Non sono riuscito a leggere il messaggio segnalato: riprova fra poco.</p>;
-  }
-  const msg = lettura.data;
-  if (!msg) return <p className="mt-f1 text-xs text-ink-500">Il messaggio non c&apos;è più: è stato cancellato.</p>;
-  return (
-    <div className="mt-f1 rounded-lg border border-cream-200 bg-cream-50 p-f1" data-messaggio-segnalato={segnalazioneId}>
-      <p className="text-xs font-semibold text-ink-600">
-        Messaggio della chat{msg.scritto ? ` · ${formatDate(msg.scritto)}` : ''}
-      </p>
-      <p className="mt-f1 whitespace-pre-line break-words [overflow-wrap:anywhere] text-ink-700">
-        {msg.testo?.trim() || '(senza testo)'}
-      </p>
-    </div>
-  );
-}
-
 function SchedaSegnalazione({ s }: { s: Segnalazione }) {
   const qc = useQueryClient();
   const [decisione, setDecisione] = useState<Decisione>(s.stato === 'ricevuta' ? 'in_esame' : (s.stato as Decisione));
@@ -393,7 +356,6 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
       {/* R02-021 — Un link lungo incollato da chi segnala usciva dalla scheda e allargava la pagina sul telefono. */}
       {s.dettaglio && <p className="mt-2 whitespace-pre-line break-words [overflow-wrap:anywhere] text-ink-700">{s.dettaglio}</p>}
       {s.tipo === 'recensione' && <RecensioneDaDecidere id={s.oggetto_id} segnalazioneId={s.id} />}
-      {s.tipo === 'messaggio' && <MessaggioDaDecidere segnalazioneId={s.id} />}
       <p className="mt-1 text-xs text-ink-500">
         Chi ha segnalato: {s.segnalante_id ? 'utente registrato' : 'senza account'}
         {s.email_contatto ? ` · ${s.email_contatto}` : ''}
