@@ -19,7 +19,8 @@ class MockKycProvider implements KycProvider {
   async verifyVatNumber(vat: string) {
     // Validazione formato + length (P.IVA italiana 11 cifre).
     const cleaned = vat.replace(/\s+/g, '').toUpperCase();
-    const it = /^IT?\d{11}$/.test(cleaned);
+    // R04-016 — «IT» intero o niente: la regola di prima voleva una «I» e rifiutava le 11 cifre nude che salva il modulo.
+    const it = /^(IT)?\d{11}$/.test(cleaned);
     return { valid: it, name: it ? 'Mock company' : undefined };
   }
 }
