@@ -1,6 +1,6 @@
 {
   "sessione": "R07",
-  "aggiornato": "2026-12-12 01:30",
+  "aggiornato": "2026-12-12 01:35",
   "finita": true,
   "testa": "5cf6aa4a580d63a4366adf61773e49aa9b7ef343",
   "verifica": {
@@ -278,6 +278,9 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "lotto A (sonnet), lotto B (modello grande), collaudo A (sonnet), collaudo B (modello grande), giro di correzione (sonnet), ricontrollo del giro (sonnet): tetto di 6 raggiunto"
-  }
+    "subagenti": 6,
+    "costo_usd": 12.05798642,
+    "nota": "lotto A (sonnet), lotto B (modello grande), collaudo A (sonnet), collaudo B (modello grande), giro di correzione (sonnet), ricontrollo del giro (sonnet): tetto di 6. Costo letto con get_session senza id prima della consegna (usage.cost_usd)."
+  },
+  "costo_usd": 12.05798642
 }
