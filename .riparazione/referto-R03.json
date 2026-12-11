@@ -1,86 +1,26 @@
 {
   "sessione": "R03",
-  "aggiornato": "2026-12-11 10:55",
+  "aggiornato": "2026-12-11 11:50",
   "finita": true,
-  "testa": "300541fc8267a017f77f6992a99bc6335c9c8efe",
+  "testa": "8dba2b70cafff3af961c62388584210d04ba3d7a",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "300541fc8267a017f77f6992a99bc6335c9c8efe",
-    "nota": "tsc verde; eslint 0 errori e 57 avvisi, nessuno nei file del ramo; vitest 2942 file passati e 1 saltato (18729 prove passate, 3 saltate)."
+    "testa": "8dba2b70cafff3af961c62388584210d04ba3d7a",
+    "nota": "Dopo il giro chiesto dalla regia (revert di 002 e di 001): tsc verde; eslint 0 errori e 57 avvisi, nessuno nei file del ramo; vitest 2938 file passati e 1 saltato (18710 prove passate, 3 saltate)."
   },
   "voci": [
     {
       "id": "R03-001",
       "chiave": "api-backend|la decisione sulla segnalazione e lo stato vero della recensione possono dire due cose diverse",
-      "esito": "riparato",
-      "commit": "9e9d1a0145987991e344189514d2deb4b9550fad",
-      "file_toccati": [
-        "app/admin/segnalazioni/page.tsx",
-        "app/api/admin/segnalazioni/accogli/route.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r03-decisione-e-recensione-allineate-rotta.test.ts",
-        "tests/unit/riparazione-r03-decisione-e-recensione-allineate-pagina.test.tsx"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r03-decisione-e-recensione-allineate-rotta.test.ts tests/unit/riparazione-r03-decisione-e-recensione-allineate-pagina.test.tsx",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9e9d1a0145987991e344189514d2deb4b9550fad^ --file app/admin/segnalazioni/page.tsx,app/api/admin/segnalazioni/accogli/route.ts --prove tests/unit/riparazione-r03-decisione-e-recensione-allineate-rotta.test.ts,tests/unit/riparazione-r03-decisione-e-recensione-allineate-pagina.test.tsx --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Una segnalazione accolta che torna a Respinta o In esame prima rimette visibile la recensione; «rimetti» riporta la segnalazione accolta a in_esame e la pagina rilegge la lista; se dopo nascondi/rimetti la decisione non si salva, il messaggio dice che la recensione è già cambiata. La funzione unica atomica nel database resta fuori (servirebbe una migrazione).",
-      "correzione": {
-        "commit": "da5f48aece6c7adc3c50937db07df4c58d05567a",
-        "cosa": "quando la decisione non si salva la pagina rilegge comunque la lista (onError invalida la chiave): la scheda riparte dallo stato vero e il nuovo tentativo non rimanda l'avviso all'autore",
-        "prova": "tests/unit/riparazione-r03-decisione-e-recensione-allineate-pagina.test.tsx, caso «rimessa visibile e decisione non salvata: la lista si rilegge e il secondo tentativo non rimette di nuovo»",
-        "rimessa": {
-          "esito": "regge",
-          "uscita": 0,
-          "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base da5f48aece6c7adc3c50937db07df4c58d05567a^ --file app/admin/segnalazioni/page.tsx --prove tests/unit/riparazione-r03-decisione-e-recensione-allineate-pagina.test.tsx --json"
-        }
-      },
-      "verificato_da": "qa collaudo-2 (subagente generico, modello piccolo): rilanciate le 4 prove di 001 e 004; trovato che dopo «rimetti» riuscito e decisione non salvata la lista non si rileggeva e il secondo tentativo rimandava l'avviso all'autore. Corretto dal subagente del giro di correzione (modello grande) in da5f48a; nessun secondo collaudo indipendente sulla correzione: il tetto di 6 subagenti era raggiunto. R03 ha ricontrollato la correzione con la prova rimessa sul nuovo commit (uscita 0) e le prove verdi; il verify di fine ramo la comprende."
+      "esito": "non_fatto",
+      "nota": "Tolta dall'onda con due revert, uno per commit: 082622e (di da5f48a) e 8dba2b7 (di 9e9d1a0), su decisione della regia dopo il collaudo K03 (verdetto rompe_altro). Cosa rompeva: una segnalazione accolta su una recensione poi cancellata (dall'autore, components/store-sections/ReviewsSection.tsx:132, o con la cancellazione dell'account, lib/account/cancellazione.ts:203-207) non si portava più a «Respinta» o «In esame»: la pagina chiamava prima «rimetti», la rotta rispondeva 404 «La recensione non c'è più» e la decisione non si scriveva mai, mentre alla base sì. La strada per rifarla: (1) se «rimetti» non trova più la recensione, è «niente da rimettere» e la decisione si scrive lo stesso; (2) «Rimetti visibile» riporta a «in esame» tutte le segnalazioni accolte sulla stessa recensione, non solo quella della scheda; (3) se la recensione è rimessa ma la segnalazione non si aggiorna, niente 500 muto: il pulsante in errore rilegge la lista; (4) nel caso «accolta → Respinta» con salvataggio fallito, la rilettura non deve cambiare la chiave della scheda e perdere la motivazione scritta; (5) la cura piena è una funzione unica del database che scrive recensione e decisione insieme, e serve una migrazione. Ogni punto con la sua prova riprodotta dal collaudo."
     },
     {
       "id": "R03-002",
       "chiave": "api-backend|lo staff accoglie un messaggio segnalato senza poterne leggere il testo nel pannello",
-      "esito": "riparato",
-      "commit": "4c01d209514a03eafbc79b47e07d148537b9a35d",
-      "file_toccati": [
-        "app/api/segnalazioni/route.ts",
-        "app/admin/segnalazioni/page.tsx"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r03-messaggio-segnalato-rotta.test.ts",
-        "tests/unit/riparazione-r03-messaggio-segnalato-pagina.test.tsx"
-      ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r03-messaggio-segnalato-rotta.test.ts tests/unit/riparazione-r03-messaggio-segnalato-pagina.test.tsx",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 4c01d209514a03eafbc79b47e07d148537b9a35d^ --file app/api/segnalazioni/route.ts,app/admin/segnalazioni/page.tsx --prove tests/unit/riparazione-r03-messaggio-segnalato-rotta.test.ts,tests/unit/riparazione-r03-messaggio-segnalato-pagina.test.tsx --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Nessuna migrazione e nessun permesso nuovo sul database: GET /api/segnalazioni è già solo-admin e usa già il client di servizio. Con ?segnalazione=<id> legge la segnalazione e, solo se esiste ed è di tipo messaggio, legge body e created_at di quel solo messaggio (mai la conversazione né l'autore); altrimenti 404 senza leggere i messaggi. Nel pannello MessaggioDaDecidere mostra il testo, o dice che il messaggio non c'è più.",
-      "correzione": {
-        "commit": "3d48031c0a4aebbf513ad47f36b82c14165300d0",
-        "commit_prova": "588fa16ff818fac09e2fefb3ed68e498fe97f726",
-        "cosa": "la lettura del messaggio segnalato per lo staff controlla un confine in più prima di rispondere col testo (dettagli nel messaggio privato alla regista)",
-        "prova": "tests/unit/riparazione-r03-messaggio-segnalato-rotta.test.ts, casi «confine della segnalazione, caso A / B / C» e «la seconda lettura non riesce: 500 e nessun testo»",
-        "rimessa": {
-          "esito": "regge",
-          "uscita": 0,
-          "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3d48031c0a4aebbf513ad47f36b82c14165300d0^ --file app/api/segnalazioni/route.ts --prove tests/unit/riparazione-r03-messaggio-segnalato-rotta.test.ts --json"
-        }
-      },
-      "verificato_da": "qa collaudo-1 (subagente generico, modello grande): rilanciate le 2 prove (9 casi), confermato solo-admin e nessun autore o conversazione nella risposta; trovato un problema di confine (riservato, dettagli alla regista). Corretto dal subagente del giro di correzione (modello grande) in 3d48031 + 588fa16 (solo commento della prova); nessun secondo collaudo indipendente sulla correzione: il tetto di 6 subagenti era raggiunto. R03 ha ricontrollato la correzione con la prova rimessa sul nuovo commit (uscita 0) e le prove verdi; il verify di fine ramo la comprende.",
-      "nota": "Fuori confine la rotta risponde 404 e il pannello dice «Non sono riuscito a leggere il messaggio segnalato: riprova fra poco», che per un 404 definitivo non è esatto. Minore, lasciato."
+      "esito": "non_fatto",
+      "nota": "tolta dall'onda: la correzione apre una falla riservata (dettagli solo in chat alla regia); torna con ultracode o con la scelta di Nicola. Tolta con tre revert, uno per commit: abebc8f (di 588fa16), c6b9f1b (di 3d48031), df61ca2 (di 4c01d20)."
     },
     {
       "id": "R03-003",
@@ -92,7 +32,7 @@
     {
       "id": "R03-004",
       "chiave": "api-backend|se l'avviso all'autore della recensione nascosta non parte, lo staff legge solo «decisione registrata»",
-      "esito": "riparato",
+      "esito": "parziale",
       "commit": "8d33b844f229df34744fec78e5015c3e67dc530c",
       "file_toccati": [
         "app/admin/segnalazioni/page.tsx",
@@ -110,9 +50,15 @@
         "uscita": 0,
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8d33b844f229df34744fec78e5015c3e67dc530c^ --file app/admin/segnalazioni/page.tsx,app/api/admin/segnalazioni/accogli/route.ts --prove tests/unit/riparazione-r03-autore-non-avvisato.test.tsx,tests/unit/riparazione-r03-autore-non-avvisato-rotta.test.ts --json"
       },
-      "copre_tutta_la_voce": true,
+      "copre_tutta_la_voce": false,
       "cosa_ho_fatto": "La pagina legge autoreAvvisato dalla rotta e, se è false, mostra «La recensione è nascosta ma l'autore non è stato avvisato» (anche per Rimetti visibile); la rotta risponde null quando non c'è un autore da avvisare, così non scatta un errore falso.",
-      "verificato_da": "qa collaudo-2 (subagente generico, modello piccolo): letta la diff; la pagina legge autoreAvvisato da accogli e da rimetti, la rotta dà null senza autore e l'avviso non scatta; prove rilanciate verdi."
+      "verificato_da": "qa collaudo-2 (subagente generico, modello piccolo): letta la diff; la pagina legge autoreAvvisato da accogli e da rimetti, la rotta dà null senza autore e l'avviso non scatta; prove rilanciate verdi. Collaudo K03 (regia): parziale, riprodotto il percorso con notifica e salvataggio caduti.",
+      "cosa_resta": "Il percorso principale regge (nascondere e rimettere; null quando non c'è un autore da avvisare). Resta, riprodotto dal collaudo K03: la recensione si nasconde, la notifica all'autore cade e poi il salvataggio della decisione fallisce. L'errore dice solo «già nascosta, ma la decisione non è stata registrata» e l'avviso sull'autore si perde (app/admin/segnalazioni/page.tsx, ramo di errore della decisione); al secondo tentativo la rotta risponde «già nascosta» senza il campo sull'autore (app/api/admin/segnalazioni/accogli/route.ts, ramo «già nascosta») e lo staff legge solo «Decisione registrata»: l'autore non viene mai avvisato. Lo stesso nel caso «accolta → Respinta» col testo «di nuovo visibile». Cura possibile: la pagina ricorda per quella segnalazione che l'autore non è stato avvisato e lo ridice al tentativo riuscito, oppure la rotta, sul ramo «già nascosta», dice che lo stato dell'avviso non è noto; mai un doppio avviso.",
+      "rimessa_dopo_i_revert": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8d33b84^ --file app/admin/segnalazioni/page.tsx,app/api/admin/segnalazioni/accogli/route.ts --prove tests/unit/riparazione-r03-autore-non-avvisato.test.tsx,tests/unit/riparazione-r03-autore-non-avvisato-rotta.test.ts --json"
+      }
     },
     {
       "id": "R03-005",
@@ -248,7 +194,7 @@
     {
       "id": "R03-009",
       "chiave": "api-backend|aprendo una conversazione col primo messaggio si aggira il limite dei messaggi della chat",
-      "esito": "riparato",
+      "esito": "parziale",
       "commit": "225d4c771a980fd1817100cd97730c790d2ae2bd",
       "file_toccati": [
         "app/api/chat/conversations/route.ts"
@@ -265,7 +211,7 @@
         "uscita": 0,
         "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 225d4c771a980fd1817100cd97730c790d2ae2bd^ --file app/api/chat/conversations/route.ts --prove tests/unit/riparazione-r03-primo-messaggio-nel-limite.test.ts,tests/unit/riparazione-r01-primo-messaggio-avvisa-senza-perdersi.test.ts --json"
       },
-      "copre_tutta_la_voce": true,
+      "copre_tutta_la_voce": false,
       "cosa_ho_fatto": "Aprendo una conversazione col primo messaggio, un 429 della rotta messages (stesso freno, chiave chat:msg:<persona>, nessuna soglia nuova) diventa la risposta, con Retry-After, invece dell'inserimento diretto. Restano tre ripieghi che salvano direttamente (seconda autenticazione 401/503 o eccezione), che il cliente non può provocare.",
       "prove_comuni_adattate": [
         {
@@ -275,7 +221,14 @@
           "permesso": "regista, 11/12"
         }
       ],
-      "verificato_da": "qa collaudo-1 (subagente generico, modello grande): togliendo il ramo 429 cadono le 2 prove nuove e la comune; nella comune è sparita solo la riga 429 del ciclo (restano 401, 503, eccezione e 403); cercate strade che salvano senza freno (intestazioni, 400/413 interni, 401/503/eccezione): nessuna provocabile dal cliente."
+      "verificato_da": "qa collaudo-1 (subagente generico, modello grande): togliendo il ramo 429 cadono le 2 prove nuove e la comune; nella comune è sparita solo la riga 429 del ciclo (restano 401, 503, eccezione e 403); cercate strade che salvano senza freno (intestazioni, 400/413 interni, 401/503/eccezione): nessuna provocabile dal cliente. Collaudo K03 (regia): parziale, riprodotta l'altra rotta della stessa classe.",
+      "cosa_resta": "Il collaudo K03 ha trovato un'altra rotta della stessa classe: POST /api/support/conversation salva il messaggio contando solo il suo freno support:start (20 al minuto), mai chat:msg; su una conversazione già aperta con l'Assistenza sono 20 messaggi al minuto oltre il limite della chat. Il file non è di R03. C'è poi una seconda strada, riservata, già segnalata alla regia.",
+      "serve_file_altrui": [
+        {
+          "file": "app/api/support/conversation/route.ts",
+          "modifica": "Righe 162-163: prima di `const { error: msgErr } = await admin.from('messages').insert({`, subito dopo `const idMessaggio = chiaveInvio ? await idDelMessaggio(user.id, chiaveInvio) : null;`, aggiungere lo stesso freno di app/api/chat/messages/route.ts:35-36 (stessa chiave, stessa soglia). Il freno support:start alle righe 104-105 resta com'è. Diff:\n@@ -162,2 +162,5 @@\n   const idMessaggio = chiaveInvio ? await idDelMessaggio(user.id, chiaveInvio) : null;\n+  // Il messaggio conta anche nel limite della chat, come in app/api/chat/messages (stessa chiave e soglia).\n+  const frenoChat = await rateLimitAsync({ key: `chat:msg:${user.id}`, max: 30, windowMs: 60_000 });\n+  if (!frenoChat.allowed) return ApiErrors.rateLimited(frenoChat.retryAfterSec);\n   const { error: msgErr } = await admin.from('messages').insert({\nrateLimitAsync e ApiErrors sono già importati (righe 4 e 6). Con il freno pieno la conversazione eventualmente creata resta e si riusa al tentativo dopo."
+        }
+      ]
     },
     {
       "id": "R03-010",
@@ -467,8 +420,8 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "6 subagenti su 6: 3 che riparano (lotto A e lotto B col modello piccolo, lotto C col modello grande), 2 collaudi (uno grande, uno piccolo), 1 giro di correzione (modello grande). Il giro di correzione aveva riscritto 4 commit, uno già spinto: R03 li ha ricostruiti sopra la testa remota senza --force e ha rifatto le prove rimesse sui nuovi sha.",
+    "nota": "6 subagenti su 6: 3 che riparano (lotto A e lotto B col modello piccolo, lotto C col modello grande), 2 collaudi (uno grande, uno piccolo), 1 giro di correzione (modello grande). Il giro di correzione aveva riscritto 4 commit, uno già spinto: R03 li ha ricostruiti sopra la testa remota senza --force e ha rifatto le prove rimesse sui nuovi sha. Dopo il collaudo K03 la regia ha chiesto un altro giro su 001, 004 e 009: il freno sugli agenti ha fermato il settimo lancio (tetto 6), e la regia terzo ha scelto di togliere 001 con due revert invece di correggerla.",
     "subagenti": 6
   },
-  "costo_usd": 22.68
+  "costo_usd": 25.37
 }
