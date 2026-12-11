@@ -71,6 +71,17 @@ export default function NotificationsPage() {
   // l'utente della chiave con cui è stato letto, e si usa solo con quello.
   const ultimoLetto = useRef<{ utente: string | null; righe: Notification[] } | null>(null);
 
+  // R14-010 — Le promozioni si vedono solo a chi le ha accese (`notif_promos`), come sul campanello
+  // del negozio. Finché la preferenza non si legge, o se non si legge, le promozioni restano fuori.
+  // 28/11/2026 (R07-008, onda 2) — Non solo le promozioni: anche la newsletter e i gruppi spenti
+  // restavano nell'elenco, mentre il campanello li toglieva dal conto. Adesso l'elenco toglie le
+  // stesse categorie del campanello, con la stessa regola (`categorieDiNotificheSpente`).
+  const { data: categorieSpente = CATEGORIE_SPENTE_FINCHE_NON_SI_SA } = useQuery({
+    queryKey: ['notifiche-categorie-spente', userId],
+    enabled: !!userId,
+    queryFn: () => categorieDiNotificheSpente(userId as string),
+  });
+
   const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useQuery({
     queryKey: [...queryKeys.notifications.list, quante, userId],
     enabled: !utenteInLettura,
@@ -93,10 +104,15 @@ export default function NotificationsPage() {
       // Un marcatore riconoscibile, non una frase: a valle i due casi vanno distinti, e
       // distinguerli su un testo libero e' come non distinguerli.
       if (!user) throw new Error(AUTH_RICHIESTA);
-      const { data, error } = await supabase
+      // R06-009 — Le categorie spente si tolgono nella domanda, prima del limite: tolte dopo, 50 notifiche
+      // di un gruppo spento riempivano la pagina e la lasciavano vuota. Una riga senza categoria è un
+      // avviso d'ordine (il valore di serie della colonna), quindi resta.
+      let domanda = supabase
         .from('notifications')
         .select('*')
-        .eq('user_id', user.id)
+        .eq('user_id', user.id);
+      if (categorieSpente.length > 0) domanda = domanda.or(`category.is.null,category.not.in.(${categorieSpente.join(',')})`);
+      const { data, error } = await domanda
         .order('created_at', { ascending: false })
         .limit(quante);
       if (error) throw error;
@@ -104,16 +120,15 @@ export default function NotificationsPage() {
     },
   });
 
-  // R14-010 — Le promozioni si vedono solo a chi le ha accese (`notif_promos`), come sul campanello
-  // del negozio. Finché la preferenza non si legge, o se non si legge, le promozioni restano fuori.
-  // 28/11/2026 (R07-008, onda 2) — Non solo le promozioni: anche la newsletter e i gruppi spenti
-  // restavano nell'elenco, mentre il campanello li toglieva dal conto. Adesso l'elenco toglie le
-  // stesse categorie del campanello, con la stessa regola (`categorieDiNotificheSpente`).
-  const { data: categorieSpente = CATEGORIE_SPENTE_FINCHE_NON_SI_SA } = useQuery({
-    queryKey: ['notifiche-categorie-spente', userId],
-    enabled: !!userId,
-    queryFn: () => categorieDiNotificheSpente(userId as string),
-  });
+  // R06-009 — La domanda dell'elenco porta le categorie spente: se la preferenza si legge dopo, o cambia, l'elenco
+  // si rilegge con quelle giuste (la chiave resta com'era).
+  const spenteDellaDomanda = categorieSpente.join(',');
+  const spenteUsate = useRef(spenteDellaDomanda);
+  useEffect(() => {
+    if (spenteUsate.current === spenteDellaDomanda) return;
+    spenteUsate.current = spenteDellaDomanda;
+    void qc.invalidateQueries({ queryKey: queryKeys.notifications.list });
+  }, [spenteDellaDomanda, qc]);
 
   // Un elenco vuoto non ha niente da tenere, e non dice di chi è.
   useEffect(() => {

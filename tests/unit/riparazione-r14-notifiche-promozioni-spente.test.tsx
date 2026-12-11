@@ -25,7 +25,7 @@ function database() {
   return {
     from: (tavola: string) => {
       const c: Record<string, unknown> = {};
-      for (const m of ['select', 'eq', 'order', 'limit']) c[m] = () => c;
+      for (const m of ['select', 'eq', 'order', 'limit', 'or']) c[m] = () => c;
       c.then = (ok: (x: unknown) => unknown, ko?: (e: unknown) => unknown) => {
         const esito =
           tavola === 'profiles'
