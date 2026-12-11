@@ -91,7 +91,11 @@ jobs:
     name: Unit tests
     runs-on: ubuntu-latest
     # R01-011 — 15 e non 10: adesso girano anche le prove che accendono un PostgreSQL usa e getta.
-    timeout-minutes: 15
+    # 11/12/2026 — 25 e non 15: la batteria (circa 2.930 file) dura da 10 a oltre 15 minuti secondo la macchina che la
+    # prende. Su main il 11/12 alle 08:57 ha impiegato 14 minuti e 42 secondi; su mycity#436 è stata fermata due volte
+    # a 15 minuti con 2.560 file su 2.930 già passati, nessuno rosso. Il tetto serve a fermare una prova appesa, non
+    # una batteria lenta.
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
