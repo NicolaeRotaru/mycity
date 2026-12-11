@@ -11,6 +11,7 @@ import SellerApplicationForm, { type SellerApplicationData } from '@/components/
 import DatiDelTitolare from '@/components/seller/DatiDelTitolare';
 import { friendlyError } from '@/lib/errors';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
 import { queryKeys, invalidaProfiloDiChiEntrato } from '@/lib/queries/keys';
 import { X, Hourglass, Home, Mail, Pencil } from 'lucide-react';
@@ -57,7 +58,7 @@ export default function SellPage() {
   const qc = useQueryClient();
   const { isAuthenticated, isLoading: profileLoading, isSeller } = useProfile();
 
-  const { data: profile, isLoading } = useQuery({ queryKey: queryKeys.profile.me, queryFn: fetchProfile, enabled: isAuthenticated });
+  const { data: profile, isLoading, isError, refetch } = useQuery({ queryKey: queryKeys.profile.me, queryFn: fetchProfile, enabled: isAuthenticated });
   // «Modifica la richiesta»: chi l'ha già mandata può correggerla finché è in attesa
   // (la rotta accetta lo stato pending). Prima il pulsante portava qui e qui non
   // c'era nessun campo da modificare.
@@ -124,6 +125,20 @@ export default function SellPage() {
         <h1 className="text-2xl font-bold mb-2">Diventa venditore</h1>
         <p className="text-ink-600 mb-6">Serve un account per inviare la richiesta.</p>
         <Button href={indirizzoAccessoPerVendere(portatore)} size="lg">Accedi o registrati</Button>
+      </div>
+    );
+  }
+
+  // 11/12/2026 — Se il profilo non si legge non si sa chi sei: il modulo vuoto sarebbe quello di chi non ha mai
+  // chiesto niente, e rimandarlo sovrascriverebbe una richiesta già fatta. Si dice, con «Riprova».
+  if (isError && !profile) {
+    return (
+      <div className="container mx-auto p-6 max-w-2xl">
+        <ErrorState
+          title="Non riesco a leggere il tuo profilo"
+          description="Non vuol dire che la richiesta non ci sia: vuol dire che non l'ho potuta guardare. Riprova fra un momento."
+          retry={() => refetch()}
+        />
       </div>
     );
   }
