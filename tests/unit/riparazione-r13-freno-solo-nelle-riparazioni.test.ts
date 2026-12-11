@@ -28,7 +28,7 @@ function trascrizione(contenuto: unknown): string {
 }
 
 function lancia(opzioni: { transcript?: string; env?: Record<string, string>; cwd?: string }) {
-  const env: Record<string, string> = { PATH: process.env.PATH ?? '', HOME: base };
+  const env = { PATH: process.env.PATH ?? '', HOME: base } as NodeJS.ProcessEnv;
   Object.assign(env, { CLAUDE_PROJECT_DIR: sito }, opzioni.env ?? {});
   const stdin = JSON.stringify({ session_id: 'sess-1', tool_name: 'Agent', tool_input: {}, transcript_path: opzioni.transcript });
   const r = spawnSync('sh', ['-c', COMANDO], { cwd: opzioni.cwd ?? sito, env, input: stdin, encoding: 'utf8' });
