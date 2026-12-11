@@ -1126,9 +1126,9 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
    * Un canale rotto non deve spegnere l'altro.
    *
    * 31/10/2026 — LA CAMPANELLA HA UNA MEMORIA SUA. L'attesa di sei ore si
-   * scrive solo se l'email parte davvero (27/10), e il giro corre ogni 15
-   * minuti: con la posta giu' ogni giro ritrovava gli stessi allarmi «freschi»
-   * e la campanella suonava di nuovo — 96 avvisi al giorno per amministratore,
+   * scrive solo se l'email parte davvero (27/10), e il giro corre ogni 5
+   * minuti (vercel.json → crons): con la posta giu' ogni giro ritrovava gli stessi allarmi «freschi»
+   * e la campanella suonava di nuovo — 288 avvisi al giorno per amministratore,
    * proprio mentre la posta non va. Adesso la campanella segna il suo invio
    * sotto `CAMPANELLA|<chiave>` e suona una volta ogni sei ore per allarme;
    * l'email, che e' quella che non e' partita, si ritenta a ogni giro.
