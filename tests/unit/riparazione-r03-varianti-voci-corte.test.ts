@@ -58,4 +58,15 @@ describe('varianti: voci corte e opzioni a lista', () => {
     expect(stato).toBe(400);
     expect(runMessageMock).not.toHaveBeenCalled();
   });
+
+  it('una lista di opzioni con elementi che non sono testo: 400, e il modello non si chiama', async () => {
+    // Senza il controllo l'elenco passa, il modello si paga e poi la normalizzazione cade su 1 e null (500).
+    runMessageMock.mockResolvedValue({ toolInput: { axes: [{ key: 'colore', values: ['rosso'] }] } });
+    const stato = await POST(req({
+      product: { name: 'Maglietta' },
+      variantableFields: [{ key: 'colore', label: 'Colore', type: 'select', options: [1, null, 'rosso'] }],
+    })).then((r) => r.status, () => 500);
+    expect(stato).toBe(400);
+    expect(runMessageMock).not.toHaveBeenCalled();
+  });
 });

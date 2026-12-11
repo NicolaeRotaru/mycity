@@ -107,9 +107,10 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   if (fields.length === 0) {
     return ApiErrors.invalidRequest('Questa categoria non ha campi che diventano varianti.');
   }
-  // R03-008 — Le opzioni sono una lista: una stringa (o altro) è una richiesta sbagliata, 400 e non 500.
-  if (fields.some((f) => f.options != null && !Array.isArray(f.options))) {
-    return ApiErrors.invalidRequest('Le opzioni di un campo devono essere una lista.');
+  // R03-008 — Le opzioni sono una lista di testi: una stringa, o una lista con numeri o null, è una
+  // richiesta sbagliata, 400 prima di chiamare il modello (e non 500 dopo).
+  if (fields.some((f) => f.options != null && !(Array.isArray(f.options) && f.options.every((o) => typeof o === 'string')))) {
+    return ApiErrors.invalidRequest('Le opzioni di un campo devono essere una lista di testi.');
   }
 
   // 27/8/2026 (R148) — La scheda passa dal filtro anti-contenuti-vietati come
