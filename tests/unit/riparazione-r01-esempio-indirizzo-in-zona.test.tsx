@@ -30,6 +30,7 @@ vi.mock("leaflet", () => {
 });
 
 import StoreLocationPicker from "@/components/StoreLocationPicker";
+import { dentroLAreaServita } from "@/lib/ordini/zona-di-consegna";
 
 const accesi: Root[] = [];
 afterEach(() => {
@@ -55,6 +56,10 @@ describe("l'esempio del campo indirizzo è in zona", () => {
     expect(esempio).not.toMatch(/milano/i);
     const citta = esempio.split(",").pop()!.trim();
     expect(citta.length).toBeGreaterThan(2);
+    // La zona servita è Piacenza e dintorni (AREA_SERVITA): l'esempio nomina proprio quella città,
+    // non una qualunque «dentro» (non «Italia», non un paese fuori area).
+    expect(citta).toBe("Piacenza");
+    expect(dentroLAreaServita(45.0526, 9.693), "Piacenza deve stare dentro l'area servita").toBe(true);
 
     // «Via Roma 1» senza città: la ricerca la completa con la stessa città dell'esempio.
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
