@@ -83,7 +83,7 @@ function ModificaRisposte({ riga, chiudi }: { riga: Riga; chiudi: () => void }) 
 
   const alterna = <T,>(v: T[], x: T) => (v.includes(x) ? v.filter((y) => y !== x) : [...v, x]);
   return (
-    <div className="mt-3 space-y-3 rounded-lg bg-cream-100 p-3" data-testid="modifica-risposte">
+    <div id={`risposte-${riga.sellerId}`} className="mt-3 space-y-3 rounded-lg bg-cream-100 p-3" data-testid="modifica-risposte">
       <fieldset>
         <legend className="text-xs font-semibold text-ink-800">Quanti prodotti</legend>
         <div className="mt-1 flex flex-wrap gap-2">
@@ -180,13 +180,13 @@ export default function ProdottiDaInserire() {
                 Inserisci i prodotti
               </Link>
               {r.approvato ? (
-                <Link href={`/store/${r.sellerId}`} target="_blank" className="rounded-lg border border-cream-300 px-3 py-1.5 text-xs font-bold text-ink-700">
-                  Vedi la vetrina
+                <Link href={`/store/${r.sellerId}`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-cream-300 px-3 py-1.5 text-xs font-bold text-ink-700">
+                  Vedi la vetrina<span className="sr-only"> (si apre in una nuova scheda)</span>
                 </Link>
               ) : (
                 <span className="self-center text-xs text-ink-600">La vetrina si vede dopo che approvi il negozio</span>
               )}
-              <button type="button" onClick={() => setAperto(aperto === r.sellerId ? null : r.sellerId)} className="rounded-lg border border-cream-300 px-3 py-1.5 text-xs font-bold text-ink-700">
+              <button type="button" aria-expanded={aperto === r.sellerId} aria-controls={`risposte-${r.sellerId}`} onClick={() => setAperto(aperto === r.sellerId ? null : r.sellerId)} className="rounded-lg border border-cream-300 px-3 py-1.5 text-xs font-bold text-ink-700">
                 {r.disponibilita ? 'Cambia quantità e orari' : 'Scrivi quantità e orari'}
               </button>
             </div>
