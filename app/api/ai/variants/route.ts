@@ -15,6 +15,7 @@ import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 // da un altro marketplace la scrive un estraneo.
 import { REGOLA_TESTO_DI_TERZI } from '@/lib/ai/recinto';
 import { filtroSullaScheda } from '@/lib/ai/schedaSicura';
+import { opzioniCorte, voceCorta } from '@/lib/ai/tetti-testo';
 
 /**
  * Generazione varianti: propone gli assi di variante (es. Taglia, Colore) con i
@@ -100,12 +101,15 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   // ne abbia qualunque categoria vera: stesse cifre che usa buildProductContext
   // per gli elenchi equivalenti.
   const MAX_CAMPI = 20;
-  const MAX_OPZIONI = 30;
   const fields = (Array.isArray(body.variantableFields) ? body.variantableFields : [])
     .filter((f): f is VariantField => !!f && typeof f.key === 'string')
     .slice(0, MAX_CAMPI);
   if (fields.length === 0) {
     return ApiErrors.invalidRequest('Questa categoria non ha campi che diventano varianti.');
+  }
+  // R03-008 — Le opzioni sono una lista: una stringa (o altro) è una richiesta sbagliata, 400 e non 500.
+  if (fields.some((f) => f.options != null && !Array.isArray(f.options))) {
+    return ApiErrors.invalidRequest('Le opzioni di un campo devono essere una lista.');
   }
 
   // 27/8/2026 (R148) — La scheda passa dal filtro anti-contenuti-vietati come
@@ -116,9 +120,10 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
   const fieldLines = fields
     .map((f) => {
-      const opzioni = (f.options ?? []).slice(0, MAX_OPZIONI);
+      // R03-008 — Anche la voce si taglia (80 caratteri), come nelle altre rotte: tetti-testo.ts.
+      const opzioni = opzioniCorte(f.options);
       const opts = opzioni.length ? ` [opzioni: ${opzioni.join(', ')}]` : ' [valori liberi]';
-      return `- ${f.key} (${f.label ?? f.key})${opts}`;
+      return `- ${voceCorta(f.key)} (${voceCorta(f.label ?? f.key)})${opts}`;
     })
     .join('\n');
 
