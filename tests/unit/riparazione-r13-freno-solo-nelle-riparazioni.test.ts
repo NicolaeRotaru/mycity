@@ -2,7 +2,7 @@
 // temporanee e uno stdin finto. Con ad-mycity trovata decide il freno vero; senza, blocca solo le sessioni di
 // riparazione (riga `ruolo-freno` nel primo messaggio utente), le altre passano come prima.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -33,6 +33,13 @@ function lancia(opzioni: { transcript?: string; env?: Record<string, string>; cw
   const stdin = JSON.stringify({ session_id: 'sess-1', tool_name: 'Agent', tool_input: {}, transcript_path: opzioni.transcript });
   const r = spawnSync('sh', ['-c', COMANDO], { cwd: opzioni.cwd ?? sito, env, input: stdin, encoding: 'utf8' });
   return { uscita: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
+}
+
+// Una cartella di lavoro senza ad-mycity ne accanto ne sopra.
+function senzaAd(): string {
+  const d = join(base, 'niente', 'lavoro');
+  mkdirSync(d, { recursive: true });
+  return d;
 }
 
 function mettiAdMycityFinto(codice: number, testo: string): void {
@@ -125,6 +132,47 @@ describe('il freno dei subagenti nel sito', () => {
     writeFileSync(join(altra, 'cervello', 'riparazione', 'freno-subagenti.mjs'), `process.stderr.write('FRENO-DA-VARIABILE\\n'); process.exitCode = 2;\n`);
     const r = lancia({ transcript: trascrizione('Ciao'), env: { AD_MYCITY_DIR: altra } });
     expect(r.err.includes('FRENO-DA-VARIABILE')).toBe(true);
+  });
+
+  it('(f) ad-mycity raggiunta per un collegamento simbolico: il freno vero, che confronta argv[1] non risolto con il proprio percorso fisico (import.meta.url), lavora lo stesso', () => {
+    const reale = join(base, 'reale');
+    mkdirSync(join(reale, 'ad-mycity', 'cervello', 'riparazione'), { recursive: true });
+    mkdirSync(join(reale, 'mycity'), { recursive: true });
+    // Come freno-subagenti.mjs:147: agisce solo se resolve(argv[1]) coincide con import.meta.url (gia fisico).
+    writeFileSync(
+      join(reale, 'ad-mycity', 'cervello', 'riparazione', 'freno-subagenti.mjs'),
+      `import { resolve } from 'node:path';\nimport { fileURLToPath } from 'node:url';\nif (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { process.stderr.write('FRENO-VERO-AGISCE\\n'); process.exitCode = 2; }\n`,
+    );
+    const link = join(base, 'collegamento');
+    symlinkSync(reale, link);
+    const r = lancia({
+      transcript: trascrizione('ruolo-freno: riparatore-minori'),
+      env: { CLAUDE_PROJECT_DIR: join(link, 'mycity'), AD_MYCITY_DIR: '' },
+      cwd: join(reale, 'mycity'),
+    });
+    expect(r.err.includes('FRENO-VERO-AGISCE')).toBe(true);
+    expect(r.uscita).toBe(2);
+    const viaVariabile = lancia({ transcript: trascrizione('Ciao'), env: { AD_MYCITY_DIR: join(link, 'ad-mycity') }, cwd: base });
+    expect(viaVariabile.uscita).toBe(2);
+  });
+
+  it('(g) un primo messaggio vuoto o di soli spazi non conta, come nel freno vero: vale il primo messaggio con testo', () => {
+    const f = join(base, 'vuoto.jsonl');
+    writeFileSync(
+      f,
+      [
+        JSON.stringify({ type: 'user', message: { role: 'user', content: '   ' } }),
+        JSON.stringify({ type: 'user', message: { role: 'user', content: 'ruolo-freno: riparatore-minori' } }),
+      ].join('\n'),
+    );
+    expect(lancia({ transcript: f, env: { CLAUDE_PROJECT_DIR: join(base, 'niente', 'sito') }, cwd: senzaAd() }).uscita).toBe(2);
+  });
+
+  it('(h) legge solo l\'inizio della trascrizione: una trascrizione enorme non fa cadere il controllo', () => {
+    const f = join(base, 'enorme.jsonl');
+    const prima = JSON.stringify({ type: 'user', message: { role: 'user', content: 'ruolo-freno: riparatore-minori' } });
+    writeFileSync(f, prima + '\n' + 'x'.repeat(3 * 1024 * 1024) + '\n');
+    expect(lancia({ transcript: f, env: { CLAUDE_PROJECT_DIR: join(base, 'niente', 'sito') }, cwd: senzaAd() }).uscita).toBe(2);
   });
 
   it('il resto di settings.json non cambia: i permessi e le negazioni restano', () => {
