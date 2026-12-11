@@ -326,6 +326,9 @@
   "domande_per_nicola": [],
   "conto": {
     "agenti": 6,
-    "nota": "2 lotti di riparazione, 3 revisori in sola lettura e 1 giro di correzione, tutti su sonnet: tetto di 6 raggiunto"
-  }
+    "subagenti": 6,
+    "costo_usd": 9.52,
+    "nota": "2 lotti di riparazione, 3 revisori in sola lettura e 1 giro di correzione, tutti su sonnet: il tetto di 6 è raggiunto e nessun lancio è stato bloccato. Il costo è usage.cost_usd di get_session senza id, letto alle 23:18 UTC prima della consegna: 9,52 $ per la sola sessione."
+  },
+  "costo_usd": 9.52
 }
