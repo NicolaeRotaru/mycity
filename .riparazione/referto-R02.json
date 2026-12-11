@@ -6,9 +6,10 @@
       "id": "R02-001",
       "chiave": "ai-endpoints|il filtro delle promesse non capisce le frasi coordinate né «n volte a settimana»",
       "esito": "riparato",
-      "commit": "d7b7bd3ee3269e5b1ba02704c7e1db746e50c0ca",
+      "commit": "e227a868c36c1da9b98295deb8277366b1470137",
       "commit_aggiuntivi": [
-        "af556f27e2c2c907b4c177ca0d141e552a46ba7d"
+        "af556f27e2c2c907b4c177ca0d141e552a46ba7d",
+        "d7b7bd3ee3269e5b1ba02704c7e1db746e50c0ca"
       ],
       "file_toccati": [
         "lib/agenti/scheda.ts"
@@ -22,11 +23,12 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base af556f27e2c2c907b4c177ca0d141e552a46ba7d^ --file lib/agenti/scheda.ts --prove tests/unit/riparazione-r02-promesse-fascia.test.ts --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base af556f27e2c2c907b4c177ca0d141e552a46ba7d^ --file lib/agenti/scheda.ts --prove tests/unit/riparazione-r02-promesse-fascia.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "promessaFuoriFascia riporta «a settimana» al mese (×4) per ogni numero della frase coordinata, anche con «ogni settimana» prima del numero; «una volta/N volte a settimana» conta solo se il post o il video è vicino al numero, così «Vi scriviamo 2 volte a settimana per i video del mese» non è più scartata.",
-      "verificato_da": "collaudo B (sonnet) ha trovato tre varianti; dopo d7b7bd3 collaudo C (sonnet): le frasi della voce e le varianti su Base e Business sono scartate, i falsi scarti elencati non scattano, il Premium non scarta niente; 175 test verdi"
+      "cosa_ho_fatto": "promessaFuoriFascia riporta «a settimana» al mese (×4) per ogni numero della frase coordinata, anche con «ogni settimana» fino a 4 parole prima del numero e un verbo in mezzo («Ogni settimana pubblichiamo 3 post»); «ogni mese» davanti al numero tiene il moltiplicatore a 1 («Ogni mese 8 post, ogni settimana un controllo» passa); «una volta/N volte a settimana» conta solo se il post o il video è vicino al numero.",
+      "nota": "Resta un caso limite senza analisi della frase: «Ogni settimana un controllo, 3 post» moltiplica ancora i post (12, scartato nel Base).",
+      "verificato_da": "collaudo B, collaudo C e collaudo K02 della regista hanno trovato varianti, chiuse in d7b7bd3 ed e227a86; prova con i casi di tutti e tre, rimessa sulla voce intera a 0"
     },
     {
       "id": "R02-002",
@@ -40,10 +42,11 @@
       "id": "R02-003",
       "chiave": "ai-endpoints|la catena della bozza del sito del 24/11 controlla i testi solo con senzaprezzo: nessun filtro sui voti, né quello vecchio né quello nuovo di frasemostrabile.",
       "esito": "riparato",
-      "commit": "d0695e92ca832965e6eb381805ada16cbbe28198",
+      "commit": "33452cbe9cac720b68dbc69c08ba97cbd6f2e5c0",
       "commit_aggiuntivi": [
         "787bc534fe9b37b97a743c6e352127a4bdf4cead",
-        "f1d9c46d0e1ece094b983dde8c3caf3b780595da"
+        "f1d9c46d0e1ece094b983dde8c3caf3b780595da",
+        "d0695e92ca832965e6eb381805ada16cbbe28198"
       ],
       "file_toccati": [
         "lib/agenzia/bozza-sito-ad.ts"
@@ -57,11 +60,11 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 787bc534fe9b37b97a743c6e352127a4bdf4cead^ --file lib/agenzia/bozza-sito-ad.ts --prove tests/unit/riparazione-r02-bozza-sito-voti.test.ts --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 787bc534fe9b37b97a743c6e352127a4bdf4cead^ --file lib/agenzia/bozza-sito-ad.ts --prove tests/unit/riparazione-r02-bozza-sito-voti.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Due schemi dalla stessa fabbrica: BozzaSitoInArrivo, usato dalla rotta, rifiuta voti e recensioni («4,6 su 5», «4.5 stelle», «120 recensioni su Google»); quello di lettura resta come sulla base, così una bozza già salvata si rilegge. Il filtro dei voti è stretto e locale (fraseMostrabile ha la stessa NUMERO_DI_GOOGLE che dava i falsi scarti); «Aperti 5 giorni su cinque» e «a 1,5 km dal centro» passano.",
-      "verificato_da": "collaudo B (sonnet) ha trovato la bozza salvata non più leggibile e falsi scarti; dopo f1d9c46 collaudo C (sonnet): la rotta valida con BozzaSitoInArrivo, leggiBozzaSalvata rilegge, voti fermati (4,6 su 5, 4.5 stelle, 120 recensioni su Google, ★★★★★), innocui passano (5 giorni su 7, Google Maps a 1,5 km), prezzi ancora fermati; 291 test verdi"
+      "cosa_ho_fatto": "Lo schema d'ingresso BozzaSitoInArrivo, usato dalla rotta, ferma voti e recensioni in cifre e in parole («4,6 su 5», «4.5 stelle», «4/5 su Google», «quattro stelle», «cento recensioni», «cinque stelle su TripAdvisor»); lo schema di lettura resta come sulla base, così una bozza già salvata si rilegge. Restano liberi «Aperti 5 giorni su 7», «5 giorni su cinque», «Google Maps a 1,5 km dal centro», «a 300 metri».",
+      "verificato_da": "collaudo B e collaudo K02 della regista hanno trovato falsi scarti, rilettura persa e voti in parole, chiusi in f1d9c46 e 33452cb; collaudo C (sonnet) sulla versione intermedia: 291 test verdi; rimessa sulla voce intera a 0"
     },
     {
       "id": "R02-004",
@@ -149,9 +152,10 @@
     {
       "id": "R02-007",
       "chiave": "api-backend|le rotte dell assistente controllano le schede senza l obbligo della radice",
-      "esito": "riparato",
-      "commit": "c7baba66b4d6551c04087382e34a1497237d77e3",
+      "esito": "parziale",
+      "commit": "7778fe1e3298be18a2e6d9066f895be47ee42034",
       "commit_aggiuntivi": [
+        "c7baba66b4d6551c04087382e34a1497237d77e3",
         "db4496271dda7ab7ce3cca8a7078dde63b30a450"
       ],
       "insieme_a": [
@@ -161,22 +165,32 @@
         "app/api/ai/catalog-apply/route.ts",
         "app/api/ai/catalog-apply-bulk/route.ts",
         "app/api/ai/catalog-batch/apply/route.ts",
-        "app/api/ai/catalog-chat/route.ts"
+        "app/api/ai/catalog-chat/route.ts",
+        "app/api/ai/copilot/route.ts",
+        "app/api/ai/catalog-batch/start/route.ts"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts"
+        "tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts",
+        "tests/unit/riparazione-r02-copilot-lotto-obbligo-radice.test.ts"
       ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts tests/unit/riparazione-r02-copilot-lotto-obbligo-radice.test.ts --reporter=dot",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c7baba66b4d6551c04087382e34a1497237d77e3^ --file app/api/ai/catalog-apply/route.ts,app/api/ai/catalog-apply-bulk/route.ts,app/api/ai/catalog-batch/apply/route.ts,app/api/ai/catalog-chat/route.ts --prove tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c7baba66b4d6551c04087382e34a1497237d77e3^ --file app/api/ai/catalog-apply/route.ts,app/api/ai/catalog-apply-bulk/route.ts,app/api/ai/catalog-batch/apply/route.ts,app/api/ai/catalog-chat/route.ts,app/api/ai/copilot/route.ts,app/api/ai/catalog-batch/start/route.ts --prove tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts,tests/unit/riparazione-r02-copilot-lotto-obbligo-radice.test.ts --json"
       },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Stessa riga di R02-006, stesso commit. Copilot e catalog-batch/start non controllano l'obbligo: mostrano solo le categorie al modello, e il flag lo scarta comunque lib/ai/catalogBatch.ts:208 (file non mio).",
-      "verificato_da": "collaudo A (sonnet): stesso commit e prova di R02-006 più db44962; copilot e batch/start mostrano solo le categorie al modello e non applicano la regola, innocuo"
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Tutte e sei le rotte dell'assistente leggono le categorie con select('*'), quindi arriva richiede_dichiarazioni_alimentari: nelle quattro rotte che controllano le schede la regola della radice scatta prima del database; nel copilota le categorie servono solo a elenco e filtri; nell'avvio del lotto arrivano con la colonna a buildCatalogBatchRequests.",
+      "cosa_resta": "Nel lotto l'elenco «Attributi validi per la categoria» per il modello si costruisce in lib/ai/catalogBatch.ts (~riga 209), che scarta il flag: va passato a getAttributesForCategory come fa catalog-chat.",
+      "serve_file_altrui": [
+        {
+          "file": "lib/ai/catalogBatch.ts",
+          "modifica": "In productText (~riga 208-211) passare il flag a getAttributesForCategory: `categories.map((c) => ({ id: c.id, slug: c.slug, parent_id: c.parent_id, richiede_dichiarazioni_alimentari: (c as { richiede_dichiarazioni_alimentari?: boolean | null }).richiede_dichiarazioni_alimentari ?? null }))`, come fa catalog-chat/route.ts; meglio aggiungere `richiede_dichiarazioni_alimentari?: boolean | null` al tipo CategoryRow di lib/products/aiPatch.ts e leggerlo senza cast."
+        }
+      ],
+      "verificato_da": "collaudo A (sonnet) sulle quattro rotte; collaudo K02 della regista ha trovato copilot e batch/start fuori, chiusi in 7778fe1 fin dove arrivano i file della scheda; rimessa sulla voce intera, sei rotte tolte una alla volta, a 0"
     },
     {
       "id": "R02-008",
@@ -419,13 +433,6 @@
       "descrizione": "La regola f.video === 0 && quanti !== 0 c era già sulla base: «Vi scriviamo 2 volte a settimana per i video del mese» è scartata nel Base."
     },
     {
-      "titolo": "«Ogni settimana pubblichiamo 4 post» sfugge al filtro delle promesse",
-      "dimensione": "ai-endpoints",
-      "severita": "minore",
-      "file": "lib/agenti/scheda.ts:303",
-      "descrizione": "alMese riconosce «ogni settimana» solo subito prima del numero: con un verbo in mezzo 16 post al mese passano sul Base (tetto 8)."
-    },
-    {
       "titolo": "Con una proposta mista la chat mette «Categoria lasciata in…» fra le cose non scritte",
       "dimensione": "ai-endpoints",
       "severita": "minore",
@@ -440,16 +447,16 @@
   "conto": {
     "agenti": 6,
     "subagenti": 6,
-    "costo_usd": 12.57,
-    "nota": "2 lotti, 3 collaudi, 1 giro di correzione, tutti su sonnet; costo da get_session usage.cost_usd = 12,5744 $ alla consegna"
+    "costo_usd": 15.25,
+    "nota": "2 lotti, 3 collaudi, 1 giro di correzione ripreso una volta per il secondo giro chiesto dopo il collaudo K02 (nessun lancio nuovo), tutti su sonnet; costo da get_session usage.cost_usd = 15,2541 $ alla consegna"
   },
-  "aggiornato": "2026-12-11 10:18",
-  "testa": "d0695e92ca832965e6eb381805ada16cbbe28198",
+  "aggiornato": "2026-12-11 11:05",
+  "testa": "7778fe1e3298be18a2e6d9066f895be47ee42034",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "d0695e92ca832965e6eb381805ada16cbbe28198",
-    "nota": "typecheck 0 errori; lint 0 errori e 57 avvisi; vitest 2939 file e 18734 prove passati, 1 file e 3 prove saltati"
+    "testa": "7778fe1e3298be18a2e6d9066f895be47ee42034",
+    "nota": "typecheck 0 errori; lint 0 errori e 57 avvisi; vitest 2940 file e 18747 prove passati, 1 file e 3 prove saltati"
   },
-  "costo_usd": 12.57
+  "costo_usd": 15.25
 }
