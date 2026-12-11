@@ -377,12 +377,17 @@ for f in ${DA_APPLICARE[@]+"${DA_APPLICARE[@]}"}; do
   # solo se arriva in fondo, e una rottura a meta' resta rossa anche al rilascio dopo.
   lucchetto="DO \$\$ BEGIN PERFORM pg_advisory_xact_lock(hashtext('applica-migrazioni-mancanti')); END \$\$"
   registra="INSERT INTO supabase_migrations.schema_migrations (version, name, statements) VALUES ('$versione', '$descrizione', ARRAY['-- md5:$impronta']);"
+  # La copia col registro dentro porta lo stesso nome del file, in una cartella a parte: cosi' gli
+  # errori di psql (e chi li legge nel log) nominano la migrazione vera, non uno «-» anonimo.
   if [ -n "$dopo" ]; then
+    copie="$(mktemp -d)"
     REGISTRA="$registra" awk '
       NR == FNR { if (toupper($0) ~ /^[[:space:]]*COMMIT[[:space:]]*;/) ultimo = FNR; next }
       FNR == ultimo { print ENVIRON["REGISTRA"] }
-      { print }' "$f" "$f" \
-      | psql "$DB" -q -v ON_ERROR_STOP=1 --single-transaction -c "$lucchetto" -f -
+      { print }' "$f" "$f" > "$copie/$name"
+    psql "$DB" -q -v ON_ERROR_STOP=1 --single-transaction -c "$lucchetto" -f "$copie/$name" \
+      || { uscita_psql=$?; rm -rf "$copie"; exit "$uscita_psql"; }
+    rm -rf "$copie"
   else
     psql "$DB" -q -v ON_ERROR_STOP=1 --single-transaction -c "$lucchetto" -c "$registra" -f "$f"
   fi
