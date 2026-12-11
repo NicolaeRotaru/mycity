@@ -186,6 +186,10 @@ export const POST = conAgente({ name: 'agente-aggiungi', max: 20, windowMs: 60 *
       logger.warn('[agente-aggiungi] omonimo con un’altra via: non iscritta', { dettaglio: fatto.dettaglio });
       return ApiErrors.conflict(`Su MyCity c’è già un’attività «${attivita.nome}» con un altro indirizzo. Per non mescolare due negozi diversi, scrivi a Nicola.`);
     }
+    if (fatto.motivo === 'conflitto') {
+      logger.warn('[agente-aggiungi] conflitto: non iscritta', { dettaglio: fatto.dettaglio });
+      return ApiErrors.conflict(`«${attivita.nome}» non si può iscrivere da qui: l’email è già di un’altra attività o di un account che non ho creato io. Scrivi a Nicola.`);
+    }
     logger.error('[agente-aggiungi] iscrizione non riuscita', { dettaglio: fatto.dettaglio });
     return ApiErrors.unavailable('Non sono riuscito ad aggiungere l’attività. Riprova fra poco.');
   }
