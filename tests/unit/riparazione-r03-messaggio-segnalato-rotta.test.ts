@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *  - solo un amministratore (il portiere VERO, lib/api/middleware.ts: 401 e 403 non leggono niente);
  *  - solo il messaggio indicato dalla segnalazione: la conversazione e chi l'ha scritto non escono mai nella risposta;
  *  - solo finché c'è una segnalazione su quel messaggio (un altro tipo, o nessuna: 404, niente letto);
- *  - solo dentro il confine della segnalazione (casi A e B: fuori, 404 e nessun testo; caso C: dentro, il testo).
+ *  - solo dentro il confine della segnalazione (casi A, B, C: fuori, 404 e nessun testo).
  */
 
 const stato = vi.hoisted(() => ({
