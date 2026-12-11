@@ -41,7 +41,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(`page=${(globalThis as Record<string, unknown>).__PAGINA__}`),
 }));
 vi.mock('next-intl', () => ({ useTranslations: () => (k: string) => k, useLocale: () => 'it' }));
-vi.mock('sonner', () => ({ toast: Object.assign(() => {}, { success: () => {}, error: () => {}, warning: () => {} }) }));
+const errori: string[] = [];
+vi.mock('sonner', () => ({ toast: Object.assign(() => {}, { success: () => {}, error: (m: string) => { errori.push(String(m)); }, warning: () => {} }) }));
 
 let radice: Root | null = null;
 let div: HTMLDivElement | null = null;
@@ -106,5 +107,39 @@ describe('R08-012 scrivere mentre il sito si salva non fa sparire il testo nuovo
     expect(dopo, 'il testo scritto durante il salvataggio e sparito').toContain('Titolo A e ancora altro');
     expect(dopo).not.toContain('Titolo A');
     expect(div.textContent, 'l\'editor non dice piu «da salvare»').toContain('Modifiche non salvate');
+  });
+
+  it('R08-012 salvataggio che non risponde: dopo 20 s errore visibile e bozza non persa', async () => {
+    errori.length = 0;
+    vi.stubGlobal('fetch', (_u: unknown, init?: { signal?: AbortSignal }) => new Promise<Response>((_ok, no) => {
+      init?.signal?.addEventListener('abort', () => no(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    }));
+    const { default: SiteEditor } = await import('@/components/seller/site/SiteEditor');
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    div = document.createElement('div');
+    document.body.appendChild(div);
+    radice = createRoot(div);
+    await act(async () => {
+      radice!.render(createElement(QueryClientProvider, { client: qc }, createElement(SiteEditor)));
+    });
+    await aspetta();
+    const impostazioni = Array.from(div.querySelectorAll('button')).find((b) => b.textContent?.includes('Impostazioni pagina')) as HTMLButtonElement;
+    await act(async () => { impostazioni.click(); });
+    await scrivi(campoTitolo(), 'Titolo B');
+    const salva = Array.from(div.querySelectorAll('button')).find((b) => b.textContent?.includes('Salva sito')) as HTMLButtonElement;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await act(async () => { salva.click(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(errori.length, 'errore prima del tempo').toBe(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+    } finally {
+      vi.useRealTimers();
+    }
+    await aspetta();
+    expect(errori.join(' | ')).toMatch(/non ha risposto in tempo/);
+    expect(Array.from(div.querySelectorAll('input')).map((i) => i.value)).toContain('Titolo B');
+    expect(div.textContent).toContain('Modifiche non salvate');
+    expect((Array.from(div.querySelectorAll('button')).find((b) => b.textContent?.includes('Salva sito')) as HTMLButtonElement).disabled).toBe(false);
   });
 });

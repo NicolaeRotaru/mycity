@@ -50,6 +50,9 @@ function comeLoPulisceIlServer(site: StoreSite): StoreSite {
  * panoramica; un guard `beforeunload` avvisa se si lascia l'editor con modifiche
  * non salvate.
  */
+/** Tempo massimo del salvataggio del sito. */
+const TEMPO_SALVATAGGIO_MS = 20_000;
+
 export default function SiteEditor() {
   const qc = useQueryClient();
   const router = useRouter();
@@ -126,17 +129,33 @@ export default function SiteEditor() {
         throw new Error(`${dove ? `${dove}: ` : ''}${problema?.message ?? 'Sito non valido'}`);
       }
       const { data: { session } } = await supabase.auth.getSession();
-      const res = await fetch('/api/seller/site', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
-        },
-        body: JSON.stringify({ site: parsed.data }),
-      });
-      const json = await res.json().catch(() => null);
+      // Tempo massimo: un salvataggio che non risponde non tiene il pulsante in attesa per sempre.
+      // La bozza resta com'e' (e «da salvare»): onSuccess non parte.
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TEMPO_SALVATAGGIO_MS);
+      let res: Response;
+      let json: { ok?: boolean; data?: { site: StoreSite }; error?: { message?: string } } | null;
+      try {
+        res = await fetch('/api/seller/site', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+          },
+          body: JSON.stringify({ site: parsed.data }),
+          signal: ctrl.signal,
+        });
+        json = await res.json().catch(() => null);
+      } catch (e) {
+        if (ctrl.signal.aborted) {
+          throw new Error('Il salvataggio non ha risposto in tempo. Le tue modifiche sono ancora qui: riprova a salvare.');
+        }
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
       if (!res.ok || !json?.ok) throw new Error(json?.error?.message ?? 'Errore di salvataggio');
-      return json.data.site as StoreSite;
+      return json.data!.site as StoreSite;
     },
     onSuccess: (saved, partito) => {
       qc.invalidateQueries({ queryKey: queryKeys.seller.profile });
