@@ -48,7 +48,10 @@ import { fileURLToPath } from 'node:url';
 const DB_URL = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
 // 28/11/2026 — Dopo 999z si prosegue con 999za, 999zb… (vedi tests/unit/migrations-integrity.test.ts).
-const NAME_RE = /^(\d{3}(?:z?[a-z])?)_([a-z0-9_]+)\.sql$/;
+// 11/12/2026 — E dopo 999zz con 999zza, 999zzb… 999zzz, 999zzza…: una fila di «z», poi una lettera.
+// Prima la regola si fermava a 999zz e un file 999zza_ qui non si vedeva proprio: mai applicato, e la
+// deriva usciva 0 lo stesso. Esportata: le prove la leggono da qui, non ne tengono una copia.
+export const NAME_RE = /^(\d{3}(?:z*[a-z])?)_([a-z0-9_]+)\.sql$/;
 
 /**
  * #46 — Si confronta il PREFISSO NUMERICO oltre al nome.

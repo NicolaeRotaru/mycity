@@ -507,7 +507,7 @@ describe('il conto vero sullo script vero', () => {
   const migrazioni = () => spawnSync('sort', [], {
     // Stesso ordine dello script: per byte (LC_ALL=C), cosi' 052_ viene prima di 052b_.
     env: { ...process.env, LC_ALL: 'C' },
-    input: readdirSync(join(process.cwd(), 'migrations')).filter((f) => /^\d{3}[a-z]?_.+\.sql$/.test(f)).join('\n'),
+    input: readdirSync(join(process.cwd(), 'migrations')).filter((f) => /^\d{3}(?:z*[a-z])?_.+\.sql$/.test(f)).join('\n'),
     encoding: 'utf8',
   }).stdout.trim().split('\n');
   const psqlFinto = () => {

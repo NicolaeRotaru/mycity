@@ -11,11 +11,11 @@ import { join } from 'node:path';
 const radice = process.cwd();
 const sorgente = readFileSync(join(radice, 'lib/guadagni/negozio.ts'), 'utf8');
 const migrazioni = readdirSync(join(radice, 'migrations')).filter((f) => f.endsWith('.sql'));
-const numeroDi = (f: string) => /^(\d+[a-z]?)_/.exec(f)?.[1] ?? '';
+const numeroDi = (f: string) => /^(\d+(?:z*[a-z])?)_/.exec(f)?.[1] ?? '';
 
 describe('Onda 3 R05-008 — lib/guadagni/negozio.ts cita solo migrazioni che esistono', () => {
   it('ogni «migrazione NNN» o «funzione NNN» citata ha il suo file in migrations/', () => {
-    const citate = [...sorgente.matchAll(/\b(?:migrazione|funzione)\s+(\d{2,4}[a-z]?)\b/g)].map((m) => m[1]);
+    const citate = [...sorgente.matchAll(/\b(?:migrazione|funzione)\s+(\d{2,4}(?:z*[a-z])?)\b/g)].map((m) => m[1]);
     expect(citate.length).toBeGreaterThan(0);
     const numeri = new Set(migrazioni.map(numeroDi));
     const mancanti = citate.filter((n) => !numeri.has(n));
@@ -32,7 +32,7 @@ describe('Onda 3 R05-008 — lib/guadagni/negozio.ts cita solo migrazioni che es
     const righe = sorgente.split('\n').filter((r) => r.includes('segna_bonifico_manuale'));
     expect(righe.length).toBeGreaterThan(0);
     for (const r of righe) {
-      const n = /\b(?:migrazione|funzione)\s+(\d{2,4}[a-z]?)\b/.exec(r)?.[1];
+      const n = /\b(?:migrazione|funzione)\s+(\d{2,4}(?:z*[a-z])?)\b/.exec(r)?.[1];
       if (n) expect(n, `«${r.trim()}» cita la ${n}, ma la funzione sta nella ${ultima}`).toBe(ultima);
     }
   });
