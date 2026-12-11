@@ -632,7 +632,7 @@ async function leggiLaGriglia(
  */
 export async function contaProdottiDellaGriglia(
   supabase: SupabaseClient,
-  d: Omit<DomandaGriglia, 'sort' | 'tetto' | 'finestra'>,
+  d: Omit<DomandaGriglia, 'sort' | 'tetto' | 'finestra'> & { sort?: OrdineGriglia },
 ): Promise<number | null> {
   if (d.apertiOra !== undefined && d.apertiOra.length === 0) return 0;
   if (d.idsColVoto !== undefined && d.idsColVoto.length === 0) return 0;
@@ -699,9 +699,21 @@ export async function contaProdottiDellaGriglia(
   let totale = await somma(blocchi, true);
   if (totale === null) return null;
   // R05-005 — Nessun nome contiene la parola: la griglia mostra i simili della ricerca del database,
-  // e il numero sopra non può dire 0. Si contano loro, con gli stessi filtri.
+  // e il numero sopra non può dire 0. Si contano loro, con gli stessi filtri e come li prende la
+  // lista: per pertinenza (l'ordine di chi non lo dice) i primi 200, con un altro ordine un blocco
+  // solo; prima il taglio, poi il voto. Con un altro ordine la lista va sui simili solo se nessun
+  // nome contiene la parola anche fuori dai recensiti: si guarda lo stesso, qui.
+  const perPertinenza = d.sort === undefined || d.sort === 'relevance';
+  if (totale === 0 && termine && d.search && !perPertinenza && d.idsColVoto !== undefined) {
+    const fuoriDalVoto = await somma([undefined], true);
+    if (fuoriDalVoto === null) return null;
+    if (fuoriDalVoto > 0) {
+      if (tempoScaduto) segnaSenzaPrezzoPagato(supabase);
+      return 0;
+    }
+  }
   if (totale === 0 && termine && d.search) {
-    let simili = await idsPiuPertinenti(supabase, d.search.slice(0, 100), TETTO_PERTINENZA);
+    let simili = await idsPiuPertinenti(supabase, d.search.slice(0, 100), perPertinenza ? TETTO_PERTINENZA : DIMENSIONE_BLOCCO);
     if (d.idsColVoto !== undefined) {
       const colVoto = new Set(d.idsColVoto);
       simili = simili.filter((id) => colVoto.has(id));
