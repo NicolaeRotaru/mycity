@@ -58,20 +58,31 @@ export default function ShopOfMonthPage() {
   // salvato e non veniva mai contato.
   const firstOfMonth = primoDelMesePiacenza();
 
+  // R07 — Se la lettura del proprio voto cade non si sa se si ha già votato: la pagina non fa finta che
+  // non si sia votato (il voto, con lo stesso mese, si sovrascriverebbe), dice l'errore e offre «Riprova».
+  const [votoNonLetto, setVotoNonLetto] = useState(false);
+  const [rilettura, setRilettura] = useState(0);
+
   useEffect(() => {
     (async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
       setUserId(user.id);
-      const { data: v } = await supabase
-        .from('shop_of_month_votes')
-        .select('seller_id')
-        .eq('voter_id', user.id)
-        .eq('month', firstOfMonth)
-        .maybeSingle();
-      if (v) setMyVoteSeller(v.seller_id);
+      try {
+        const { data: v, error } = await supabase
+          .from('shop_of_month_votes')
+          .select('seller_id')
+          .eq('voter_id', user.id)
+          .eq('month', firstOfMonth)
+          .maybeSingle();
+        if (error) throw error;
+        setVotoNonLetto(false);
+        if (v) setMyVoteSeller(v.seller_id);
+      } catch {
+        setVotoNonLetto(true);
+      }
     })();
-  }, [firstOfMonth]);
+  }, [firstOfMonth, rilettura]);
 
   const { data: pick, isError: sceltaCaduta, isSuccess: sceltaLetta, refetch: rileggiScelta } = useQuery({
     queryKey: queryKeys.shopOfMonth.page,
@@ -194,6 +205,19 @@ export default function ShopOfMonthPage() {
           )}
         </div>
 
+        {votoNonLetto && (
+          <div role="alert" className="text-sm text-ink-600 flex flex-wrap items-center gap-f2 mb-4">
+            <span>Non riesco a leggere il tuo voto di questo mese, quindi per ora non puoi votare.</span>
+            <button
+              type="button"
+              onClick={() => setRilettura((n) => n + 1)}
+              className="font-semibold text-primary-700 underline"
+            >
+              Riprova
+            </button>
+          </div>
+        )}
+
         {classificaCaduta ? (
           <div role="alert" className="text-sm text-ink-600 flex flex-wrap items-center gap-2">
             <span>Non riesco a leggere la classifica.</span>
@@ -242,7 +266,7 @@ export default function ShopOfMonthPage() {
                       : toast.error('Accedi per votare', {
                           action: { label: 'Accedi', onClick: () => router.push('/sign-in?returnTo=/shop-of-month') },
                         })}
-                    disabled={vote.isPending || isVoted}
+                    disabled={vote.isPending || isVoted || votoNonLetto}
                     className={`flex-shrink-0 px-3 py-1.5 rounded-full font-bold text-xs transition-colors ${
                       isVoted
                         ? 'bg-olive-100 text-olive-800 ring-1 ring-olive-300 cursor-default'
