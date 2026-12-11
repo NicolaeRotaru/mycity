@@ -130,7 +130,12 @@ function ModificaRisposte({ riga, chiudi }: { riga: Riga; chiudi: () => void }) 
 }
 
 export default function ProdottiDaInserire() {
-  const { data, isLoading, error, refetch } = useQuery({ queryKey: CHIAVE, queryFn: leggi });
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: CHIAVE,
+    queryFn: leggi,
+    // Senza rete la lettura non resta in pausa muta: parte, cade e la pagina lo dice (ErrorState).
+    networkMode: 'always',
+  });
   const [aperto, setAperto] = useState<string | null>(null);
 
   if (isLoading) return <LoadingState />;
