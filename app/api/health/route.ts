@@ -12,6 +12,21 @@ import {
 import { misuraVariabili, esitoVariabili, valorePresente } from '@/lib/health-env';
 import { controllaTrasformazioneFoto } from '@/lib/image-url';
 
+/** Il tetto di tempo di ogni lettura del database: una tabella che si blocca non deve tenere appesa la rotta. */
+const TETTO_LETTURA_MS = 3000;
+class TettoScaduto extends Error {}
+async function conTetto<T>(promessa: PromiseLike<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve(promessa),
+      new Promise<never>((_, no) => { timer = setTimeout(() => no(new TettoScaduto(`nessuna risposta entro ${ms}ms`)), ms); }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export const runtime = 'nodejs';
 // Sempre fresh: i monitor esterni devono sapere lo stato reale, no cache.
 export const dynamic = 'force-dynamic';
@@ -274,7 +289,7 @@ export async function GET(request: Request) {
     cron = battitiNonLetti(attesi, 'battiti non letti: il database non risponde');
   } else try {
     const admin = getAdminSupabase();
-    const { data, error } = await admin.from('cron_heartbeats').select('name, last_run_at');
+    const { data, error } = await conTetto(admin.from('cron_heartbeats').select('name, last_run_at'), TETTO_LETTURA_MS);
     if (error) {
       cron = battitiNonLetti(attesi, 'battiti non leggibili');
       dettaglioBattiti = error.message;
@@ -375,12 +390,12 @@ export async function GET(request: Request) {
   if (checks.db.ok) {
     try {
       const admin = getAdminSupabase();
-      const { data } = await admin
+      const { data } = await conTetto(admin
         .from('products')
         .select('images')
         .eq('status', 'available')
         .not('images', 'is', null)
-        .limit(20);
+        .limit(20), TETTO_LETTURA_MS);
       const urlFoto = ((data ?? []) as { images?: unknown }[])
         .flatMap((p) => (Array.isArray(p.images) ? p.images : []))
         .find((u): u is string => typeof u === 'string' && u.includes('/storage/v1/object/public/'));
