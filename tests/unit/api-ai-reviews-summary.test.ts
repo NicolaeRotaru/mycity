@@ -36,7 +36,16 @@ vi.mock('@/lib/supabase/server', () => ({
     from: (table: string) =>
       table === 'products'
         ? { select: () => ({ eq: () => ({ single: () => Promise.resolve({ data: prodottoCorrente, error: null }) }) }) }
-        : { select: () => ({ eq: () => ({ order: () => ({ limit: () => Promise.resolve({ data: recensioni, error: null }) }) }) }) },
+        : {
+            // R03-006 — il filtro .is('nascosta_il', null) può stare prima di order/limit.
+            select: () => {
+              const q: Record<string, unknown> = {
+                eq: () => q, is: () => q, order: () => q,
+                limit: () => Promise.resolve({ data: recensioni, error: null }),
+              };
+              return q;
+            },
+          },
   }),
 }));
 
