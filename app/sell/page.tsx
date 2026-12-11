@@ -268,9 +268,12 @@ function AltroRuoloNotice({ email, ruolo, portatore }: { email: string | null; r
       >
         Esci e registra il negozio
       </Button>
-      <p className="text-sm text-ink-500 mt-4">
-        Per una prova puoi anche aprire questa pagina in una finestra in incognito, senza uscire da qui.
-      </p>
+      {/* 11/12/2026 — Consiglio da collaudatore: a chi usa il sito davvero non serve, resta solo in sviluppo. */}
+      {process.env.NODE_ENV !== 'production' && (
+        <p className="text-sm text-ink-500 mt-4">
+          Per una prova puoi anche aprire questa pagina in una finestra in incognito, senza uscire da qui.
+        </p>
+      )}
     </div>
   );
 }
