@@ -20,7 +20,7 @@ import type { ExternalData } from '@/lib/products/externalSyncShared';
 
 const FORMA_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type Category = { id: string; name: string; slug: string; parent_id: string | null; richiede_dichiarazioni_alimentari?: boolean | null };
+type Category = { id: string; name: string; slug: string; parent_id: string | null };
 
 export default function AdminEditProductPage(props: { params: Promise<{ id: string }> }) {
   const { id } = use(props.params);
@@ -77,8 +77,7 @@ export default function AdminEditProductPage(props: { params: Promise<{ id: stri
   const { data: categories = [], isError: categorieNonLette, isLoading: categorieInLettura, isPending: categorieSenzaDati, fetchStatus: categorieFetchStatus, refetch: rileggiCategorie } = useQuery({
     queryKey: queryKeys.categories.form,
     queryFn: async (): Promise<Category[]> => {
-      // R03-001 — `*` come nelle pagine del venditore (stessa chiave di memoria): serve l'obbligo alimentare della radice.
-      const { data, error } = await supabase.from('categories').select('*').order('name');
+      const { data, error } = await supabase.from('categories').select('id, name, slug, parent_id').order('name');
       if (error) throw error;
       return (data ?? []) as Category[];
     },
