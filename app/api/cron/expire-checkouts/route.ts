@@ -179,10 +179,16 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
     // solo nel log tecnico. Ogni altra scrittura di questo file l'errore lo
     // legge gia': qui era saltato perche' e' un ramo che quasi mai gira.
     const { data: admins, error: errAdmins } = await admin.from('profiles').select('id').eq('role', 'admin');
+    // Il titolo dice il vero: «con ordini» solo se almeno un carrello ha un ordine nato davvero; se c'e'
+    // solo un pagamento arrivato e l'ordine non e' ancora nato, il titolo lo dice.
+    const conOrdiniNati = daAvvisare.filter((c) => !!c.stripe_session_id && conOrdini.has(c.stripe_session_id)).length;
+    const titoloAvviso = conOrdiniNati > 0
+      ? 'Carrello scaduto con ordini gia creati'
+      : 'Carrello scaduto senza ordini creati';
     const righe = (admins ?? []).map((a) => ({
       category: 'system',
       user_id: a.id,
-      title: 'Carrello scaduto con ordini gia creati',
+      title: titoloAvviso,
       body: `${daAvvisare.length} carrello/i sono scaduti ma hanno gia' degli ordini (o un pagamento arrivato e l'ordine non ancora nato): la merce NON e' stata rimessa in vendita. Vanno chiusi a mano.`,
       link: '/admin/orders',
     }));

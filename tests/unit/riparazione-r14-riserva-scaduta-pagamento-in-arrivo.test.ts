@@ -76,7 +76,7 @@ const carrello = () => stato.db.tabelle.pending_checkouts![0];
 const pezziNegliOrdini = () =>
   (stato.db.tabelle.order_items ?? []).filter((r) => r.product_id === 'torta').reduce((s, r) => s + Number(r.quantity ?? 0), 0);
 const pezziAScaffale = () => Number(stato.db.tabelle.products!.find((p) => p.id === 'torta')!.stock);
-const avvisiDelGiro = () => (stato.db.tabelle.notifications ?? []).filter((n) => n.title === 'Carrello scaduto con ordini gia creati');
+const avvisiDelGiro = () => (stato.db.tabelle.notifications ?? []).filter((n) => ['Carrello scaduto con ordini gia creati', 'Carrello scaduto senza ordini creati'].includes(String(n.title)));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
