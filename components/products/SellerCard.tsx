@@ -13,6 +13,7 @@ import { useFollowStore } from '@/components/hooks/useFollowStore';
 import { eAcceso, siPuoPremere, statoInterruttore } from '@/lib/stato-interruttore';
 import { isVerifiedStore } from '@/lib/store-trust';
 import { conRipiegoSchema, senzaColonne, stessaFormaDi, COLONNE_124_VISTA } from '@/lib/db/migrazione-124';
+import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
 
 const SELECT_SELLER_CARD =
   'store_logo, created_at, is_approved, stripe_charges_enabled, stripe_payouts_enabled';
@@ -48,6 +49,15 @@ type SellerStats = {
   reviewCount: number;
 };
 
+/** Le valutazioni del negozio, senza quelle nascoste dallo staff; il ripiego scatta solo se manca la colonna. */
+async function leggiRecensioniVisibili(sellerId: string) {
+  const res = await supabase.from('store_reviews').select('rating').eq('store_id', sellerId).is('nascosta_il', null);
+  if (res.error && colonnaNonTrovata(res.error, ['nascosta_il'])) {
+    return supabase.from('store_reviews').select('rating').eq('store_id', sellerId);
+  }
+  return res;
+}
+
 export function SellerCard({
   sellerId,
   storeName,
@@ -79,7 +89,10 @@ export function SellerCard({
                 .maybeSingle(),
             ),
         ),
-        supabase.from('store_reviews').select('rating').eq('store_id', sellerId),
+        // 11/12/2026 — La regola di lettura della 999zo lascia all'amministratore anche le recensioni
+        // nascoste dallo staff: la media del venditore le conterebbe. La scheda è pubblica, quindi le
+        // toglie lei (nascosta_il vuoto). Senza la colonna (migrazione non applicata, 42703) si legge come prima.
+        leggiRecensioniVisibili(sellerId),
       ]);
       const reviews = (reviewsRes.data ?? []) as { rating: number }[];
       const reviewCount = reviews.length;
