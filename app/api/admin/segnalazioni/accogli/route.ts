@@ -46,6 +46,7 @@ async function nascondiORimetti(
   nascondi: boolean,
   adminId: string,
   motivo: string | undefined,
+  segnalazioneId: string,
 ): Promise<NextResponse> {
   const patch = nascondi
     ? { nascosta_il: new Date().toISOString(), nascosta_da: adminId, motivo_nascosta: motivo || 'Segnalazione accolta dallo staff' }
@@ -80,6 +81,19 @@ async function nascondiORimetti(
         if (esiste) return NextResponse.json({ ok: true, recensione: recensioneId, nascosta: true, giaNascosta: true }, { status: 200 });
       }
       continue;
+    }
+    // R03-001 — «rimetti» riporta a «in esame» la segnalazione che era «accolta»: la decisione non può
+    // restare «contenuto tolto» (e già comunicata come «rimosso») con la recensione di nuovo pubblica.
+    if (!nascondi) {
+      const { error: erroreSegnalazione } = await admin
+        .from('segnalazioni')
+        .update({ stato: 'in_esame', deciso_at: null })
+        .eq('id', segnalazioneId)
+        .eq('stato', 'accolta');
+      if (erroreSegnalazione) {
+        logger.error('[segnalazioni] segnalazione non riportata in esame', { segnalazione: segnalazioneId, error: erroreSegnalazione.message });
+        return ApiErrors.internal('La recensione è tornata visibile, ma non sono riuscito ad aggiornare la segnalazione: riprova.');
+      }
     }
     logger.info('[segnalazioni] recensione ' + (nascondi ? 'nascosta' : 'rimessa visibile'), { recensione: riga.id, tabella, admin: adminId });
     const link = riga.product_id ? `/product/${riga.product_id}` : riga.store_id ? `/store/${riga.store_id}` : null;
@@ -124,7 +138,7 @@ export const POST = withAdminAuth(async ({ user, req }): Promise<NextResponse> =
   if (!segnalazione) return ApiErrors.notFound('Segnalazione non trovata');
   const s = segnalazione as { id: string; tipo: string; oggetto_id: string };
   if (s.tipo === 'recensione') {
-    return nascondiORimetti(admin, s.oggetto_id, corpo.azione === 'togli', user.id, corpo.motivo);
+    return nascondiORimetti(admin, s.oggetto_id, corpo.azione === 'togli', user.id, corpo.motivo, s.id);
   }
   if (corpo.azione === 'rimetti') {
     return ApiErrors.conflict('Da qui si rimette visibile solo una recensione.');

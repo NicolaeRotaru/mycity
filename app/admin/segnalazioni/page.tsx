@@ -99,6 +99,7 @@ type RecensioneSegnalata = { di: 'prodotto' | 'negozio'; link: string | null; vo
  */
 function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazioneId: string }) {
   // 03/12/2026 (ondata 3) — Una recensione nascosta per errore si rimette visibile da qui.
+  const qc = useQueryClient();
   const rimetti = useMutation({
     mutationFn: async () => {
       const r = await fetch('/api/admin/segnalazioni/accogli', {
@@ -114,6 +115,8 @@ function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazione
       toast.success('La recensione è di nuovo visibile.');
       if (esito?.autoreNonAvvisato) toast.error(AUTORE_NON_AVVISATO_RIMESSA);
       void lettura.refetch();
+      // R03-001 — «Rimetti visibile» riporta la segnalazione a «in esame»: la lista si rilegge.
+      void qc.invalidateQueries({ queryKey: CHIAVE });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -126,14 +129,14 @@ function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazione
       return corpo?.recensione ?? null;
     },
   });
-  if (lettura.isPending) return <p className="mt-2 text-xs text-ink-500">Sto leggendo la recensione…</p>;
+  if (lettura.isPending) return <p className="mt-f1 text-xs text-ink-500">Sto leggendo la recensione…</p>;
   if (lettura.isError) {
-    return <p className="mt-2 text-xs text-red-700">Non sono riuscito a leggere la recensione segnalata: riprova fra poco.</p>;
+    return <p className="mt-f1 text-xs text-red-700">Non sono riuscito a leggere la recensione segnalata: riprova fra poco.</p>;
   }
   const rec = lettura.data;
-  if (!rec) return <p className="mt-2 text-xs text-ink-500">La recensione non c&apos;è più: è già stata tolta.</p>;
+  if (!rec) return <p className="mt-f1 text-xs text-ink-500">La recensione non c&apos;è più: è già stata tolta.</p>;
   return (
-    <div className="mt-2 rounded-lg border border-cream-200 bg-cream-50 p-2" data-recensione-segnalata={id}>
+    <div className="mt-f1 rounded-lg border border-cream-200 bg-cream-50 p-f1" data-recensione-segnalata={id}>
       <p className="text-xs font-semibold text-ink-600">
         Recensione {rec.di === 'prodotto' ? 'di un prodotto' : 'di un negozio'} · {rec.voto}/5
         {rec.scritta ? ` · ${formatDate(rec.scritta)}` : ''}
@@ -180,8 +183,25 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
 
   const decidi = useMutation({
     mutationFn: async () => {
-      // R03-004 — Se la notifica all'autore della recensione è caduta, la pagina lo dice.
+      // R03-001 — Cosa è già cambiato sulla recensione prima di registrare la decisione, e il caso in cui
+      // l'avviso all'autore non è partito (R03-004).
+      let recensioneToccata: 'nascosta' | 'rimessa' | null = null;
       let avvisoAutore: string | null = null;
+      // R03-001 — Una segnalazione «accolta» ha la recensione nascosta: passare a «Respinta» o «In esame»
+      // la rimette visibile PRIMA di registrare la decisione, così le due cose non dicono cose diverse.
+      if (s.tipo === 'recensione' && s.stato === 'accolta' && decisione !== 'accolta') {
+        const r = await fetch('/api/admin/segnalazioni/accogli', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: s.id, azione: 'rimetti' }),
+        });
+        const corpo = (await r.json().catch(() => null)) as { error?: { message?: string }; autoreAvvisato?: boolean | null } | null;
+        if (!r.ok) {
+          throw new Error(`${corpo?.error?.message ?? 'La recensione non è tornata visibile.'} Decisione non registrata.`);
+        }
+        recensioneToccata = 'rimessa';
+        if (corpo?.autoreAvvisato === false) avvisoAutore = AUTORE_NON_AVVISATO_RIMESSA;
+      }
       // 12/11/2026 (R02-003) — «Accolta» toglie davvero il contenuto, PRIMA di registrare la
       // decisione: l'esito che parte dopo dice «rimosso», e deve essere vero. Se togliere non
       // riesce, la decisione non si salva e non parte niente.
@@ -251,12 +271,23 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
         if (!r.ok) {
           throw new Error(`${corpo?.error?.message ?? 'La recensione non è stata nascosta.'} Decisione non registrata.`);
         }
-        // La recensione è nascosta ma la notifica all'autore è caduta: lo staff lo deve sapere.
+        recensioneToccata = 'nascosta';
+        // R03-004 — La recensione è nascosta ma la notifica all'autore è caduta: lo staff lo deve sapere.
         if (corpo?.autoreAvvisato === false) avvisoAutore = AUTORE_NON_AVVISATO_NASCOSTA;
       }
       if (decisione === 'accolta' && !puoTogliere) {
         throw new Error('Per questo tipo di contenuto non c\'è ancora un modo di toglierlo da qui.');
       }
+      // R03-001 — Se la recensione è già cambiata e poi la decisione non si salva, lo si dice: la pagina
+      // non può più parlare di «decisione non registrata» come se non fosse successo niente.
+      const nonRegistrata = (causa: unknown) => {
+        if (!recensioneToccata) return causa;
+        return new Error(
+          recensioneToccata === 'nascosta'
+            ? 'La recensione è già nascosta, ma la decisione non è stata registrata. Registrala di nuovo.'
+            : 'La recensione è già tornata visibile, ma la decisione non è stata registrata. Registrala di nuovo.',
+        );
+      };
       const { data: { user } } = await supabase.auth.getUser();
       const { data, error } = await supabase
         .from('segnalazioni')
@@ -268,10 +299,10 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
         })
         .eq('id', s.id)
         .select('id');
-      if (error) throw error;
+      if (error) throw nonRegistrata(error);
       // La regola del database scarta in silenzio una scrittura non permessa: zero righe
       // aggiornate non è «fatto», è «non registrato».
-      if (!data || data.length === 0) throw new Error('Decisione non registrata: il database non ha aggiornato la segnalazione.');
+      if (!data || data.length === 0) throw nonRegistrata(new Error('Decisione non registrata: il database non ha aggiornato la segnalazione.'));
       // 01/11/2026 — collaudo finale. La decisione si salvava e basta: chi aveva
       // segnalato e il venditore non ricevevano niente (DSA art. 16.5 e 17), e i
       // Termini promettono «ti scriviamo com'e' andata e perche'». Con una
