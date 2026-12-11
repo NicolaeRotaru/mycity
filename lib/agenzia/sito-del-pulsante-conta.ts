@@ -52,20 +52,23 @@ export function haLePagine(sito: unknown): boolean {
  * ancora in preparazione no; una corsa nuova con il sito di prima ancora online sì. Si legge solo il codice del
  * negozio, non il sito (che pesa fino a 200 KB): il filtro sulla prima pagina lo fa il database.
  *
- * Una lettura caduta, o la tabella che non c'è ancora, vale «no». Ottavo collaudo: una lettura caduta per un altro
- * motivo adesso finisce nel log. Senza, un filtro rifiutato dal database avrebbe spento in silenzio il sito del
- * pulsante su tutte le schermate.
+ * La tabella che non c'è ancora vale «no»: senza la migrazione nessun sito del pulsante esiste.
+ * Decimo collaudo (B m-3): una lettura caduta per un altro motivo vale `null`, «non lo so». Prima valeva «no», e le
+ * schermate si contraddicevano: la pagina «Sito web» (che legge il riquadro da sé) diceva «ce l'hai già», le altre
+ * tre «non hai un sito». Chi la usa (il preventivo) non risponde, come quando non legge i prodotti.
  */
-export async function haIlSitoDelPulsante(admin: Admin, sellerId: string): Promise<boolean> {
+export async function haIlSitoDelPulsante(admin: Admin, sellerId: string): Promise<boolean | null> {
   const r = await admin.from('siti_dal_pulsante').select('seller_id').eq('seller_id', sellerId).not('sito->pagine->0->>percorso', 'is', null).maybeSingle();
-  if (r.error && !tabellaNonAncoraCreata(r.error)) {
-    logger.warn('[sito-del-pulsante] non so se il negozio ha il sito del pulsante: vale «no»', { sellerId, message: r.error.message, code: (r.error as { code?: string }).code ?? null });
+  if (r.error && tabellaNonAncoraCreata(r.error)) return false;
+  if (r.error) {
+    logger.warn('[sito-del-pulsante] non so se il negozio ha il sito del pulsante', { sellerId, message: r.error.message, code: (r.error as { code?: string }).code ?? null });
+    return null;
   }
-  return !r.error && !!r.data;
+  return !!r.data;
 }
 
 /**
  * Gli indirizzi nostri scritti come «sito» (la vetrina, un sito fatto da noi): la domanda sola sta in
  * lib/agenzia/indirizzi-nostri.ts. Qui si ripete per chi la cercava in questo file.
  */
-export { cheIndirizzoNostro, eUnIndirizzoNostro, eUnIndirizzoDeiNostriSiti, eLaVetrinaSuMyCity, sitoScrittoSuo, senzaIlNostroSito } from './indirizzi-nostri';
+export { cheIndirizzoNostro, eUnIndirizzoNostro, eUnIndirizzoDeiNostriSiti, eUnaPaginaDelMarketplace, sitoScrittoSuo, senzaIlNostroSito } from './indirizzi-nostri';

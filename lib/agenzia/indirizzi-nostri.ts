@@ -4,9 +4,10 @@ import { DOMINIO_MYCITY } from '@/lib/contatti-pubblici';
  * GLI INDIRIZZI DI MYCITY SCRITTI COME «SITO» — nono collaudo del pulsante «Genera il mio sito», 10/12/2026.
  *
  * Nella casella «Sito web» di «I tuoi canali» il negozio può scrivere un indirizzo che è nostro:
- *  · la sua vetrina sul marketplace, `https://www.mycity-marketplace.com/store/<id>`;
- *  · un sito fatto da noi, `/sito/<nome>-<8 cifre>`: il suo, quello di un altro negozio, o quello nato con un ordine.
- * Nessuno dei due è un sito suo, fatto da altri. Prima ogni schermata se lo chiedeva a modo suo: le 12 voci
+ *  · una vetrina sul marketplace, `https://www.mycity-marketplace.com/store/<id>`: la sua o quella di un altro negozio;
+ *  · un sito fatto da noi, `/sito/<nome>-<8 cifre>`: il suo, quello di un altro negozio, o quello nato con un ordine;
+ *  · un'altra pagina del marketplace: la pagina principale, il pannello del negozio (decimo collaudo, B M-1).
+ * Nessuno di questi è un sito suo, fatto da altri. Prima ogni schermata se lo chiedeva a modo suo: le 12 voci
  * riconoscevano la vetrina, il preventivo, l'offerta, l'Analisi e la misura di Google no. Così a chi aveva scritto la
  * vetrina si proponeva «Rifacciamo il tuo sito», e Google l'avrebbe misurata come se fosse il sito suo.
  *
@@ -19,28 +20,46 @@ import { DOMINIO_MYCITY } from '@/lib/contatti-pubblici';
  */
 
 /**
- * Il nome del progetto del marketplace su Vercel. Gli indirizzi che Vercel gli dà cominciano tutti così: quello
- * vecchio `mycity-phi.vercel.app` (`INDIRIZZI_VECCHI` in lib/dominio-unico.ts) e le anteprime
- * `mycity-<codice>-….vercel.app` e `mycity-git-<ramo>-….vercel.app`. Un sito di altri su Vercel
- * (`forno-rossi.vercel.app`) non comincia così.
+ * Il nome del progetto del marketplace su Vercel. Non basta da solo a dire che un indirizzo è nostro: i nomi su
+ * vercel.app sono di tutto il mondo. Il progetto ha avuto `mycity-phi`, non `mycity`: Vercel aggiunge un pezzo al
+ * nome quando il nome da solo è già preso. Serve a chi dà gli indirizzi ai clienti, per non dargli mai un nome che
+ * sembra nostro (lib/agenzia/sito-finito/dominio.ts).
  */
 export const PROGETTO_SU_VERCEL = 'mycity';
 
-/** Il nome della squadra su Vercel: sta negli indirizzi delle singole pubblicazioni (`mycity-<codice>-<squadra>.vercel.app`). */
-const SQUADRA_SU_VERCEL = 'nicolaerotarus-projects';
+/** Il nome della squadra su Vercel: sta negli indirizzi delle anteprime e delle singole pubblicazioni. */
+export const SQUADRA_SU_VERCEL = 'nicolaerotarus-projects';
 
 /**
- * Il nome davanti a `.vercel.app` è di un indirizzo che il marketplace usa per sé? `mycity`, `mycity-…` e tutto ciò che
- * contiene il nome della squadra. È la regola che c'era già per non dare mai uno di questi nomi a un cliente
- * (lib/agenzia/sito-finito/dominio.ts, l'indirizzo nome.vercel.app del 29/11): adesso vive qui e la usano tutti e
- * due, così «nostro» vuol dire la stessa cosa per chi dà gli indirizzi e per chi li riconosce (nono collaudo, A-3).
+ * I nomi su vercel.app che il progetto ha avuto per sé: quello vecchio, `mycity-phi.vercel.app`. È lo stesso di
+ * `INDIRIZZI_VECCHI` in lib/dominio-unico.ts; non si importa da lì perché quel file legge le variabili del server, e
+ * questo gira anche nel browser. Una prova controlla che i due elenchi dicano la stessa cosa.
  */
-export function eUnNomeDelMarketplaceSuVercel(nome: string): boolean {
-  return nome === PROGETTO_SU_VERCEL || nome.startsWith(`${PROGETTO_SU_VERCEL}-`) || nome.includes(SQUADRA_SU_VERCEL);
+export const NOMI_DEL_PROGETTO_SU_VERCEL: readonly string[] = ['mycity-phi'];
+
+/**
+ * Decimo collaudo (A D1), 11/12/2026 — Il nome davanti a `.vercel.app` è DAVVERO del marketplace? Solo i nomi del
+ * progetto (`mycity-phi`) e quelli con dentro il nome della squadra: le anteprime `mycity-git-<ramo>-<squadra>` e le
+ * pubblicazioni `mycity-<codice>-<squadra>`. Prima valeva anche ogni nome che comincia con «mycity-»: così
+ * `mycity-pizzeria-piacenza.vercel.app`, il sito di un altro, passava per la vetrina di MyCity e non contava come
+ * sito suo. La regola larga resta solo dove serve, cioè per non dare quei nomi a un cliente.
+ */
+export function eUnNomeDelNostroProgettoSuVercel(nome: string): boolean {
+  return NOMI_DEL_PROGETTO_SU_VERCEL.includes(nome) || nome.includes(SQUADRA_SU_VERCEL);
 }
 
-/** Che indirizzo nostro è: un sito fatto da noi (sotto `/sito`) o una pagina del marketplace, cioè la vetrina. */
-export type IndirizzoNostro = 'sito' | 'vetrina';
+/**
+ * Che indirizzo nostro è: un sito fatto da noi (sotto `/sito`), una vetrina (`/store/<id>`), o un'altra pagina del
+ * marketplace (la pagina principale, il pannello del negozio, una categoria). Decimo collaudo (B M-1): prima ogni
+ * pagina fuori da `/sito` valeva «la tua vetrina», anche la vetrina di un altro negozio o il pannello.
+ */
+export type IndirizzoNostro = 'sito' | 'vetrina' | 'pagina';
+
+/**
+ * Lo stesso indirizzo, detto per un negozio preciso. «La tua vetrina» solo per `/store/<il suo id>`: la vetrina di un
+ * altro negozio è `vetrina-altrui`, e una pagina che non è una vetrina è `pagina`.
+ */
+export type IndirizzoNostroDelNegozio = 'sito' | 'vetrina-sua' | 'vetrina-altrui' | 'pagina';
 
 function comeIndirizzo(valore: unknown): URL | null {
   if (typeof valore !== 'string') return null;
@@ -61,7 +80,7 @@ const pulito = (host: string) => host.toLowerCase().replace(/\.$/, '');
 /**
  * È un indirizzo del marketplace? Il dominio vero (`DOMINIO_MYCITY`, lib/contatti-pubblici.ts, «l'unico dominio che
  * il codice sa essere nostro») con i suoi sottodomini, e gli indirizzi del progetto su Vercel. `mycity.it` no: non
- * sappiamo se è nostro (lo dice lo stesso file).
+ * sappiamo se è nostro (lo dice lo stesso file). E nemmeno `mycity.vercel.app` o `mycity-forno.vercel.app`.
  */
 export function eUnHostNostro(host: string): boolean {
   const h = pulito(host);
@@ -69,19 +88,65 @@ export function eUnHostNostro(host: string): boolean {
   if (!h.endsWith(VERCEL)) return false;
   // Vercel dà un nome solo, senza punti: `mycity-x.forno.vercel.app` non è un indirizzo del progetto.
   const nome = h.slice(0, -VERCEL.length);
-  return nome !== '' && !nome.includes('.') && eUnNomeDelMarketplaceSuVercel(nome);
+  return nome !== '' && !nome.includes('.') && eUnNomeDelNostroProgettoSuVercel(nome);
+}
+
+/**
+ * I primi due pezzi del percorso, in minuscolo e decodificati: `/%73ito/…` è `/sito/…` per il browser, e lo è anche
+ * qui (decimo collaudo, A D1). `new URL` ha già tolto i «..» e i «.»; le barre doppie («//sito/…») le salta il filtro.
+ */
+function pezziDelPercorso(url: URL): [string, string] {
+  const [primo = '', secondo = ''] = url.pathname.split('/').filter(Boolean).map((p) => {
+    try {
+      return decodeURIComponent(p).toLowerCase();
+    } catch {
+      return p.toLowerCase();
+    }
+  });
+  return [primo, secondo];
 }
 
 /**
  * L'indirizzo è nostro? `'sito'` se sta sotto `/sito` (qualunque cosa ci sia dopo: un sito che non c'è è comunque un
- * indirizzo nostro), `'vetrina'` per ogni altra pagina del marketplace, `null` se non è nostro o non è un indirizzo.
+ * indirizzo nostro), `'vetrina'` per `/store/<id>`, `'pagina'` per ogni altra pagina del marketplace, `null` se non è
+ * nostro o non è un indirizzo.
  */
 export function cheIndirizzoNostro(valore: unknown): IndirizzoNostro | null {
   const url = comeIndirizzo(valore);
   if (!url || !eUnHostNostro(url.hostname)) return null;
-  // `new URL` ha già tolto i «..» e i «.» del percorso; le barre doppie («//sito/…») le salta il filtro.
-  const primo = url.pathname.split('/').filter(Boolean)[0] ?? '';
-  return primo.toLowerCase() === 'sito' ? 'sito' : 'vetrina';
+  const [primo, secondo] = pezziDelPercorso(url);
+  if (primo === 'sito') return 'sito';
+  return primo === 'store' && secondo !== '' ? 'vetrina' : 'pagina';
+}
+
+/** Il codice di un negozio: la vetrina si apre solo con quello (`/store/<codice>`, lib/queries/catalogo.ts). */
+const CODICE_NEGOZIO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * L'indirizzo, detto per il negozio `idNegozio`: la sua vetrina solo se il codice dopo `/store/` è il suo, la vetrina
+ * di un altro se è il codice di un altro. Vale `pagina` quando non si può dire di chi è, perché «è una pagina di
+ * MyCity» è vero per ogni vetrina e «la tua vetrina» no:
+ *  · senza l'id del negozio;
+ *  · con un nome al posto del codice (`/store/forno-di-prova`): lì non risponde nessuna vetrina.
+ */
+export function cheIndirizzoNostroDelNegozio(valore: unknown, idNegozio: string | null | undefined): IndirizzoNostroDelNegozio | null {
+  const tipo = cheIndirizzoNostro(valore);
+  if (tipo !== 'vetrina') return tipo;
+  const codice = pezziDelPercorso(comeIndirizzo(valore) as URL)[1];
+  if (typeof idNegozio !== 'string' || idNegozio.trim() === '' || !CODICE_NEGOZIO.test(codice)) return 'pagina';
+  return codice === idNegozio.trim().toLowerCase() ? 'vetrina-sua' : 'vetrina-altrui';
+}
+
+/**
+ * Per le schermate che leggono da sé la casella «Sito web» (l'Analisi, le 12 voci) e sanno dal server di chi è la
+ * vetrina scritta (`indirizzoNostro` del preventivo, che conosce l'id del negozio). «La tua vetrina» solo se tutti e due
+ * vedono una vetrina: se il negozio ha appena cambiato la casella e il preventivo non è ancora riletto, vale «una pagina
+ * di MyCity», che per ogni vetrina è vero.
+ */
+export function indirizzoNostroDaMostrare(scritto: unknown, dalServer: IndirizzoNostroDelNegozio | null | undefined): IndirizzoNostroDelNegozio | null {
+  const tipo = cheIndirizzoNostro(scritto);
+  if (tipo !== 'vetrina') return tipo;
+  return dalServer === 'vetrina-sua' || dalServer === 'vetrina-altrui' ? dalServer : 'pagina';
 }
 
 /** L'indirizzo è nostro (la vetrina o un sito fatto da noi), quindi non è un sito suo. */
@@ -90,8 +155,11 @@ export const eUnIndirizzoNostro = (valore: unknown): boolean => cheIndirizzoNost
 /** È l'indirizzo di un sito fatto da noi (`/sito/…` su un indirizzo nostro)? */
 export const eUnIndirizzoDeiNostriSiti = (valore: unknown): boolean => cheIndirizzoNostro(valore) === 'sito';
 
-/** È la vetrina del negozio su MyCity (una pagina del marketplace che non sta sotto `/sito`)? */
-export const eLaVetrinaSuMyCity = (valore: unknown): boolean => cheIndirizzoNostro(valore) === 'vetrina';
+/** È una pagina del marketplace fuori da `/sito`: una vetrina (sua o di altri) o un'altra pagina? Non è un sito suo. */
+export const eUnaPaginaDelMarketplace = (valore: unknown): boolean => {
+  const tipo = cheIndirizzoNostro(valore);
+  return tipo === 'vetrina' || tipo === 'pagina';
+};
 
 /** Il sito scritto in «I tuoi canali» è un sito suo, fatto da altri? Vuoto, o un indirizzo nostro: no. */
 export function sitoScrittoSuo(website: unknown): boolean {

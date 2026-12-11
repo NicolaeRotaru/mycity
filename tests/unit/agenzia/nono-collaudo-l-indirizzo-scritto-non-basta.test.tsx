@@ -79,7 +79,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { testoVisibile } from '@/tests/unit/aiuti/monta-componente';
 import { leggiPreventivo } from '@/lib/agenzia/leggi-preventivo';
 import { FRASE_INDIRIZZO_NOSTRO } from '@/lib/agenzia/preventivo';
-import { GIA_A_POSTO, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
+import { GIA_A_POSTO, MOTIVI, NON_CONTATO, type StatoPerIlNegozio } from '@/lib/agenzia/sito-dal-pulsante-pagina';
 import { FRASI_DEL_TUO_SITO } from '@/components/seller/AnalisiDelBusiness';
 import { FRASE_NOSTRO_NON_TUO } from '@/lib/digitalizzazione/dodici-voci';
 import PaginaDelServizio from '@/app/seller/servizi/[servizio]/page';
@@ -257,7 +257,7 @@ describe('M-3 — la vetrina su MyCity scritta in «I tuoi canali»', () => {
     expect(s.voce.testo).toContain('vetrina');
     expect(s.voce.stato).not.toBe('si');
     expect(s.analisi).toContain(FRASI_DEL_TUO_SITO.vetrina);
-    expect(s.link).toContain(FRASE_INDIRIZZO_NOSTRO.vetrina);
+    expect(s.link).toContain(FRASE_INDIRIZZO_NOSTRO['vetrina-sua']);
     expect(s.pulsanti).toContain('Genera il mio sito');
   }, 60_000);
 });
@@ -272,5 +272,62 @@ describe('B m-2 — qualunque /sito/ sul nostro dominio è nostro', () => {
     expect(s.link).not.toContain('Rifacciamo il tuo sito');
     expect(s.voce.stato).not.toBe('si');
     expect(s.pulsanti).toContain('Genera il mio sito');
+  }, 60_000);
+});
+
+/**
+ * DECIMO COLLAUDO (11/12/2026) — le prove del collaudatore 9-B (difetti9.test.tsx: M-1, m-1) sullo stesso banco: le
+ * quattro schermate vere dello stesso negozio. Rosse su ebc424e, verdi dopo la cura.
+ */
+const VETRINA_ALTRA = 'https://www.mycity-marketplace.com/store/ffb27af9-1111-4000-8000-000000000001';
+const dove = (s: Awaited<ReturnType<typeof schermate>>, re: RegExp) =>
+  ([['pagina «Sito web»', s.pagina], [`12 voci [${s.voce.stato}]`, s.voce.testo], ['Analisi', s.analisi], ['link pubblico', s.link]] as const)
+    .filter(([, testo]) => re.test(testo))
+    .map(([nome, testo]) => `${nome}: «…${(testo.match(new RegExp(`.{0,70}${re.source}.{0,50}`)) ?? [''])[0]}…»`);
+
+describe('decimo collaudo (B M-1) — un indirizzo del marketplace che NON è la sua vetrina: nessuna schermata dice «è la tua vetrina»', () => {
+  it.each([
+    ['gratis, la vetrina di UN ALTRO negozio', { website: VETRINA_ALTRA }, BASE, 'è la vetrina di un altro negozio su MyCity, non la tua'],
+    ['abbonato, la vetrina di UN ALTRO negozio', { website: VETRINA_ALTRA, abbonato: true }, abbonato(BASE), 'è la vetrina di un altro negozio su MyCity, non la tua'],
+    ['gratis, la pagina principale del marketplace', { website: 'https://www.mycity-marketplace.com/' }, BASE, 'è una pagina di MyCity, non un sito tuo'],
+    ['abbonato, la pagina principale scritta senza https', { website: 'mycity-marketplace.com', abbonato: true }, abbonato(BASE), 'è una pagina di MyCity, non un sito tuo'],
+    ['gratis, la pagina «Sito web» del suo pannello', { website: 'https://www.mycity-marketplace.com/seller/servizi/sito_web' }, BASE, 'è una pagina di MyCity, non un sito tuo'],
+  ] as const)('%s', async (_c, n, sito, vero) => {
+    const s = await schermate(n, sito);
+    const falsi = dove(s, /è la tua vetrina/);
+    expect(falsi, `${n.website}\n${falsi.join('\n')}`).toEqual([]);
+    // E la frase vera c'è: nel preventivo (pagina e link) e nell'Analisi.
+    expect(dove(s, new RegExp(vero)).length, `«${vero}» in: ${dove(s, new RegExp(vero)).join(' | ')}`).toBeGreaterThanOrEqual(3);
+    expect(s.analizza, 'nemmeno Google la misura').toBe(false);
+  }, 60_000);
+
+  it('controprova (9-B): la SUA vetrina scritta come sito è riconosciuta come la sua in almeno tre schermate', async () => {
+    const s = await schermate({ website: VETRINA }, BASE);
+    expect(dove(s, /è la tua vetrina/).length).toBeGreaterThanOrEqual(3);
+  }, 60_000);
+
+  it('controprova: abbonato con la sua vetrina, anche le 12 voci dicono «la tua vetrina»', async () => {
+    const s = await schermate({ website: VETRINA, abbonato: true }, abbonato(BASE));
+    expect(s.voce.testo).toContain('è la tua vetrina su MyCity');
+    expect(dove(s, /è la tua vetrina/).length).toBe(4);
+  }, 60_000);
+});
+
+describe('decimo collaudo (B m-1) — l’abbonato non ha un tetto del mese: il riquadro non gli dice «non conta nel tuo mese»', () => {
+  const online = (motivo: string, statoCorsa: StatoPerIlNegozio['stato']) =>
+    ({ ...ONLINE, stato: statoCorsa, motivo, conto: { ...ONLINE.conto!, usati: 3, provatiOggi: 2 } }) as StatoPerIlNegozio;
+  it.each([
+    // Le frasi per intero (NON_CONTATO_ABBONATO in lib/agenzia/sito-dal-pulsante-pagina.ts).
+    ['restituita (conta fra le 3 di oggi)', MOTIVI.fuoriTempo, 'errore', 'Con l’abbonamento non hai un tetto al mese: questa volta conta solo fra le 3 di oggi.'],
+    ['n8n spento (non conta da nessuna parte)', MOTIVI.nonPartito, 'da_collegare', 'Questa volta non conta, nemmeno fra le 3 volte di oggi.'],
+  ] as const)('abbonato, sito online, %s', async (_c, motivo, statoCorsa, fine) => {
+    const s = await schermate({ sitoDelPulsante: true, abbonato: true }, abbonato(online(motivo, statoCorsa)));
+    const riquadro = s.pagina.split('Questo ce l\'hai già')[0];
+    expect(/nel tuo mese/.test(riquadro), riquadro).toBe(false);
+    expect(riquadro).toContain(fine);
+  }, 60_000);
+  it('controprova: al negozio gratis il motivo dice ancora che non conta nel suo mese', async () => {
+    const s = await schermate({ sitoDelPulsante: true }, online(MOTIVI.fuoriTempo, 'errore'));
+    expect(s.pagina).toContain(NON_CONTATO);
   }, 60_000);
 });

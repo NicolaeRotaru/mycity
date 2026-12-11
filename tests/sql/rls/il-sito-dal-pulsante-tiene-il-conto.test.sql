@@ -144,6 +144,11 @@ BEGIN
   INSERT INTO esiti VALUES ('② abbonato: la 34ª del mese, 4ª del giorno, è rifiutata col tetto del negozio', v = 'tetto_negozio_giorno', v);
   r := public.sito_dal_pulsante_conto_al(b, true, pg_temp.novembre(17));
   INSERT INTO esiti VALUES ('② abbonato: il conto dice 33 nel mese e nessun tetto del mese (null)', (r->>'usati')::int = 33 AND r->'tetto' = 'null'::jsonb, r::text);
+  -- Decimo collaudo (A D3): anche la presa di un abbonato risponde «nessun tetto del mese» (null), non 0. La pagina legge
+  -- questo numero subito dopo la pressione: con 0 il riquadro direbbe all'abbonato che i siti del mese sono finiti.
+  r := public.sito_dal_pulsante_prendi(b, true, gen_random_uuid(), 'Negozio 999zt', 'premium', pg_temp.novembre(18));
+  INSERT INTO esiti VALUES ('② abbonato: la presa risponde nessun tetto del mese (null)', r->>'esito' = 'presa' AND r->'tetto' = 'null'::jsonb, r::text);
+  PERFORM pg_temp.chiudi(b);
 
   -- ② Abbonato oltre 100 nel mese: 120 richieste partite il 5 ottobre 2026 (scritte qui, nella transazione
   -- della prova), poi tre pressioni il 20 ottobre passano e la quarta no. Date passate: nessun giorno di CI ci cade.

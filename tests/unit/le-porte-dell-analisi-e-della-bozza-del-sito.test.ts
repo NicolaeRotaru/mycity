@@ -199,7 +199,8 @@ describe('/api/seller/analisi-sito', () => {
   // Nono collaudo (M-3): la vetrina su MyCity scritta come sito non si misura, e la frase dice che è la vetrina, non
   // «un sito fatto da MyCity» (che sarebbe falso: la vetrina non è un sito).
   it('nono collaudo (M-3): la vetrina scritta come sito non si misura, e la frase dice che è la vetrina', async () => {
-    db.singola.profiles = { role: 'seller', store_customization: { socials: { website: 'https://www.mycity-marketplace.com/store/0de1905e-7000-4000-8000-0000000000aa' } } };
+    // Decimo collaudo (B M-1): la SUA vetrina, col codice del negozio che chiede.
+    db.singola.profiles = { role: 'seller', store_customization: { socials: { website: `https://www.mycity-marketplace.com/store/${db.utente.id}` } } };
     const f = vi.fn();
     vi.stubGlobal('fetch', f);
     const r = await analizza();
@@ -207,6 +208,25 @@ describe('/api/seller/analisi-sito', () => {
     const corpo = JSON.stringify(await r.json());
     expect(corpo).toContain('è la tua vetrina su MyCity, che non è un sito');
     expect(corpo).not.toContain('è un sito fatto da MyCity');
+    expect(f, 'Google non si chiama').not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  // Decimo collaudo (B M-1): «la tua vetrina» solo per la sua. La vetrina di un altro negozio e le altre pagine del
+  // marketplace hanno la loro frase, e nemmeno quelle si misurano.
+  it.each([
+    ['la vetrina di un altro negozio', 'https://www.mycity-marketplace.com/store/0de1905e-7000-4000-8000-0000000000aa', 'è la vetrina di un altro negozio su MyCity, non la tua'],
+    ['la pagina principale del marketplace', 'https://www.mycity-marketplace.com/', 'è una pagina di MyCity, non un sito tuo'],
+    ['la pagina «Sito web» del pannello', 'https://www.mycity-marketplace.com/seller/servizi/sito_web', 'è una pagina di MyCity, non un sito tuo'],
+  ])('decimo collaudo (B M-1): %s non si misura, e la frase non dice «la tua vetrina»', async (_c, website, frase) => {
+    db.singola.profiles = { role: 'seller', store_customization: { socials: { website } } };
+    const f = vi.fn();
+    vi.stubGlobal('fetch', f);
+    const r = await analizza();
+    expect(r.status).toBe(400);
+    const corpo = JSON.stringify(await r.json());
+    expect(corpo).toContain(frase);
+    expect(corpo).not.toContain('è la tua vetrina');
     expect(f, 'Google non si chiama').not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });

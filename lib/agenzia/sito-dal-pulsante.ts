@@ -97,6 +97,7 @@ export type EsitoGenera =
 export const MESSAGGI = {
   spento: FRASI.spento,
   guasto: FRASI.guasto,
+  abbonamentoNonLetto: FRASI.abbonamentoNonLetto,
   tettoGiorno: OGGI_FINITO,
   tettoNegozio: fraseTettoNegozio,
   tettoMese: fraseTettoMese,
@@ -112,16 +113,27 @@ export const MESSAGGI = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const comeId = (v: string) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 
-/** Abbonato vuol dire: SDG (Premium incluso), o un abbonamento dei servizi attivo o col pagamento in ritardo. */
-export async function negozioAbbonato(admin: SupabaseClient, sellerId: string): Promise<boolean> {
+/** Gli stati di un abbonamento dei servizi che fanno «abbonato»: attivo, o col pagamento in ritardo. */
+const STATI_DA_ABBONATO = ['active', 'past_due'];
+
+/**
+ * Abbonato vuol dire: SDG (Premium incluso), o un abbonamento dei servizi attivo o col pagamento in ritardo.
+ *
+ * Decimo collaudo (B M-2): `null` se la lettura cade. Non vuol dire né gratis né abbonato: chi la usa non sceglie il
+ * tetto e non fa partire niente. Prima valeva «gratis», e un abbonato al dodicesimo sito del mese si sentiva dire «il
+ * massimo della versione gratis è 10», col pulsante fermo.
+ * Decimo collaudo (A D2): si chiedono solo le righe attive o in ritardo. Prima erano 20 righe qualsiasi, senza ordine:
+ * con più di 20 abbonamenti chiusi quello attivo poteva restare fuori.
+ */
+export async function negozioAbbonato(admin: SupabaseClient, sellerId: string): Promise<boolean | null> {
   if (abbonamentoIncluso(sellerId)) return true;
-  // `*`: regge anche prima della migrazione 999. Se la lettura cade, vale la versione gratis (il tetto più basso).
-  const r = await admin.from('abbonamenti_servizi').select('*').eq('seller_id', sellerId).limit(20);
+  // `*`: regge anche prima della migrazione 999.
+  const r = await admin.from('abbonamenti_servizi').select('*').eq('seller_id', sellerId).in('stato', STATI_DA_ABBONATO).limit(1);
   if (r.error) {
-    logger.warn('[sito-dal-pulsante] abbonamento non letto: vale la versione gratis', { sellerId, message: r.error.message });
-    return false;
+    logger.warn('[sito-dal-pulsante] abbonamento non letto: nessun tetto scelto, nessuna corsa', { sellerId, message: r.error.message });
+    return null;
   }
-  return ((r.data ?? []) as Array<{ stato?: unknown }>).some((x) => x.stato === 'active' || x.stato === 'past_due');
+  return ((r.data ?? []) as unknown[]).length > 0;
 }
 
 /** Il negozio ha già il sito dal suo ordine di SDG (o dal lavoro consegnato a mano)? */
@@ -163,7 +175,10 @@ async function puoPremere(admin: SupabaseClient, sellerId: string): Promise<Perm
   // `taglia`, non `slice`: un'emoji tagliata a metà nel nome farebbe rifiutare la richiesta dal database (quinto collaudo).
   const nome = taglia((prof.store_name ?? '').replace(/\s+/g, ' ').trim(), 120).trim();
   if (!nome) return { esito: 'escluso', messaggio: MESSAGGI.senzaNome };
-  return { esito: 'ok', nome, abbonato: await negozioAbbonato(admin, sellerId) };
+  const abbonato = await negozioAbbonato(admin, sellerId);
+  // Decimo collaudo (B M-2): senza l'abbonamento letto non si sceglie la versione, e la corsa non parte.
+  if (abbonato === null) return { esito: 'guasto', messaggio: MESSAGGI.abbonamentoNonLetto };
+  return { esito: 'ok', nome, abbonato };
 }
 
 /**
@@ -380,6 +395,9 @@ export async function statoPerIlNegozio(sellerIdGrezzo: string, adesso = Date.no
     const permesso = await puoPremere(admin, sellerId);
     if (permesso.esito === 'guasto') return null;
     const abbonato = permesso.esito === 'ok' ? permesso.abbonato : await negozioAbbonato(admin, sellerId);
+    // Decimo collaudo (B M-2): senza l'abbonamento letto il conto del mese non si sa. Il riquadro dice «non riesco a
+    // leggere», mai il tetto della versione sbagliata.
+    if (abbonato === null) return null;
     const c = await admin.rpc('conto_sito_dal_pulsante', { p_seller: sellerId, p_abbonato: abbonato });
     if (c.error && tabellaNonAncoraCreata(c.error)) return SPENTO;
     const stato = statoDallaRiga(sellerId, letta.riga, abbonato, c.error ? null : contoDalDatabase(c.data));

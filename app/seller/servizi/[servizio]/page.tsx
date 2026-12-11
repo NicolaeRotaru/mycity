@@ -174,7 +174,7 @@ export default function PaginaDelServizio() {
 
       {/* Cosa ricevi, già pronto: si vede anche prima di sceglierlo (Nicola, 23/11). L'analisi del
           business (24/11) è la sua analisi vera, coi canali da scrivere. */}
-      {p && id === 'analisi' && <AnalisiDelBusiness scheda={scheda} fascia={p.attivo?.fascia ?? null} haPagato={haPagato} letturaFallita={!schedaInLettura && schedaNonLetta} sitoDelPulsante={p.sitoDelPulsante === true} />}
+      {p && id === 'analisi' && <AnalisiDelBusiness scheda={scheda} fascia={p.attivo?.fascia ?? null} haPagato={haPagato} letturaFallita={!schedaInLettura && schedaNonLetta} sitoDelPulsante={p.sitoDelPulsante === true} indirizzoNostro={p.indirizzoNostro ?? null} />}
       {p && !giaAPosto && id !== 'analisi' && (
         <AnteprimaServizio id={id} nome={p.attivita} tipo={p.tipoAttivita} giorno={p.data} nascita={p.nascitaAttivita} scheda={scheda} bozzaAd={bozzaAd} riquadroDelSito={statoDelRiquadro} />
       )}

@@ -10,6 +10,7 @@ import {
   avvisoDelPulsante,
   fraseDelConto,
   fraseDelTentativo,
+  motivoDaMostrare,
   ogniQuantoRiprovare,
   percorsoPerRientrare,
   pulsanteFermo,
@@ -237,7 +238,8 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
 
         {!inCorso && s.motivo && (
           <div role="alert" className="rounded-xl border border-cream-300 bg-cream-50 p-f2 text-sm text-ink-900">
-            <p>{s.motivo}</p>
+            {/* Decimo collaudo (B m-1): all'abbonato non si parla del «tuo mese», che non ha un tetto. */}
+            <p>{motivoDaMostrare(s.motivo, s.abbonato)}</p>
             {s.online && <p className="mt-f1 text-ink-700">Il sito di prima resta online.</p>}
           </div>
         )}
@@ -252,7 +254,7 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
         )}
 
         {/* Con n8n giù o col tetto pieno, la risposta del pulsante e lo stato riletto dicono la stessa frase: una volta. */}
-        {avvisoDaMostrare && <p role="alert" className="text-sm font-semibold text-ink-900">{avvisoDaMostrare}</p>}
+        {avvisoDaMostrare && <p role="alert" className="text-sm font-semibold text-ink-900">{motivoDaMostrare(avvisoDaMostrare, s.abbonato)}</p>}
         {avvisoDaMostrare === FRASI.sessioneScaduta && (
           <div>
             <Button variant="secondary" size="sm" icon={LogIn} href={percorsoPerRientrare(percorso)}>

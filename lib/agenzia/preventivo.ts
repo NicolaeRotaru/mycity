@@ -36,6 +36,7 @@ import type { TipoAttivita } from './tipi-attivita';
 import { formatPriceFromCents } from '@/lib/format';
 import { COMMISSIONE_DEL_PERCENTO } from '@/app/seller/earnings/commissione';
 import type { OffertaSuMisura } from './offerta-su-misura';
+import type { IndirizzoNostroDelNegozio } from './indirizzi-nostri';
 
 /**
  * Nell'ordine del menu «Servizi» (Nicola, 24/11/2026: «foto e video, sito e social, gestione di social»).
@@ -274,8 +275,10 @@ export type DatiAttivita = {
   /**
    * Nono collaudo (G-1, M-3) — Un indirizzo nostro scritto nella casella «Sito web»: la vetrina, o un sito fatto da
    * noi che non è il suo sito del pulsante. Non conta come sito, e la riga del sito lo dice (lib/agenzia/indirizzi-nostri.ts).
+   * Decimo collaudo (B M-1): detto per questo negozio. «La tua vetrina» solo per la sua; la vetrina di un altro negozio e
+   * le altre pagine di MyCity hanno la loro frase.
    */
-  indirizzoNostroScritto?: 'sito' | 'vetrina' | null;
+  indirizzoNostroScritto?: IndirizzoNostroDelNegozio | null;
   /** 25/11/2026 sera — I profili social trovati in rete dall'analisi (nomi: «Instagram»…), anche se non sono nella vetrina. */
   profiliTrovati?: string[];
 };
@@ -315,10 +318,13 @@ const CANALI_DA_ANALIZZARE = [...PROFILI_SOCIAL, ['google_maps', 'la scheda Goog
  * Nono collaudo (G-1, M-3) — Cosa ha scritto nella casella «Sito web», quando è un indirizzo nostro e il sito del
  * pulsante non c'è. Senza l'indirizzo: il link del preventivo è aperto a chiunque abbia il codice.
  */
-export const FRASE_INDIRIZZO_NOSTRO = {
+export const FRASE_INDIRIZZO_NOSTRO: Record<IndirizzoNostroDelNegozio, string> = {
   sito: 'L’indirizzo che hai scritto in «I tuoi canali» è un sito fatto da MyCity, ma non risulta generato da te.',
-  vetrina: 'L’indirizzo che hai scritto in «I tuoi canali» è la tua vetrina su MyCity, che non conta come sito.',
-} as const;
+  'vetrina-sua': 'L’indirizzo che hai scritto in «I tuoi canali» è la tua vetrina su MyCity, che non conta come sito.',
+  // Decimo collaudo (B M-1): prima anche queste due erano «la tua vetrina».
+  'vetrina-altrui': 'L’indirizzo che hai scritto in «I tuoi canali» è la vetrina di un altro negozio su MyCity, non la tua: non conta come sito.',
+  pagina: 'L’indirizzo che hai scritto in «I tuoi canali» è una pagina di MyCity, non un sito tuo: non conta come sito.',
+};
 
 /** Quello che manca all'attività, nell'ordine del listino. */
 export function cosaManca(d: DatiAttivita): VoceMancante[] {
@@ -406,6 +412,12 @@ export type Preventivo = {
    * il no (lib/agenzia/sito-del-pulsante-conta.ts): lo leggono la pagina «Sito web», la dashboard e l'Analisi.
    */
   sitoDelPulsante?: boolean;
+  /**
+   * Decimo collaudo (B M-1): l'indirizzo nostro scritto nella casella «Sito web», detto per questo negozio (la sua
+   * vetrina, quella di un altro, una pagina di MyCity, un sito fatto da noi). Il server conosce l'id del negozio: lo
+   * leggono l'Analisi e le 12 voci, che da sole non saprebbero di chi è la vetrina.
+   */
+  indirizzoNostro?: IndirizzoNostroDelNegozio | null;
   /** Il canone di ogni fascia in centesimi al mese; `null` = su richiesta. */
   prezzi: Record<Abbonamento, number | null>;
   /** La fascia che consigliamo guardando la vetrina, e perché. */
@@ -653,6 +665,7 @@ export function costruisciPreventivo(opzioni: {
     righe,
     giaAPosto: SERVIZI_AGENZIA.filter((id) => !mancanti.some((v) => v.id === id)),
     sitoDelPulsante: dati.sitoDelPulsante === true,
+    indirizzoNostro: dati.indirizzoNostroScritto ?? null,
     prezzi: impostazioni.prezzi,
     consigliato: consigliato.id,
     perche_consigliato: consigliato.perche,

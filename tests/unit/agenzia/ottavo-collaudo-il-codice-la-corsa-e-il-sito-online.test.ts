@@ -109,7 +109,8 @@ describe('ottavo collaudo (A2): «sito online» ha una definizione sola', () => 
 
   it('una lettura caduta per un motivo che non è «tabella mancante» finisce nel log; la tabella mancante no', async () => {
     const finto = (error: unknown) => ({ from: () => ({ select: () => ({ eq: () => ({ not: () => ({ maybeSingle: async () => ({ data: null, error }) }) }) }) }) });
-    expect(await haIlSitoDelPulsante(finto({ code: 'PGRST100', message: 'failed to parse filter' }) as never, NEGOZIO)).toBe(false);
+    // Decimo collaudo (B m-3): la lettura caduta è «non lo so» (null), non «no»; il preventivo non risponde.
+    expect(await haIlSitoDelPulsante(finto({ code: 'PGRST100', message: 'failed to parse filter' }) as never, NEGOZIO)).toBeNull();
     expect(log.warn.length, 'un filtro rifiutato si vede nel log').toBe(1);
     expect(await haIlSitoDelPulsante(finto({ code: '42P01', message: 'relation "siti_dal_pulsante" does not exist' }) as never, NEGOZIO)).toBe(false);
     expect(log.warn.length, 'prima della 999zt la tabella manca: niente log a ogni preventivo').toBe(1);
@@ -220,7 +221,8 @@ describe('ottavo collaudo (A5): la risposta «già in corso» entra nella memori
 describe('ottavo collaudo (M-B): la misura di Google non parte su un sito fatto da noi', () => {
   it.each([
     'https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e',
-    'https://mycity-marketplace-git-anteprima.vercel.app/sito/forno-di-prova-0de1905e/menu',
+    // Decimo collaudo (A D1): un'anteprima vera ha il nome della squadra (mycity-git-<ramo>-nicolaerotarus-projects).
+    'https://mycity-git-anteprima-nicolaerotarus-projects.vercel.app/sito/forno-di-prova-0de1905e/menu',
     // Nono collaudo (M-3): la vetrina del negozio su MyCity non è un sito suo. (B m-2): nemmeno un /sito/ a metà.
     'https://www.mycity-marketplace.com/store/0de1905e-7000-4000-8000-0000000000bb',
     'https://www.mycity-marketplace.com/sito/',

@@ -48,7 +48,7 @@
  */
 
 import { indirizzoWebPubblico, linkGoogleMaps } from '@/lib/indirizzi-pubblici';
-import { eLaVetrinaSuMyCity as vetrinaSuMyCity, eUnIndirizzoDeiNostriSiti } from '@/lib/agenzia/indirizzi-nostri';
+import { eUnaPaginaDelMarketplace, eUnIndirizzoDeiNostriSiti, indirizzoNostroDaMostrare, type IndirizzoNostroDelNegozio } from '@/lib/agenzia/indirizzi-nostri';
 
 export const VOCI = [
   'sito',
@@ -102,6 +102,11 @@ export type SegnaliNegozio = {
    * dal server (lib/agenzia/sito-del-pulsante-conta.ts, nel preventivo). Vale come sito anche se non è scritto nei canali.
    */
   sitoDelPulsante?: boolean;
+  /**
+   * Decimo collaudo (B M-1): l'indirizzo nostro scritto in «I tuoi canali», detto dal server per questo negozio
+   * (`indirizzoNostro` del preventivo). Da qui non si sa di chi è una vetrina: «la tua vetrina» solo se lo dice il server.
+   */
+  indirizzoNostro?: IndirizzoNostroDelNegozio | null;
   /** Quello che il negozio dichiara e quello che fa su MyCity. `null` o assente: non lo sappiamo. */
   fondamenta?: Fondamenta | null;
   /** Sotto il riquadro c'è il modulo per scrivere incasso, linea e persone. */
@@ -176,13 +181,21 @@ const sulDominio = (host: string, d: string) => host === d || host.endsWith(`.${
 const host = (url: URL) => url.hostname.toLowerCase().replace(/\.$/, '');
 
 /**
- * È la vetrina del negozio su MyCity, e non un sito suo? Nono collaudo (M-3): la domanda è quella sola di
+ * È una pagina del marketplace, e non un sito suo? Nono collaudo (M-3): la domanda è quella sola di
  * lib/agenzia/indirizzi-nostri.ts, la stessa del preventivo, dell'offerta, dell'Analisi e della misura di Google.
- * Ogni pagina del marketplace fuori da `/sito` vale la vetrina; `mycity.it` non è un indirizzo nostro.
+ * Ogni pagina del marketplace fuori da `/sito` conta: una vetrina, sua o di altri, o un'altra pagina. Di chi è la
+ * vetrina lo dice il server (decimo collaudo, B M-1). `mycity.it` non è un indirizzo nostro.
  */
 export function eLaVetrinaSuMyCity(indirizzo: string): boolean {
-  return vetrinaSuMyCity(indirizzo);
+  return eUnaPaginaDelMarketplace(indirizzo);
 }
+
+/** Decimo collaudo (B M-1): la frase per l'abbonato che ha scritto una pagina di MyCity come sito, detta per lui. */
+export const FRASE_PAGINA_NOSTRA_ABBONATO: Record<'vetrina-sua' | 'vetrina-altrui' | 'pagina', string> = {
+  'vetrina-sua': 'L’indirizzo che hai scritto è la tua vetrina su MyCity, che non conta come sito. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.',
+  'vetrina-altrui': 'L’indirizzo che hai scritto è la vetrina di un altro negozio su MyCity, non la tua: non conta come sito. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.',
+  pagina: 'L’indirizzo che hai scritto è una pagina di MyCity, non un sito tuo: non conta come sito. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.',
+};
 
 /** I social: un loro indirizzo è un profilo, non un sito (e vale come social). */
 const DOMINI_SOCIAL = [
@@ -265,6 +278,9 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
   const sitoScritto = pieno(s.sitoWeb);
   const illeggibile = sitoScritto && !eUnIndirizzoWeb(s.sitoWeb as string);
   const vetrina = sitoScritto && !illeggibile && eLaVetrinaSuMyCity(s.sitoWeb as string);
+  // Decimo collaudo (B M-1): la sua vetrina, quella di un altro o un'altra pagina. «La sua» solo se lo dice il server.
+  const daMostrare = vetrina ? indirizzoNostroDaMostrare(s.sitoWeb, s.indirizzoNostro) : null;
+  const paginaNostra = daMostrare === 'vetrina-sua' || daMostrare === 'vetrina-altrui' ? daMostrare : 'pagina';
   // 10/12/2026 (ottavo collaudo, M-B) — L'indirizzo di un sito fatto da noi (/sito/…) scritto in «I tuoi canali» non è
   // il sito suo. Nono collaudo (G-1): non è nemmeno il sito del pulsante, che lo dice solo la riga nel database
   // (`s.sitoDelPulsante`, dal preventivo). Può essere il sito di un altro negozio.
@@ -340,7 +356,7 @@ export function dodiciVoci(s: SegnaliNegozio): DodiciVoci {
         ? { stato: abbonato ? 'a_meta' : 'con_abbonamento', spiegazione: `L’indirizzo che hai scritto come sito è una pagina dentro un altro servizio (un social, un marketplace, le mappe), che non conta come sito.${abbonato ? ' Scrivi in «I tuoi canali» l’indirizzo del tuo sito.' : ' Il sito arriva con l’abbonamento Base.'}` }
         : abbonato
           ? { stato: 'a_meta', spiegazione: vetrina
-              ? 'L’indirizzo che hai scritto è la tua vetrina su MyCity, che non conta come sito. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.'
+              ? FRASE_PAGINA_NOSTRA_ABBONATO[paginaNostra]
               : illeggibile
                 ? 'Quello che hai scritto come sito non è un indirizzo web, come www.ilmionegozio.it. Scrivi in «I tuoi canali» l’indirizzo del tuo sito.'
                 : 'Scrivi in «I tuoi canali» l’indirizzo del tuo sito, se ne hai uno fatto da altri: così conta.' }

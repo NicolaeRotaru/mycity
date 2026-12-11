@@ -25,14 +25,14 @@ describe('ottavo collaudo (M-B): riconoscere un sito fatto da MyCity', () => {
     'https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e?da=instagram',
     'https://www.mycity-marketplace.com./sito/forno-di-prova-0de1905e',
     'http://www.mycity-marketplace.com/sito/raquel-cafe-ffb27af9',
-    'https://mycity-marketplace-git-anteprima-mycity.vercel.app/sito/forno-di-prova-0de1905e',
+    'https://mycity-git-anteprima-nicolaerotarus-projects.vercel.app/sito/forno-di-prova-0de1905e',
     'https://www.mycity-marketplace.com/sito/0de1905e',
     '  https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e  ',
     'https://www.mycity-marketplace.com/sito/',
     'https://www.mycity-marketplace.com/sito/forno-di-prova',
     'https://www.mycity-marketplace.com/sito',
-    'https://mycity-git-main-nicola.vercel.app/sito/forno-di-prova-0de1905e',
-    'https://mycity.vercel.app/sito/caffe',
+    'https://mycity-git-main-nicolaerotarus-projects.vercel.app/sito/forno-di-prova-0de1905e',
+    'https://mycity-phi.vercel.app/sito/caffe',
   ])('%s è uno dei nostri siti', (indirizzo) => {
     expect(eUnIndirizzoDeiNostriSiti(indirizzo)).toBe(true);
     expect(sitoScrittoSuo(indirizzo)).toBe(false);
@@ -50,6 +50,9 @@ describe('ottavo collaudo (M-B): riconoscere un sito fatto da MyCity', () => {
     ['un progetto Vercel che finisce col nostro nome', 'https://forno-mycity.vercel.app/sito/forno-di-prova-0de1905e'],
     ['il nostro indirizzo dentro un altro', 'https://evil.it/?u=https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e'],
     ['un sito su Vercel che non sta sotto /sito/', 'https://forno-di-prova.vercel.app/'],
+    // Decimo collaudo (A D1): i nomi su vercel.app sono di tutto il mondo. `mycity.vercel.app` è di qualcun altro.
+    ['mycity.vercel.app, che non è del progetto', 'https://mycity.vercel.app/sito/caffe'],
+    ['un nome che comincia con mycity-, di altri', 'https://mycity-bakery.vercel.app/sito/chi-siamo'],
     ['un testo che non è un indirizzo', 'Non ho un sito'],
   ])('%s non è uno dei nostri siti', (_c, indirizzo) => {
     expect(eUnIndirizzoDeiNostriSiti(indirizzo)).toBe(false);
@@ -70,10 +73,16 @@ describe('ottavo collaudo (M-B): riconoscere un sito fatto da MyCity', () => {
 
   it.each([
     ['https://www.mycity-marketplace.com/store/0de1905e-1111-4222-8333-444455556666', 'vetrina'],
-    ['https://www.mycity-marketplace.com/', 'vetrina'],
-    ['https://www.mycity-marketplace.com/negozio/forno-di-prova-0de1905e', 'vetrina'],
+    // Decimo collaudo (B M-1): la pagina principale e le altre pagine del marketplace non sono una vetrina.
+    ['https://www.mycity-marketplace.com/', 'pagina'],
+    ['https://www.mycity-marketplace.com/negozio/forno-di-prova-0de1905e', 'pagina'],
+    ['https://www.mycity-marketplace.com/seller/servizi/sito_web', 'pagina'],
+    ['https://www.mycity-marketplace.com/store', 'pagina'],
     ['https://www.mycity-marketplace.com/sito/forno-di-prova-0de1905e', 'sito'],
-    ['https://mycity-abc123-nicola.vercel.app/store/x', 'vetrina'],
+    // Decimo collaudo (A D1): `/%73ito/` è `/sito/` per il browser.
+    ['https://www.mycity-marketplace.com/%73ito/forno-di-prova-0de1905e', 'sito'],
+    ['https://mycity-abc123-nicolaerotarus-projects.vercel.app/store/x', 'vetrina'],
+    ['https://mycity-abc123-nicola.vercel.app/store/x', null],
     ['https://www.fornodiprova.it/store/x', null],
   ])('%s → %s', (indirizzo, atteso) => {
     expect(cheIndirizzoNostro(indirizzo)).toBe(atteso);
@@ -83,11 +92,15 @@ describe('ottavo collaudo (M-B): riconoscere un sito fatto da MyCity', () => {
     ['mycity-marketplace.com', true],
     ['www.mycity-marketplace.com', true],
     ['WWW.MYCITY-MARKETPLACE.COM.', true],
-    ['mycity.vercel.app', true],
+    // Decimo collaudo (A D1): solo i nomi davvero del progetto. `mycity.vercel.app` e `mycity-palestra.vercel.app` sono
+    // nomi liberi nel mondo: un negozio che li scrive scrive il suo sito.
+    ['mycity.vercel.app', false],
     ['mycity-phi.vercel.app', true],
-    ['mycity-git-main-nicola.vercel.app', true],
+    ['mycity-git-main-nicola.vercel.app', false],
+    ['mycity-git-main-nicolaerotarus-projects.vercel.app', true],
     ['mycity-abc123-nicolaerotarus-projects.vercel.app', true],
-    ['mycity-palestra.vercel.app', true],
+    ['mycity-palestra.vercel.app', false],
+    ['mycity-pizzeria-piacenza.vercel.app', false],
     // Un'altra pubblicazione della nostra squadra su Vercel (il nome della squadra nell'indirizzo): è nostra anche
     // se non comincia con «mycity» (la stessa regola che vieta di darla a un cliente, sito-finito/dominio.ts).
     ['pannello-git-main-nicolaerotarus-projects.vercel.app', true],

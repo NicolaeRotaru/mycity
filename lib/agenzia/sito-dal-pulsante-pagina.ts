@@ -69,6 +69,24 @@ export const MOTIVI = {
   fuoriTempo: `Il sito nuovo non è arrivato in tempo. ${NON_CONTATO}`,
 } as const;
 
+/**
+ * Decimo collaudo (B m-1): l'abbonato non ha un tetto al mese, e «Questa volta non conta nel tuo mese» per lui non vuol
+ * dire niente. Il motivo scritto in `sito_errore` resta lo stesso per tutti; il riquadro lo chiude con la frase giusta
+ * per l'abbonato. Quando la corsa non è partita (`nonPartito`, `nostro`) non conta da nessuna parte. Quando è partita
+ * e il sito non è arrivato, la pressione resta fra le 3 di oggi.
+ */
+export const NON_CONTATO_ABBONATO = {
+  nonPartita: 'Questa volta non conta, nemmeno fra le 3 volte di oggi.',
+  restituita: 'Con l’abbonamento non hai un tetto al mese: questa volta conta solo fra le 3 di oggi.',
+} as const;
+
+/** Il motivo (o l'avviso del pulsante) come lo legge il negozio: per l'abbonato, senza il «tuo mese» che non ha. */
+export function motivoDaMostrare(testo: string | null, abbonato: boolean): string | null {
+  if (!testo || !abbonato || !testo.endsWith(NON_CONTATO)) return testo;
+  const nonPartita = testo === MOTIVI.nonPartito || testo === MOTIVI.nostro;
+  return `${testo.slice(0, -NON_CONTATO.length)}${nonPartita ? NON_CONTATO_ABBONATO.nonPartita : NON_CONTATO_ABBONATO.restituita}`;
+}
+
 /** Il motivo da mostrare per quello che sta in `sito_errore`: uno dei MOTIVI, o il più generico. */
 export function motivoPerIlNegozio(errore: string | null | undefined): string | null {
   const e = (errore ?? '').trim();
@@ -99,6 +117,11 @@ export const FRASI = {
    * dire niente, e il negozio non sapeva perché il pulsante non c'era più.
    */
   sessioneScaduta: 'La tua sessione è scaduta: rientra e riprova.',
+  /**
+   * Decimo collaudo (B M-2): l'abbonamento non si legge. Non decide né «gratis» né «abbonato», e la corsa non parte:
+   * con la versione sbagliata il database fermerebbe un abbonato al decimo sito del mese.
+   */
+  abbonamentoNonLetto: 'Non riesco a leggere il tuo abbonamento adesso: riprova fra poco.',
 } as const;
 
 /** Ogni quanto la pagina ricontrolla mentre l'AD scrive: fra i 20 e i 30 secondi chiesti, 21 è di Fibonacci. */
@@ -247,7 +270,9 @@ export const GIA_A_POSTO = {
   // Ottavo collaudo (B m-2): nel link pubblico il riquadro del pulsante non c'è. Si rifà dalla pagina del pannello.
   // Nono collaudo (B m-1): il link non sa se lì il pulsante è acceso, fermo per i tetti o in preparazione. Dice dove
   // sta il pulsante, non che adesso si può rifare.
-  dalPannello: 'Il pulsante per rifarlo è nella pagina «Sito web» del tuo pannello MyCity.',
+  // Decimo collaudo (B m-2): «il pulsante per rifarlo è lì» era falso per il negozio tornato in attesa, che in quella
+  // pagina il pulsante non ce l'ha. La frase non promette un pulsante: dice dove si legge se e quando si può rifare.
+  dalPannello: 'La pagina «Sito web» del tuo pannello MyCity dice se e quando si può rifare.',
 } as const;
 
 /** Settimo collaudo (B-m-b): la sessione scaduta porta a rientrare, e dopo l'accesso si torna alla stessa pagina. */

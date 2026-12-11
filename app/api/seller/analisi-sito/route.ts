@@ -4,7 +4,7 @@ import { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
 import { indirizzoWebPubblico } from '@/lib/indirizzi-pubblici';
 import { analizzaSitoConGoogle } from '@/lib/agenzia/sito-pagespeed';
-import { eLaVetrinaSuMyCity } from '@/lib/agenzia/indirizzi-nostri';
+import { cheIndirizzoNostroDelNegozio, type IndirizzoNostroDelNegozio } from '@/lib/agenzia/indirizzi-nostri';
 
 export const runtime = 'nodejs';
 // Google PageSpeed impiega anche 30–40 secondi a leggere un sito lento.
@@ -22,6 +22,14 @@ export const maxDuration = 60;
  * risultato già tenuto da parte, senza richiamare Google. La chiave di Google è facoltativa
  * (`PAGESPEED_API_KEY`, anch'essa gratuita): senza, Google concede meno richieste al giorno.
  */
+
+/** Decimo collaudo (B M-1): perché l'indirizzo scritto non si misura, detto per questo negozio. */
+const FRASE_SITO_NOSTRO: Record<IndirizzoNostroDelNegozio, string> = {
+  'vetrina-sua': 'L’indirizzo che hai scritto in «I tuoi canali» è la tua vetrina su MyCity, che non è un sito: qui misuriamo solo un sito tuo fatto da altri.',
+  'vetrina-altrui': 'L’indirizzo che hai scritto in «I tuoi canali» è la vetrina di un altro negozio su MyCity, non la tua: qui misuriamo solo un sito tuo fatto da altri.',
+  pagina: 'L’indirizzo che hai scritto in «I tuoi canali» è una pagina di MyCity, non un sito tuo: qui misuriamo solo un sito tuo fatto da altri.',
+  sito: 'L’indirizzo che hai scritto in «I tuoi canali» è un sito fatto da MyCity: qui misuriamo solo un sito tuo fatto da altri.',
+};
 
 export const POST = withSellerAnchePendingRateLimit({ name: 'seller-analisi-sito', max: 3, windowMs: 60_000 }, async ({ user }) => {
   const admin = getAdminSupabase();
@@ -51,10 +59,9 @@ export const POST = withSellerAnchePendingRateLimit({ name: 'seller-analisi-sito
       return ApiErrors.badGateway('Google non ha dato un risultato per il tuo sito. Riprova fra poco.');
     // 10/12/2026 (ottavo collaudo, M-B; nono, M-3) — L'indirizzo in «I tuoi canali» è nostro: non si misura. La frase
     // dice quale dei due è, la vetrina o un sito fatto da noi (lib/agenzia/indirizzi-nostri.ts).
+    // Decimo collaudo (B M-1): «la tua vetrina» solo per la sua; la vetrina di un altro e le altre pagine hanno la loro.
     case 'sito-nostro':
-      return ApiErrors.invalidRequest(eLaVetrinaSuMyCity(sito)
-        ? 'L’indirizzo che hai scritto in «I tuoi canali» è la tua vetrina su MyCity, che non è un sito: qui misuriamo solo un sito tuo fatto da altri.'
-        : 'L’indirizzo che hai scritto in «I tuoi canali» è un sito fatto da MyCity: qui misuriamo solo un sito tuo fatto da altri.');
+      return ApiErrors.invalidRequest(FRASE_SITO_NOSTRO[cheIndirizzoNostroDelNegozio(sito, user.id) ?? 'pagina']);
     default:
       return ApiErrors.unavailable('Non sono riuscito a preparare l’analisi. Riprova fra poco.');
   }

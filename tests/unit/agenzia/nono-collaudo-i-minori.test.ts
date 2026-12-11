@@ -60,7 +60,9 @@ describe('A-5 (C8A-6) — il codice della corsa nei testi pubblici', () => {
 
 describe('B m-1 — il link pubblico dice dove sta il pulsante, non quando si può premere', () => {
   it('la frase dice la pagina e il pannello', () => {
-    expect(GIA_A_POSTO.dalPannello).toBe('Il pulsante per rifarlo è nella pagina «Sito web» del tuo pannello MyCity.');
+    // Decimo collaudo (B m-2): non promette più un pulsante, che il negozio tornato in attesa in quella pagina non ha.
+    expect(GIA_A_POSTO.dalPannello).toBe('La pagina «Sito web» del tuo pannello MyCity dice se e quando si può rifare.');
+    expect(GIA_A_POSTO.dalPannello).not.toMatch(/pulsante/i);
   });
   it('non promette che lo rifai adesso', () => {
     expect(GIA_A_POSTO.dalPannello).not.toMatch(/lo rifai|puoi rifarlo|quando vuoi|adesso|subito/i);
@@ -86,8 +88,11 @@ describe('M-3 — l’offerta e la vetrina scritta come sito', () => {
   });
   it('il preventivo dice cosa è l’indirizzo scritto, vetrina o sito fatto da noi', () => {
     // Come lo chiama leggiPreventivo: i canali senza l'indirizzo nostro, e quale dei due era.
-    const riga = (n: 'sito' | 'vetrina' | null) => cosaManca({ storeLogo: null, storeMedia: [], prodotti: [], socials: { instagram: 'forno' }, indirizzoNostroScritto: n } as never).find((r) => r.id === 'sito_web');
-    expect(riga('vetrina')?.perche).toEqual(['La tua attività non ha ancora un sito web suo.', FRASE_INDIRIZZO_NOSTRO.vetrina]);
+    const riga = (n: 'sito' | 'vetrina-sua' | 'vetrina-altrui' | 'pagina' | null) => cosaManca({ storeLogo: null, storeMedia: [], prodotti: [], socials: { instagram: 'forno' }, indirizzoNostroScritto: n } as never).find((r) => r.id === 'sito_web');
+    expect(riga('vetrina-sua')?.perche).toEqual(['La tua attività non ha ancora un sito web suo.', FRASE_INDIRIZZO_NOSTRO['vetrina-sua']]);
+    // Decimo collaudo (B M-1): la vetrina di un altro e le altre pagine di MyCity hanno la loro frase.
+    expect(riga('vetrina-altrui')?.perche).toEqual(['La tua attività non ha ancora un sito web suo.', FRASE_INDIRIZZO_NOSTRO['vetrina-altrui']]);
+    expect(riga('pagina')?.perche).toEqual(['La tua attività non ha ancora un sito web suo.', FRASE_INDIRIZZO_NOSTRO.pagina]);
     expect(riga('sito')?.perche).toEqual(['La tua attività non ha ancora un sito web suo.', FRASE_INDIRIZZO_NOSTRO.sito]);
     expect(riga(null)?.perche).toEqual(['La tua attività non ha ancora un sito web suo.']);
   });

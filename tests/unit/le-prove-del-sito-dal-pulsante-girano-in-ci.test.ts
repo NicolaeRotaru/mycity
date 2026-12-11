@@ -47,7 +47,28 @@ function passoGiusto(passo: Passo | undefined, comando: string): string | null {
  * ha esattamente le chiavi che gli servono: niente needs, strategy, if, continue-on-error, defaults, container.
  */
 const CHIAVI_DEL_LAVORO = ['env', 'name', 'runs-on', 'services', 'steps', 'timeout-minutes'];
+/*
+ * Decimo collaudo (A D5), 11/12/2026: la guardia restava verde con altri tre modi, dentro il lavoro:
+ *  · `continue-on-error: true` sul passo di run.sh: i controlli SQL dei tetti rossi non fermano più la CI;
+ *  · un passo prima delle due prove che le svuota (`sed -i '2i exit 0' tests/sql/harness/999zt-*.sh …`);
+ *  · `CI: ''` nell'ambiente del lavoro: la prova dei due clic senza dblink dice «SALTATA» ed è verde.
+ * Adesso i passi fino alle due prove sono esattamente quelli scritti qui (nome libero, il resto parola per parola),
+ * l'ambiente del lavoro è quello scritto qui, il file non ha un ambiente suo, e il Postgres è quello della produzione.
+ * Un passo nuovo prima delle prove fa diventare rossa la guardia: se è voluto, si aggiunge a questo elenco.
+ * Gli elenchi stanno dentro la funzione: la sonda del collaudatore la estrae da sola, senza il resto del file.
+ */
 function lavoroCheGiraSempre(ci: Flusso): string[] {
+  const PASSI_FINO_ALLE_PROVE = [
+    { uses: 'actions/checkout@v4' },
+    { run: 'sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client' },
+    { run: 'bash tests/sql/harness/apply.sh mycity_ci' },
+    { run: 'bash tests/sql/harness/run.sh mycity_ci' },
+    { run: 'bash tests/sql/harness/onda3-r07-su-un-progetto-nuovo-il-catalogo-si-legge.sh r07_nuovo_ci' },
+    { run: 'bash tests/sql/harness/migrazione-su-database-pieno.sh mycity_pieno_ci' },
+    { run: 'bash tests/sql/harness/999zt-si-riapplica-sopra-la-prima-prova.sh mycity_999zt_ci' },
+    { run: 'bash tests/sql/harness/la-prova-dei-due-clic-non-si-salta-in-ci.sh postgres' },
+  ];
+  const AMBIENTE_DEL_LAVORO = { PGHOST: 'localhost', PGPORT: '5432', PGUSER: 'postgres', PGPASSWORD: 'postgres' };
   const motivi: string[] = [];
   const on = (ci.on ?? ci[true as unknown as string]) as Record<string, unknown> | undefined;
   for (const [evento, rami] of [['push', ['main', 'claude/**']], ['pull_request', ['main']]] as const) {
@@ -64,8 +85,28 @@ function lavoroCheGiraSempre(ci: Flusso): string[] {
   const chiavi = Object.keys(lavoro).sort();
   if (chiavi.join(',') !== CHIAVI_DEL_LAVORO.join(',')) motivi.push(`il lavoro rls-locale ha le chiavi ${chiavi.join(', ')}, non ${CHIAVI_DEL_LAVORO.join(', ')}`);
   if (ci.defaults !== undefined) motivi.push('una shell cambiata per tutto il file');
+  // Decimo collaudo (A D5): ogni passo fino alle due prove, parola per parola. Un passo in più, uno che fallisce senza
+  // fermare il lavoro (`continue-on-error`), uno con un `if` o una riga cambiata: rosso.
+  const passi = Array.isArray(lavoro.steps) ? lavoro.steps : [];
+  PASSI_FINO_ALLE_PROVE.forEach((atteso, i) => {
+    const passo = passi[i] as Record<string, unknown> | undefined;
+    const [chiave, valore] = Object.entries(atteso)[0];
+    const chiavi = passo ? Object.keys(passo).filter((k) => k !== 'name').sort() : [];
+    const scritto = passo && typeof passo[chiave] === 'string' ? (passo[chiave] as string).trim() : null;
+    if (chiavi.join(',') !== chiave || scritto !== valore) {
+      motivi.push(`il passo ${i + 1} del lavoro è ${passo ? JSON.stringify(passo) : 'assente'}, non «${valore}»`);
+    }
+  });
+  // L'ambiente: niente `CI` cambiato (la prova dei due clic si salterebbe), niente Postgres diverso.
+  if (JSON.stringify(lavoro.env) !== JSON.stringify(AMBIENTE_DEL_LAVORO)) motivi.push(`l’ambiente del lavoro è ${JSON.stringify(lavoro.env)}`);
+  if (ci.env !== undefined) motivi.push('un ambiente per tutto il file');
+  const postgres = (lavoro.services as { postgres?: { image?: unknown } } | undefined)?.postgres;
+  if (postgres?.image !== 'postgres:17') motivi.push(`il Postgres del lavoro è ${String(postgres?.image)}, non postgres:17`);
   return motivi;
 }
+
+/** Il passo del lavoro rls-locale la cui riga contiene `pezzo` (per le controprove). */
+const passo = (ci: Flusso, pezzo: string) => ci.jobs['rls-locale'].steps!.find((p) => typeof p.run === 'string' && p.run.includes(pezzo)) as Passo;
 
 describe('nono collaudo (A-6): niente fuori dal lavoro può impedire a rls-locale di girare', () => {
   const testo = readFileSync('.github/workflows/ci.yml', 'utf8');
@@ -87,6 +128,15 @@ describe('nono collaudo (A-6): niente fuori dal lavoro può impedire a rls-local
     ['continue-on-error sul lavoro', (ci: Flusso) => { ci.jobs['rls-locale']['continue-on-error'] = true; }],
     ['un container che cambia dove gira', (ci: Flusso) => { ci.jobs['rls-locale'].container = 'busybox'; }],
     ['una shell cambiata per tutto il file', (ci: Flusso) => { ci.defaults = { run: { shell: 'true {0}' } }; }],
+    // Decimo collaudo (A D5): i tre casi della sonda ci-guardia9.mjs, più i loro vicini.
+    ['continue-on-error sul passo di run.sh', (ci: Flusso) => { passo(ci, 'run.sh')['continue-on-error'] = true; }],
+    ['un if sul passo di run.sh', (ci: Flusso) => { passo(ci, 'run.sh').if = 'false'; }],
+    ['run.sh con «|| true»', (ci: Flusso) => { passo(ci, 'run.sh').run = 'bash tests/sql/harness/run.sh mycity_ci || true'; }],
+    ['un passo prima che svuota i due script con un glob', (ci: Flusso) => { ci.jobs['rls-locale'].steps!.splice(2, 0, { name: 'prepara', run: "sed -i '2i exit 0' tests/sql/harness/999zt-*.sh tests/sql/harness/la-prova-dei-due-*.sh" }); }],
+    ['un passo prima delle prove, alla fine dell’elenco', (ci: Flusso) => { ci.jobs['rls-locale'].steps!.splice(7, 0, { name: 'pulizia', run: 'true' }); }],
+    ['CI vuota per il lavoro', (ci: Flusso) => { (ci.jobs['rls-locale'].env as Record<string, string>).CI = ''; }],
+    ['CI vuota per tutto il file', (ci: Flusso) => { ci.env = { CI: '' }; }],
+    ['un Postgres senza dblink', (ci: Flusso) => { (ci.jobs['rls-locale'].services as { postgres: { image: string } }).postgres.image = 'postgres:17-senza-dblink'; }],
   ] as const)('controprova: %s si vede', (_c, cambia) => {
     const ci = leggi();
     cambia(ci);

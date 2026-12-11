@@ -57,6 +57,8 @@ export function useDodiciVoci(opzioni: { haVenduto?: boolean | null; moduloSotto
     sitoFattoDaNoi: lavoro.data?.ordine?.sito?.indirizzo ?? null,
     // Settimo collaudo: il sito del pulsante online, dal server (preventivo). Prima diceva «Il sito arriva con l'abbonamento».
     sitoDelPulsante: preventivo.data?.sitoDelPulsante === true,
+    // Decimo collaudo (B M-1): di chi è la vetrina scritta come sito lo sa il server, che conosce l'id del negozio.
+    indirizzoNostro: preventivo.data?.indirizzoNostro ?? null,
     fondamenta: lettura?.fondamenta ?? null,
     // «Scrivi qui sotto» solo se qui sotto il modulo c'è davvero.
     moduloNumeri: opzioni.moduloSotto && lettura?.numeriDisponibili === true,

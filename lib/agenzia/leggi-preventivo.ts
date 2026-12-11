@@ -19,7 +19,7 @@ import { conLAnalisi, schedaEPagellaAperte, schedaPerIlSito, statoCheApre } from
 import { primoMeseAncoraScontato } from '@/lib/agenzia/abbonamento-contanti';
 import { abbonamentoIncluso } from '@/lib/agenzia/abbonamento-di-sdg';
 import { haIlSitoDelPulsante } from '@/lib/agenzia/sito-del-pulsante-conta';
-import { cheIndirizzoNostro, eUnIndirizzoNostro, senzaIlNostroSito } from '@/lib/agenzia/indirizzi-nostri';
+import { cheIndirizzoNostroDelNegozio, eUnIndirizzoNostro, senzaIlNostroSito } from '@/lib/agenzia/indirizzi-nostri';
 
 /**
  * IL PREVENTIVO LETTO DAL DATABASE — una funzione sola per la dashboard (/api/seller/preventivo) e
@@ -96,6 +96,9 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
   // «Non ho letto i prodotti» non è «non hai prodotti»: senza questa riga un catalogo
   // di quaranta schede senza foto risulterebbe a posto.
   if (prodotti.error) throw new Error(`prodotti non letti: ${prodotti.error.message}`);
+  // Decimo collaudo (B m-3): lo stesso per il sito del pulsante. «Non so se ce l'hai» non è «non ce l'hai»: senza
+  // questa riga il preventivo diceva «non hai un sito» mentre la pagina «Sito web» diceva «ce l'hai già».
+  if (rigaDelPulsante === null) throw new Error('riga del sito del pulsante non letta');
   // Le impostazioni dell'agenzia sono facoltative. Riga vuota, o migrazione 703 non ancora
   // applicata (la colonna non c'è): valgono il nome e il listino scritti nel codice.
   // Qualunque altro errore di lettura: tutti i prezzi «su richiesta». Se Nicola ha tolto un
@@ -119,7 +122,8 @@ export async function leggiPreventivo(idAttivita: string, scelto?: Abbonamento, 
   // vetrina, un sito fatto da noi) non è il sito suo: niente «rifacciamo il tuo sito», niente voti di Google, niente «ci
   // hai scritto il sito, lo leggiamo». E non è nemmeno il sito del pulsante: quello lo dice solo la riga del negozio
   // nel database (decisione di Nicola del 10/12 alle 22:10, lib/agenzia/sito-del-pulsante-conta.ts).
-  const indirizzoNostroScritto = cheIndirizzoNostro((socials as { website?: unknown } | null)?.website);
+  // Decimo collaudo (B M-1): detto per questo negozio, «la tua vetrina» solo se è la sua.
+  const indirizzoNostroScritto = cheIndirizzoNostroDelNegozio((socials as { website?: unknown } | null)?.website, idAttivita);
   const sitoDelPulsante = rigaDelPulsante;
   // 25/11/2026 — Il sito che ha già, misurato da Google: se c'è, il preventivo parla del suo sito. Un
   // sito misurato è un sito che esiste, anche se nei canali della vetrina non è ancora scritto. Ottavo collaudo: la
