@@ -21,6 +21,8 @@ const mondo = vi.hoisted(() => ({
   recensioni: [] as Array<Record<string, unknown>>,
   // Vero = database prima della 999zo: la colonna nascosta_il non c'è e un filtro su di lei è un errore.
   senzaColonna: false,
+  // R01-009 — Vero = un errore passeggero (non «colonna assente») sulle domande col filtro nascosta_il.
+  erroreSulFiltro: false,
 }));
 const { nulla, domanda } = vi.hoisted(() => {
   const domanda = (tabella: string) => {
@@ -39,6 +41,8 @@ const { nulla, domanda } = vi.hoisted(() => {
       then: (ok: (x: unknown) => unknown, ko?: (e: unknown) => unknown) => {
         const esito = tabella !== 'reviews'
           ? { data: [], error: null }
+          : mondo.erroreSulFiltro && chiedeLaColonna
+            ? { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }
           : mondo.senzaColonna && chiedeLaColonna
             ? { data: null, error: { code: '42703', message: 'column reviews.nascosta_il does not exist' } }
             : { data: mondo.recensioni.filter((r) => filtri.every((f) => f(r))), error: null };
@@ -143,7 +147,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root?.unmount()); root = null; box?.remove(); box = null;
-  mondo.recensioni = []; mondo.senzaColonna = false;
+  mondo.recensioni = []; mondo.senzaColonna = false; mondo.erroreSulFiltro = false;
   vi.useRealTimers();
 });
 
@@ -184,5 +188,20 @@ describe('R18-003 · le recensioni nascoste non si vedono nella scheda, nemmeno 
     expect(s.titolo, 'senza la colonna la scheda ha perso le recensioni').toContain('4,0 (2)');
     expect(s.sezione).toContain('Buonissima, la ricompro');
     expect(s.sezione).toContain('Un po secca');
+  });
+
+  // R01-009 — Un errore passeggero sulla domanda col filtro NON è «la colonna non c'è»: rileggere senza
+  // filtro farebbe vedere (e contare) le nascoste all'amministratore. Con `if (error)` al posto di
+  // `colonnaNonTrovata` questa prova diventa rossa.
+  it('un errore passeggero sul filtro non fa rileggere senza filtro: le nascoste restano fuori', async () => {
+    mondo.erroreSulFiltro = true;
+    mondo.recensioni = [
+      recensione('r1', 5, 'Buonissima, la ricompro', { nascosta_il: null }),
+      recensione('r2', 1, 'Testo tolto dallo staff', { nascosta_il: '2026-12-03T20:00:00Z' }),
+    ];
+    const s = await apri();
+    expect(s.sezione, 'dopo un errore passeggero la scheda ha riletto senza filtro e mostra una nascosta').not.toContain('Testo tolto dallo staff');
+    expect(s.titolo, 'dopo un errore passeggero la scheda conta le nascoste nella media').not.toContain('3,0 (2)');
+    expect(s.titolo).not.toContain('(2)');
   });
 });

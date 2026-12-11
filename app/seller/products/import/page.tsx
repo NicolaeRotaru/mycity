@@ -82,17 +82,22 @@ function CaricamentoDaFile() {
   const [parsed, setParsed] = useState<ParsedRow[]>([]);
   const [importing, setImporting] = useState(false);
 
+  // Le due letture iniziali possono cadere: un errore non è «nessuna categoria» né «sessione ancora da leggere».
+  const [categorieIllegibili, setCategorieIllegibili] = useState(false);
+  const [sessioneIllegibile, setSessioneIllegibile] = useState(false);
+
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
       if (!data.user) { router.push('/sign-in?returnTo=/seller/products/import'); return; }
       setUserId(data.user.id);
-    });
-    supabase.from('categories').select('id, slug, parent_id').then(({ data }) => {
+    }, () => setSessioneIllegibile(true));
+    supabase.from('categories').select('id, slug, parent_id').then(({ data, error }) => {
+      if (error || !data) { setCategorieIllegibili(true); return; }
       const m = new Map<string, string>();
-      for (const c of data ?? []) m.set(c.slug, c.id);
+      for (const c of data) m.set(c.slug, c.id);
       setCategories(m);
-      setCategoryRows((data ?? []) as CategoriaDelFile[]);
-    });
+      setCategoryRows(data as CategoriaDelFile[]);
+    }, () => setCategorieIllegibili(true));
   }, [router]);
 
   const downloadTemplate = () => {
@@ -109,6 +114,8 @@ function CaricamentoDaFile() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) { toast.error('File troppo grande (max 2MB)'); return; }
+    // Senza l'elenco delle categorie ogni riga risulterebbe «categoria inesistente»: meglio fermarsi e dirlo.
+    if (categorieIllegibili) { toast.error('Non riesco a leggere le categorie, riprova'); return; }
     const text = await leggiFile(file);
     const letto = parseCsv(text);
     const headers = normalizzaIntestazioni(letto.headers);
@@ -211,6 +218,14 @@ function CaricamentoDaFile() {
     }
   };
 
+  if (sessioneIllegibile && !userId) {
+    return (
+      <div className="space-y-f2" role="alert">
+        <p className="text-sm text-ink-700">Non riesco a controllare il tuo accesso. Riprova tra poco, oppure accedi di nuovo.</p>
+        <Link href="/sign-in?returnTo=/seller/products/import" className="text-sm font-semibold text-primary-700 underline">Accedi</Link>
+      </div>
+    );
+  }
   if (!userId) return <LoadingState />;
 
   const validCount = parsed.filter((r) => r.errors.length === 0).length;
@@ -260,6 +275,9 @@ function CaricamentoDaFile() {
       {/* Step 2: Upload */}
       <section className="bg-white border border-cream-300 rounded-2xl p-6 shadow-warm">
         <h2 className="font-serif font-bold text-lg text-ink-900 mb-3">Step 2 · Carica il tuo CSV</h2>
+        {categorieIllegibili && (
+          <p role="alert" className="mb-f2 rounded-lg bg-secondary-50 px-f2 py-f1 text-sm text-secondary-700">Non riesco a leggere le categorie, riprova (ricarica la pagina). Finché non si leggono, il file non si può controllare.</p>
+        )}
         <label className="block rounded-xl focus-within:ring-2 focus-within:ring-primary-700 focus-within:ring-offset-2">
           {/* R18-002 — Era `hidden` (display:none): da tastiera il riquadro non esisteva. `sr-only` lo lascia raggiungibile con Tab. */}
           <input type="file" accept=".csv,text/csv" onChange={handleFile} className="sr-only" aria-label="Scegli il file CSV" />

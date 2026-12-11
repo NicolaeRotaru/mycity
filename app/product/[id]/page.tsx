@@ -100,6 +100,24 @@ async function senzaLeNascoste<T>(
 }
 
 /**
+ * 11/12/2026 — LA PROPRIA RECENSIONE, LETTA PRIMA DEL MODULO.
+ * Dice se chi guarda ha già una recensione su questo prodotto e se è nascosta (999zo). La regola di
+ * lettura toglie le nascoste a tutti tranne allo staff: per un cliente «nascosta» non si legge mai qui
+ * (la riga non torna), per un amministratore sì. Prima della 999zo la colonna non c'è: si legge senza.
+ */
+type MiaRecensione = 'nessuna' | 'visibile' | 'nascosta';
+async function leggiLaMiaRecensione(productId: string, userId: string): Promise<MiaRecensione> {
+  const chiedi = (colonne: string) =>
+    supabase.from('reviews').select(colonne).eq('product_id', productId).eq('user_id', userId).limit(1);
+  let { data, error } = await chiedi('id, nascosta_il');
+  if (error && colonnaNonTrovata(error, ['nascosta_il'])) ({ data, error } = await chiedi('id'));
+  if (error) throw error;
+  const riga = ((data ?? []) as unknown as Array<{ id: string; nascosta_il?: string | null }>)[0];
+  if (!riga) return 'nessuna';
+  return riga.nascosta_il ? 'nascosta' : 'visibile';
+}
+
+/**
  * 30/8/2026 (R068) — La forma della scheda e la domanda che la legge stanno in
  * `lib/queries/catalogo.ts`: da li' le usa anche il guscio della pagina, che
  * precarica il prodotto sul server e lo consegna dentro l'HTML.
@@ -326,9 +344,11 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
       // ma la regola di lettura della 999zo all'autore non la mostra più. Se il database dice «c'è già» e
       // la lettura riuscita non la trova, è nascosta. Se la lettura cade si resta alla frase di sempre.
       if (error?.code === '23505') {
-        const { data: mia, error: erroreMia } = await supabase.from('reviews')
-          .select('id').eq('product_id', id).eq('user_id', user.id).limit(1);
-        if (!erroreMia && (mia?.length ?? 0) === 0) {
+        // 11/12/2026 — All'amministratore la regola di lettura dà anche le nascoste: la riga torna, ma con
+        // nascosta_il pieno. Quindi «nascosta» vale se la riga non torna (cliente) o se torna nascosta (staff).
+        let stato: MiaRecensione | null = null;
+        try { stato = await leggiLaMiaRecensione(id, user.id); } catch { /* la lettura cade: frase di sempre */ }
+        if (stato === 'nessuna' || stato === 'nascosta') {
           throw Object.assign(new Error(RECENSIONE_NASCOSTA), { code: 'RECENSIONE_NASCOSTA' });
         }
       }
@@ -395,6 +415,14 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
       if (error) throw error;
       return (data?.length ?? 0) > 0;
     },
+  });
+
+  // 11/12/2026 — Chi ha già una recensione su questo prodotto lo sa all'apertura, non dopo l'invio:
+  // al posto del modulo c'è la frase. Se la lettura cade o non si sa ancora, il modulo resta come prima.
+  const { data: miaRecensione } = useQuery({
+    queryKey: [...queryKeys.reviews.detail(id), 'la-mia', profile?.id ?? ''],
+    enabled: !!profile?.id,
+    queryFn: () => leggiLaMiaRecensione(id, profile!.id),
   });
 
   /**
@@ -1109,7 +1137,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
                 </a>
               </>
             ) : (
-              <span className="text-sm text-ink-400">Sii il primo a recensire questo prodotto</span>
+              !eAbbonamentoSdg && <span className="text-sm text-ink-400">Sii il primo a recensire questo prodotto</span>
             )}
             <SocialProof productId={id} />
           </div>
@@ -1518,7 +1546,9 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
             </>
             )}
 
-            {!eUnServizio && (sellerProfile?.id ?? product.seller_id) && (
+            {/* 11/12/2026 — Il venditore di un abbonamento è l'utente fittizio di SDG: non entra mai, un messaggio
+                non lo leggerebbe nessuno. Niente pulsante. */}
+            {!eUnServizio && !eAbbonamentoSdg && (sellerProfile?.id ?? product.seller_id) && (
               <ContactSellerButton
                 sellerId={sellerProfile?.id ?? product.seller_id}
                 className="w-full"
@@ -1612,23 +1642,35 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
         )}
 
         {/* Form nuova recensione */}
-        <div className="bg-white border-2 border-primary-100 rounded-xl p-5">
+        <div className="bg-white border-2 border-primary-100 rounded-xl p-f3">
           {/* h3 senza classe di misura usciva a 20px in Fraunces per la regola di
               globals.css, cioe' piu' grande dei titoli di pari grado. Qui il grado e'
               giusto — sta dentro la sezione «Recensioni» — e la misura e' dichiarata. */}
-          <h3 className="font-serif text-lg font-bold text-ink-900 mb-1">Lascia la tua recensione</h3>
+          <h3 className="font-serif text-lg font-bold text-ink-900 mb-1">
+            {eAbbonamentoSdg ? 'Un abbonamento non si recensisce' : 'Lascia la tua recensione'}
+          </h3>
           {/* 5/11/2026 — Come verifichiamo le recensioni (art. 22 c.4-bis Codice del Consumo):
               è la regola che il database applica davvero. */}
-          <p className="mb-3 text-xs text-ink-500">
-            Pubblicano recensioni solo i clienti con un ordine consegnato di questo prodotto.
-            {INVITI_E_PUNTI_ACCESI && ' Chi aggiunge una foto riceve 20 punti fedeltà.'}
+          {/* 11/12/2026 — Un abbonamento ai servizi non diventa mai un ordine consegnato: nessuno potrebbe
+              recensirlo, quindi la pagina non lo promette (né il modulo, né «dopo averlo ricevuto»). */}
+          <p className="mb-f2 text-xs text-ink-500">
+            {eAbbonamentoSdg
+              ? 'Le recensioni sono dei prodotti consegnati: un abbonamento ai servizi non è un ordine, quindi qui non se ne lasciano.'
+              : <>
+                  Pubblicano recensioni solo i clienti con un ordine consegnato di questo prodotto.
+                  {INVITI_E_PUNTI_ACCESI && ' Chi aggiunge una foto riceve 20 punti fedeltà.'}
+                </>}
           </p>
-          {!isAuthenticated ? (
+          {eAbbonamentoSdg ? null : !isAuthenticated ? (
             <p className="text-sm text-ink-600">
               <Link href={`/sign-in?returnTo=/product/${id}`} className="text-primary-700 font-semibold hover:underline">
                 Accedi
               </Link>{' '}
               per recensire questo prodotto.
+            </p>
+          ) : miaRecensione === 'visibile' ? (
+            <p className="text-sm text-ink-600" data-testid="recensione-gia-lasciata">
+              Hai già recensito questo prodotto: la tua recensione è pubblicata.
             </p>
           ) : haRicevutoIlProdotto === false ? (
             <p className="text-sm text-ink-600">Puoi recensire questo prodotto dopo averlo ricevuto.</p>
@@ -1732,7 +1774,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
           <div className="bg-white border rounded-xl p-8 text-center">
             <Star size={40} strokeWidth={1.5} className="mx-auto text-ink-300 mb-2" aria-hidden />
             <p className="text-ink-600 font-medium">Nessuna recensione ancora</p>
-            <p className="text-sm text-ink-400">Sii il primo a condividere la tua esperienza</p>
+            {!eAbbonamentoSdg && <p className="text-sm text-ink-400">Sii il primo a condividere la tua esperienza</p>}
           </div>
         ) : elencoRecensioniRotto ? (
           <div className="bg-white border rounded-xl p-8 text-center">

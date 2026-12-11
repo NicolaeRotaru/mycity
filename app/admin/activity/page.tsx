@@ -85,6 +85,9 @@ function userLabel(u: EventRow['user']): string | null {
   return u.full_name || u.store_name || (u.role ? `${u.role}` : null);
 }
 
+// Quante righe legge il feed: è anche la soglia oltre cui la ricerca può aver perso eventi più vecchi.
+const LIMITE_FEED = 300;
+
 export default function AdminActivityPage() {
   const [tab, setTab] = useState<'feed' | 'visitors'>('feed');
   const [category, setCategory] = useState<string>('');
@@ -100,7 +103,7 @@ export default function AdminActivityPage() {
         .from('activity_events')
         .select(SELECT)
         .order('created_at', { ascending: false })
-        .limit(300);
+        .limit(LIMITE_FEED);
       if (category) q = q.eq('category', category);
       if (hideBots) q = q.eq('is_bot', false);
       const { data, error } = await q;
@@ -270,6 +273,10 @@ export default function AdminActivityPage() {
     );
   }, [rows, search]);
 
+  // La ricerca filtra solo le righe lette: se la lettura ha toccato il tetto, ce ne possono essere di più vecchie.
+  const ricercaTroncata = search.trim() !== '' && rows.length >= LIMITE_FEED;
+  const avvisoTetto = `La ricerca ha guardato solo gli ultimi ${LIMITE_FEED} eventi: un evento più vecchio non compare qui.`;
+
   return (
     <div className="space-y-6 overflow-x-hidden">
       <AdminPageTitle
@@ -406,15 +413,27 @@ export default function AdminActivityPage() {
             <p className="text-ink-600 font-medium">Non sono riuscito a leggere gli eventi</p>
           </div>
         ) : filteredRows.length === 0 ? (
-          <div className="bg-white border border-cream-300 rounded-2xl p-12 text-center">
+          <div className="bg-white border border-cream-300 rounded-2xl p-f5 text-center">
             <Clock size={36} className="mx-auto text-ink-300 mb-3" />
-            <p className="text-ink-600 font-medium">Nessun evento</p>
-            <p className="text-sm text-ink-400 mt-1">Gli eventi compariranno qui in tempo reale.</p>
+            {search.trim() ? (
+              <>
+                <p className="text-ink-600 font-medium">Nessun evento trovato</p>
+                {ricercaTroncata && <p className="text-sm text-ink-400 mt-1">{avvisoTetto}</p>}
+              </>
+            ) : (
+              <>
+                <p className="text-ink-600 font-medium">Nessun evento</p>
+                <p className="text-sm text-ink-400 mt-1">Gli eventi compariranno qui in tempo reale.</p>
+              </>
+            )}
           </div>
         ) : (
-          <div className="bg-white border border-cream-300 rounded-2xl divide-y divide-cream-200 overflow-hidden">
-            {filteredRows.map((r) => <FeedRow key={r.id} row={r} />)}
-          </div>
+          <>
+            {ricercaTroncata && <p className="text-sm text-ink-400 mb-2">{avvisoTetto}</p>}
+            <div className="bg-white border border-cream-300 rounded-2xl divide-y divide-cream-200 overflow-hidden">
+              {filteredRows.map((r) => <FeedRow key={r.id} row={r} />)}
+            </div>
+          </>
         )
       ) : (
         <div className="bg-white border border-cream-300 rounded-2xl overflow-hidden">

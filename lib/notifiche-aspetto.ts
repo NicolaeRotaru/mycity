@@ -40,6 +40,9 @@ export const formatDate = (iso: string) => {
   const diff = Date.now() - d.getTime();
   if (diff < 60_000) return 'adesso';
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} min fa`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} ore fa`;
+  if (diff < 86_400_000) {
+    const ore = Math.floor(diff / 3_600_000);
+    return ore === 1 ? '1 ora fa' : `${ore} ore fa`;
+  }
   return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
 };
