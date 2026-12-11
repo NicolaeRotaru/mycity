@@ -104,6 +104,30 @@ const NUMERO_DI_GOOGLE = /(google|maps|tripadvisor)[^.]*(\d[.,]\d|\d\s*stell|\bv
 // Una data come «31/5» non è un voto (collaudo finale): «/5» conta solo dopo un decimale («4,6/5»).
 const UN_VOTO = /\d\s*([.,]\s*\d)?\s*su\s*(5|cinque)\b|\d[.,]\d\s*\/\s*5\b/i;
 /**
+ * Un obiettivo del piano («Raccogliere 30 recensioni entro marzo», «Obiettivo del mese: 30 recensioni nuove») nomina un
+ * numero di recensioni da raggiungere, non uno letto su Google: il pezzo «verbo + numero + recensioni» si toglie prima
+ * del controllo. Il verbo è all'infinito, al futuro o è «obiettivo»: «Raccogliamo 87 recensioni su Google» e «Arriviamo
+ * a 120 recensioni su Google» dicono un fatto e restano scartate. Se Google sta prima del verbo, solo come titolo
+ * («Scheda Google: raccogliere…»): «Su Google leggiamo che puntiamo a 120 recensioni» resta scartata. Se nel resto c'è
+ * ancora un conteggio («… siamo a 120 su Maps», «… ne abbiamo 120», «oltre alle 120 già presenti») la frase si scarta.
+ */
+const VERBO_DI_OBIETTIVO = '(?:raccogliere|raccoglieremo|ottenere|otterremo|arrivare|arriveremo|puntare|punteremo|portare|porteremo|raggiungere|raggiungeremo|collezionare|ricevere|chiedere|chiederemo|(?:obiettivo|traguardo)(?:\\s+(?:del|della|di|per)\\s+[\\p{L}]+){0,2})';
+const OBIETTIVO_DI_RECENSIONI = new RegExp(`\\b${VERBO_DI_OBIETTIVO}\\b(?:\\s*:)?(?:\\s+(?:a|ad|alle|almeno|quota|circa|altre|ulteriori|le|ben|un|totale|di))*\\s*\\d+\\s*(?:nuove\\s+|altre\\s+)?recension\\w*`, 'giu');
+const GIA_PRESENTI = /\d+\s+(?:già|attuali|presenti|esistenti)\b|\boltre\s+(?:alle|le|ai|i)\s+\d+|\b(?:siamo\s+(?:già\s+)?a|ne\s+abbiamo|ne\s+ha|ne\s+ho|abbiamo\s+già|ha\s+già|già)\s+\d{2,}\b|\d+\s+su\s+(?:google|maps|tripadvisor)\b/i;
+const GOOGLE_PRIMA = /(?:google|maps|tripadvisor)/i;
+function numeroDiGoogleInUnaFrase(t: string): boolean {
+  let tolto = false;
+  const resto = t.replace(OBIETTIVO_DI_RECENSIONI, (pezzo: string, da: number) => {
+    const prima = t.slice(0, da);
+    const g = [...prima.matchAll(new RegExp(GOOGLE_PRIMA, 'gi'))].pop();
+    // Google prima del verbo va bene solo come titolo: «Scheda Google: raccogliere…».
+    if (g && !/^[\s:,;–-]*$/.test(prima.slice((g.index ?? 0) + g[0].length))) return pezzo;
+    tolto = true;
+    return ' ';
+  });
+  return NUMERO_DI_GOOGLE.test(resto) || (tolto && GIA_PRESENTI.test(resto));
+}
+/**
  * Un voto detto senza «Google» e senza un conto di recensioni («un 4 e mezzo», «quattro virgola sette», «il 95% delle
  * recensioni è positivo», «nove clienti su dieci ci consigliano», «voto 9», «9/10», «5 stelline», «★★★★★»,
  * «centinaia di recensioni»). Stretta apposta: una frase scartata fa cadere tutto il documento, quindi ogni forma ha la
@@ -168,7 +192,7 @@ export function fraseMostrabile(v: unknown, min = 10, max = 300): string | null 
   const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
   if (t.length < min || t.length > max) return null;
   if (!senzaPrezzo(t.replace(VOTO, 'voto'))) return null;
-  if (CONTATTO.test(t) || INDIRIZZO_WEB.test(t) || MENZIONE.test(t) || EMAIL_A_PAROLE.test(t) || NUMERO_DI_GOOGLE.test(t) || UN_VOTO.test(t) || unVotoSenzaGoogle(t) || PREZZO_SENZA_MONETA.test(t)) return null;
+  if (CONTATTO.test(t) || INDIRIZZO_WEB.test(t) || MENZIONE.test(t) || EMAIL_A_PAROLE.test(t) || numeroDiGoogleInUnaFrase(t) || UN_VOTO.test(t) || unVotoSenzaGoogle(t) || PREZZO_SENZA_MONETA.test(t)) return null;
   return t;
 }
 
