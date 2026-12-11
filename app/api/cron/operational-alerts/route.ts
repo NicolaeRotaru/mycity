@@ -213,6 +213,9 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .select('id, rider_id, picked_up_at, profiles!orders_rider_id_fkey(full_name)')
     .eq('delivery_status', 'OUT_FOR_DELIVERY')
     .lt('picked_up_at', fortyFiveMinAgo)
+    // I più recenti per primi: le consegne ferme da giorni hanno già suonato e non tengono i dieci posti
+    // al fattorino fermo da poco.
+    .order('picked_up_at', { ascending: false })
     .limit(10);
   if (err_stuckRiders) controlliSaltati.push('ordini senza fattorino');
 
@@ -372,6 +375,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .eq('delivery_status', 'READY')
     .is('rider_id', null)
     .lt('ready_at', twoHoursAgo)
+    // I più recenti per primi: i pronti dimenticati da giorni non tengono i venti posti a quello fermo da poco.
+    .order('ready_at', { ascending: false })
     .limit(20);
   if (err_prontiFermi) controlliSaltati.push('ordini pronti e fermi');
   for (const o of prontiFermi ?? []) {
