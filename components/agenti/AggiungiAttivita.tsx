@@ -70,12 +70,14 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
   const [mycity, setMycity] = useState<boolean | null>(null);
   /** L'abbonamento: `null` = nessuno (se vuole, lo sceglie il titolare dal link). */
   const [fascia, setFascia] = useState<IdFascia | null>(null);
+  /** R10-001 — «nessuno» vale solo se l'agente lo tocca: in partenza nessuna scelta è segnata. */
+  const [fasciaScelta, setFasciaScelta] = useState(false);
   const [servizi, setServizi] = useState<ServizioAgenzia[]>([]);
   const [nota, setNota] = useState('');
   const [sitoSuo, setSitoSuo] = useState(false);
   /** Senza abbonamento: entra solo su MyCity, gratis. */
   const gratis = fascia === null;
-  const pronto = mycity === true || (mycity === false && fascia !== null);
+  const pronto = fasciaScelta && (mycity === true || (mycity === false && fascia !== null));
   const scegli = (b: ServizioAgenzia) => setServizi((x) => (x.includes(b) ? x.filter((y) => y !== b) : [...x, b]));
   const [sbloccata, setSbloccata] = useState(false);
   const [giaOnline, setGiaOnline] = useState(false);
@@ -245,14 +247,14 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
         </fieldset>
         <fieldset className={c('fasce')} disabled={fase === 'invio'}>
           <legend>Che abbonamento ha scelto?</legend>
-          <label className={c(fascia === null ? 'fascia scelta' : 'fascia')}>
+          <label className={c(fasciaScelta && fascia === null ? 'fascia scelta' : 'fascia')}>
             {/* 3/12/2026 — Nicola: via la parola «Nessuno», che sul telefono andava a capo lettera per lettera. Resta la spiegazione. */}
-            <input type="radio" name={`fascia-${lavoro}`} value="nessuno" checked={fascia === null} onChange={() => setFascia(null)} />
+            <input type="radio" name={`fascia-${lavoro}`} value="nessuno" checked={fasciaScelta && fascia === null} onChange={() => { setFascia(null); setFasciaScelta(true); }} />
             <span className={c('nota')}>solo MyCity: dal link il titolare non lo aggiunge</span>
           </label>
           {ID_FASCE.map((id) => (
             <label key={id} className={c(fascia === id ? 'fascia scelta' : 'fascia')}>
-              <input type="radio" name={`fascia-${lavoro}`} value={id} checked={fascia === id} onChange={() => setFascia(id)} />
+              <input type="radio" name={`fascia-${lavoro}`} value={id} checked={fascia === id} onChange={() => { setFascia(id); setFasciaScelta(true); }} />
               <span><b>{FASCE[id].nome}</b>{id === consigliato ? <span className={c('nota')}> · consigliato</span> : null}</span>
               <span className={c('nota')}>{euro(FASCE[id].centesimi)} al mese</span>
             </label>
@@ -279,7 +281,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
             <span className={c('nota')}>La scheda l’ha trovato dal nome. Chiedilo al titolare: se è il loro, lo colleghiamo alla sua vetrina.</span>
           </label>
         )}
-        {!pronto && <p className={c('nota')}>{mycity === null ? 'Dimmi se lo mettiamo su MyCity' : 'Senza MyCity serve un abbonamento: sceglilo'} per andare avanti.</p>}
+        {!pronto && <p className={c('nota')}>{mycity === null ? 'Dimmi se lo mettiamo su MyCity' : !fasciaScelta ? 'Scegli l’abbonamento (o «solo MyCity»)' : 'Senza MyCity serve un abbonamento: sceglilo'} per andare avanti.</p>}
         <div className={c('azioni')}>
           <button type="button" className={c('bottone')} onClick={aggiungi} disabled={fase === 'invio' || !pronto}>{fase === 'invio' ? 'Aggiungo…' : 'Sì, aggiungi'}</button>
           <button type="button" className={c('bottone secondario')} onClick={() => setFase('pronto')} disabled={fase === 'invio'}>Non ancora</button>
