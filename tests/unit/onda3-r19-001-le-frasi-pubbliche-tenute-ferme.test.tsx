@@ -103,6 +103,7 @@ describe('R19-001 · «Vicino a te» scrive solo le frasi rilette', () => {
       '1 negozio non ha',
       'a Piacenza',
       'Abbiamo provato a leggere le botteghe della tua zona e non ci siamo riusciti. Non vuol dire che non ce ne siano: riprova fra un attimo.',
+      'Alcuni dati dei negozi non si sono letti: le valutazioni o i prodotti di qualche bottega possono mancare, anche se ci sono.',
       'Carico i negozi…',
       'Cerco…',
       'entro ${raggioScritto} km da dove sei adesso',

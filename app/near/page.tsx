@@ -30,7 +30,23 @@ type ProductLite = ProductPreview & { seller_id: string };
 /** Quanti negozi al massimo si portano a casa: un tetto scritto, invece di quello a sorpresa. */
 const TETTO_NEGOZI_VICINI = 200;
 
-const fetchNearData = async () => {
+/** Quanti negozi si leggono al massimo dentro il riquadro, prima di ordinarli per distanza (il tetto di PostgREST). */
+const TETTO_LETTURA_NEL_RIQUADRO = 1000;
+
+type Punto = { lat: number; lng: number };
+
+/**
+ * Il riquadro lat/lng attorno al punto, largo quanto il massimo del cursore del raggio (il confine della
+ * cassa). Un riquadro e non un cerchio: si filtra con gte/lte sulle colonne che ci sono già, senza una
+ * funzione nuova nel database; la distanza vera (haversine) la applica poi la pagina.
+ */
+function riquadroAttorno(p: Punto, km: number) {
+  const dLat = km / 110.574;
+  const dLng = km / (111.32 * Math.max(Math.cos((p.lat * Math.PI) / 180), 0.01));
+  return { latMin: p.lat - dLat, latMax: p.lat + dLat, lngMin: p.lng - dLng, lngMax: p.lng + dLng };
+}
+
+const fetchNearData = async (punto: Punto | null) => {
   // 22/8/2026 — le due bandierine Stripe arrivano sulla vista con la
   // migrazione 124: su un database che non l'ha ancora, PostgREST rifiuta la
   // select INTERA e la pagina «Vicino a te» resta senza un solo negozio.
@@ -46,13 +62,21 @@ const fetchNearData = async () => {
   // senza che niente lo dica. Duecento è una scelta dichiarata: la pagina «Vicino a te» ordina per
   // distanza e nessuno scorre oltre. (Su /stores lo stesso difetto resta aperto: quel file è di un
   // altro lotto.)
-  const conBandierine = () => supabase.from('seller_public_profiles').select(SELECT_NEAR).limit(TETTO_NEGOZI_VICINI);
+  // Con la posizione si leggono i negozi DENTRO il riquadro attorno a chi guarda, non duecento a caso:
+  // in una città con più di duecento negozi i vicini potevano restare fuori dall'elenco.
+  const riquadro = punto ? riquadroAttorno(punto, RAGGIO_CONSEGNA_KM) : null;
+  const tetto = riquadro ? TETTO_LETTURA_NEL_RIQUADRO : TETTO_NEGOZI_VICINI;
+  const nelRiquadro = <Q extends { gte: (c: string, v: number) => Q; lte: (c: string, v: number) => Q }>(q: Q): Q =>
+    riquadro
+      ? q.gte('store_lat', riquadro.latMin).lte('store_lat', riquadro.latMax).gte('store_lng', riquadro.lngMin).lte('store_lng', riquadro.lngMax)
+      : q;
+  const conBandierine = () => nelRiquadro(supabase.from('seller_public_profiles').select(SELECT_NEAR)).limit(tetto);
   const { data: storesRaw, error: erroreNegozi } = await conRipiegoSchema(
     'near/page:seller_public_profiles',
     conBandierine,
     () =>
       stessaFormaDi<Awaited<ReturnType<typeof conBandierine>>>(
-        supabase.from('seller_public_profiles').select(senzaColonne(SELECT_NEAR, COLONNE_124_VISTA)).limit(TETTO_NEGOZI_VICINI),
+        nelRiquadro(supabase.from('seller_public_profiles').select(senzaColonne(SELECT_NEAR, COLONNE_124_VISTA))).limit(tetto),
       ),
   );
   // L'errore veniva ingoiato: `conRipiegoSchema` non lancia — restituisce il risultato com'e' — e
@@ -61,9 +85,19 @@ const fetchNearData = async () => {
   // Cioe' il sito rispondeva a una domanda che nessuno aveva potuto porre.
   if (erroreNegozi) throw erroreNegozi;
 
-  const stores = (storesRaw ?? []) as Store[];
+  let stores = (storesRaw ?? []) as Store[];
+  if (punto) {
+    // Dentro il riquadro: i più vicini prima, poi il taglio. Chi non ha posizione sulla mappa non può
+    // essere «vicino» e resta fuori (la pagina lo dice già).
+    stores = stores
+      .filter((x) => x.store_lat != null && x.store_lng != null)
+      .map((x) => ({ x, d: haversineKm(punto.lat, punto.lng, Number(x.store_lat), Number(x.store_lng)) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, TETTO_NEGOZI_VICINI)
+      .map((r) => r.x);
+  }
   const storeIds = stores.map((s) => s.id);
-  if (storeIds.length === 0) return { stores: [], productsByStore: {}, reviewsByStore: {} };
+  if (storeIds.length === 0) return { stores: [], productsByStore: {}, reviewsByStore: {}, datiIncompleti: false };
 
   // #93 — L'elenco dei negozi viaggia nell'indirizzo della richiesta, 37
   // caratteri l'uno: oltre i due-trecento negozi la richiesta viene rifiutata e
@@ -98,6 +132,7 @@ const fetchNearData = async () => {
   }
 
   // Il ripiego: solo se la funzione non ha risposto.
+  let prodottiNonLetti = false;
   if (schede.length === 0) {
     const productsRes = await leggiInBlocchi<ProductLite>(storeIds, (blocco) =>
       supabase
@@ -108,6 +143,8 @@ const fetchNearData = async () => {
         .order('created_at', { ascending: false })
         .limit(400) as unknown as PromiseLike<{ data: ProductLite[] | null; error: { message?: string } | null }>,
     );
+    // Prima l'errore del ripiego spariva: i negozi comparivano senza vetrina e senza una parola.
+    prodottiNonLetti = Boolean(productsRes.error);
     for (const p of (productsRes.data ?? []) as ProductLite[]) {
       if (productsByStore[p.seller_id]?.length) continue;
       (productsByStore[p.seller_id] ??= []).push(p);
@@ -119,7 +156,10 @@ const fetchNearData = async () => {
     reviewsByStore[r.store_id] = { avg: Number(r.avg), count: Number(r.count) };
   }
 
-  return { stores, productsByStore, reviewsByStore };
+  // Una lettura caduta non è «nessuna recensione» né «nessun prodotto»: la pagina lo dice.
+  const datiIncompleti = Boolean(reviewsRes.error) || prodottiNonLetti;
+
+  return { stores, productsByStore, reviewsByStore, datiIncompleti };
 };
 
 export default function NearMePage() {
@@ -169,15 +209,24 @@ export default function NearMePage() {
     );
   }, []);
 
+  // Con la posizione la lettura riparte dal riquadro attorno a chi guarda. Il punto si arrotonda
+  // (circa 100 m) perché la chiave non cambi per un respiro del GPS; mentre la nuova lettura arriva
+  // resta in vista l'elenco di prima.
+  const punto = useMemo(
+    () => (pos ? { lat: Math.round(pos.lat * 1000) / 1000, lng: Math.round(pos.lng * 1000) / 1000 } : null),
+    [pos],
+  );
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: queryKeys.stores.vicini,
-    queryFn: fetchNearData,
+    queryKey: [...queryKeys.stores.vicini, punto?.lat ?? 'tutti', punto?.lng ?? 'tutti'],
+    queryFn: () => fetchNearData(punto),
+    placeholderData: (precedente) => precedente,
   });
 
   // Riferimento stabile (evita di ricalcolare i useMemo a ogni render quando data è undefined).
   const stores = useMemo<Store[]>(() => data?.stores ?? [], [data]);
   const productsByStore = data?.productsByStore ?? {};
   const reviewsByStore = data?.reviewsByStore ?? {};
+  const datiIncompleti = data?.datiIncompleti ?? false;
 
   // Calcola distanza (se abbiamo la posizione) e ordina per vicinanza.
   const ranked = useMemo(
@@ -272,6 +321,14 @@ export default function NearMePage() {
         {filtered.length} {filtered.length === 1 ? 'negozio' : 'negozi'}
         {pos ? ` entro ${raggioScritto} km da dove sei adesso` : ' a Piacenza'}
       </p>
+
+      {datiIncompleti && (
+        <p role="note" data-testid="vicino-dati-incompleti" className="mb-4 rounded-xl border border-accent-200 bg-accent-50 px-4 py-3 text-sm text-ink-700">
+          Alcuni dati dei negozi non si sono letti: le valutazioni o i prodotti di qualche bottega possono mancare, anche se ci sono.
+          {' '}
+          <button type="button" onClick={() => refetch()} className="font-semibold underline">Riprova</button>
+        </p>
+      )}
 
       {pos && (
         <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-ink-600">
