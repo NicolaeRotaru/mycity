@@ -63,7 +63,7 @@ const testoBozza = (min: number, max: number) => testoBase(min, max).refine(senz
  * Il filtro dei voti vale su ciò che ARRIVA, non sulla rilettura: una bozza già salvata con un voto (scritta prima
  * del filtro) si deve poter rileggere, o il negozio la perde in silenzio. `forma(testo)` dà lo schema dei testi.
  */
-const schemaBozza = (testo: typeof testoBozza) => {
+const schemaBozza = (testo: (min: number, max: number) => z.ZodType<string, z.ZodTypeDef, string>) => {
   const Sezione = z.object({
     testo: testo(20, 1200),
     stato: z.literal('da_confermare'),
