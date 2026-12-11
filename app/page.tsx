@@ -13,6 +13,7 @@ import { logger } from '@/lib/logger';
 import { normalizeHomeSite, homeEnabledSections } from '@/lib/home-site';
 import { EXPERIMENTS, expHeaderName, resolveVariant } from '@/lib/experiments';
 import type { Metadata } from 'next';
+import { datiStrutturatiDelSito } from '@/lib/seo/nome-del-sito';
 
 /**
  * Contenuti dell'hero per variante (A/B test `home_hero`).
@@ -200,6 +201,12 @@ export default async function Home() {
 
   return (
     <div className="bg-surface-50">
+      {/* Il nome del sito per Google: l'etichetta WebSite vive solo sulla home
+          (lib/seo/nome-del-sito.ts, la stessa casa del nome dell'OnlineStore). */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(datiStrutturatiDelSito()) }}
+      />
       <ExperimentExposure experiment="home_hero" variant={heroVariant} />
       <HydrationBoundary state={precarico}>
         <HomeSectionRenderer sections={sections} heroVariant={heroVariant} heroDefaults={heroDefaults} />
