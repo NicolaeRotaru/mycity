@@ -104,11 +104,14 @@ const SENZA_NOME_42703: Errore = { code: '42703', message: 'undefined column' };
 
 describe('un 42703 su un\'altra colonna non vuol dire che manchi la colonna della scelta su MyCity', () => {
   it('lettura: la colonna c\'è, è la lettura che è caduta', async () => {
-    for (const errore of [ALTRA_COLONNA_42703, ALTRA_COLONNA_42703_TRA_VIRGOLETTE]) {
+    for (const [caso, errore] of [
+      ['42703 con tabella e colonna', ALTRA_COLONNA_42703],
+      ['42703 con la colonna tra virgolette', ALTRA_COLONNA_42703_TRA_VIRGOLETTE],
+    ] as const) {
       const { admin, chiamate } = finto(errore);
-      expect(await leggiSceltaMyCity(admin, 'attivita-1'), errore.message).toEqual({ suMyCity: null, letta: false, colonna: true });
-      expect(chiamate, errore.message).toHaveLength(1);
-      expect(await colonnaSuMyCityPresente(finto(errore).admin), errore.message).toBe(true);
+      expect(await leggiSceltaMyCity(admin, 'attivita-1'), caso).toEqual({ suMyCity: null, letta: false, colonna: true });
+      expect(chiamate, caso).toHaveLength(1);
+      expect(await colonnaSuMyCityPresente(finto(errore).admin), caso).toBe(true);
     }
   });
 
