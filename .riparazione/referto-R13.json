@@ -1,0 +1,217 @@
+{
+  "sessione": "R13",
+  "aggiornato": "2026-12-11 17:12",
+  "finita": false,
+  "testa": "",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "",
+    "testa": "",
+    "nota": ""
+  },
+  "voci": [
+    {
+      "id": "R13-004",
+      "chiave": "deploy-sre|lo script del rilascio registra la migrazione per ultima: un intoppo la lascia fatta ma non segnata, e due lanci insieme la applicano due volte",
+      "esito": "riparato",
+      "commit": "5218e94fce6651c9e658f32d7b073e15e29a66d0",
+      "file_toccati": [
+        "scripts/applica-migrazioni-mancanti.sh",
+        "tests/unit/riparazione-r13-migrazioni-insieme.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r13-migrazioni-insieme.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r13-migrazioni-insieme.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 5218e94fce6651c9e658f32d7b073e15e29a66d0^ --file scripts/applica-migrazioni-mancanti.sh --prove tests/unit/riparazione-r13-migrazioni-insieme.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Per ogni file, nella stessa sessione psql, un lucchetto di sessione (pg_advisory_lock) tenuto fino a file registrato e il controllo «già registrata?» rifatto col lucchetto preso. Le transazioni del file si leggono senza guardare le maiuscole, saltando commenti, stringhe e corpi $$: senza COMMIT suo il file va con la registrazione in una transazione; con un solo COMMIT e dopo solo NOTIFY si registra dentro la transazione che quel COMMIT conferma; il resto (oggi 115 e 117) si registra a file finito. Secondo commit 176fc15: la prova non si salta più senza Postgres (guardia-ramo). Rimessa rilanciata dopo 176fc15: regge. Le 15 prove coprono anche i casi della nota di K04 (minuscolo, COMMIT WORK, END, CONCURRENTLY dopo il COMMIT, COMMIT dentro $$, due lanci insieme con lavoro dopo il COMMIT).",
+      "limite": "Per un file che dopo il suo COMMIT fa altro lavoro (oggi 115 e 117), se la rete cade proprio fra la fine del file e la registrazione il file resta fatto e non segnato: il giro dopo è rosso, mai verde.",
+      "verificato_da": ""
+    },
+    {
+      "id": "R13-001",
+      "chiave": "deploy-sre|il freno che limita gli aiutanti delle sessioni di riparazione si spegne in silenzio se la sessione non sta proprio accanto alla cartella dell'ad",
+      "esito": "riparato",
+      "commit": "c645a829f7d3b3a949548bd468b7f78976bb5422",
+      "commit_in_piu": [
+        "11146da9",
+        "c6ba0d1d"
+      ],
+      "file_toccati": [
+        ".claude/settings.json",
+        "tests/unit/riparazione-r13-freno-solo-nelle-riparazioni.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r13-freno-solo-nelle-riparazioni.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r13-freno-solo-nelle-riparazioni.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c645a829^ --file .claude/settings.json --prove tests/unit/riparazione-r13-freno-solo-nelle-riparazioni.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il comando dell'hook cerca ad-mycity in AD_MYCITY_DIR, poi CLAUDE_PROJECT_DIR/../ad-mycity, poi ../ad-mycity; se la trova passa la mano al freno vero (stdin intatto, uscita e messaggi suoi). Se non c'è, blocca (uscita 2, «Clona ad-mycity accanto al sito: …») solo se il primo messaggio utente della trascrizione ha la riga ruolo-freno; altrimenti passa come oggi. Permessi e altri hook invariati. La prova ha 9 casi, fra cui «senza ruolo-freno e senza ad-mycity passa» (il caso che fece cadere l'onda 1): 7 su 9 rossi sul sito di oggi. I due commit in più correggono solo i tipi della prova.",
+      "verificato_da": ""
+    },
+    {
+      "id": "R13-002",
+      "chiave": "deploy-sre|il lavoro del rilascio finisce rosso a ogni unione su main anche quando è spento apposta: un rosso fisso insegna a non guardarlo",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/il-rilascio-pubblica-solo-l-ultimo-commit-di-main.test.ts",
+          "modifica": "Con la correzione del yml questa prova (non di R13: prova_esistente_altrui per la regia) diventa rossa, quindi niente commit. Diff esatta, controllata con git apply --check sulla base:\ndiff --git a/tests/unit/il-rilascio-pubblica-solo-l-ultimo-commit-di-main.test.ts b/tests/unit/il-rilascio-pubblica-solo-l-ultimo-commit-di-main.test.ts\nindex 460c8536..9867873f 100644\n--- a/tests/unit/il-rilascio-pubblica-solo-l-ultimo-commit-di-main.test.ts\n+++ b/tests/unit/il-rilascio-pubblica-solo-l-ultimo-commit-di-main.test.ts\n@@ -483,15 +483,16 @@ describe('la corsa: un commit verde superato da uno unito dopo, con la CI ancora\n     const saltato = { outcome: 'skipped', conclusion: 'skipped', outputs: {} };\n     const steps: Record<string, unknown> = { chiavi: { outputs: chiavi.output } };\n     const controllo = esegui(CONTROLLO, ws, { github, secrets, steps }, riepilogo);\n-    // Rosso, come prima: il commit scaricato non e' l'ultimo di main.\n-    expect(controllo.uscita, controllo.log).not.toBe(0);\n+    // Spento apposta (interruttore) non e' un guasto: il passo esce 0, il verdetto decide.\n+    expect(controllo.uscita, controllo.log).toBe(0);\n     expect(controllo.output.fidato).toBe('true');\n     expect(controllo.log).toContain(`l'ultimo commit di main e' ${F}`);\n \n     // Il verdetto gira (fidato) e chiude il riepilogo, dalla cartella del deposito vero.\n     Object.assign(steps, { provenienza: { outputs: controllo.output }, migrazioni: saltato, rilascio: saltato, fumo: saltato, ritorno: saltato });\n     const verdetto = esegui(VERDETTO, process.cwd(), { github, secrets, steps }, riepilogo);\n-    expect(verdetto.uscita, verdetto.log).toBe(1);\n+    expect(verdetto.uscita, verdetto.log).toBe(0);\n+    expect(verdetto.log).toContain('SPENTO APPOSTA');\n \n     const testo = readFileSync(riepilogo, 'utf8');\n     expect(testo).toContain('Il cancello del rilascio e\\' SPENTO');\n"
+        },
+        {
+          "file": ".github/workflows/deploy-dopo-ci.yml",
+          "modifica": "Diff esatta insieme alla prova comune (tenuta da R13), controllata con git apply --check sulla base; con questa, la prova 2 qui sopra e la prova nuova sotto: 51 casi verdi, e le altre 6 prove che leggono il yml restano verdi (101 casi). Spento apposta con vercel.json main:true: il passo esce 0 con ::warning:: SPENTO APPOSTA; il rosso resta con main:false, vercel.json illeggibile, chiavi mancanti.\ndiff --git a/.github/workflows/deploy-dopo-ci.yml b/.github/workflows/deploy-dopo-ci.yml\nindex a150fcf4..e9a6507d 100644\n--- a/.github/workflows/deploy-dopo-ci.yml\n+++ b/.github/workflows/deploy-dopo-ci.yml\n@@ -476,6 +476,7 @@ jobs:\n         env:\n           COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}\n           PRONTO: ${{ steps.chiavi.outputs.pronto }}\n+          SPENTO: ${{ steps.chiavi.outputs.spento }}\n         run: |\n           set -euo pipefail\n \n@@ -524,6 +525,11 @@ jobs:\n             echo \"fidato=true\" >> \"$GITHUB_OUTPUT\"\n             if [ \"${PRONTO:-}\" != \"true\" ]; then\n               echo \"Il commit $SCARICATO e' gia' in main, ma l'ultimo commit di main e' $PUNTA. Il rilascio da qui e' spento (l'interruttore RILASCIO_DOPO_CI o le chiavi di Vercel): da qui non si pubblica niente.\"\n+              # Spento apposta (l'interruttore) non e' un guasto: il verdetto in fondo decide se avvisare\n+              # o gridare. Con le chiavi mancanti resta rosso, come prima.\n+              if [ \"${SPENTO:-}\" = \"interruttore\" ]; then\n+                exit 0\n+              fi\n               exit 1\n             fi\n             rifiuta \"Non ho rilasciato: su main c'e' gia' un commit piu' nuovo\" \\\n@@ -1023,8 +1029,19 @@ jobs:\n               if [ \"${AUTOMATICO:-}\" = \"true\" ]; then\n                 echo \"Intanto la produzione la pubblica Vercel da solo a ogni unione (\\\"main\\\": true in vercel.json): su quella strada non ci sono ne' le migrazioni, ne' la prova di fumo, ne' il ritorno indietro.\"\n               fi\n-              echo \"Una spunta verde avrebbe voluto dire «il sito risponde». Io non lo so: e' una cosa diversa, e chiamarla verde sarebbe una bugia.\"\n+              if [ \"${AUTOMATICO:-}\" = \"true\" ]; then\n+                echo \"Questo lavoro e' spento apposta, ed e' lo stato dichiarato di oggi: per questo non finisce rosso. Il suo verde vuol dire «spento come previsto», non «il sito risponde».\"\n+              else\n+                echo \"Una spunta verde avrebbe voluto dire «il sito risponde». Io non lo so: e' una cosa diversa, e chiamarla verde sarebbe una bugia.\"\n+              fi\n             } | tee -a \"$GITHUB_STEP_SUMMARY\"\n+            # Un rosso fisso a ogni unione insegna a non guardarlo: spento apposta (interruttore a 0 e\n+            # \"main\": true in vercel.json) e' lo stato dichiarato, quindi si avvisa e basta. Il rosso resta\n+            # con \"main\": false, con vercel.json illeggibile e col rilascio chiesto senza chiavi.\n+            if [ \"${AUTOMATICO:-}\" = \"true\" ]; then\n+              echo \"::warning::Rilascio dopo la CI SPENTO APPOSTA (RILASCIO_DOPO_CI non vale 1, \\\"main\\\": true in vercel.json): non ho provato niente, la produzione la pubblica Vercel da solo, senza migrazioni ne' prova di fumo.\"\n+              exit 0\n+            fi\n             echo \"::error::Questo lavoro non ha verificato che il sito risponda: leggi il riepilogo qui sopra prima di fidarti della produzione.\"\n             exit 1\n           fi\ndiff --git a/tests/unit/onda3-r01-002-rilascio-dietro-interruttore.test.ts b/tests/unit/onda3-r01-002-rilascio-dietro-interruttore.test.ts\nindex e03aaeca..d328859d 100644\n--- a/tests/unit/onda3-r01-002-rilascio-dietro-interruttore.test.ts\n+++ b/tests/unit/onda3-r01-002-rilascio-dietro-interruttore.test.ts\n@@ -176,9 +176,10 @@ describe('R01-002 · ③ la produzione non smette di uscire in silenzio', () =>\n     expect(r.riepilogo).toMatch(/Non ho provato niente/);\n   });\n \n-  it('\"main\": true (oggi) e interruttore spento: niente grido, ma dice che pubblica Vercel da solo, e resta rosso', () => {\n+  it('\"main\": true (oggi) e interruttore spento: niente grido, ma dice che pubblica Vercel da solo, e non finisce rosso ma avvisa', () => {\n     const r = eseguiPasso(VERDETTO, { github: eventoDopoLaCi(), steps: steps({ pronto: 'false', spento: 'interruttore', chiavi: 'no' }) }, { cwd: cartellaCon(true) });\n-    expect(r.uscita).not.toBe(0);\n+    expect(r.uscita).toBe(0);\n+    expect(r.log).toMatch(/::warning::Rilascio dopo la CI SPENTO APPOSTA/);\n     expect(r.riepilogo).not.toContain('La produzione non la pubblica nessuno');\n     expect(r.riepilogo).toMatch(/Non ho provato niente/);\n     expect(r.riepilogo).toMatch(/la produzione la pubblica Vercel da solo/);\n"
+        },
+        {
+          "file": "tests/unit/onda3-r01-002-rilascio-dietro-interruttore.test.ts",
+          "modifica": "Prova comune tenuta da R13: la sua diff è dentro quella del yml qui sopra (righe 179-181: «…e resta rosso» → «…e non finisce rosso ma avvisa»; not.toBe(0) → toBe(0) + toMatch(/::warning::Rilascio dopo la CI SPENTO APPOSTA/))."
+        },
+        {
+          "file": "tests/unit/riparazione-r13-rilascio-spento-apposta.test.ts",
+          "modifica": "Prova nuova, 6 casi, 3 rossi senza la correzione (contenuto intero qui sotto):\n/**\n * R13-002 — «Rilascio dopo CI verde» finiva ROSSO a ogni unione su main anche quando era spento\n * apposta (la variabile RILASCIO_DOPO_CI non vale 1, e vercel.json ha \"main\": true: pubblica Vercel\n * da solo, lo stato dichiarato di oggi). Un rosso fisso insegna a non guardarlo: il giorno di un\n * rilascio fallito davvero sarebbe stato uguale a quelli di tutti i giorni prima.\n *\n * Qui il lavoro si percorre come lo percorre GitHub: le condizioni `if:` si valutano dal file vero\n * (letto con js-yaml), e ogni passo con uno script che gira si ESEGUE in bash, in fila, su un\n * deposito git finto in una cartella temporanea (il checkout lo fa la prova). Il lavoro e' rosso se\n * un passo eseguito esce diverso da zero. Pretende:\n *   ① spento apposta con \"main\": true: il lavoro non e' rosso e lo dice con un avviso, anche quando\n *     main e' gia' andato avanti;\n *   ② i casi veri restano rossi: \"main\": false con nessuno che pubblica, vercel.json che non si legge,\n *     il rilascio chiesto senza le chiavi.\n */\nimport { describe, it, expect, afterAll } from 'vitest';\nimport { execFileSync } from 'node:child_process';\nimport { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';\nimport { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nimport { condizioneVera, eventoDopoLaCi, lavoroDiRilascio } from './_condizioni-github';\nimport { CHIAVI_DI_VERCEL, eseguiPasso, SENZA_CHIAVI } from './onda3-r01-attrezzi-rilascio';\n\nconst CHE_GIRANO = ['Verifica di avere le chiavi', \"Il commit scaricato e' l'ultimo di main\", 'Il verdetto — cosa ho provato davvero'];\n\nconst cartelle: string[] = [];\nafterAll(() => {\n  for (const c of cartelle) rmSync(c, { recursive: true, force: true });\n});\nconst nuova = (nome: string) => {\n  const c = mkdtempSync(join(tmpdir(), `r13-rilascio-${nome}-`));\n  cartelle.push(c);\n  return c;\n};\nconst git = (cwd: string, ...argomenti: string[]) =>\n  execFileSync('git', argomenti, {\n    cwd,\n    encoding: 'utf8',\n    env: { ...process.env, GIT_AUTHOR_NAME: 'prova', GIT_AUTHOR_EMAIL: 'prova@esempio.it', GIT_COMMITTER_NAME: 'prova', GIT_COMMITTER_EMAIL: 'prova@esempio.it' },\n  }).trim();\n\n/** main con due commit (il vecchio e la punta), ognuno con il vercel.json dato. Restituisce l'indirizzo. */\nfunction deposito(vercel: string) {\n  const radice = nuova('deposito');\n  const lavoro = join(radice, 'lavoro');\n  const nudo = join(radice, 'github.git');\n  mkdirSync(lavoro);\n  git(lavoro, 'init', '-q', '-b', 'main');\n  writeFileSync(join(lavoro, 'vercel.json'), vercel);\n  git(lavoro, 'add', '.');\n  git(lavoro, 'commit', '-q', '-m', 'uno');\n  const vecchio = git(lavoro, 'rev-parse', 'HEAD');\n  writeFileSync(join(lavoro, 'LEGGIMI'), 'due\\n');\n  git(lavoro, 'add', '.');\n  git(lavoro, 'commit', '-q', '-m', 'due');\n  const punta = git(lavoro, 'rev-parse', 'HEAD');\n  git(radice, 'init', '-q', '--bare', nudo);\n  git(nudo, 'config', 'uploadpack.allowAnySHA1InWant', 'true');\n  const url = `file://${nudo}`;\n  git(lavoro, 'push', '-q', url, 'main:refs/heads/main');\n  return { url, vecchio, punta };\n}\n\n/** Come actions/checkout con `ref: <impronta>`, piu' la cartella scripts del sito per il verdetto. */\nfunction scarica(url: string, impronta: string): string {\n  const ws = nuova('ws');\n  git(ws, 'init', '-q');\n  git(ws, 'remote', 'add', 'origin', url);\n  git(ws, 'fetch', '-q', '--no-tags', '--depth=1', 'origin', impronta);\n  git(ws, 'checkout', '-q', '--force', '--detach', impronta);\n  symlinkSync(join(process.cwd(), 'scripts'), join(ws, 'scripts'));\n  return ws;\n}\n\ntype Lavoro = { rosso: boolean; uscite: Record<string, number>; log: string; riepilogo: string };\n\n/** Percorre il lavoro: valuta ogni `if:`, esegue gli script che girano, e dice se finisce rosso. */\nfunction percorriIlLavoro(opzioni: { vercel: string; commit: 'punta' | 'vecchio'; vars: Record<string, string>; secrets: Record<string, string> }): Lavoro {\n  const d = deposito(opzioni.vercel);\n  const impronta = opzioni.commit === 'punta' ? d.punta : d.vecchio;\n  const ws = scarica(d.url, impronta);\n  const riepilogo = join(nuova('riepilogo'), 'riepilogo.md');\n  writeFileSync(riepilogo, '');\n  const github = eventoDopoLaCi({ headSha: impronta });\n\n  const steps: Record<string, unknown> = {};\n  const stato = { fallitoPrima: false };\n  const uscite: Record<string, number> = {};\n  let log = '';\n  for (const p of lavoroDiRilascio().steps ?? []) {\n    const nome = p.name ?? p.uses ?? '';\n    if (!condizioneVera(p.if, { github, steps }, stato)) {\n      if (p.id) steps[p.id] = { outputs: {}, outcome: 'skipped', conclusion: 'skipped' };\n      continue;\n    }\n    if (!p.run) {\n      // Checkout e simili: la cartella l'ha gia' preparata la prova.\n      if (p.id) steps[p.id] = { outputs: {}, outcome: 'success', conclusion: 'success' };\n      continue;\n    }\n    if (!CHE_GIRANO.includes(nome)) throw new Error(`Con il rilascio spento girerebbe anche «${nome}»: la prova non lo sa eseguire`);\n    const r = eseguiPasso(nome, { github, steps, vars: opzioni.vars, secrets: opzioni.secrets }, { cwd: ws, riepilogo });\n    uscite[nome] = r.uscita;\n    log += `\\n── ${nome} (uscita ${r.uscita})\\n${r.log}`;\n    const esito = r.uscita === 0 ? 'success' : 'failure';\n    if (p.id) steps[p.id] = { outputs: r.output, outcome: esito, conclusion: esito };\n    if (esito === 'failure') stato.fallitoPrima = true;\n  }\n  const rosso = Object.values(uscite).some((u) => u !== 0);\n  return { rosso, uscite, log, riepilogo: execFileSync('cat', [riepilogo], { encoding: 'utf8' }) };\n}\n\nconst AUTOMATICO = JSON.stringify({ git: { deploymentEnabled: { main: true } } });\nconst NESSUNO = JSON.stringify({ git: { deploymentEnabled: { main: false } } });\nconst SPENTO = {};\nconst ACCESO = { RILASCIO_DOPO_CI: '1' };\n\ndescribe('R13-002 · ① spento apposta: non rosso, con un avviso chiaro', { timeout: 60_000 }, () => {\n  it('interruttore spento, senza chiavi, \"main\": true: il lavoro non finisce rosso e avvisa', () => {\n    const l = percorriIlLavoro({ vercel: AUTOMATICO, commit: 'punta', vars: SPENTO, secrets: SENZA_CHIAVI });\n    expect(l.uscite, 'il lavoro spento apposta finisce rosso a ogni unione su main').toEqual(\n      Object.fromEntries(CHE_GIRANO.map((n) => [n, 0])),\n    );\n    expect(l.rosso).toBe(false);\n    expect(l.log).toMatch(/::warning::Rilascio dopo la CI SPENTO APPOSTA/);\n    expect(l.log).not.toMatch(/::error::/);\n    expect(l.riepilogo).toContain('Non ho provato niente');\n    expect(l.riepilogo).toContain('spento come previsto');\n  });\n\n  it('interruttore spento, con le chiavi, \"main\": true: lo stesso', () => {\n    const l = percorriIlLavoro({ vercel: AUTOMATICO, commit: 'punta', vars: SPENTO, secrets: CHIAVI_DI_VERCEL });\n    expect(l.rosso, 'il lavoro spento apposta finisce rosso anche con le chiavi').toBe(false);\n    expect(l.log).toMatch(/::warning::Rilascio dopo la CI SPENTO APPOSTA/);\n  });\n\n  it('spento apposta e main gia\\' andato avanti: non rosso nemmeno al passo della provenienza', () => {\n    const l = percorriIlLavoro({ vercel: AUTOMATICO, commit: 'vecchio', vars: SPENTO, secrets: SENZA_CHIAVI });\n    expect(l.uscite[\"Il commit scaricato e' l'ultimo di main\"], 'col rilascio spento apposta un commit superato fa rosso').toBe(0);\n    expect(l.rosso).toBe(false);\n    expect(l.log).toMatch(/::warning::Rilascio dopo la CI SPENTO APPOSTA/);\n  });\n});\n\ndescribe('R13-002 · ② i casi veri restano rossi', { timeout: 60_000 }, () => {\n  it('interruttore spento e \"main\": false: nessuno pubblica, rosso', () => {\n    for (const commit of ['punta', 'vecchio'] as const) {\n      const l = percorriIlLavoro({ vercel: NESSUNO, commit, vars: SPENTO, secrets: SENZA_CHIAVI });\n      expect(l.rosso, `commit ${commit}`).toBe(true);\n      expect(l.log).toMatch(/::error::NESSUNO PUBBLICA LA PRODUZIONE/);\n      expect(l.log).not.toMatch(/SPENTO APPOSTA/);\n    }\n  });\n\n  it('interruttore spento e vercel.json che non si legge: nel dubbio, rosso', () => {\n    const l = percorriIlLavoro({ vercel: '{ non e\\' json', commit: 'punta', vars: SPENTO, secrets: SENZA_CHIAVI });\n    expect(l.rosso).toBe(true);\n    expect(l.log).not.toMatch(/SPENTO APPOSTA/);\n  });\n\n  it('rilascio chiesto (interruttore a 1) ma senza le chiavi: rosso, anche col commit superato', () => {\n    for (const commit of ['punta', 'vecchio'] as const) {\n      const l = percorriIlLavoro({ vercel: AUTOMATICO, commit, vars: ACCESO, secrets: SENZA_CHIAVI });\n      expect(l.rosso, `commit ${commit}`).toBe(true);\n      expect(l.log).not.toMatch(/SPENTO APPOSTA/);\n    }\n  });\n});\n"
+        }
+      ],
+      "nota": "Regola dura della regia: la correzione del yml fa diventare rossa la prova non di R13 il-rilascio-pubblica-solo-l-ultimo-commit-di-main.test.ts; tutto riportato a com'era, niente commit. Rientra intera se arriva la firma «sì prove esistenti»."
+    },
+    {
+      "id": "R13-005",
+      "chiave": "deploy-sre|il controllo della deriva (e la sentinella notturna deriva-migrazioni-produzione.yml:122) dice di applicare le migrazioni mancanti dal sql editor, dalla cli o con…",
+      "esito": "riparato",
+      "commit": "371f580ccf6e6c14250bdf9384c2d9cb3b0e5281",
+      "file_toccati": [
+        "scripts/check-migration-drift.mjs",
+        ".github/workflows/deriva-migrazioni-produzione.yml",
+        "tests/unit/riparazione-r13-deriva-dice-come-si-applica.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r13-deriva-dice-come-si-applica.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r13-deriva-dice-come-si-applica.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 371f580c^ --file scripts/check-migration-drift.mjs,.github/workflows/deriva-migrazioni-produzione.yml --prove tests/unit/riparazione-r13-deriva-dice-come-si-applica.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Lo script esporta esitoDelConfronto (funzione pura) e il messaggio manda al lavoro «Migrazioni a mano (produzione)» con scripts/applica-migrazioni-mancanti.sh, poi rilancia, e dice no a SQL editor, CLI e apply_migration; nel yml la stessa frase in coda all'::error:: «Mancano migrazioni…». Le 10 prove esistenti su questi file restano verdi.",
+      "prove_adattate": [],
+      "verificato_da": ""
+    },
+    {
+      "id": "R13-003",
+      "chiave": "deploy-sre|un commento dice che il giro degli allarmi corre ogni 15 minuti, ma corre ogni 5",
+      "esito": "riparato",
+      "commit": "5bf06cd4b15917fbb8e7bb2ca3c89039a735f525",
+      "file_toccati": [
+        "app/api/cron/operational-alerts/route.ts",
+        "tests/unit/riparazione-r13-allarmi-cadenza.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r13-allarmi-cadenza.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r13-allarmi-cadenza.test.ts --reporter=dot",
+      "prova_tipo": "leggera",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 5bf06cd4^ --file app/api/cron/operational-alerts/route.ts --prove tests/unit/riparazione-r13-allarmi-cadenza.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il commento della campanella dice «ogni 5 minuti (vercel.json → crons)» e il conto degli avvisi al giorno passa da 96 a 288. La prova legge il cron da vercel.json e lo confronta con commento e conto. Il «Cron ogni 15min» in testa al file è una citazione storica: non toccato.",
+      "verificato_da": ""
+    },
+    {
+      "id": "R13-010",
+      "chiave": "qa-flussi|gli allarmi del fattorino fermo in consegna e della merce pronta senza fattorino tengono i posti ai casi più vecchi",
+      "esito": "riparato",
+      "commit": "4c3741420e1c5fdb1f14eefedef752d76715b31d",
+      "file_toccati": [
+        "app/api/cron/operational-alerts/route.ts",
+        "tests/unit/riparazione-r13-allarmi-posti.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r13-allarmi-posti.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r13-allarmi-posti.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 4c374142^ --file app/api/cron/operational-alerts/route.ts --prove tests/unit/riparazione-r13-allarmi-posti.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Le due letture senza ordine hanno .order(…, {ascending:false}) prima del tetto, come già gli ASSIGNED: OUT_FOR_DELIVERY per picked_up_at (tetto 10) e READY senza fattorino per ready_at (tetto 20). La prova usa il finto database che applica ordine e tetto: con 12 consegne vecchie più una da 50 minuti, e 25 pronti vecchi più uno da 150 minuti, il caso nuovo suona. Le 34 prove esistenti sulla rotta restano verdi.",
+      "verificato_da": ""
+    },
+    {
+      "id": "R13-011",
+      "chiave": "qa-flussi|l'allarme sul fattorino che non ritira conta da quando l'ordine è pronto, non da quando lui l'ha preso",
+      "esito": "non_fatto",
+      "nota": "serve migrazione: BEGIN; ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS assigned_at timestamptz; CREATE OR REPLACE FUNCTION public.orders_segna_l_ora_della_presa() RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$ BEGIN IF NEW.delivery_status = 'ASSIGNED' AND OLD.delivery_status IS DISTINCT FROM 'ASSIGNED' THEN NEW.assigned_at := now(); END IF; RETURN NEW; END; $$; DROP TRIGGER IF EXISTS trg_ordine_preso_segna_l_ora ON public.orders; CREATE TRIGGER trg_ordine_preso_segna_l_ora BEFORE UPDATE OF delivery_status ON public.orders FOR EACH ROW EXECUTE FUNCTION public.orders_segna_l_ora_della_presa(); NOTIFY pgrst, 'reload schema'; COMMIT; — Nella tabella orders non c'è nessun campo con l'ora della presa (prendi_ordine scrive solo rider_id e ASSIGNED). Il nome del trigger viene dopo trg_enforce_order_update in ordine alfabetico, così il guardiano non vede assigned_at cambiare. Dopo l'applicazione, in route.ts al punto 6: select 'id, ready_at, assigned_at, profiles!orders_rider_id_fkey(full_name)'; al posto di .lt('ready_at', thirtyMinAgo) .or(`assigned_at.lt.${thirtyMinAgo},and(assigned_at.is.null,ready_at.lt.${thirtyMinAgo})`); .order('assigned_at',{ascending:false,nullsFirst:false}); assigned_at in lib/database.types.ts (Row, Insert, Update); riscrivere tests/unit/riparazione-r17-fattorino-fermo.test.ts (oggi blocca lt('ready_at') e order('ready_at')); una prova SQL."
+    },
+    {
+      "id": "R13-008",
+      "chiave": "frontend-ux|con «chiuso fino al…» la scheda orari elenca un giorno alla volta",
+      "esito": "scelta_di_nicola",
+      "domanda": "Nell'editor degli orari (components/seller/StoreHoursEditor.tsx, non è un file di R13) i bollini dei giorni chiusi di fila si raggruppano in una serie con una sola X, o resta un bollino per giorno con la sua X? La vetrina (HoursSection) è già riparata nel sito unito."
+    },
+    {
+      "id": "R13-013",
+      "chiave": "qa-flussi|la prova del rilascio che non ha provato niente pretende «da solo» senza guardare vercel.json, e diventa rossa il giorno che si spegne il rilascio automatico",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts",
+          "modifica": "Diff esatta (controllata con git apply --check sulla base 6fee797, blob a08601e): la prova legge vercel.json e pretende «da solo» solo se git.deploymentEnabled.main === true, altrimenti pretende che il riepilogo non lo dica.\ndiff --git a/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts b/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts\nindex a08601e..e974a43 100644\n--- a/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts\n+++ b/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts\n@@ -1,3 +1,4 @@\n+import { readFileSync } from 'node:fs';\n import { describe, it, expect } from 'vitest';\n import { passiDelLavoro, passo, esegui } from '@/tests/unit/_lavoro-di-rilascio';\n \n@@ -81,9 +82,15 @@ describe('un rilascio che non ha provato niente non puo finire verde', () => {\n       env: { PRONTO: 'true', INDIRIZZO: 'https://mycity-abc.vercel.app', CODICE_FUMO: '0', TORNATO: '' },\n     });\n \n-    // vercel.json tiene ancora acceso il rilascio automatico su main: finche' e'\n+    // Lo dice solo se vercel.json tiene acceso il rilascio automatico su main: finche' e'\n     // cosi', questo lavoro non e' l'unica porta verso la produzione, e dirlo e'\n     // l'unico modo perche' il verde non venga letto per piu' di quello che vale.\n-    expect(esito.riepilogo, 'Se Vercel pubblica ancora da solo a ogni unione, un verde qui non copre la strada da cui la produzione esce davvero').toMatch(/da solo/i);\n+    // Il giorno che quel rilascio si spegne (`\"main\": false`) l'avviso non ci deve piu' essere.\n+    const vercelDaSolo = (JSON.parse(readFileSync('vercel.json', 'utf8')) as { git?: { deploymentEnabled?: { main?: unknown } } }).git?.deploymentEnabled?.main === true;\n+    if (vercelDaSolo) {\n+      expect(esito.riepilogo, 'Se Vercel pubblica ancora da solo a ogni unione, un verde qui non copre la strada da cui la produzione esce davvero').toMatch(/da solo/i);\n+    } else {\n+      expect(esito.riepilogo, 'Con il rilascio automatico spento in vercel.json il riepilogo non deve dire che Vercel pubblica da solo').not.toMatch(/da solo/i);\n+    }\n   });\n });\n"
+        }
+      ],
+      "nota": "La regia (quinto, 16:18; sesto, 16:19) non ha dato la prova: per il programma è prova_esistente_altrui (importa _lavoro-di-rilascio.ts e non nomina file di R13). Rientra se arriva la firma «sì prove esistenti»."
+    },
+    {
+      "id": "R13-014",
+      "chiave": "qa-flussi|la prova del doppio clic sulle storie diventa rossa quando la macchina è carica, perché aspetta trenta millesimi di secondo invece di aspettare la pagina",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/riparazione-r16-storie-doppio-clic.test.tsx",
+          "modifica": "Diff esatta (controllata con git apply --check sulla base 6fee797, blob 83d22a8): waitFor/findByRole al posto delle attese da 30 e 50 ms; nessun controllo tolto, niente .skip.\ndiff --git a/tests/unit/riparazione-r16-storie-doppio-clic.test.tsx b/tests/unit/riparazione-r16-storie-doppio-clic.test.tsx\nindex 83d22a8..c328250 100644\n--- a/tests/unit/riparazione-r16-storie-doppio-clic.test.tsx\n+++ b/tests/unit/riparazione-r16-storie-doppio-clic.test.tsx\n@@ -12,7 +12,7 @@\n import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';\n import { act, createElement } from 'react';\n import { createRoot, type Root } from 'react-dom/client';\n-import { screen, within, fireEvent } from '@testing-library/dom';\n+import { screen, within, fireEvent, waitFor } from '@testing-library/dom';\n import { QueryClient, QueryClientProvider } from '@tanstack/react-query';\n \n const stato = vi.hoisted(() => ({\n@@ -48,7 +48,8 @@ vi.mock('next/image', async () => {\n import SellerStoriesPage from '@/app/seller/stories/page';\n \n const accesi: Root[] = [];\n-const aspetta = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });\n+// Si aspetta la pagina (la condizione), non un numero di millisecondi: a macchina carica i tempi si allungano.\n+const fino = (condizione: () => void) => act(async () => { await waitFor(condizione, { timeout: 5000 }); });\n \n beforeEach(() => {\n   stato.insert.mockResolvedValue({ error: null });\n@@ -69,8 +70,8 @@ async function apriConUnaFoto() {\n   accesi.push(root);\n   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });\n   await act(async () => { root.render(createElement(QueryClientProvider, { client: qc }, createElement(SellerStoriesPage))); });\n-  await aspetta(30);\n-  await act(async () => { screen.getByRole('button', { name: /Nuova storia/ }).click(); });\n+  const nuova = await screen.findByRole('button', { name: /Nuova storia/ });\n+  await act(async () => { nuova.click(); });\n   const dialogo = screen.getByRole('dialog');\n   const foto = dialogo.querySelector('input[type=\"file\"]') as HTMLInputElement;\n   const file = new File([new Uint8Array([1, 2, 3])], 'fragole.jpg', { type: 'image/jpeg' });\n@@ -85,10 +86,9 @@ describe('R16-012 · un doppio clic su «Pubblica (24h)» pubblica una storia so\n       pubblica.click();\n       pubblica.click();\n     });\n-    await aspetta(50);\n+    await fino(() => expect(stato.toastOk).toHaveBeenCalledTimes(1));\n     expect(stato.carica).toHaveBeenCalledTimes(1);\n     expect(stato.insert).toHaveBeenCalledTimes(1);\n-    expect(stato.toastOk).toHaveBeenCalledTimes(1);\n   });\n \n   it('mentre carica il bottone è spento, e il secondo tocco non fa niente', async () => {\n@@ -96,7 +96,7 @@ describe('R16-012 · un doppio clic su «Pubblica (24h)» pubblica una storia so\n     await act(async () => { pubblica.click(); });\n     expect(pubblica.disabled).toBe(true);\n     await act(async () => { pubblica.click(); });\n-    await aspetta(50);\n+    await fino(() => expect(stato.toastOk).toHaveBeenCalledTimes(1));\n     expect(stato.insert).toHaveBeenCalledTimes(1);\n   });\n \n@@ -104,11 +104,9 @@ describe('R16-012 · un doppio clic su «Pubblica (24h)» pubblica una storia so\n     stato.insert.mockResolvedValueOnce({ error: { message: 'guasto' } });\n     const pubblica = await apriConUnaFoto();\n     await act(async () => { pubblica.click(); });\n-    await aspetta(50);\n-    expect(stato.toastErr).toHaveBeenCalledTimes(1);\n+    await fino(() => expect(stato.toastErr).toHaveBeenCalledTimes(1));\n     await act(async () => { pubblica.click(); });\n-    await aspetta(50);\n+    await fino(() => expect(stato.toastOk).toHaveBeenCalledTimes(1));\n     expect(stato.insert).toHaveBeenCalledTimes(2);\n-    expect(stato.toastOk).toHaveBeenCalledTimes(1);\n   });\n });\n"
+        }
+      ],
+      "nota": "La regia non ha dato la prova: per il programma è prova_esistente_altrui (prova della pagina delle storie, non di R13). Rientra se arriva la firma «sì prove esistenti»."
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "il riepilogo delle migrazioni a mano riconosce il COMMIT di un file guardando le maiuscole, e dice «entrato ma non risulta» anche dove non può più succedere",
+      "dimensione": "deploy-sre",
+      "severita": "minore",
+      "file": ".github/workflows/migrazioni-a-mano.yml:350-353",
+      "descrizione": "Dopo un fermo il riepilogo decide se l'ultimo file «ha un COMMIT suo» con un controllo sensibile alle maiuscole; e per un file in una transazione sola dice che, se si rompe solo la registrazione, il file è entrato ma non risulta: con lo script di R13-004 non è più vero né per quei file né per quelli con solo NOTIFY dopo il COMMIT."
+    }
+  ],
+  "domande_per_nicola": [
+    "R13-008: nell'editor degli orari i bollini dei giorni chiusi di fila si raggruppano in una serie con una sola X, o resta un bollino per giorno con la sua X?"
+  ],
+  "conto": {
+    "agenti": 2,
+    "nota": "lotto 1 sul modello grande, lotto 2 su sonnet"
+  }
+}
