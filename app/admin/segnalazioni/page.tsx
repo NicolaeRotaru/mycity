@@ -81,6 +81,9 @@ function messaggioEsitoNonPartito(canali: string[]): string {
 /** R03-004 — La rotta dice `autoreAvvisato: false` quando la notifica all'autore è caduta (null: non c'è un autore). */
 const AUTORE_NON_AVVISATO_NASCOSTA = "La recensione è nascosta ma l'autore non è stato avvisato.";
 const AUTORE_NON_AVVISATO_RIMESSA = "La recensione è di nuovo visibile ma l'autore non è stato avvisato.";
+/** R11 — «Rimetti visibile» avvisa subito l'autore e riporta in esame la decisione: si chiede prima. */
+const CONFERMA_RIMETTI = "Rimetto visibile la recensione e avviso l'autore? La decisione «Accolta» torna «In esame».";
+const SEGNALAZIONE_ANCORA_ACCOLTA = "La recensione è di nuovo visibile, ma la segnalazione dice ancora «Accolta»: registra la decisione giusta.";
 
 function dove(s: Pick<Segnalazione, 'tipo' | 'oggetto_id'>): string | null {
   if (s.tipo === 'prodotto') return `/product/${s.oggetto_id}`;
@@ -99,6 +102,7 @@ type RecensioneSegnalata = { di: 'prodotto' | 'negozio'; link: string | null; vo
  */
 function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazioneId: string }) {
   // 03/12/2026 (ondata 3) — Una recensione nascosta per errore si rimette visibile da qui.
+  const qc = useQueryClient();
   const rimetti = useMutation({
     mutationFn: async () => {
       const r = await fetch('/api/admin/segnalazioni/accogli', {
@@ -106,14 +110,17 @@ function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazione
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: segnalazioneId, azione: 'rimetti' }),
       });
-      const corpo = (await r.json().catch(() => null)) as { error?: { message?: string }; autoreAvvisato?: boolean | null } | null;
+      const corpo = (await r.json().catch(() => null)) as { error?: { message?: string }; autoreAvvisato?: boolean | null; segnalazioniRiaperte?: boolean } | null;
       if (!r.ok) throw new Error(corpo?.error?.message ?? 'La recensione non è tornata visibile. Riprova.');
-      return { autoreNonAvvisato: corpo?.autoreAvvisato === false };
+      return { autoreNonAvvisato: corpo?.autoreAvvisato === false, ancoraAccolta: corpo?.segnalazioniRiaperte === false };
     },
     onSuccess: (esito) => {
       toast.success('La recensione è di nuovo visibile.');
       if (esito?.autoreNonAvvisato) toast.error(AUTORE_NON_AVVISATO_RIMESSA);
-      void lettura.refetch();
+      if (esito?.ancoraAccolta) toast.error(SEGNALAZIONE_ANCORA_ACCOLTA);
+      // R11 — Si rilegge anche l'elenco: la rotta ha riportato la decisione «in esame», e la scheda
+      // (con la sua tendina) non deve dire ancora «Accolta». Prima si rileggeva solo la recensione.
+      void qc.invalidateQueries({ queryKey: CHIAVE });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -149,18 +156,24 @@ function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazione
       <p className="mt-1 whitespace-pre-line break-words [overflow-wrap:anywhere] text-ink-700">
         {rec.testo?.trim() || '(senza testo: solo il voto)'}
       </p>
+      {/* R11 — Un bottone vero, alto abbastanza per il pollice e staccato dal link «apri il
+          prodotto»: era un link di 84x16 px che partiva al primo tocco. Adesso chiede conferma. */}
       {rec.nascosta && (
-        <p className="mt-1 text-xs text-ink-600" data-recensione-nascosta={id}>
-          Nascosta: il pubblico non la vede e non conta nella media.{' '}
+        <div className="mt-f1" data-recensione-nascosta={id}>
+          <p className="text-xs text-ink-600">Nascosta: il pubblico non la vede e non conta nella media.</p>
           <button
             type="button"
-            onClick={() => { if (!rimetti.isPending) rimetti.mutate(); }}
+            onClick={() => {
+              if (rimetti.isPending) return;
+              if (!window.confirm(CONFERMA_RIMETTI)) return;
+              rimetti.mutate();
+            }}
             disabled={rimetti.isPending}
-            className="font-semibold text-primary-700 hover:underline disabled:opacity-50"
+            className="mt-f1 inline-flex min-h-[44px] items-center rounded-lg border border-primary-300 bg-white px-3 py-1.5 text-xs font-semibold text-primary-700 hover:bg-primary-50 disabled:opacity-50"
           >
             {rimetti.isPending ? 'Rimetto…' : 'Rimetti visibile'}
           </button>
-        </p>
+        </div>
       )}
     </div>
   );
