@@ -21,6 +21,9 @@ describe('R06: nel piano dell’AD il nome del locale si toglie solo a parola in
     ['Bar', 'Barbara Rossi segue i social del locale.'],
     ['Mario', 'Mario Bianchi segue i social del locale.'],
     ['Rossi', 'Mario Rossi segue i social del locale.'],
+    // collaudo dell'11/12/2026: il nome del locale due volte, una come attività e una come persona
+    ['Gino', 'Gino Pizzeria apre alle sette, poi Gino Bianchi chiude.'],
+    ['Gino', 'Gino Bianchi apre alle sette, poi Gino Pizzeria chiude.'],
   ])('locale «%s»: scarta «%s»', (locale, nota) => {
     expect(esito(locale, nota)).toMatchObject({ ok: false });
   });
@@ -33,6 +36,7 @@ describe('R06: nel piano dell’AD il nome del locale si toglie solo a parola in
     ['Gino', 'Gino Pizzeria è in centro, vicino alla piazza.'],
     ['Da Mario', 'Da Mario Pizzeria è aperto anche la domenica.'],
     ['Mario', 'Mario è in centro, vicino alla piazza.'],
+    ['Gino', 'Gino Pizzeria apre alle sette, poi Gino chiude.'],
   ])('locale «%s»: lascia passare «%s»', (locale, nota) => {
     expect(esito(locale, nota)).toMatchObject({ ok: true });
   });
