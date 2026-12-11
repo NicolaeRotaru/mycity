@@ -1,7 +1,7 @@
 'use client';
 
 import { QUANDO_SI_PUO_LA_VELOCE, VELOCE_IN_MINUTI } from '@/lib/promessa-consegna';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -426,6 +426,10 @@ export default function ProductForm({
 
   // ---- Categoria a due livelli (il DB ha già parent_id) ---------------------
   const currentCategoryId = watch('category_id') || '';
+  // R09-013 — La frase rossa accanto al tasto vale per il salvataggio appena rifiutato: se poi si
+  // scrivono gli attributi (allergeni), si cambia categoria o si sceglie un altro stato («Esaurito»),
+  // non descrive più niente e si toglie; l'invio dopo la rimette se serve ancora.
+  useEffect(() => { setPerSalvare(null); }, [attributes, currentCategoryId, status]);
   // R13-002 — «Escluso dal recesso» si offre solo su un alimento (fatto legale.recesso-esclusi).
   const recessoAmmesso = categoriaAlimentare(categories, currentCategoryId);
   const topCategories = useMemo(() => categories.filter((c) => !c.parent_id), [categories]);
