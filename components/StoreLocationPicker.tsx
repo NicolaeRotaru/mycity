@@ -50,6 +50,11 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
     defaultValue?.lat === VECCHIO_PUNTO_DI_PARTENZA.lat && defaultValue?.lng === VECCHIO_PUNTO_DI_PARTENZA.lng;
   const posizioneSalvataVera =
     isValidLatLng(defaultValue?.lat, defaultValue?.lng) && !eraIlVecchioPuntoDiPartenza;
+  // R07: una posizione salvata fuori da Piacenza e dintorni non è «confermata» (stesso controllo della
+  // route di iscrizione, `dentroLAreaServita`): si apre già con l'avviso, come se fosse stata spostata a mano.
+  const salvataFuoriArea =
+    posizioneSalvataVera && !dentroLAreaServita(defaultValue!.lat as number, defaultValue!.lng as number);
+  const salvataConfermabile = posizioneSalvataVera && !salvataFuoriArea;
   const initialCoords = posizioneSalvataVera
     ? { lat: defaultValue!.lat as number, lng: defaultValue!.lng as number }
     : DEFAULT_MAP_CENTER;
@@ -69,7 +74,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
   // la mappa, quella risposta è per una domanda vecchia e non conferma niente. Prima confermava al
   // modulo il testo vecchio col suo punto, mentre il campo mostrava già il testo nuovo.
   const mossaRef = useRef(0);
-  const [confermata, setConfermata] = useState(posizioneSalvataVera);
+  const [confermata, setConfermata] = useState(salvataConfermabile);
   const [coords, setCoords] = useState(initialCoords);
   // 26/11/2026 — Il posto che «Cerca» ha trovato, scritto per intero («Via Roma, Piacenza, …»): prima
   // il negozio vedeva solo il segnaposto e non leggeva da nessuna parte in quale città era finito.
@@ -80,12 +85,12 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
   // Il testo è cambiato dopo l'ultima posizione data: la posizione vecchia non vale più (vedi sotto).
   const [daRicercare, setDaRicercare] = useState(false);
   // Una posizione fuori da Piacenza e dintorni non si conferma: qui il perché, finché non se ne dà una buona.
-  const [avvisoArea, setAvvisoArea] = useState<string | null>(null);
+  const [avvisoArea, setAvvisoArea] = useState<string | null>(salvataFuoriArea ? FRASE_NEGOZIO_FUORI_AREA : null);
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(
     hadInvalidStoredCoords
-      ? 'Le coordinate salvate non sono valide. Cerca di nuovo l\'indirizzo o trascina il pin sulla mappa, poi salva.'
+      ? 'Le coordinate salvate non sono valide. Cerca di nuovo l\'indirizzo o trascina il segnaposto sulla mappa, poi salva.'
       : eraIlVecchioPuntoDiPartenza
         ? 'La posizione salvata non è il tuo negozio: era il punto in cui si apriva la mappa, a Roma. Cerca l\'indirizzo o tocca la mappa sul negozio, poi salva.'
         : null
@@ -93,7 +98,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
 
   // Sincronizza il parent con le coord (eventualmente sanificate) all'avvio
   useEffect(() => {
-    onChange({ address, lat: initialCoords.lat, lng: initialCoords.lng, confermata: posizioneSalvataVera });
+    onChange({ address, lat: initialCoords.lat, lng: initialCoords.lng, confermata: salvataConfermabile });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -212,21 +217,21 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         if (superata()) return;
         setError(
           corpo?.error === 'rate_limited'
-            ? 'Hai fatto troppe ricerche di indirizzi in un minuto. Riprova fra poco, o sposta il pin sulla mappa.'
-            : 'Il servizio che cerca gli indirizzi non risponde in questo momento. Riprova fra poco, o sposta il pin sulla mappa.',
+            ? 'Hai fatto troppe ricerche di indirizzi in un minuto. Riprova fra poco, o sposta il segnaposto sulla mappa.'
+            : 'Il servizio che cerca gli indirizzi non risponde in questo momento. Riprova fra poco, o sposta il segnaposto sulla mappa.',
         );
         return;
       }
       const data = await res.json();
       if (superata()) return;
       if (!data || data.lat == null || data.lng == null) {
-        setError('Indirizzo non trovato. Prova ad essere più specifico o sposta il pin sulla mappa.');
+        setError('Indirizzo non trovato. Prova ad essere più specifico o sposta il segnaposto sulla mappa.');
         return;
       }
       const lat = data.lat as number;
       const lng = data.lng as number;
       if (!isValidLatLng(lat, lng)) {
-        setError('Posizione non valida ricevuta dal servizio. Sposta il pin sulla mappa.');
+        setError('Posizione non valida ricevuta dal servizio. Sposta il segnaposto sulla mappa.');
         return;
       }
       const nome = typeof data.nome === 'string' && data.nome.trim() ? data.nome.trim() : null;
@@ -379,7 +384,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       </div>
 
       {avvisoArea && (
-        <p role="alert" className="text-sm font-medium text-secondary-600 bg-secondary-50 border border-secondary-200 rounded p-2">
+        <p role="alert" className="text-sm font-medium text-secondary-600 bg-secondary-50 border border-secondary-200 rounded p-f2">
           {avvisoArea}
         </p>
       )}
@@ -397,7 +402,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
 
       <p className="text-xs text-ink-500 flex items-start gap-1">
         <Lightbulb size={16} aria-hidden className="shrink-0 mt-0.5" />
-        <span>Cerca un indirizzo, usa la tua posizione, oppure <strong>trascina il pin</strong> sulla mappa per impostare la posizione esatta del negozio.</span>
+        <span>Cerca un indirizzo, usa la tua posizione, oppure <strong>trascina il segnaposto</strong> sulla mappa per impostare la posizione esatta del negozio.</span>
       </p>
     </div>
   );

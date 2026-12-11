@@ -195,10 +195,12 @@ export default function ConversationThreadPage(props: { params: Promise<{ id: st
         .from('messages')
         .select('*')
         .eq('conversation_id', params.id)
-        .order('created_at', { ascending: true })
+        // R07 — Gli ULTIMI 500, non i primi: in una chat più lunga i messaggi recenti non comparivano.
+        // Si chiedono dal più nuovo e si rovesciano, così a video restano in ordine cronologico.
+        .order('created_at', { ascending: false })
         .limit(500);
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []).slice().reverse();
     },
   });
 
