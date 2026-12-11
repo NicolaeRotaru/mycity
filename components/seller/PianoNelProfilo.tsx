@@ -30,14 +30,14 @@ export default function PianoNelProfilo() {
   // gli chiude l'Aiuto del pannello e lo rimanda alla pagina d'attesa: per lui il link porta ai contatti.
   // Il profilo lo legge già la pagina «Dati del negozio» (queryKeys.seller.profile, con ruolo e approvazione):
   // qui si guarda la sua copia, senza una lettura in più e senza l'ascolto della sessione di useProfile.
-  const { data: profile } = useQuery<{ role?: string | null; is_approved?: boolean | null } | null>({
+  const { data: profile, isError: letturaCaduta } = useQuery<{ role?: string | null; is_approved?: boolean | null } | null>({
     queryKey: queryKeys.seller.profile,
     enabled: false,
   });
   // 11/12/2026 — Finché la pagina non ha letto il profilo non si sa se l'Aiuto è aperto: nel primo disegno un
   // negozio approvato col pagamento fallito leggeva «Scrivici» verso il modulo contatti. Il canale si nomina
-  // solo a stato noto.
-  const statoNoto = profile != null;
+  // solo a stato noto. Se la lettura è caduta il profilo non arriverà: si torna al canale aperto a tutti, i contatti.
+  const statoNoto = profile != null || letturaCaduta === true;
   const aiutoAperto =
     decidiAccessoArea({
       role: profile?.role === 'seller' || profile?.role === 'admin' ? profile.role : undefined,
