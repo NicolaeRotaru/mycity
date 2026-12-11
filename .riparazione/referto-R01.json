@@ -1,13 +1,13 @@
 {
   "sessione": "R01",
-  "aggiornato": "2026-12-11 10:30",
+  "aggiornato": "2026-12-11 11:35",
   "finita": true,
-  "testa": "b932b1db0cb6390be505361d106c8ac5afcbb09e",
+  "testa": "771306d6bcdc58de4ef49c97669af09a67576cf1",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "b932b1db0cb6390be505361d106c8ac5afcbb09e",
-    "nota": "typecheck ok; lint 0 errori, 57 avvisi (quelli nei file di R01 sono righe di prima, app/product/[id]/page.tsx:1014 e :1045 da 87dead8c); vitest 2935 file passati, 1 saltato, 18727 prove passate, 3 saltate; 12m53s"
+    "testa": "771306d6bcdc58de4ef49c97669af09a67576cf1",
+    "nota": "typecheck ok; lint 0 errori, 57 avvisi (quelli nei file di R01 sono righe di prima, app/product/[id]/page.tsx:1014 e :1045 da 87dead8c); vitest 2935 file passati, 1 saltato, 18729 prove passate, 3 saltate; 12m42s"
   },
   "voci": [
     {
@@ -204,7 +204,7 @@
       "id": "R01-011",
       "chiave": "stati-ui|nella pagina attività la ricerca guarda solo gli ultimi 300 eventi e, se non trova, dice «nessun evento»",
       "esito": "riparato",
-      "commit": "8cfac7d",
+      "commit": "771306d",
       "file_toccati": [
         "app/admin/activity/page.tsx"
       ],
@@ -217,11 +217,12 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8cfac7d^ --file app/admin/activity/page.tsx --prove tests/unit/riparazione-r01-attivita-ricerca-300.test.tsx --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 771306d^ --file app/admin/activity/page.tsx --prove tests/unit/riparazione-r01-attivita-ricerca-300.test.tsx --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Con una ricerca senza risultati la pagina dice «Nessun evento trovato» e che la ricerca ha guardato solo gli ultimi 300 eventi; senza ricerca resta «Nessun evento». Scelto il messaggio onesto, non la ricerca nel database. Armonia: p-12 → p-f5 nel riquadro del vuoto.",
-      "verificato_da": "collaudo sonnet: prova 3/3, mutanti «ramo ricerca spento» e «ramo invertito» rossi; nessun messaggio sbagliato con ricerca che trova o vuota"
+      "cosa_ho_fatto": "L'avviso «la ricerca ha guardato solo gli ultimi 300 eventi» compare se e solo se c'è un testo cercato e la lettura ha toccato il tetto (costante LIMITE_FEED = 300, usata anche nel .limit): sopra l'elenco quando la ricerca trova, dentro «Nessun evento trovato» quando non trova; con meno righe del tetto nessun avviso; senza ricerca resta «Nessun evento». Strada scelta: l'avviso onesto e non la ricerca nel database, perché la ricerca guarda anche l'utente, che sta in una relazione e non in una colonna. Armonia: p-f5 nel riquadro del vuoto (primo giro 8cfac7d). Prova a 5 casi (300 righe trova / non trova / senza ricerca; 299 righe trova / non trova).",
+      "verificato_da": "collaudo K01: chiusa a metà (avviso solo se non trova, anche sotto il tetto) → giro 771306d; prova rimessa 0, 87 prove vicine verdi, tsc 0",
+      "commit_prima": "8cfac7d"
     },
     {
       "id": "R01-012",
@@ -314,9 +315,9 @@
     "R01-005: per far vedere al cliente che la sua recensione è nascosta serve la funzione SQL scritta nella nota della voce (SECURITY DEFINER, solo authenticated). La applichiamo, e con quale nome di migrazione?"
   ],
   "conto": {
-    "agenti": 5,
-    "costo_usd": 8.47,
-    "nota": "2 lotti di riparazione (sonnet), 2 collaudi (sonnet, in worktree separati), 1 giro di correzione (sonnet, in worktree separato); costo da usage.cost_usd di get_session, tetto 35 $",
-    "subagenti": 5
+    "agenti": 6,
+    "costo_usd": 9.94,
+    "nota": "2 lotti di riparazione, 2 collaudi interni (in worktree separati), 1 giro di correzione (worktree separato), 1 giro su R01-011 chiesto dal collaudo K01; tutti sonnet. Costo da usage.cost_usd di get_session, tetto 35 $",
+    "subagenti": 6
   }
 }
