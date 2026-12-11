@@ -314,6 +314,15 @@ jobs:
       - name: La prova dei due clic non si salta in CI
         run: bash tests/sql/harness/la-prova-dei-due-clic-non-si-salta-in-ci.sh postgres
 
+      # 11/12/2026 — I DATI DEMO SI CARICANO ANCORA? SI PROVA A OGNI GIRO.
+      #
+      # Lo script esiste (R12-009) ma nessun lavoro lo lanciava: le semine si erano
+      # gia' rotte una volta senza allarme. Ricostruisce il database dalle migrazioni
+      # (apply.sh, quindi non dipende dai passi sopra), applica seeds/00*.sql due
+      # volte e controlla negozi demo e alimenti. Sceglie lui il database.
+      - name: Le semine dei dati demo girano sullo schema di oggi
+        run: bash tests/sql/harness/riparazione-r12-le-semine-girano.sh mycity_semine_ci
+
       # 28/8/2026 — L'IDEMPOTENZA DEL RILASCIO SI PROVA, NON SI DICHIARA.
       #
       # Il passo del rilascio applicava TUTTI i file a ogni pubblicazione, con
