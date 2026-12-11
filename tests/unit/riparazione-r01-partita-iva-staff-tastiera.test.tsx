@@ -30,9 +30,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function apri() {
+async function apri(lento = false) {
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
-  const fetchFinto = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+  // «lento»: il server non risponde mai, così il salvataggio resta in corso.
+  const fetchFinto = vi.fn(() => (lento ? new Promise(() => undefined) : Promise.resolve({ ok: true, json: async () => ({}) })));
   vi.stubGlobal("fetch", fetchFinto);
   const radice = document.createElement("div");
   document.body.appendChild(radice);
@@ -61,10 +62,16 @@ function scrivi(input: HTMLInputElement, valore: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-const invio = async (input: HTMLInputElement) =>
-  act(async () => {
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+const tasto = async (input: HTMLInputElement, key: string, extra: KeyboardEventInit = {}) => {
+  const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...extra });
+  await act(async () => {
+    input.dispatchEvent(ev);
   });
+  return ev;
+};
+const invio = (input: HTMLInputElement) => tasto(input, "Enter");
+const bottoneApri = (radice: HTMLElement) =>
+  Array.from(radice.querySelectorAll("button")).find((b) => /Scrivi la partita IVA|Correggi/.test(b.textContent ?? "")) as HTMLButtonElement;
 
 describe("partita IVA dallo staff: tastiera", () => {
   it("aprendo il campo il cursore ci va dentro", async () => {
@@ -89,5 +96,57 @@ describe("partita IVA dallo staff: tastiera", () => {
     await invio(s.campo);
     expect(s.fetchFinto).not.toHaveBeenCalled();
     expect(s.radice.querySelector('[role="alert"]')?.textContent).toMatch(/Partita IVA non valida/);
+  });
+
+  it("Invio salva senza far partire altro: l'evento è fermato (preventDefault)", async () => {
+    const s = await apri();
+    scrivi(s.campo, VALIDA);
+    const ev = await invio(s.campo);
+    expect(ev.defaultPrevented, "Invio non è stato fermato: potrebbe inviare un form attorno").toBe(true);
+  });
+
+  it("due Invio mentre il salvataggio è in corso: una sola chiamata", async () => {
+    const s = await apri(true);
+    scrivi(s.campo, VALIDA);
+    await invio(s.campo);
+    await invio(s.campo);
+    expect(s.fetchFinto).toHaveBeenCalledTimes(1);
+  });
+
+  it("Invio durante la composizione (IME) non salva", async () => {
+    const s = await apri();
+    scrivi(s.campo, VALIDA);
+    await tasto(s.campo, "Enter", { isComposing: true });
+    expect(s.fetchFinto).not.toHaveBeenCalled();
+  });
+
+  it("«Annulla»: il fuoco torna al bottone «Scrivi la partita IVA»", async () => {
+    const s = await apri();
+    const annulla = Array.from(s.radice.querySelectorAll("button")).find((b) => /Annulla/.test(b.textContent ?? "")) as HTMLButtonElement;
+    await act(async () => {
+      annulla.click();
+    });
+    expect(s.radice.querySelector("input")).toBeNull();
+    expect(document.activeElement).toBe(bottoneApri(s.radice));
+  });
+
+  it("dopo il salvataggio riuscito il fuoco torna al bottone che apre la scrittura", async () => {
+    const s = await apri();
+    scrivi(s.campo, VALIDA);
+    await invio(s.campo);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(s.radice.querySelector("input")).toBeNull();
+    expect(document.activeElement).toBe(bottoneApri(s.radice));
+  });
+
+  it("Esc nel campo chiude solo il campo, il fuoco torna al bottone e la scheda non lo vede (evento fermato)", async () => {
+    const s = await apri();
+    scrivi(s.campo, "123");
+    const ev = await tasto(s.campo, "Escape");
+    expect(ev.defaultPrevented, "l'Esc arriva alla finestra della scheda, che si chiude").toBe(true);
+    expect(s.radice.querySelector("input")).toBeNull();
+    expect(document.activeElement).toBe(bottoneApri(s.radice));
   });
 });
