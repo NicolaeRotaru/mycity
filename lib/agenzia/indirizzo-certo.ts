@@ -37,9 +37,18 @@ const ABBREVIAZIONI: [RegExp, string][] = [
 const NOMI_DI_VIA = /^(?:via|viale|piazza|piazzale|corso|strada|stradone|stradella|largo|vicolo|vico|borgo|galleria|localita|frazione|contrada|cantone|lungo\w+)$/;
 const FUORI = new Set(['piacenza', 'pc', 'italia', 'italy', 'n', 'nr', 'num', 'numero', 'civ', 'civico', 'di', 'del', 'della', 'dello', 'dei', 'degli', 'delle', 'al', 'alla', 'snc']);
 
+// Le aggiunte dopo il civico («interno 3», «scala B», «1° piano», «km 2») non sono il civico: si tolgono, solo se un
+// numero le precede, così «Via del Piano 5» resta com'è. Si ripete perché possono essere più d'una.
+const CODA_DOPO_CIVICO = /(?<=\d[a-z]?[\s,.]+)(?:(?:interno|int|scala|sc|piano|km)\b\.?\s*[a-z0-9]+|\d+\s*[°º]?\s*piano\b)/g;
+
 function viaECivico(x: string | null | undefined): { via: string; civico: string } | null {
   let t = String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   for (const [re, parola] of ABBREVIAZIONI) t = t.replace(re, parola);
+  for (let n = 0; n < 5; n++) {
+    const senza = t.replace(CODA_DOPO_CIVICO, ' ');
+    if (senza === t) break;
+    t = senza;
+  }
   const pezzi = t.split(/[^a-z0-9]+/).filter((p) => p && !/^\d{5}$/.test(p));
   // Il civico è l'ultimo numero (il CAP è già fuori), con la lettera che lo segue: «6/B» e «6b» sono lo stesso.
   let i = -1;
