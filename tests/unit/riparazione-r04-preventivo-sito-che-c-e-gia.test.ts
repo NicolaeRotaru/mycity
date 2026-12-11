@@ -3,7 +3,7 @@
  * né nel perché della fascia consigliata. Chi il sito non ce l'ha lo sente dire ancora.
  */
 import { describe, it, expect } from 'vitest';
-import { cosaCiGuadagni, cosaManca, fasciaConsigliata } from '@/lib/agenzia/preventivo';
+import { cosaCiGuadagni, cosaManca, fasciaConsigliata, LISTINO, testoAvvisoPreventivo, type Preventivo } from '@/lib/agenzia/preventivo';
 
 const CON_SITO = {
   storeLogo: 'x',
@@ -25,10 +25,10 @@ describe('R04-007 il preventivo e il sito che c\'è già', () => {
     const perche = fasciaConsigliata(CON_SITO, cosaManca(CON_SITO)).perche;
     expect(perche).not.toMatch(/mancano[^:]*sito web/);
     expect(perche).toMatch(/sito che hai già|Il tuo sito c’è/);
-    expect(perche, 'il sito che c\'è non si rifà: si collega alla vetrina').not.toMatch(/si può rifare/);
+    expect(perche, 'il sito che c\'è non si promette di rifarlo').not.toMatch(/si può rifare/);
   });
 
-  it('con solo il sito che c\'è, il perché della fascia dice che lo colleghiamo, non che si rifà', () => {
+  it('con solo il sito che c\'è, il perché della fascia non dice che si rifà', () => {
     const righe = cosaManca(CON_SITO).filter((r) => r.id !== 'foto_video');
     const perche = fasciaConsigliata(CON_SITO, righe).perche;
     expect(perche).toMatch(/sito che hai già|Il tuo sito c’è/);
@@ -39,5 +39,42 @@ describe('R04-007 il preventivo e il sito che c\'è già', () => {
     const righe = cosaManca(SENZA_SITO);
     expect(cosaCiGuadagni(righe, 'bar').oggi.join(' ')).toMatch(/Non hai ancora un sito tutto tuo/);
     expect(fasciaConsigliata(SENZA_SITO, righe).perche).toMatch(/mancano foto e video e sito web/);
+  });
+});
+
+/**
+ * Collaudo K03: il perché della fascia non deve dire cosa si fa col sito in un modo che l'offerta della pagina
+ * smentisce (l'offerta lo rifà col Business per un sito medio o semplice, col pregio anche il Base lo collega),
+ * e l'avviso agli amministratori non deve mettere fra le cose che mancano il sito che c'è già.
+ */
+describe('R04-007 il perché e l\'avviso non contraddicono l\'offerta sul sito che c\'è', () => {
+  const avvisoDi = (dati: typeof CON_SITO | typeof SENZA_SITO) => {
+    const righe = cosaManca(dati).map((v) => ({ ...v, titolo: LISTINO[v.id].titolo, descrizione: LISTINO[v.id].descrizione }));
+    const preventivo = {
+      numero: 'P-1', attivita: 'Bar Prova', consigliato: 'business', righe,
+      prezzi: { base: 10000, business: 30000, premium: 60000 },
+    } as unknown as Preventivo;
+    return testoAvvisoPreventivo(preventivo, null);
+  };
+
+  it('il perché non promette di collegare né di rifare il sito: dice solo che il Business ci lavora più del Base', () => {
+    for (const righe of [cosaManca(CON_SITO), cosaManca(CON_SITO).filter((r) => r.id !== 'foto_video')]) {
+      const perche = fasciaConsigliata(CON_SITO, righe).perche;
+      expect(perche).not.toMatch(/colleghiamo|collega alla vetrina|rifà|rifare/i);
+      expect(perche).toMatch(/più (del|che col) Base/);
+    }
+  });
+
+  it('l\'avviso agli amministratori non mette il sito che c\'è fra le cose che mancano', () => {
+    const avviso = avvisoDi(CON_SITO);
+    expect(avviso).not.toMatch(/mancano:[^.]*Sito web/);
+    expect(avviso).toMatch(/Alla vetrina mancano: Foto e video/);
+    expect(avviso).toMatch(/Il sito c’è già\./);
+  });
+
+  it('controprova: a chi il sito non ce l\'ha l\'avviso dice ancora che manca', () => {
+    const avviso = avvisoDi(SENZA_SITO);
+    expect(avviso).toMatch(/mancano:[^.]*Sito web professionale/);
+    expect(avviso).not.toMatch(/Il sito c’è già/);
   });
 });

@@ -500,18 +500,20 @@ export function fasciaConsigliata(d: DatiAttivita, righe: VoceMancante[]): { id:
     return { id: 'premium', perche: `Hai ${d.prodotti.length} prodotti in catalogo: con foto e video ogni mese li teniamo tutti in ordine.` };
   }
   const daRifare = righe.filter((r) => r.id === 'foto_video' || sitoMancante(r)).map((r) => LISTINO[r.id].titolo.toLowerCase());
-  // R04-007 — Chi il sito ce l'ha non «manca del sito», e il sito che c'è non si rifà: si collega alla vetrina.
+  // R04-007 — Chi il sito ce l'ha non «manca del sito». Cosa si fa col sito che c'è lo decide l'offerta su misura
+  // (rifatto da una fascia in su, oppure collegato e curato): qui si dice solo ciò che vale in ogni caso, cioè che
+  // il Business ci lavora più del Base, per non contraddire l'offerta che la stessa pagina mostra.
   const sitoDaMigliorare = righe.some((r) => r.id === 'sito_web' && !sitoMancante(r));
   if (daRifare.length > 0) {
     return {
       id: 'business',
       perche: sitoDaMigliorare
-        ? `Alla tua vetrina mancano ${daRifare.join(' e ')}: il Business li fa e li tiene aggiornati, e collega alla vetrina il sito che hai già.`
+        ? `Alla tua vetrina mancano ${daRifare.join(' e ')}: il Business li fa e li tiene aggiornati, e sul sito che hai già lavora più del Base.`
         : `Alla tua vetrina mancano ${daRifare.join(' e ')}: il Business li fa e li tiene aggiornati.`,
     };
   }
   if (sitoDaMigliorare) {
-    return { id: 'business', perche: 'Il tuo sito c’è: col Business lo colleghiamo alla vetrina.' };
+    return { id: 'business', perche: 'Il tuo sito c’è già: col Business ci lavoriamo più che col Base.' };
   }
   return { id: 'base', perche: 'La tua vetrina è già in ordine: il Base basta per tenerla viva.' };
 }
@@ -705,12 +707,15 @@ export function scriviCanone(centesimi: number | null): string {
  */
 export function testoAvvisoPreventivo(p: Preventivo, telefono: string | null): string {
   const fascia = p.scelto ?? p.consigliato;
-  const manca = p.righe.length > 0
+  // R04-007 — Il sito che c'è già non «manca»: si dice a parte, e cosa farci lo dice l'offerta in coda all'avviso.
+  const mancanti = p.righe.filter((r) => r.id !== 'sito_web' || sitoMancante(r));
+  const sitoGiaCe = mancanti.length < p.righe.length ? ' Il sito c’è già.' : '';
+  const manca = mancanti.length > 0
     // Il partner tra parentesi: Nicola sa subito chi chiamare per foto e video.
-    ? ` Alla vetrina mancano: ${p.righe.map((r) => (r.partner ? `${r.titolo} (${r.partner})` : r.titolo)).join(', ')}.`
+    ? ` Alla vetrina mancano: ${mancanti.map((r) => (r.partner ? `${r.titolo} (${r.partner})` : r.titolo)).join(', ')}.`
     : '';
   const contatto = telefono ? ` Telefono: ${telefono}.` : '';
   const primo = canonePrimoMese(p.prezzi[fascia]);
   const primoMese = primo ? `, il primo mese ${formatPriceFromCents(primo)}` : '';
-  return `${p.attivita} sceglie l'abbonamento ${FASCE[fascia].nome} (${scriviCanone(p.prezzi[fascia])}${primoMese}), preventivo ${p.numero}.${manca}${contatto}`;
+  return `${p.attivita} sceglie l'abbonamento ${FASCE[fascia].nome} (${scriviCanone(p.prezzi[fascia])}${primoMese}), preventivo ${p.numero}.${manca}${sitoGiaCe}${contatto}`;
 }
