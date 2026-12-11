@@ -321,7 +321,10 @@ fi
 #       registrazione va PRIMA del file, dentro la transazione che il COMMIT del
 #       file conferma. Si confermano insieme, o non si conferma niente.
 #     - «altro» (tutto il resto: lavoro dopo il COMMIT, piu' COMMIT, END,
-#       ROLLBACK, COMMIT WORK, CONCURRENTLY, VACUUM, comandi di psql, o un file
+#       ROLLBACK, COMMIT WORK, CONCURRENTLY, VACUUM, comandi di psql, SET
+#       TRANSACTION o BEGIN con le sue opzioni, che vogliono stare in testa alla
+#       transazione, un form feed, un tab verticale o un \r da solo, che per
+#       PostgreSQL sono spazi e possono nascondere un COMMIT, o un file
 #       che non si legge con certezza): la registrazione resta DOPO il file, e
 #       quindi entra solo se il file arriva in fondo. Prima di toccare il file la
 #       si prova e la si annulla: se il registro la rifiuta, il file non parte.
@@ -352,12 +355,15 @@ function chiudi(   s, parole, w, tipo) {
     else if (w == "COMMIT" || w == "END" || w == "ROLLBACK" || w == "ABORT" || w == "PREPARE" || w == "SAVEPOINT" || w == "RELEASE") tipo = "fine"
     else if (w == "NOTIFY") tipo = "notify"
     else if (w == "VACUUM" || w == "CALL" || s ~ /(^| )CONCURRENTLY( |$)/ || s ~ /^(CREATE|DROP|ALTER) (DATABASE|TABLESPACE|SYSTEM)( |$)/) tipo = "fine"
+    # In testa alla transazione: dopo la registrazione darebbero «must be called before any query».
+    else if (s ~ /^(SET|RESET)( LOCAL| SESSION)? (TRANSACTION|SESSION CHARACTERISTICS)/ || ((w == "BEGIN" || w == "START") && s != "BEGIN" && s != "BEGIN WORK" && s != "BEGIN TRANSACTION" && s != "START TRANSACTION")) tipo = "fine"
     n++; tipi[n] = tipo; righe[n] = riga1
   }
   stmt = ""; riga1 = ""
 }
 {
   linea = $0; sub(/\r$/, "", linea)
+  if (linea ~ /[\f\v\r]/) strani = 1
   lung = length(linea); i = 1
   while (i <= lung) {
     c = substr(linea, i, 1)
@@ -412,6 +418,7 @@ END {
   }
   if (primo) for (k = primo + 1; k <= n; k++) if (tipi[k] != "notify") { dopo = righe[k]; break }
   if (dq != "" || sq || di || bc > 0) { classe = "altro"; motivo = "virgolette, commento o corpo $$ non chiuso" }
+  else if (strani) { classe = "altro"; motivo = "un form feed, un tab verticale o un \\r da solo, che per PostgreSQL sono spazi" }
   else if (meta) { classe = "altro"; motivo = motivo_meta }
   else if (motivo != "") classe = "altro"
   else if (ncommit == 0) classe = "nessuno"

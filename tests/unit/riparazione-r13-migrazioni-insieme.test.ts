@@ -325,6 +325,11 @@ describe(TITOLO, { timeout: 120_000 }, () => {
     ['k_commit_work', '508', '508_commit_work.sql', 'BEGIN;\nCREATE TABLE public.e2 (x int);\nCOMMIT WORK;\nBEGIN;\nSELECT 1/0;\nCOMMIT WORK;\n'],
     ['k_end', '509', '509_end.sql', 'BEGIN;\nCREATE TABLE public.e3 (x int);\nEND;\nBEGIN;\nSELECT 1/0;\nEND;\n'],
     ['k_concurrently', '510', '510_concurrently.sql', 'BEGIN;\nCREATE TABLE public.e4 (x int);\nCOMMIT;\nCREATE INDEX CONCURRENTLY e4_x ON public.e4 (x);\nSELECT 1/0;\n'],
+    // Il giro di correzione: per PostgreSQL un form feed e un \r da solo sono spazi, e un \r chiude
+    // un commento «--». Il primo COMMIT nascosto cosi' non deve far passare il file per «solo NOTIFY dopo».
+    ['k_form_feed', '514', '514_form_feed.sql', 'BEGIN;\nCREATE TABLE public.e6(x int);\n\f\nCOMMIT;\n\f\nBEGIN;\nCREATE TABLE public.e7(x int);\nSELECT 1/0;\nCOMMIT;\nNOTIFY pgrst;\n'],
+    ['k_cr_nel_commento', '515', '515_cr_nel_commento.sql', 'BEGIN;\nCREATE TABLE public.e8(x int);\n-- nota\rCOMMIT;\nBEGIN;\nCREATE TABLE public.e9(x int);\nSELECT 1/0;\nCOMMIT;\nNOTIFY pgrst;\n'],
+    ['k_cr_da_solo', '516', '516_cr_da_solo.sql', 'BEGIN;\nCREATE TABLE public.e10(x int);\rCOMMIT;\nBEGIN;\nCREATE TABLE public.e11(x int);\nSELECT 1/0;\nCOMMIT;\nNOTIFY pgrst;\n'],
   ];
   for (const [nome, versione, file, testo] of CON_TRANSAZIONI_SUE) {
     it(`un file che si rompe dopo un suo COMMIT (${file}) non resta registrato a meta'`, async () => {
@@ -342,6 +347,26 @@ describe(TITOLO, { timeout: 120_000 }, () => {
       expect(caso.registrata(versione)).toBe('0');
     });
   }
+
+  it('un file col suo COMMIT che comincia con SET TRANSACTION (o BEGIN ISOLATION LEVEL) si applica come prima e si registra', async () => {
+    const caso = nuovoCaso('set_transaction', '', {
+      '517_set_transaction.sql': "BEGIN;\nSET TRANSACTION ISOLATION LEVEL SERIALIZABLE;\nCREATE TABLE public.s1 (x int);\nCOMMIT;\nNOTIFY pgrst, 'reload schema';\n",
+      '518_begin_isolation.sql': 'begin isolation level repeatable read;\ncreate table public.s2 (x int);\ncommit;\nnotify pgrst;\n',
+      '519_set_transaction_isolation.sql': "BEGIN;\nSET LOCAL transaction_isolation = 'serializable';\nCREATE TABLE public.s3 (x int);\nCOMMIT;\nNOTIFY pgrst;\n",
+    });
+
+    const primo = await caso.lancia();
+    expect(primo.status, `SET TRANSACTION deve restare in testa alla transazione del file: ${primo.stderr}`).toBe(0);
+    expect(primo.stdout).toContain('▶ applicate 3 ');
+    for (const [v, t] of [['517', 's1'], ['518', 's2'], ['519', 's3']]) {
+      expect(caso.esiste(`public.${t}`)).toBe(true);
+      expect(caso.registrata(v)).toBe('1');
+    }
+
+    const secondo = await caso.lancia();
+    expect(secondo.status, secondo.stderr).toBe(0);
+    expect(secondo.stdout).toContain('▶ applicate 0 ');
+  });
 
   it('un CREATE INDEX CONCURRENTLY dopo il COMMIT, quando va, entra e si registra', async () => {
     const caso = nuovoCaso('concurrently_verde', '', {
