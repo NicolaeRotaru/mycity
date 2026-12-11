@@ -66,16 +66,19 @@ export default function StoreProductExplorer({ sellerId, onCount }: Props) {
   });
 
   // I link verso la vetrina (es. il pulsante «categoria» dei banner) scrivono `?categoria=<slug>`.
-  // Il filtro parte da quella categoria se è tra quelle del negozio; se no resta «Tutte».
-  // Si applica una volta per valore dell'indirizzo, così la scelta fatta a mano dopo non viene rimessa.
+  // Il filtro segue l'indirizzo: slug del negozio = quella categoria; slug assente, sconosciuto o
+  // parametro tolto = «Tutte». Si applica una volta per valore dell'indirizzo, quindi la scelta fatta
+  // a mano vale finché l'indirizzo non cambia di nuovo. Se Next non rimonta e il valore è identico a
+  // quello già applicato, il filtro non cambia (lo stesso slug riclicato non si riapplica da solo).
   const categoriaDaUrl = useSearchParams()?.get('categoria') ?? '';
   const giaApplicata = useRef('');
   useEffect(() => {
-    if (!categoriaDaUrl || giaApplicata.current === categoriaDaUrl) return;
-    const trovata = categories.find((c) => c.slug === categoriaDaUrl);
-    if (!trovata) return;
+    if (giaApplicata.current === categoriaDaUrl) return;
+    const trovata = categoriaDaUrl ? categories.find((c) => c.slug === categoriaDaUrl) : undefined;
+    // Categorie ancora in arrivo: si aspetta, senza segnare l'indirizzo come applicato.
+    if (categoriaDaUrl && !trovata && categories.length === 0) return;
     giaApplicata.current = categoriaDaUrl;
-    setCategoryId(trovata.id);
+    setCategoryId(trovata ? trovata.id : '');
   }, [categoriaDaUrl, categories]);
 
   const reset = () => {

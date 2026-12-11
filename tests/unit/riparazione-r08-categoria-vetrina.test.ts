@@ -48,4 +48,58 @@ describe('R08-002 — la vetrina legge ?categoria=', () => {
   it('senza parametro, tutto come prima', async () => {
     expect(await filtroCategoria('')).toBe('');
   });
+
+  describe('con la pagina aperta l\'indirizzo cambia (il banner dello stesso negozio)', () => {
+    async function aperta(query: string) {
+      g.__QUERY_FINTA__ = query;
+      const mod = await monta('components/StoreProductExplorer.tsx');
+      const s = accendi(mod.default, { sellerId: 'n1' });
+      const apri = () => controlli(s.radice).find((c) => nomeAccessibile(c).includes('Filtri'))!;
+      s.agisci(() => clicca(apri()));
+      const menu = () => Array.from(s.radice.querySelectorAll('select')).find((m) => nomeAccessibile(m) === 'Categoria') as HTMLSelectElement;
+      /** Cambia l'indirizzo e fa ridisegnare il componente (chiude e riapre il pannello dei filtri). */
+      const vai = (q: string) => {
+        g.__QUERY_FINTA__ = q;
+        s.agisci(() => clicca(apri()));
+        s.agisci(() => clicca(apri()));
+      };
+      return { s, menu, vai };
+    }
+
+    it('slug A → slug B del negozio: si seleziona B', async () => {
+      const { s, menu, vai } = await aperta('categoria=pane');
+      expect(menu().value).toBe('c1');
+      vai('categoria=dolci');
+      expect(menu().value).toBe('c2');
+      s.smonta();
+    });
+
+    it('slug A → sconosciuto, o parametro tolto: si torna a «Tutte»', async () => {
+      const { s, menu, vai } = await aperta('categoria=dolci');
+      expect(menu().value).toBe('c2');
+      vai('categoria=non-esiste');
+      expect(menu().value).toBe('');
+      vai('categoria=pane');
+      expect(menu().value).toBe('c1');
+      vai('');
+      expect(menu().value).toBe('');
+      s.smonta();
+    });
+
+    it('la scelta a mano vale finché l\'indirizzo non cambia di nuovo', async () => {
+      const { s, menu, vai } = await aperta('categoria=pane');
+      s.agisci(() => {
+        const m = menu();
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(m, 'c2');
+        m.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(menu().value).toBe('c2');
+      vai('categoria=pane');
+      expect(menu().value, 'stesso valore: nessun cambio, resta la scelta a mano').toBe('c2');
+      vai('categoria=dolci');
+      vai('categoria=pane');
+      expect(menu().value).toBe('c1');
+      s.smonta();
+    });
+  });
 });
