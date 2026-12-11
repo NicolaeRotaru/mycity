@@ -847,7 +847,8 @@ export default function ProductForm({
         toast.info('Codice EAN salvato. Non ho trovato il prodotto online: compila a mano.', { id: tid });
       }
     } catch {
-      toast.dismiss(tid);
+      // R09-012 — Rete caduta: il caricamento si chiude con un avviso, non sparisce in silenzio.
+      toast.error('Il codice EAN è salvato, ma la ricerca online non è riuscita. Compila a mano.', { id: tid });
     }
   };
 
