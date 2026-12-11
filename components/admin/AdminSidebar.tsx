@@ -105,7 +105,9 @@ const NAV: NavGroup[] = [
  */
 const DA_PRODOTTI_DA_INSERIRE = '/admin/prodotti-da-inserire';
 function arrivaDaProdottiDaInserire(pathname: string, search: string): boolean {
-  return pathname === '/admin/products/new' && new URLSearchParams(search).has('negozio');
+  // La stessa regola della pagina (app/admin/products/new/page.tsx): un negozio vuoto o storto lo ignora.
+  const negozio = new URLSearchParams(search).get('negozio');
+  return pathname === '/admin/products/new' && Boolean(negozio && /^[0-9a-f-]{36}$/i.test(negozio));
 }
 
 export function isActive(pathname: string, href: string, search = ''): boolean {

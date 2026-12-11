@@ -41,4 +41,9 @@ describe('menu laterale admin sul modulo «Nuovo prodotto»', () => {
     const voci = await accese('/admin/products/new', '');
     expect(voci).toEqual(['Prodotti']);
   }, 60000);
+
+  it('con ?negozio= vuoto o storto la pagina lo ignora, e resta accesa «Prodotti»', async () => {
+    expect(await accese('/admin/products/new', '?negozio=')).toEqual(['Prodotti']);
+    expect(await accese('/admin/products/new', '?negozio=pippo')).toEqual(['Prodotti']);
+  }, 60000);
 });
