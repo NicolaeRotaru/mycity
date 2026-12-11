@@ -91,7 +91,12 @@ jobs:
     name: Unit tests
     runs-on: ubuntu-latest
     # R01-011 — 15 e non 10: adesso girano anche le prove che accendono un PostgreSQL usa e getta.
-    timeout-minutes: 15
+    # 11/12/2026 — 25 e non 15. Tempi letti sulle ultime 34 corse di CI su main (2-11/12): il
+    # lavoro dura da 8,8 a 16,1 minuti secondo la macchina che lo prende (il solo passo «Test» fino
+    # a 15,3), e due corse sono state annullate a 15 minuti senza nessuna prova rossa: il cancello
+    # «Main» diventava rosso per lentezza. 25 lascia circa 9 minuti sopra la piu' lenta vista, e
+    # ferma ancora una prova appesa: il tetto serve a quello, non a una batteria lenta.
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
