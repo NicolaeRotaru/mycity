@@ -1,6 +1,6 @@
 {
   "sessione": "R11",
-  "aggiornato": "2026-12-12 00:20",
+  "aggiornato": "2026-12-12 00:50",
   "finita": true,
   "testa": "996569b38ff39b23acefb19c11e2b2142f2986a7",
   "verifica": {
@@ -43,7 +43,7 @@
     {
       "id": "R11-013",
       "chiave": "stati-ui|se la lettura del tipo di annuncio cade, un servizio da prenotare si può mettere nel carrello come un prodotto",
-      "esito": "riparato",
+      "esito": "parziale",
       "commit": "dda177bafb262daa681052eb078f72b9333f4254",
       "file_toccati": [
         "app/product/[id]/page.tsx"
@@ -59,9 +59,10 @@
         "uscita": 0,
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base dda177ba^ --file \"app/product/[id]/page.tsx\" --prove tests/unit/riparazione-r11-tipo-annuncio-non-letto.test.ts --json"
       },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "La lettura del tipo non ingoia più l'errore: se cade (dopo il nuovo tentativo) la scheda non tratta l'annuncio da prodotto, nasconde «Aggiungi al carrello», «Compra ora» e la barra in fondo, e mostra un avviso con «Riprova» nello stile dell'avviso delle opzioni non caricate; handleAdd e handleBuyNow non agiscono. Nota: la prova monta la scheda con useQuery finto (impalcatura delle prove esistenti), quindi il throw nella queryFn è coperto dalla rimessa solo insieme al resto del file.",
-      "verificato_da": "revisore A: prova-rimessa --base dda177ba^ uscita 0; con la lettura caduta canAdd, handleAdd, handleBuyNow e la barra in fondo sono tutti chiusi, gli unici due addToCart della pagina stanno dietro quei controlli; il ramo SDG viene prima e non cambia"
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "La lettura del tipo non ingoia più l'errore: se cade (dopo il nuovo tentativo) la scheda non tratta l'annuncio da prodotto, nasconde «Aggiungi al carrello», «Compra ora» e la barra in fondo, e mostra un avviso con «Riprova» nello stile dell'avviso delle opzioni non caricate; handleAdd e handleBuyNow non agiscono. Nota: la prova monta la scheda con useQuery finto (impalcatura delle prove esistenti), quindi il throw nella queryFn è coperto dalla rimessa solo insieme al resto del file. Dopo il collaudo K08: la parte del riquadro «Spesso comprati insieme» non si chiude nei miei file, diff esatto in cosa_resta.",
+      "verificato_da": "revisore A: prova-rimessa --base dda177ba^ uscita 0; con la lettura caduta canAdd, handleAdd, handleBuyNow e la barra in fondo sono tutti chiusi, gli unici due addToCart della pagina stanno dietro quei controlli; il ramo SDG viene prima e non cambia · collaudo K08 (giudizio pieno): sulla scheda principale regge (canAdd, handleAdd, handleBuyNow, barra in fondo chiusi, con «Riprova»), rimessa uscita 0; parziale per il riquadro «Spesso comprati insieme», che sta in file non miei.",
+      "cosa_resta": "Sulla stessa scheda il riquadro «Spesso comprati insieme» (montato in app/product/[id]/page.tsx:1619) legge il tipo da sé e ingoia l'errore: se quella lettura cade, un servizio entra nel carrello col «+». La cura sta in due file non miei, quindi resta fuori. DIFF ESATTO. (1) lib/products/servizio.ts, firma di leggiServizi (riga 139): «export async function leggiServizi(supa: unknown, ids: string[]): Promise<Map<string, DettagliServizio>> {» → «export async function leggiServizi(supa: unknown, ids: string[], opzioni?: { lanciaSeCade?: boolean }): Promise<Map<string, DettagliServizio>> {»; e nel ramo d'errore (righe 146-149), dopo «if (eSchemaIndietro(error)) return mappa; // prima della 999g: nessun servizio», aggiungere «if (opzioni?.lanciaSeCade) throw error;» prima di «continue;». Gli altri chiamanti non cambiano: senza l'opzione si comporta come oggi. (2) components/products/FrequentlyBoughtTogether.tsx, righe 53-54: «const servizi = await leggiServizi(supabase, tutte.map((p) => p.id)).catch(() => new Map());» → «const servizi = await leggiServizi(supabase, tutte.map((p) => p.id), { lanciaSeCade: true }).catch(() => null);» seguita da «if (!servizi) return []; // senza sapere chi è un servizio non si propone niente col «+»», e «const righe = tutte.filter((p) => !servizi.has(p.id));» resta com'è. (3) Una prova nuova di chi tocca quei file: monta FrequentlyBoughtTogether con la lettura dei servizi in errore (non di schema) e controlla che il riquadro non compaia e che addToCart non si chiami; senza (1)+(2) è rossa. Resta anche un appunto del collaudo sulla parte riparata: la prova tests/unit/riparazione-r11-tipo-annuncio-non-letto.test.ts finge useQuery, quindi il throw nella queryFn (page.tsx:231) non è eseguito; la rimessa cade comunque togliendo tutta la correzione."
     },
     {
       "id": "R11-012",
@@ -327,8 +328,8 @@
   "conto": {
     "agenti": 6,
     "subagenti": 6,
-    "costo_usd": 9.52,
-    "nota": "2 lotti di riparazione, 3 revisori in sola lettura e 1 giro di correzione, tutti su sonnet: il tetto di 6 è raggiunto e nessun lancio è stato bloccato. Il costo è usage.cost_usd di get_session senza id, letto alle 23:18 UTC prima della consegna: 9,52 $ per la sola sessione."
+    "costo_usd": 10.04,
+    "nota": "2 lotti di riparazione, 3 revisori in sola lettura e 1 giro di correzione, tutti su sonnet: il tetto di 6 è raggiunto e nessun lancio è stato bloccato. Il costo è usage.cost_usd di get_session senza id, letto alle 23:47 UTC prima della riconsegna: 10,04 $ per la sola sessione. Il giro di correzione chiesto dalla regia dopo K08 non ha aperto subagenti (tetto già raggiunto): l'ho fatto io, in sola lettura, perché la cura sta in file altrui."
   },
-  "costo_usd": 9.52
+  "costo_usd": 10.04
 }
