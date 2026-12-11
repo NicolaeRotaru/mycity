@@ -18,13 +18,11 @@ export const runtime = 'nodejs';
 export const POST = withAuthRateLimit(
   { name: 'seller-subscription-portal', max: 10, windowMs: 10 * 60_000 },
   async ({ user, supaUtente }): Promise<NextResponse> => {
-    // 31/10/2026 — L'abbonamento dei negozi è sospeso al lancio
-    // (ABBONAMENTO_NEGOZI_ACCESO, lib/funzioni-al-lancio.ts): niente pagamenti
-    // chiesti al negozio, anche con le chiavi Stripe presenti. Qui conta solo
-    // l'abbonamento: il portale non apre altre casse.
+    // 31/10/2026 — L'abbonamento e le sponsorizzate sono sospesi al lancio
+    // (ABBONAMENTO_NEGOZI_ACCESO): niente pagamenti chiesti al negozio, anche con
+    // le chiavi Stripe presenti.
     // Lo spento blocca le richieste di soldi nuove, non la porta per uscire: chi
-    // ha già un abbonamento in corso deve poterlo disdire anche adesso (il
-    // controllo è più sotto, dopo la lettura del profilo).
+    // ha già un abbonamento in corso deve poterlo disdire anche adesso.
     if (!isStripeConfigured()) return ApiErrors.unavailable('Pagamenti non disponibili al momento.');
 
     // onda3 R17-009 — Il client di chi ha chiamato, gettone o cookie che sia (lib/api/middleware.ts).
