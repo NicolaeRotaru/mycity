@@ -1,0 +1,321 @@
+{
+  "sessione": "R01",
+  "aggiornato": "2026-12-11 10:30",
+  "finita": true,
+  "testa": "b932b1db0cb6390be505361d106c8ac5afcbb09e",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "b932b1db0cb6390be505361d106c8ac5afcbb09e",
+    "nota": "typecheck ok; lint 0 errori, 57 avvisi (quelli nei file di R01 sono righe di prima, app/product/[id]/page.tsx:1014 e :1045 da 87dead8c); vitest 2935 file passati, 1 saltato, 18727 prove passate, 3 saltate; 12m53s"
+  },
+  "voci": [
+    {
+      "id": "R01-004",
+      "chiave": "frontend-ux|chi ha già una recensione visibile rivede il modulo a ogni apertura e sa di aver già recensito solo dopo l'invio",
+      "esito": "riparato",
+      "commit": "e20301c",
+      "file_toccati": [
+        "app/product/[id]/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-recensione-gia-lasciata.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r01-recensione-gia-lasciata.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e20301c^ --file app/product/[id]/page.tsx --prove tests/unit/riparazione-r01-recensione-gia-lasciata.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "La scheda legge prima del modulo la propria recensione (query reviews.detail + 'la-mia'): se è visibile, al posto del modulo dice «Hai già recensito questo prodotto: la tua recensione è pubblicata.»; se la lettura cade o la colonna nascosta_il manca resta il modulo. Armonia: p-5 → p-f3 sul riquadro del modulo. Giro (3bd6d4d, solo prova): un errore che non è di colonna lascia il modulo, e una riga propria con nascosta_il pieno non dice «pubblicata».",
+      "verificato_da": "collaudo sonnet: prova verde, ramo «visibile» tolto → rosso; due mutanti di leggiLaMiaRecensione restavano verdi → nel giro 3bd6d4d tutti e due rossi (uscita 1, con il codice 0)",
+      "commit_giro": [
+        "3bd6d4d"
+      ],
+      "rimessa_giro": {
+        "esito": "a_mano",
+        "comando": "in leggiLaMiaRecensione (a) `if (error)` al posto di `if (error && colonnaNonTrovata…)`, (b) `return 'visibile'` al posto di `nascosta_il ? 'nascosta' : 'visibile'`; npx vitest run tests/unit/riparazione-r01-recensione-gia-lasciata.test.tsx --reporter=dot",
+        "uscita_senza_correzione": 1,
+        "uscita_con_correzione": 0
+      }
+    },
+    {
+      "id": "R01-005",
+      "chiave": "frontend-ux|chi ha la recensione nascosta rivede il modulo per recensire e poi riceve «hai già recensito»",
+      "esito": "non_fatto",
+      "nota": "serve migrazione: CREATE OR REPLACE FUNCTION public.la_mia_recensione_del_prodotto(p_product_id uuid) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$ SELECT CASE WHEN r.nascosta_il IS NULL THEN 'visibile' ELSE 'nascosta' END FROM public.reviews r WHERE r.product_id = p_product_id AND r.user_id = (SELECT auth.uid()) LIMIT 1; $$; REVOKE ALL ON FUNCTION public.la_mia_recensione_del_prodotto(uuid) FROM PUBLIC, anon; GRANT EXECUTE ON FUNCTION public.la_mia_recensione_del_prodotto(uuid) TO authenticated; NOTIFY pgrst, 'reload schema'; — Nessuna rotta, RPC, vista o colonna esistente lascia al cliente leggere la propria riga nascosta (la RESTRICTIVE la toglie). Il nome del file lo dà la sessione dei nomi nuovi. Dopo l'applicazione, in app/product/[id]/page.tsx leggiLaMiaRecensione chiama supabase.rpc('la_mia_recensione_del_prodotto',{p_product_id:id}), con ripiego sul modulo su 42883/PGRST202.",
+      "verificato_da": "collaudo sonnet: confermato che la RESTRICTIVE recensioni_nascoste_solo_staff (999zo:30-32) non ha eccezione per l'autore e che non c'è RPC, vista o rotta; l'unica lettura con nascosta_il è l'esportazione GDPR dell'account (3 al giorno), non adatta alla scheda"
+    },
+    {
+      "id": "R01-006",
+      "chiave": "frontend-ux|un amministratore con la propria recensione nascosta legge ancora «resta pubblicata la recensione di prima»",
+      "esito": "riparato",
+      "commit": "44a6b4b",
+      "file_toccati": [
+        "app/product/[id]/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-amministratore-recensione-nascosta.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r01-amministratore-recensione-nascosta.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 44a6b4b^ --file app/product/[id]/page.tsx --prove tests/unit/riparazione-r01-amministratore-recensione-nascosta.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Dopo il 23505 la rilettura usa leggiLaMiaRecensione, che guarda anche nascosta_il: «nascosta» se la riga non torna (cliente) o torna con nascosta_il pieno (staff); se la lettura cade resta la frase di sempre. Tre casi nella prova.",
+      "verificato_da": "collaudo sonnet: prova 3/3, mutanti «solo nessuna» e «sempre nascosta» rossi, cliente con riga che non torna e lettura che cade ok"
+    },
+    {
+      "id": "R01-002",
+      "chiave": "flussi-conversione|sulla pagina di un abbonamento sdg «contatta il venditore» scrive a un utente che non entra mai",
+      "esito": "riparato",
+      "commit": "41d34ec",
+      "file_toccati": [
+        "app/product/[id]/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-abbonamento-sdg-senza-contatto.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r01-abbonamento-sdg-senza-contatto.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 41d34ec^ --file app/product/[id]/page.tsx --prove tests/unit/riparazione-r01-abbonamento-sdg-senza-contatto.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Su un abbonamento SDG ContactSellerButton non si mostra (condizione !eAbbonamentoSdg); sul prodotto di un negozio vero resta, e la prova controlla anche questo.",
+      "verificato_da": "collaudo sonnet: prova 2/2, tolto !eAbbonamentoSdg → rosso; il ContactSellerButton del ramo servizi non è SDG e resta"
+    },
+    {
+      "id": "R01-007",
+      "chiave": "microcopy|sulla pagina di un abbonamento sdg si promettono recensioni che nessuno potrà mai lasciare",
+      "esito": "riparato",
+      "commit": "4601b38",
+      "file_toccati": [
+        "app/product/[id]/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-abbonamento-sdg-senza-recensioni.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r01-abbonamento-sdg-senza-recensioni.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 4601b38^ --file app/product/[id]/page.tsx --prove tests/unit/riparazione-r01-abbonamento-sdg-senza-recensioni.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Su un abbonamento SDG il riquadro recensioni dice che un abbonamento non si recensisce, senza promessa, modulo o «Accedi per recensire»; sui prodotti normali il testo è identico. Armonia: mb-3 → mb-f2 sul paragrafo. Giro di correzione (4601b38): anche «Sii il primo a recensire questo prodotto» accanto al titolo e «Sii il primo a condividere la tua esperienza» nella lista vuota si mostrano solo se non è un abbonamento SDG; la prova copre i due punti su SDG e su prodotto normale.",
+      "verificato_da": "collaudo sonnet: due promesse restavano (titolo e lista vuota); chiuse nel giro 4601b38, prova rimessa 0",
+      "commit_prima": "d36216c"
+    },
+    {
+      "id": "R01-009",
+      "chiave": "qa-flussi|il mutante «if (error)» al posto di colonnanontrovata lascia la prova verde.",
+      "esito": "non_fatto",
+      "commit": "b3542a8",
+      "file_toccati": [
+        "tests/unit/riparazione-r18-recensioni-nascoste-nella-scheda.test.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r18-recensioni-nascoste-nella-scheda.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r18-recensioni-nascoste-nella-scheda.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "copre_tutta_la_voce": true,
+      "prova_esistente_modificata": "tests/unit/riparazione-r18-recensioni-nascoste-nella-scheda.test.tsx importa la mia pagina prodotto (@/app/product/[id]/page); tenuta da R01 con il via della regista; nessun controllo tolto, niente .skip",
+      "cosa_ho_fatto": "Aggiunto un caso: con un errore passeggero 57014 sulle domande filtrate per nascosta_il la scheda non rilegge senza filtro e le nascoste restano fuori da elenco e media. Col mutante esce 1, con la pagina di oggi esce 0.",
+      "verificato_da": "collaudo sonnet: git show tocca solo la prova r18 (+20 righe, nessun controllo tolto); mutante if (error) → 1 rossa su 3",
+      "nota": "prova scritta nel commit b3542a8 (tests/unit/riparazione-r18-recensioni-nascoste-nella-scheda.test.tsx); la rimessa a mano (col mutante 1, col codice giusto 0) aspetta la firma rimessa_a_mano di Nicola. Mutante: in app/product/[id]/page.tsx riga 97 mettere `if (error) ({ data, error } = await leggi(false));` al posto del controllo colonnaNonTrovata, poi npx vitest run tests/unit/riparazione-r18-recensioni-nascoste-nella-scheda.test.tsx --reporter=dot, poi git checkout -- 'app/product/[id]/page.tsx'",
+      "rimessa_a_mano": {
+        "comando": "in app/product/[id]/page.tsx riga 97 mettere `if (error) ({ data, error } = await leggi(false));` al posto del controllo colonnaNonTrovata, poi npx vitest run tests/unit/riparazione-r18-recensioni-nascoste-nella-scheda.test.tsx --reporter=dot, poi git checkout -- 'app/product/[id]/page.tsx'",
+        "uscita_senza_correzione": 1,
+        "uscita_con_correzione": 0
+      }
+    },
+    {
+      "id": "R01-008",
+      "chiave": "microcopy|la campanella scrive «1 ore fa»",
+      "esito": "riparato",
+      "commit": "61e0747",
+      "file_toccati": [
+        "lib/notifiche-aspetto.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-notifiche-ora-fa.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r01-notifiche-ora-fa.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 61e0747^ --file lib/notifiche-aspetto.ts --prove tests/unit/riparazione-r01-notifiche-ora-fa.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "formatDate scrive «1 ora fa» tra 60 e 119 minuti e «N ore fa» da 2 in su; prova con orologio finto su singolare, plurale e casi vicini.",
+      "verificato_da": "collaudo sonnet: prova 4/4, mutanti «plurale fisso» e «=== 2» rossi; 59, 60, 119, 120 min e adesso coperti"
+    },
+    {
+      "id": "R01-001",
+      "chiave": "accessibilita-visiva|nella legenda della mappa «sì / iscritta» e «già su mycity» hanno lo stesso pallino verde, senza la spunta che li distingue",
+      "esito": "riparato",
+      "commit": "d2718ac",
+      "file_toccati": [
+        "lib/agenti/clienti-vista.ts",
+        "app/agente/clienti/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-legenda-mappa-spunta.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r01-legenda-mappa-spunta.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d2718ac^ --file lib/agenti/clienti-vista.ts,app/agente/clienti/page.tsx --prove tests/unit/riparazione-r01-legenda-mappa-spunta.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "COLORI.mycity ha spunta: true nella vista; la legenda disegna nel pallino di «già su MyCity» la stessa spunta bianca del segnaposto. Armonia: pallino h-f2 w-f2 e gap-x-f3, solo nella legenda. Giro (51eb925, solo prova): la prova pretende `{v.spunta && <Check` e rifiuta ogni `!v.spunta` nella legenda.",
+      "verificato_da": "collaudo sonnet: prova 4/4, mutante sui dati rosso; la spunta negata restava verde → nel giro 51eb925 rossa (uscita 1, con il codice 0)",
+      "commit_giro": [
+        "51eb925"
+      ],
+      "rimessa_giro": {
+        "esito": "a_mano",
+        "comando": "nella legenda di app/agente/clienti/page.tsx `{!v.spunta && <Check` al posto di `{v.spunta && <Check`; npx vitest run tests/unit/riparazione-r01-legenda-mappa-spunta.test.ts --reporter=dot",
+        "uscita_senza_correzione": 1,
+        "uscita_con_correzione": 0
+      }
+    },
+    {
+      "id": "R01-011",
+      "chiave": "stati-ui|nella pagina attività la ricerca guarda solo gli ultimi 300 eventi e, se non trova, dice «nessun evento»",
+      "esito": "riparato",
+      "commit": "8cfac7d",
+      "file_toccati": [
+        "app/admin/activity/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-attivita-ricerca-300.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r01-attivita-ricerca-300.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8cfac7d^ --file app/admin/activity/page.tsx --prove tests/unit/riparazione-r01-attivita-ricerca-300.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Con una ricerca senza risultati la pagina dice «Nessun evento trovato» e che la ricerca ha guardato solo gli ultimi 300 eventi; senza ricerca resta «Nessun evento». Scelto il messaggio onesto, non la ricerca nel database. Armonia: p-12 → p-f5 nel riquadro del vuoto.",
+      "verificato_da": "collaudo sonnet: prova 3/3, mutanti «ramo ricerca spento» e «ramo invertito» rossi; nessun messaggio sbagliato con ricerca che trova o vuota"
+    },
+    {
+      "id": "R01-012",
+      "chiave": "stati-ui|nel caricamento da file, se l'elenco categorie non si legge, ogni riga risulta «categoria inesistente»; e a sessione scaduta la pagina resta in caricamento",
+      "esito": "riparato",
+      "commit": "b932b1d",
+      "file_toccati": [
+        "app/seller/products/import/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-caricamento-da-file-letture-cadute.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r01-caricamento-da-file-letture-cadute.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base b21d90a^ --file app/seller/products/import/page.tsx --prove tests/unit/riparazione-r01-caricamento-da-file-letture-cadute.test.tsx --json",
+        "nota": "base = prima del primo commit della voce (b21d90a): il giro b932b1d cambia solo classi di armonia e la prova, quindi su b932b1d^ la prova è già verde e la rimessa esce 1 per costruzione. A mano: tolto il solo `() => setCategorieIllegibili(true)` della promessa rifiutata, la prova nuova va rossa (1 fallita)."
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Se le categorie non si leggono compare «Non riesco a leggere le categorie, riprova…» e il file si ferma con lo stesso messaggio, senza righe «non esiste»; se la lettura dell'utente cade la pagina esce dal caricamento con un avviso e il link «Accedi». Giro (b932b1d): la prova fa cadere anche la promessa delle categorie; armonia nei due blocchi nuovi (space-y-f2, mb-f2 px-f2 py-f1).",
+      "verificato_da": "collaudo sonnet: prova verde, mutanti su blocco del file e catch di getUser rossi; catch delle categorie scoperto e armonia mancante → chiusi nel giro b932b1d (rimessa dalla base della voce 0, prove di armonia 133/133)",
+      "commit_prima": "b21d90a"
+    },
+    {
+      "id": "R01-010",
+      "chiave": "qa-flussi|la prova del rilascio che non ha provato niente pretende «da solo» senza guardare vercel.json, e diventa rossa il giorno che si spegne il rilascio automatico",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts",
+          "modifica": "diff --git a/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts b/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts\nindex a08601e..e974a43 100644\n--- a/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts\n+++ b/tests/unit/il-rilascio-che-non-ha-provato-niente-non-esce-verde.test.ts\n@@ -1,3 +1,4 @@\n+import { readFileSync } from 'node:fs';\n import { describe, it, expect } from 'vitest';\n import { passiDelLavoro, passo, esegui } from '@/tests/unit/_lavoro-di-rilascio';\n \n@@ -81,9 +82,15 @@ describe('un rilascio che non ha provato niente non puo finire verde', () => {\n       env: { PRONTO: 'true', INDIRIZZO: 'https://mycity-abc.vercel.app', CODICE_FUMO: '0', TORNATO: '' },\n     });\n \n-    // vercel.json tiene ancora acceso il rilascio automatico su main: finche' e'\n+    // Lo dice solo se vercel.json tiene acceso il rilascio automatico su main: finche' e'\n     // cosi', questo lavoro non e' l'unica porta verso la produzione, e dirlo e'\n     // l'unico modo perche' il verde non venga letto per piu' di quello che vale.\n-    expect(esito.riepilogo, 'Se Vercel pubblica ancora da solo a ogni unione, un verde qui non copre la strada da cui la produzione esce davvero').toMatch(/da solo/i);\n+    // Il giorno che quel rilascio si spegne (`\"main\": false`) l'avviso non ci deve piu' essere.\n+    const vercelDaSolo = (JSON.parse(readFileSync('vercel.json', 'utf8')) as { git?: { deploymentEnabled?: { main?: unknown } } }).git?.deploymentEnabled?.main === true;\n+    if (vercelDaSolo) {\n+      expect(esito.riepilogo, 'Se Vercel pubblica ancora da solo a ogni unione, un verde qui non copre la strada da cui la produzione esce davvero').toMatch(/da solo/i);\n+    } else {\n+      expect(esito.riepilogo, 'Con il rilascio automatico spento in vercel.json il riepilogo non deve dire che Vercel pubblica da solo').not.toMatch(/da solo/i);\n+    }\n   });\n });\n"
+        }
+      ],
+      "nota": "La prova non è di R01 (importa solo tests/unit/_lavoro-di-rilascio.ts): la regista l'ha tenuta per la cucitura. Diff provata fuori dal ramo: git apply --check ok, prova verde 8/8 con vercel.json com'è (main true) e con main false; poi tutto rimesso com'era. Caso non provato: «main» assente in vercel.json (Vercel lo tratta come acceso, la diff come spento); la prova segue scripts/prova-di-fumo.mjs:568-572, che va guardato insieme.",
+      "verificato_da": "collaudo sonnet: git apply pulito, prova 8/8 con main true e main false; mutanti avviso sempre acceso / mai acceso rossi; 16→17 expect, nessuno perso"
+    },
+    {
+      "id": "R01-003",
+      "chiave": "frontend-ux|le pagine «richieste dei negozi» e «scrivi all'ad» non hanno una prova automatica della pagina (aperto)",
+      "esito": "non_fatto",
+      "commit": "eea5811",
+      "file_toccati": [
+        "tests/unit/riparazione-r01-pagine-richieste-negozi.test.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r01-pagine-richieste-negozi.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r01-pagine-richieste-negozi.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "18 prove nuove che montano le due pagine con la rete finta: vuota, caricamento, errore, tabella mancante, lista prima→dopo, Approva spento, Rimanda all'AD con nota, invio; e per Scrivi all'AD: funzione spenta, stati, cinque aperte, doppio clic che non duplica, errore di invio. La logica della pagina admin vive in components/admin/RichiesteDeiNegozi.tsx, che non è di R01: le prove la montano senza toccarla.",
+      "verificato_da": "collaudo sonnet: 18/18; su 24 mutanti di ScriviAllAd.tsx e RichiesteDeiNegozi.tsx 16 rossi; 8 righe di ScriviAllAd non guardate (guardia di doppio invio a r.100, invalidateQueries r.112, setErrore(null), nota della scartata, conteggio in_attesa, bottone «Per esempio», finally, messaggio da e.message)",
+      "nota": "prova scritta nel commit eea5811 (tests/unit/riparazione-r01-pagine-richieste-negozi.test.tsx); la rimessa a mano (col mutante 1, col codice giusto 0) aspetta la firma rimessa_a_mano di Nicola. Mutante: in components/seller/ScriviAllAd.tsx `testo.trim().length < TESTO_MIN` → `< 0` e in app/admin/richieste-negozi/page.tsx `return <RichiesteDeiNegozi />` → `return null`; poi npx vitest run tests/unit/riparazione-r01-pagine-richieste-negozi.test.tsx --reporter=dot; poi git checkout -- dei due file",
+      "rimessa_a_mano": {
+        "comando": "in components/seller/ScriviAllAd.tsx `testo.trim().length < TESTO_MIN` → `< 0` e in app/admin/richieste-negozi/page.tsx `return <RichiesteDeiNegozi />` → `return null`; poi npx vitest run tests/unit/riparazione-r01-pagine-richieste-negozi.test.tsx --reporter=dot; poi git checkout -- dei due file",
+        "uscita_senza_correzione": 1,
+        "uscita_con_correzione": 0
+      }
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "un amministratore con la propria recensione nascosta, prima dell'invio, rivede il modulo per recensire",
+      "dimensione": "frontend-ux",
+      "severita": "minore",
+      "file": "app/product/[id]/page.tsx",
+      "descrizione": "La lettura preventiva della propria recensione restituisce già «nascosta» per lo staff, ma la scheda traduce in frase solo «visibile»: lo staff vede il modulo e solo dopo l'invio legge che la sua recensione è nascosta. Si chiude insieme alla migrazione della voce sulla recensione nascosta del cliente."
+    },
+    {
+      "titolo": "la pagina eventi può scrivere «1 giorni fa»",
+      "dimensione": "microcopy",
+      "severita": "minore",
+      "file": "app/events/page.tsx:63",
+      "descrizione": "diffD arrotondato con Math.round: 23,5 ore danno diffH=24 e diffD=1, e il testo dice «1 giorni fa». Stessa famiglia della campanella, altra funzione."
+    },
+    {
+      "titolo": "nel caricamento da file, se il file si sceglie prima che le categorie siano arrivate, le righe risultano «categoria inesistente»",
+      "dimensione": "stati-ui",
+      "severita": "minore",
+      "file": "app/seller/products/import/page.tsx",
+      "descrizione": "La mappa delle categorie è ancora vuota mentre la lettura è in corso (o torna data: [] senza errore): il file si legge lo stesso e ogni riga dice «categoria inesistente». Serve aspettare la lettura o bloccare la scelta del file finché non è arrivata."
+    }
+  ],
+  "domande_per_nicola": [
+    "R01-003 e R01-009: le prove sono già nei commit eea5811 e b3542a8; la rimessa a mano (col mutante 1, col codice giusto 0) aspetta la firma «rimessa_a_mano» per l'onda 1. Firmi?",
+    "R01-005: per far vedere al cliente che la sua recensione è nascosta serve la funzione SQL scritta nella nota della voce (SECURITY DEFINER, solo authenticated). La applichiamo, e con quale nome di migrazione?"
+  ],
+  "conto": {
+    "agenti": 5,
+    "costo_usd": 8.47,
+    "nota": "2 lotti di riparazione (sonnet), 2 collaudi (sonnet, in worktree separati), 1 giro di correzione (sonnet, in worktree separato); costo da usage.cost_usd di get_session, tetto 35 $"
+  }
+}
