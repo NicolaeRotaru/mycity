@@ -60,3 +60,61 @@ describe('le frasi lecite accanto restano', () => {
     expect(passa(t)).toBe(true);
   });
 });
+
+/*
+ * Il giro di correzione (revisore di oggi, confronto base/testa): le frasi lecite qui sotto passavano sulla base e il
+ * primo tentativo le scartava (le date con il giorno della settimana accanto a «clienti» o «recensioni», gli alberghi
+ * a più stelle, le stelle filanti); le varianti di voto passavano ancora.
+ */
+describe('giro di correzione: le frasi lecite che passavano sulla base passano ancora', () => {
+  it.each([
+    'Giovedì 2/10 serata dedicata ai clienti.',
+    'Sabato 5/10 menu degustazione per gli ospiti.',
+    'Venerdì 4/10 aperitivo per i clienti.',
+    'Per i clienti, sabato 5/10, aperitivo gratuito.',
+    'Sabato 4/5 i clienti trovano il nuovo menu.',
+    'Sabato 5/10 riceviamo recensioni dal vivo.',
+    'Domenica 5/10 giornata delle recensioni.',
+    'Mercoledì 3/10 voto popolare per il piatto del mese.',
+    'Martedì 5/10 i clienti scelgono il dolce.',
+    'Venerdì 3/5 serata per gli ospiti.',
+    'Nel weekend 4/5 i clienti trovano il dehors aperto.',
+    'Hotel 3 e 4 stelle a due passi dalla stazione.',
+    'Hotel Excelsior Palace Piacenza 4 stelle in centro.',
+    'Hotel San Marco in centro, 4 stelle.',
+    'Alberghi 3 stelle e 4 stelle in zona.',
+    'Un 4 stelle in centro a Piacenza.',
+    'Dormire in un 4 stelle a due passi.',
+    'Il menu a 5 stelle è in realtà un menu a 5 portate.',
+    'Cinque stelle filanti per i clienti di carnevale.',
+    '2 stelle alpine nel bouquet dei clienti.',
+  ])('«%s» passa', (t) => {
+    expect(passa(t)).toBe(true);
+  });
+});
+
+describe('giro di correzione: le varianti di voto cadono', () => {
+  it.each([
+    "Dieci su dieci per l'aperitivo.",
+    'Nove su dieci dai clienti.',
+    'Nove ospiti su dieci sono tornati.',
+    'Otto persone su dieci ci consigliano.',
+    'Un 9 dai clienti.',
+    'Ci hanno dato un 9.',
+    'Il 98 per cento dei clienti ci consiglia.',
+    '98% di clienti soddisfatti.',
+    'Clienti soddisfatti al 98%.',
+    'Punti 9 su 10.',
+    'Punteggio: nove.',
+    'Voto: nove per la pizza.',
+    'Quattro e mezzo.',
+    'Otto e mezzo per la cucina.',
+    'Recensioni al 100% positive.',
+    'Oltre mille recensioni positive.',
+    '9/10',
+    '5/5',
+    'Dieci clienti su dieci tornano.',
+  ])('«%s» cade', (t) => {
+    expect(passa(t)).toBe(false);
+  });
+});

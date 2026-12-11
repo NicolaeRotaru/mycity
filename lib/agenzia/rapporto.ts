@@ -129,50 +129,88 @@ function numeroDiGoogleInUnaFrase(t: string): boolean {
 }
 /**
  * Un voto detto senza «Google» e senza un conto di recensioni («un 4 e mezzo», «quattro virgola sette», «il 95% delle
- * recensioni è positivo», «nove clienti su dieci ci consigliano», «voto 9», «9/10», «5 stelline», «★★★★★»,
- * «centinaia di recensioni»). Stretta apposta: una frase scartata fa cadere tutto il documento, quindi ogni forma ha la
- * sua parola-spia («alle 5 e mezzo», «20% dei clienti in più», «31/5», «2/10 un post», «albergo 3 stelle», «1 stella
- * Michelin», «le stelline per i bambini», «60 persone su 2 sale», «le stelle di Natale» restano).
+ * recensioni è positivo», «nove clienti su dieci ci consigliano», «voto 9», «9/10 dai clienti», «5 stelline per la
+ * cucina», «★★★★★», «centinaia di recensioni»). Stretta apposta: una frase scartata fa cadere tutto il documento, quindi
+ * un numero è un voto solo con una parola di giudizio accanto (voto, punteggio, «dai clienti», «ci danno», «su dieci»,
+ * soddisfatti, consigliano…): «clienti», «ospiti» o «recensioni» da soli non bastano. Restano: «Giovedì 2/10 serata
+ * per i clienti», «Sabato 5/10 riceviamo recensioni dal vivo», «Hotel San Marco in centro, 4 stelle», «Un 4 stelle in
+ * centro», «alle 5 e mezzo», «20% dei clienti in più», «60 persone su 2 sale», «1 stella Michelin», «le stelle filanti».
  */
 const NUMERO_A_PAROLE = '(?:uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)';
 const NUMERO_ANCHE_LUNGO = '(?:\\d+|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|venti|trenta|cento)';
-const SPIA_DEL_VOTO = /\b(?:vot[oai]|valutazion\w*|punteggi\w*|giudiz\w*|recension\w*|stell\w*|client\w*|ospit\w*|dicono|pagella)\b/i;
-const DOPO_UNA_DATA = /(?:^|[\s(])(?:il|dal|dall['’]|al|all['’]|del|dell['’]|entro|fino\s+al|giorno|dopo\s+il|prima\s+del|tra\s+il|fra\s+il)\s*$/i;
+/** Un voto da 0 a 10, in cifre o a parole («9», «8,5», «nove»). */
+const VOTO_FINO_A_10 = `(?:10|\\d(?:[.,]\\d)?|${NUMERO_A_PAROLE})`;
+/** Dopo il voto: la fine della frase, «su dieci», «per la pizza», «dai clienti», «pieno», «e lode»; mai un nome («punti: 10 timbri»). */
+const DOPO_IL_VOTO = `(?=\\s*(?:$|[,.;:!?)]|su\\s+(?:10|dieci|5|cinque)\\b|per\\s+(?:il|la|lo|l['’]|i|gli|le)\\b|dai\\s|dagli\\s|pieno\\b|tondo\\b|e\\s+lode\\b|e\\s+mezzo\\b))`;
+const PERSONE = '(?:client\\w*|ospit\\w*|person[ae]\\b|avventori|visitatori)';
+const GIUDIZIO = '(?:consigli\\w*|raccomand\\w*|soddisf\\w*|content\\w*|entusiast\\w*|apprezz\\w*|promuov\\w*|vot\\w*|dicono|danno|torna\\w*|tornat\\w*|ritorna\\w*)';
+const PER_CENTO = '(?:%|\\s*per\\s*cento\\b)';
 const VOTI_SENZA_GOOGLE: RegExp[] = [
   new RegExp(`\\b(?:un|il|di|con|voto|danno|diamo|dare|valutazione|punteggio)\\s+(?:[1-9]|${NUMERO_A_PAROLE})\\s+e\\s+mezzo\\b`, 'i'),
+  // «Quattro e mezzo.», «Otto e mezzo per la cucina.», «4 e mezzo su 5»; non «alle 4 e mezzo», «4 e mezzo kg».
+  new RegExp(`^\\W*(?:[1-9]|${NUMERO_A_PAROLE})\\s+e\\s+mezzo(?=\\s*(?:[.!]?\\s*$|per\\s+(?:il|la|lo|l['’]|i|gli|le)\\b|dai\\s|dagli\\s))|\\b(?:[1-9]|${NUMERO_A_PAROLE})\\s+e\\s+mezzo\\s+su\\s+(?:5|cinque|10|dieci)\\b`, 'i'),
   new RegExp(`\\b${NUMERO_A_PAROLE}\\s+virgola\\s+(?:${NUMERO_A_PAROLE}|zero|\\d)\\b`, 'i'),
-  /\d+\s*%\s+(?:delle|dei|degli)\s+(?:recension\w*|giudizi|valutazion\w*)\s+(?:è|e'|sono\b|era\b|erano\b)/i,
-  /\d+\s*%\s+(?:dei|degli)\s+(?:client\w*|ospit\w*)\s+(?:è|e'|sono\b|ci)\s+(?:soddisf\w*|content\w*|felic\w*|consigli\w*|raccomand\w*|apprezz\w*)/i,
-  /\brecension\w*\s+(?:positiv\w*|negativ\w*)\s+(?:al|del|:)\s*\d+\s*%/i,
-  new RegExp(`\\b${NUMERO_ANCHE_LUNGO}\\s+(?:client\\w*|ospit\\w*)\\s+su\\s+${NUMERO_ANCHE_LUNGO}\\b[^.]*\\b(?:consigli\\w*|raccomand\\w*|soddisf\\w*|apprezz\\w*|vot\\w*|dicono|danno)`, 'i'),
+  // «Il 95% delle recensioni è positivo»; non «il 100% delle recensioni è stato letto».
+  new RegExp(`\\d+\\s*${PER_CENTO}\\s+(?:delle|dei|degli)\\s+(?:recension\\w*|giudizi|valutazion\\w*)\\s+(?:è|e'|sono|era|erano)\\s+(?:\\p{L}+\\s+)?(?:positiv|negativ|favorevol|entusiast|ottim|eccellent|buon)`, 'iu'),
+  // «Il 98% dei clienti è soddisfatto», «il 98 per cento dei clienti ci consiglia», «98% di clienti soddisfatti»; non «torna da noi».
+  new RegExp(`\\d+\\s*${PER_CENTO}\\s+(?:di|dei|degli|delle)\\s+${PERSONE}\\s+(?:(?:è|e'|sono|ci|si\\s+dic\\w+)\\s+)?(?:soddisf|content|felic|entusiast|consigli|raccomand|apprezz|promuov)`, 'i'),
+  new RegExp(`\\b${PERSONE}\\s+(?:soddisf|content|felic|entusiast)\\w*\\s+(?:al|per\\s+il)\\s+\\d+\\s*${PER_CENTO}|\\bsoddisfazion\\w*\\s+(?:al|del|:)\\s*\\d+\\s*${PER_CENTO}`, 'i'),
+  new RegExp(`\\brecension\\w*\\s+(?:positiv\\w*|negativ\\w*)\\s+(?:al|del|:)\\s*\\d+\\s*%|\\brecension\\w*\\s+(?:al|per\\s+il)\\s+\\d+\\s*${PER_CENTO}\\s+(?:positiv|negativ)`, 'i'),
+  // «Nove ospiti su dieci sono tornati», «otto persone su dieci ci consigliano»; non «60 persone su 2 sale», «9 persone su 10 tavoli».
+  new RegExp(`\\b${NUMERO_ANCHE_LUNGO}\\s+${PERSONE}\\s+su\\s+(?:dieci|10|cento|100|cinque|5)\\b(?=\\s*(?:$|[,.;:!?]|(?:ci|ti|vi|ne|si|lo|la|li|le|sono|è|e['’])\\s|${GIUDIZIO}))[^.]*\\b${GIUDIZIO}`, 'i'),
+  // «Dieci su dieci per l'aperitivo», «nove su dieci dai clienti», «Punti 9 su 10»; non «nove tavoli su dieci», «9 su 10 tavoli».
+  new RegExp(`(?:^|[^\\p{L}\\d,.])${VOTO_FINO_A_10}\\s+su\\s+(?:dieci|10)\\b(?=\\s*(?:$|[,.;:!?]|dai\\s|dagli\\s|da\\s|per\\s|in\\s+pagella\\b|e\\s+lode\\b))`, 'iu'),
   // «voto 9», «voto: 9 su 10», «voto di 8,5»: da 0 a 10, non «voto 95» del test di velocità del sito.
   /\bvoto\s*:?\s*(?:di\s+)?(?:10|\d)(?:[.,]\d)?(?![\d%])/i,
   /\bvoto\s+(?:di\s+)?[a-zà-ÿ]+\s+virgola/i,
+  // «Il voto è 9», «Punteggio: nove», «Voto: nove per la pizza», «Pagella: 9 su 10»; non «Raccolta punti: 10 timbri».
+  new RegExp(`\\b(?:voto|punteggio|punti|valutazione|giudizio|pagella)\\s*(?::|è|e['’]|=)?\\s*(?:di\\s+)?${VOTO_FINO_A_10}${DOPO_IL_VOTO}`, 'i'),
+  // «Un 9 dai clienti», «un bel 9 pieno dai clienti», «il 9 dei clienti».
+  /\b(?:un|un\s+bel|bel|il)\s+(?:10|\d(?:[.,]\d)?)(?:\s+(?:pieno|tondo))?\s+(?:dai|dagli|dei|degli)\s+(?:nostri\s+|nostre\s+)?(?:client|ospit|recension|utenti|avventori|visitatori)/i,
+  // «Ci danno dieci», «ci hanno dato un 9», «ci mettono 10 e lode»; non «ci danno 5 minuti».
+  new RegExp(`\\b(?:ci|mi|gli|le|vi)\\s+(?:danno|dà|hanno\\s+dato|ha\\s+dato|mettono|hanno\\s+messo|ha\\s+messo)\\s+(?:un\\s+)?${VOTO_FINO_A_10}${DOPO_IL_VOTO}`, 'i'),
+  /\b(?:10|dieci)\s+e\s+lode\b/i,
   // Le stelle disegnate: «★★★★★», «5★».
   /[★☆⭐]{2,}|\d\s*[★⭐]/,
   /\b(?:centinaia|migliaia|decine|dozzine)\s+di\s+recension/i,
+  // «Oltre mille recensioni positive»; non «arrivare a cento recensioni entro l'anno».
+  /(?:^|[^\p{L}])(?:(?:oltre|più\s+di)\s+(?:\p{L}*cento|mille|\p{L}*mila)\s+recension|(?:\p{L}*cento|mille|\p{L}*mila)\s+recension\p{L}*\s+(?:positiv|entusiast|ottim|eccellent))/iu,
 ];
 const FRAZIONE_DI_VOTO = /(^|[^\d/])(\d{1,2}(?:[.,]\d)?)\s*\/\s*(10|5)\b(?!\s*\/\s*\d)/g;
-// Le stelle col numero («5 stelle», «cinque stelline»): da 4 in su sono un voto; 3, 2, 1 solo se la frase parla di
-// clienti, recensioni o voti. Non sono voti: «stelle di Natale», «stella Michelin», e la categoria di un albergo.
-const STELLE_COL_NUMERO = /\b(\d|uno|due|tre|quattro|cinque)\s+stell(?:e|a|ine|ina)\b(?!\s+(?:di\s+natale|michelin|marine|cadenti))/gi;
-const PAROLA_DI_UN_ALBERGO = /\b(?:albergo|alberghi|hotel|resort|ostello|residence|agriturismo|campeggio|b&b|struttura)\W+(?:\p{L}+\W+){0,2}$/iu;
+const DOPO_UNA_DATA = /(?:^|[\s(])(?:il|dal|dall['’]|al|all['’]|del|dell['’]|entro|fino\s+al|giorno|dopo\s+il|prima\s+del|tra\s+il|fra\s+il|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica|weekend)\s*$/i;
+/** Una frazione è un voto solo con il giudizio accanto: «Valutazione 9/10», «ci danno 9/10», «9/10 dai clienti», o da sola. */
+const GIUDIZIO_PRIMA_DELLA_FRAZIONE = /\b(?:vot[oi]|valutazion\w*|punteggi\w*|punti|giudizi\w*|pagella|eccellente|ottimo|danno|diamo|dato|mettono)\W+(?:\p{L}+\W+){0,2}$/iu;
+const GIUDIZIO_DOPO_LA_FRAZIONE = /^\s*(?:pieno\s+)?,?\s*(?:(?:dai|dagli|da\s+parte\s+de\w*|secondo)\s+(?:i\s+|gli\s+|le\s+|nostri\s+|nostre\s+)?(?:client|ospit|recension|utenti|avventori|visitatori)|dicono\b|in\s+pagella\b)/i;
+const SOLO_UNA_FRAZIONE = /^\W*\d{1,2}(?:[.,]\d)?\s*\/\s*(?:10|5)\W*$/;
+// Le stelle col numero («5 stelle per la cucina», «cinque stelline dai clienti»): un voto solo con il giudizio accanto,
+// o se sono tutta la frase («5 stelle», «Tutti 5 stelle.»). Non sono voti: «stelle di Natale», «stella Michelin»,
+// «stelle filanti», la categoria di un albergo («Hotel San Marco in centro, 4 stelle», «dormire in un 4 stelle»).
+const STELLE_COL_NUMERO = /\b(\d|uno|due|tre|quattro|cinque)\s+stell(?:e|a|ine|ina)\b(?!\s+(?:di\s+natale|michelin|marine|cadenti|filanti|alpine))/gi;
+// «un 4 stelle», «del 4 stelle»: l'articolo al maschile davanti a «stelle» dice l'albergo sottinteso.
+const PAROLA_DI_UN_ALBERGO = /\b(?:albergo|alberghi|hotel|resort|ostello|residence|agriturismo|campeggio|b&b|struttura)\W+(?:\p{L}+\W+){0,2}$|\b(?:un|il|del|dal|nel|al|sul|quel)\s+$/iu;
 const SPIA_DELLE_STELLE = /\b(?:client\w*|ospit\w*|recension\w*|vot\w*|valutazion\w*|giudiz\w*|punteggi\w*|danno|diamo|mettono|dicono)\b/i;
-const STELLE_ALTE = new Set(['4', '5', 'quattro', 'cinque']);
+const GIUDIZIO_PRIMA_DELLE_STELLE = /\b(?:ha|hanno|abbiamo|ottiene|ottengono|merita|meritano|meritiamo|prende|prendono|tutti|tutte|sempre|solo|da)\s+$/i;
+const GIUDIZIO_DOPO_LE_STELLE = /^\s*(?:!|per\s+(?:il|la|lo|l['’]|i|gli|le)\b|dai\s|dagli\s|e\s+mezzo\b)/i;
 /** Le stelle come voto («5 stelle per la cucina»), non come categoria di un albergo o un riconoscimento. */
 function stelleDiUnVoto(t: string): boolean {
   for (const m of t.matchAll(STELLE_COL_NUMERO)) {
-    if (PAROLA_DI_UN_ALBERGO.test(t.slice(0, m.index ?? 0))) continue;
-    if (STELLE_ALTE.has(m[1].toLowerCase()) || SPIA_DELLE_STELLE.test(t)) return true;
+    const prima = t.slice(0, m.index ?? 0);
+    const dopo = t.slice((m.index ?? 0) + m[0].length);
+    if (PAROLA_DI_UN_ALBERGO.test(prima)) continue;
+    if (SPIA_DELLE_STELLE.test(t) || GIUDIZIO_PRIMA_DELLE_STELLE.test(prima) || GIUDIZIO_DOPO_LE_STELLE.test(dopo)) return true;
+    if (`${prima} ${dopo}`.split(/[^\p{L}\d]+/u).filter(Boolean).length <= 2) return true;
   }
   return false;
 }
 export function unVotoSenzaGoogle(t: string): boolean {
   if (VOTI_SENZA_GOOGLE.some((re) => re.test(t))) return true;
   if (stelleDiUnVoto(t)) return true;
-  if (!SPIA_DEL_VOTO.test(t)) return false;
+  if (SOLO_UNA_FRAZIONE.test(t)) return true;
   for (const m of t.matchAll(FRAZIONE_DI_VOTO)) {
-    if (Number(m[2].replace(',', '.')) <= Number(m[3]) && !DOPO_UNA_DATA.test(t.slice(0, (m.index ?? 0) + m[1].length))) return true;
+    const da = (m.index ?? 0) + m[1].length;
+    const prima = t.slice(0, da);
+    if (Number(m[2].replace(',', '.')) > Number(m[3]) || DOPO_UNA_DATA.test(prima)) continue;
+    if (GIUDIZIO_PRIMA_DELLA_FRAZIONE.test(prima) || GIUDIZIO_DOPO_LA_FRAZIONE.test(t.slice((m.index ?? 0) + m[0].length))) return true;
   }
   return false;
 }
