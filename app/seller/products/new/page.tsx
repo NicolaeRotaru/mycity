@@ -25,6 +25,7 @@ import { loadAutosave, clearAutosave } from '@/lib/hooks/useFormAutosave';
 import type { ProductUnit, ProductCondition } from '@/lib/products/schema';
 import { type ProductVariant } from '@/lib/products/variants';
 import { saveProductVariants, loadProductVariants } from '@/lib/products/persistVariants';
+import { salvaProdottoDalBrowser } from '@/lib/products/salva-dal-browser';
 import { inModalitaDemo } from '@/lib/modalita-demo';
 
 const AUTOSAVE_KEY = 'mc_new_product_draft';
@@ -342,21 +343,37 @@ function NewProductInner() {
             external_synced_at: new Date().toISOString(),
           }
         : {};
+      /**
+       * 11/12/2026 — IN VENDITA LO METTE LA PORTA DEL SERVER, CON I SUOI CONTROLLI.
+       * Il prodotto nuovo si scriveva dal browser già «in vendita»: i controlli del server (una foto, la
+       * descrizione, i campi della categoria, la sottocategoria degli alimentari) non si applicavano, e una
+       * scheda senza foto o senza descrizione andava in vetrina. Ora nasce bozza, con le taglie, e la
+       * pubblicazione passa da `PATCH /api/seller/products/:id` (lib/products/salvataggio-tracciato.ts): se
+       * la scheda non è completa resta bozza, e il negoziante lo legge.
+       */
       const { data, error } = await supabase
         .from('products')
-        .insert({ ...payload, seller_id: user.id, ...external })
+        .insert({ ...payload, status: 'draft', seller_id: user.id, ...external })
         .select('id')
         .single();
       if (error) throw error;
+      const id = data.id as string;
       if (variants.length > 0) {
         try {
-          await saveProductVariants(data.id as string, variants);
+          await saveProductVariants(id, variants);
         } catch (errore) {
           // Il prodotto esiste già: un secondo «Salva» ne creerebbe un altro.
-          throw new TaglieNonSalvate(data.id as string, errore);
+          throw new TaglieNonSalvate(id, errore);
         }
       }
-      return { id: data.id as string, sellerId: user.id, status: payload.status };
+      if (payload.status !== 'draft') {
+        try {
+          await salvaProdottoDalBrowser({ prodottoId: id, payload: { status: payload.status }, origine: 'venditore-nuovo-prodotto' });
+        } catch (errore) {
+          throw new PubblicazioneNonRiuscita(id, errore);
+        }
+      }
+      return { id, sellerId: user.id, status: payload.status };
     },
     onSuccess: ({ id, sellerId, status }) => {
       setCreato(true);
@@ -377,6 +394,14 @@ function NewProductInner() {
         setCreato(true);
         clearAutosave(AUTOSAVE_KEY);
         toast.error(`Il prodotto è stato creato, ma le taglie no (${friendlyError(err.causa)}). Aggiungile qui dalla modifica.`);
+        router.push(`/seller/products/${err.prodottoId}/edit`);
+        return;
+      }
+      if (err instanceof PubblicazioneNonRiuscita) {
+        // Il prodotto esiste in bozza: si completa dalla modifica, non con un secondo «Salva».
+        setCreato(true);
+        clearAutosave(AUTOSAVE_KEY);
+        toast.error(`Il prodotto è salvato in bozza, ma non è in vendita: ${friendlyError(err.causa)}`);
         router.push(`/seller/products/${err.prodottoId}/edit`);
         return;
       }
@@ -515,6 +540,14 @@ class TaglieNonSalvate extends Error {
   constructor(readonly prodottoId: string, readonly causa: unknown) {
     super('Taglie non salvate');
     this.name = 'TaglieNonSalvate';
+  }
+}
+
+/** L'inserimento in bozza è riuscito, la pubblicazione no (la porta del server l'ha fermata, o la rete). */
+class PubblicazioneNonRiuscita extends Error {
+  constructor(readonly prodottoId: string, readonly causa: unknown) {
+    super('Pubblicazione non riuscita');
+    this.name = 'PubblicazioneNonRiuscita';
   }
 }
 

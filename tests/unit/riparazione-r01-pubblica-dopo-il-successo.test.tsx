@@ -13,7 +13,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const stato = vi.hoisted(() => ({ inserimenti: 0, push: [] as string[] }));
+const stato = vi.hoisted(() => ({ inserimenti: 0, pubblicazioni: 0, push: [] as string[] }));
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn(), loading: vi.fn(), dismiss: vi.fn() }) }));
 vi.mock('next-intl', () => ({ useTranslations: () => (k: string) => k }));
@@ -37,6 +37,10 @@ vi.mock('@/lib/supabase/client', () => ({
       },
     }),
   },
+}));
+// Il prodotto nuovo nasce bozza e va in vendita dalla porta del server (PATCH /api/seller/products/:id): qui risponde «fatto».
+vi.mock('@/lib/products/salva-dal-browser', () => ({
+  salvaProdottoDalBrowser: async () => { stato.pubblicazioni += 1; return ['status']; },
 }));
 vi.mock('@/lib/queries/consegna-veloce-del-negozio', () => ({
   useConsegnaVeloceDelNegozio: () => ({ offre: false, inLettura: false, nonLetta: false }),
@@ -81,7 +85,7 @@ async function montaPagina() {
   return { root, bottone };
 }
 
-beforeEach(() => { stato.inserimenti = 0; stato.push = []; });
+beforeEach(() => { stato.inserimenti = 0; stato.pubblicazioni = 0; stato.push = []; });
 
 describe('dopo un inserimento riuscito, prima del cambio di pagina', () => {
   it('un altro clic su «Pubblica prodotto» (o su «Salva come bozza») non inserisce un secondo prodotto', async () => {
@@ -99,6 +103,7 @@ describe('dopo un inserimento riuscito, prima del cambio di pagina', () => {
     if (bozza) { await act(async () => { clic(bozza); }); await attesa(); }
 
     expect(stato.inserimenti, 'il clic dopo il successo ha messo in vendita un secondo prodotto').toBe(1);
+    expect(stato.pubblicazioni, 'il clic dopo il successo ha chiesto una seconda pubblicazione').toBe(1);
     expect(bottone(/Pubblica prodotto/)!.disabled, 'il pulsante si riapre prima del cambio di pagina').toBe(true);
     root.unmount();
   });
