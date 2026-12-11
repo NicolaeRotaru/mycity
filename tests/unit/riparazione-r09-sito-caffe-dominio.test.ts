@@ -14,6 +14,16 @@ describe('sito di esempio del Caffè: niente promessa di un dominio', () => {
   it('i prossimi passi non propongono di scegliere un dominio', () => {
     expect(sito.prossimi_passi.some((p) => /dominio/i.test(p.cosa))).toBe(false);
   });
+  it('nessun passo né frase promette un indirizzo proprio o un dominio col nome del bar', () => {
+    const passi = sito.prossimi_passi.map((p) => p.cosa).join(' | ');
+    expect(passi).not.toMatch(/indirizzo (suo|proprio|tutto)|dominio|\.it\b|\.com\b|nome del bar/i);
+    expect(testo).not.toMatch(/indirizzo (suo|proprio)|un dominio|il dominio/i);
+  });
+  it('il passo di pubblicazione dice solo quello che succede: il sito si apre dalla pagina del servizio', () => {
+    const pubblica = sito.prossimi_passi.find((p) => /pubblicare/i.test(p.cosa));
+    expect(pubblica, 'il passo «Pubblicare» c’è ancora').toBeDefined();
+    expect(pubblica!.cosa).toMatch(/da qui/);
+  });
   it('restano le altre voci da confermare e gli altri passi', () => {
     expect(sito.da_confermare.length).toBeGreaterThan(0);
     expect(sito.prossimi_passi.length).toBeGreaterThan(0);
