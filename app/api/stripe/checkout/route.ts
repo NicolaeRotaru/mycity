@@ -597,7 +597,16 @@ export const POST = conFilaPerRichiesta(withAuthRateLimit({ name: 'stripe-checko
     return ApiErrors.unavailable('Non riusciamo a leggere le promozioni in questo momento. Riprova fra poco.');
   }
 
-  if (prodErr || !products || products.length === 0) {
+  // R04 — Una lettura caduta (prodotti o varianti) non è un carrello sbagliato: 503, «riprova», prima di
+  // `validaRigaDelCarrello`, che con la mappa vuota risponderebbe «Variante non valida».
+  if (prodErr || variantiLette.error) {
+    logger.warn('[stripe] catalogo non letto per la cassa', {
+      prodotti: (prodErr as { code?: string } | null)?.code ?? null,
+      varianti: (variantiLette.error as { code?: string } | null)?.code ?? null,
+    });
+    return ApiErrors.unavailable('Non riusciamo a leggere il catalogo: riprova fra poco.');
+  }
+  if (!products || products.length === 0) {
     return ApiErrors.notFound('Prodotti non trovati.');
   }
   if (products.length !== uniqueProductIds.length) {
