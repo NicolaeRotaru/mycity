@@ -304,6 +304,7 @@
   "conto": {
     "agenti": 6,
     "nota": "6 subagenti su 6: due lotti di riparazione, un giro di correzione e tre collaudi (uno per il lotto 1, uno per il lotto 2 più il giro). Raggiunto il tetto: le correzioni nei miei file emerse dall'ultimo collaudo (R02-001 righe 139/181, R02-006 guardia sulle varianti) restano in cosa_resta. Costo della sessione da get_session usage.cost_usd: 8,46 $ alla chiusura.",
-    "costo_usd": 8.46
+    "costo_usd": 8.46,
+    "subagenti": 6
   }
 }
