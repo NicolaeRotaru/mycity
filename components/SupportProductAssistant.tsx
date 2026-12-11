@@ -34,6 +34,26 @@ import {
 } from '@/lib/products/prontoPerLaVendita';
 
 /**
+ * Con l'IA spenta o senza chiave le rotte rispondono 503 con codice SERVICE_UNAVAILABLE
+ * (`ApiErrors.unavailable`): non e' un errore del negoziante ne' delle sue foto, e il fumetto lo dice.
+ */
+const FRASE_ASSISTENTE_NON_DISPONIBILE =
+  "L'assistente non è disponibile al momento, riprova più tardi.";
+
+class AssistenteNonDisponibile extends Error {
+  constructor() {
+    super(FRASE_ASSISTENTE_NON_DISPONIBILE);
+    this.name = 'AssistenteNonDisponibile';
+  }
+}
+
+function eServizioNonDisponibile(status: number, json: unknown): boolean {
+  if (status === 503) return true;
+  const e = json && typeof json === 'object' ? (json as { error?: unknown }).error : undefined;
+  return !!e && typeof e === 'object' && (e as { code?: unknown }).code === 'SERVICE_UNAVAILABLE';
+}
+
+/**
  * Assistente AI prodotto dentro la chat Assistenza.
  *
  * Il venditore NON cerca il prodotto a mano: lo descrive o manda una FOTO e
@@ -255,7 +275,10 @@ export default function SupportProductAssistant() {
         imageUrls: newSession,
         focusProductId: focused?.id,
       });
-      if (!res.ok) throw new Error(apiErrorMessage(json, 'Errore'));
+      if (!res.ok) {
+        if (eServizioNonDisponibile(res.status, json)) throw new AssistenteNonDisponibile();
+        throw new Error(apiErrorMessage(json, 'Errore'));
+      }
 
       const product: ProductSnapshot | null = json.product ?? null;
       const patch: AiProductPatch = json.patch ?? {};
@@ -271,10 +294,16 @@ export default function SupportProductAssistant() {
         },
       ]);
     } catch (err) {
-      toast.error(friendlyError(err));
+      toast.error(err instanceof AssistenteNonDisponibile ? err.message : friendlyError(err));
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: 'Ops, qualcosa è andato storto. Riprova.' },
+        {
+          role: 'assistant',
+          content:
+            err instanceof AssistenteNonDisponibile
+              ? FRASE_ASSISTENTE_NON_DISPONIBILE
+              : 'Ops, qualcosa è andato storto. Riprova.',
+        },
       ]);
     } finally {
       invioInCorso.current = false;
@@ -347,7 +376,10 @@ export default function SupportProductAssistant() {
       const { res, json } = await chiamaIlServer('/api/vision/extract-product', session.access_token, {
         image_urls: imgs,
       });
-      if (!res.ok) throw new Error(apiErrorMessage(json, 'Non riesco a leggere le foto'));
+      if (!res.ok) {
+        if (eServizioNonDisponibile(res.status, json)) throw new AssistenteNonDisponibile();
+        throw new Error(apiErrorMessage(json, 'Non riesco a leggere le foto'));
+      }
 
       const draft = json as ExtractedDraft;
       setMessages((prev) => [
@@ -359,10 +391,16 @@ export default function SupportProductAssistant() {
         },
       ]);
     } catch (err) {
-      toast.error(friendlyError(err));
+      toast.error(err instanceof AssistenteNonDisponibile ? err.message : friendlyError(err));
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: 'Non sono riuscito a leggere le foto. Riprova con scatti più nitidi.' },
+        {
+          role: 'assistant',
+          content:
+            err instanceof AssistenteNonDisponibile
+              ? FRASE_ASSISTENTE_NON_DISPONIBILE
+              : 'Non sono riuscito a leggere le foto. Riprova con scatti più nitidi.',
+        },
       ]);
     } finally {
       setCreating(false);
