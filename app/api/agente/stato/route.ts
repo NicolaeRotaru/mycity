@@ -21,7 +21,11 @@ export const GET = conAgente({ name: 'agente-stato', max: 400, windowMs: 60 * 60
   const lavoro = new URL(req.url).searchParams.get('lavoro') ?? '';
   if (!UUID.test(lavoro)) return ApiErrors.invalidRequest('Codice del lavoro non valido.');
   const r = await leggiLavoro(lavoro);
-  if (r.stato === 'sconosciuto') return ApiErrors.notFound(r.errore ?? 'Scheda non trovata.');
+  if (r.stato === 'sconosciuto') {
+    // n8n giù o collegamento spento: non è «scheda non trovata», è «riprova» (come in aggiungi). La pagina conta solo i 404.
+    if (r.errore && /non risponde|non acceso|ha risposto 5\d\d/.test(r.errore)) return ApiErrors.unavailable('Non riesco a leggere la scheda in questo momento. Riprova fra poco.');
+    return ApiErrors.notFound(r.errore ?? 'Scheda non trovata.');
+  }
   // L'admin (Nicola) le vede tutte; un agente solo le sue.
   if (profile?.role !== 'admin' && r.venditore !== email) return ApiErrors.notFound('Scheda non trovata.');
   const prima = normalizza(r.prima);
