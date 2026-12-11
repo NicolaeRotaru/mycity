@@ -87,6 +87,15 @@ export default function PartitaIvaDalloStaff({
         maxLength={20}
         value={valore}
         onChange={(e) => setValore(e.target.value)}
+        // 11/12/2026 — Aprendo il campo il cursore si perdeva, e Invio non salvava: ora il cursore è nel
+        // campo e Invio fa lo stesso salvataggio del bottone «Salva» (una volta sola finché lavora).
+        autoFocus
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            if (!salvo) void salva();
+          }
+        }}
         placeholder="11 cifre"
         className="w-full max-w-[16rem] rounded-lg border border-ink-200 px-3 py-2 font-mono"
         aria-invalid={errore ? true : undefined}
