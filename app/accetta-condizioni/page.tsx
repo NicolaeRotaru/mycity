@@ -12,6 +12,19 @@ import { COSA_CAMBIA_NEI_TERMINI, TERMINI_IN_VIGORE_DAL, VERSIONE_TESTI_LEGALI }
 const VERSIONE_TERMINI = /terms-([\d.]+)/.exec(VERSIONE_TESTI_LEGALI)?.[1] ?? VERSIONE_TESTI_LEGALI;
 
 /**
+ * R05-006 — Il ritorno dopo l'accesso passa da `safeInternalPath`, che oltre i 512 caratteri scarta
+ * tutto e porta alla home. Dentro `returnTo` l'indirizzo di `dove` è codificato (ogni «%» diventa
+ * «%25»), quindi una cassa sotto i 512 poteva superarli lì. Se succede si torna almeno al suo
+ * percorso, come fa il portiere dopo l'accesso (`ritornoDopoLAccesso` in middleware.ts).
+ */
+function ritornoQuiDopoLAccesso(dove: string): string {
+  const conQuery = `/accetta-condizioni?next=${encodeURIComponent(dove)}`;
+  if (conQuery.length <= 512) return conQuery;
+  const percorso = safeInternalPath(dove.split(/[?#]/, 1)[0], '/');
+  return `/accetta-condizioni?next=${encodeURIComponent(percorso)}`;
+}
+
+/**
  * Chiede Termini e Informativa a chi è entrato da una strada che non li
  * chiedeva.
  *
@@ -49,8 +62,7 @@ function Contenuto() {
       // rientrare. Si legge lo stato.
       if (res.status === 401) {
         toast.error('La sessione è scaduta: accedi di nuovo per continuare.');
-        const quiDopo = `/accetta-condizioni?next=${encodeURIComponent(dove)}`;
-        router.replace(`/sign-in?returnTo=${encodeURIComponent(quiDopo)}`);
+        router.replace(`/sign-in?returnTo=${encodeURIComponent(ritornoQuiDopoLAccesso(dove))}`);
         setInCorso(false);
         return;
       }
