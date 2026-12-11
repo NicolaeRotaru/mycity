@@ -46,20 +46,29 @@ export type SystemHealth = {
 const TIMEOUT_MS = 3500; // oltre questa soglia il check è considerato fallito
 const SLOW_MS = 1500; // oltre questa latenza il servizio è "rallentato"
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([
-    p,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
-  ]);
-}
-
-async function timed<T>(fn: () => Promise<T>): Promise<{ ok: boolean; latencyMs: number; error?: string }> {
+/**
+ * R04-015 — Smettere di ASPETTARE non chiude la chiamata. Il controllo riceve un segnale che scatta allo
+ * scadere del tempo: chi lo passa alla propria richiesta la chiude per davvero, invece di lasciarla appesa
+ * (a ogni giro della pagina, per chi non lo fa, ne restava una). Il timer si cancella appena il controllo
+ * finisce: non resta niente in sospeso.
+ */
+async function timed<T>(fn: (segnale: AbortSignal) => Promise<T>): Promise<{ ok: boolean; latencyMs: number; error?: string }> {
   const t0 = Date.now();
+  const controllo = new AbortController();
+  const timer = setTimeout(() => controllo.abort(new Error('timeout')), TIMEOUT_MS);
   try {
-    await withTimeout(fn(), TIMEOUT_MS);
+    // La gara resta: un controllo che ignora il segnale smette comunque di essere aspettato.
+    await Promise.race([
+      fn(controllo.signal),
+      new Promise<never>((_, reject) => {
+        controllo.signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true });
+      }),
+    ]);
     return { ok: true, latencyMs: Date.now() - t0 };
   } catch (e) {
     return { ok: false, latencyMs: Date.now() - t0, error: e instanceof Error ? e.message : 'errore' };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -92,9 +101,9 @@ async function checkDb(): Promise<ServiceHealth> {
   if (!env.supabaseUrl() || !env.supabaseAnonKey()) {
     return svc('db', 'Database', 'Supabase Postgres', 'unknown', null, 'Non configurato');
   }
-  const r = await timed(async () => {
+  const r = await timed(async (segnale) => {
     const pubblico = creaClientAnonimo();
-    const { error } = await pubblico.from('categories').select('id').limit(1);
+    const { error } = await pubblico.from('categories').select('id').limit(1).abortSignal(segnale);
     if (error) throw new Error(error.message);
   });
   if (!r.ok) logger.warn('[salute] database non raggiungibile', { motivo: r.error ?? 'sconosciuto' });
@@ -144,7 +153,9 @@ async function checkPayments(): Promise<ServiceHealth> {
     return svc('payments', 'Pagamenti', 'Stripe Checkout + Connect', 'unknown', null, 'Non configurato');
   }
   const r = await timed(async () => {
-    await getStripe().balance.retrieve();
+    // Stripe non prende un segnale: il tempo per richiesta, e niente ritentativi (di suo ne fa due, e ognuno
+    // ha dieci secondi: una chiamata lenta restava appesa fino a mezzo minuto dopo che la pagina aveva smesso di aspettare).
+    await getStripe().balance.retrieve({}, { timeout: TIMEOUT_MS, maxNetworkRetries: 0 });
   });
   return svc(
     'payments', 'Pagamenti', 'Stripe Checkout + Connect',
