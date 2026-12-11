@@ -181,7 +181,10 @@ export function etichetteElenco(s: StatoElenco): EtichetteElenco {
  * nella casella si porterebbe a casa TUTTI gli utenti. Qui `%` diventa `_`,
  * che vuol dire «un carattere qualsiasi»: quello che è stato scritto si trova
  * lo stesso, e la ricerca non può allargarsi a tutto. Stessa fine per la barra
- * rovescia, che è il segno di fuga.
+ * rovescia, che è il segno di fuga. Anche l'asterisco: PostgREST lo legge come `%`
+ * e non c'è modo di dirgli di no, quindi «a*b» diventava «a%b» e «**» «%%».
+ * Diventa `_` come gli altri: un `*` scritto si trova ancora (è «un carattere
+ * qualsiasi»), e non può più allargare la ricerca a tutti.
  *
  * `_` invece resta com'è, ed è una scelta: `_` trova anche se stesso, quindi
  * chi cerca `mario_rossi@…` la sua persona la trova. Toglierlo avrebbe fatto
@@ -189,7 +192,7 @@ export function etichetteElenco(s: StatoElenco): EtichetteElenco {
  * questo file, solo in piccolo. Meglio qualche riga in più che una in meno.
  */
 export function testoPerIlike(termine: string): string {
-  return termine.replace(/[%\\]/g, '_');
+  return termine.replace(/[%\\*]/g, '_');
 }
 
 /**
@@ -224,6 +227,9 @@ export function filtroRicercaProfili(
   // porterebbero via i segni di fuga appena messi.
   const senzaSintassi = pulito.replace(/[,()"]/g, ' ').replace(/\s+/g, ' ').trim();
   if (senzaSintassi.length === 0) return null;
+  // Solo asterischi (e spazi): non c'è niente da cercare. Resi `_` passerebbero il minimo
+  // di lettere e tirerebbero fuori chiunque abbia un nome di due caratteri.
+  if (senzaSintassi.replace(/[*\s]/g, '').length === 0) return null;
   const testo = testoPerIlike(senzaSintassi);
   return colonne.map((c) => `${c}.ilike.%${testo}%`).join(',');
 }
