@@ -6,30 +6,6 @@ import { TETTI_FLUSSO_14, type dallaSchedaDellAgente } from './piano-completo-ad
 import { haUnNomeDiPersona } from './nomi-di-persona';
 
 /**
- * Il nome del locale si toglie solo come parola intera («Bar» non toglie «Barbara Rossi»). Un nome di una sola parola
- * che è anche un nome di persona resta dov'è se toglierlo nasconderebbe un nome e cognome («Mario Bianchi» col locale
- * «Mario»), salvo che segua un tipo di locale («Gino Pizzeria»): lì è il nome dell'attività.
- */
-const TIPI_DI_LOCALE = new Set(['pizzeria', 'ristorante', 'trattoria', 'osteria', 'bar', 'caffè', 'caffe', 'caffetteria', 'pasticceria', 'gelateria', 'panetteria', 'forneria', 'macelleria', 'salumeria', 'enoteca', 'hotel', 'locanda', 'bistrot', 'pub', 'birreria', 'rosticceria', 'tavola', 'cucina', 'locale']);
-function senzaNomeDelLocale(testo: string, nome: string): string {
-  const n = nome.trim();
-  if (n.length < 2) return testo;
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
-  if (/\s/.test(n) || !haUnNomeDiPersona(testo)) return testo.replace(re, ' il locale ');
-  let fuori = '';
-  let da = 0;
-  for (const m of testo.matchAll(re)) {
-    const i = m.index ?? 0;
-    const dopo = /^\s+(\p{L}+)/u.exec(testo.slice(i + m[0].length))?.[1]?.toLowerCase();
-    const tolto = `${testo.slice(0, i)} il locale ${testo.slice(i + m[0].length)}`;
-    const nascondeUnaPersona = !haUnNomeDiPersona(tolto) && !(dopo && TIPI_DI_LOCALE.has(dopo));
-    fuori += testo.slice(da, i) + (nascondeUnaPersona ? m[0] : ' il locale ');
-    da = i + m[0].length;
-  }
-  return fuori + testo.slice(da);
-}
-
-/**
  * L'ANALISI DEL BUSINESS ALL'AVVIO, CHIESTA ALL'AD — 28/11/2026.
  *
  * Nicola, 28/11 verso le 00:55: all'accettazione nasce in automatico, in base all'abbonamento, anche «l'analisi di
@@ -232,7 +208,7 @@ export function analisiDallaRisposta(grezza: unknown, fascia: Abbonamento, nomeL
   if (mancano.length) return { ok: false, motivo: `all’analisi dell’AD mancano parti del ${FASCE[fascia].nome}: ${mancano.map((p) => TITOLI_PARTI[p]).join(', ')}` };
 
   const nome = nomeLocale.trim().toLowerCase();
-  const senzaNome = (t: string) => senzaNomeDelLocale(t, nome);
+  const senzaNome = (t: string) => (nome.length >= 2 ? t.split(new RegExp(nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')).join(' il locale ') : t);
   const tutte = [...r.sintesi, ...r.parti.flatMap((p) => p.frasi), ...r.prime_mosse.flatMap((m) => [m.cosa, m.perche]), ...r.da_confermare];
   if (tutte.some((t) => !fraseMostrabile(senzaNome(t), 1, 10_000) || haUnNomeDiPersona(senzaNome(t)))) {
     return { ok: false, motivo: 'l’analisi dell’AD ha un prezzo, un contatto, un indirizzo web, un nome di persona o un voto di Google' };
