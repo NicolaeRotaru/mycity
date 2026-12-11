@@ -16,9 +16,11 @@ import { ABBONAMENTI, type Abbonamento } from './preventivo';
  * COME FUNZIONA, senza migrazioni nuove:
  *  · l'agente sceglie «Solo MyCity» al posto di un abbonamento (app/api/agente/aggiungi): il negozio nasce come gli
  *    altri, col suo link, ma nessun abbonamento si sblocca e nessun servizio va a SDG;
- *  · il segno è `profiles.visibile_senza_abbonamento` (migrazione 709): la regola della vetrina
- *    `negozio_in_vetrina` mostra un negozio approvato da Nicola se ha quel segno O un abbonamento attivo. Prima lo
- *    avevano solo i negozi online prima della modalità demo; ora anche quelli entrati gratis;
+ *  · il segno è `profiles.visibile_senza_abbonamento` (migrazione 709). Prima lo avevano solo i negozi online prima
+ *    della modalità demo; dall'1/12 anche quelli entrati gratis. La regola della vetrina `negozio_in_vetrina` oggi
+ *    (migrazione 999zm) mostra un negozio approvato da Nicola, non archiviato (999zi) e non segnato «solo i servizi»
+ *    (`su_mycity` falso), se è su MyCity per scelta (`su_mycity` vero), o ha quel segno, o ha un abbonamento ai
+ *    servizi in corso (attivo o con un pagamento in ritardo);
  *  · il titolare apre il link, trova «Solo MyCity» già segnato, conferma ed entra nella sua pagina (la conferma
  *    passa da app/api/preventivo/[codice]/accetta): niente visita di SDG, niente ordine di servizio, niente cassa;
  *  · Nicola approva il negozio come sempre; da lì si vede sul marketplace e vende col 10% (`pricing.commissione`).
