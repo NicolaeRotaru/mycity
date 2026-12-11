@@ -76,9 +76,12 @@ describe('POST /api/ai/reviews-summary', () => {
     expect((await POST(makeReq({}))).status).toBe(400);
   });
 
-  it('400 se il prodotto non ha recensioni', async () => {
+  it('200 con un riassunto vuoto se il prodotto non ha recensioni (R03-007: non è un errore del cliente)', async () => {
     recensioni = [];
-    expect((await POST(makeReq({ productId: PRODOTTO.id }))).status).toBe(400);
+    const res = await POST(makeReq({ productId: PRODOTTO.id }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).count).toBe(0);
+    expect(runMessageMock).not.toHaveBeenCalled();
   });
 
   it('403 sul prodotto di un altro venditore (#202)', async () => {

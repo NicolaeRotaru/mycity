@@ -14,8 +14,8 @@ import { logger } from '@/lib/logger';
 import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 
 /**
- * Riepilogo recensioni: sintetizza i feedback degli acquirenti (di un prodotto
- * o del negozio) in pro, contro e azioni concrete per il venditore. Le
+ * Riepilogo recensioni: sintetizza i feedback degli acquirenti di un prodotto (R03-007: la rotta
+ * accetta solo productId, non il negozio) in pro, contro e azioni concrete per il venditore. Le
  * recensioni arrivano come DATO dal client (che le ha già caricate); nessuna
  * scrittura. Modello veloce: è sintesi, non ragionamento complesso.
  */
@@ -116,21 +116,29 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
     return ApiErrors.internal('Non riesco a leggere le recensioni. Riprova fra poco.');
   }
 
+  // R03-007 — Le recensioni con le sole stelle contano: entrano nel numero dei voti e nella media, anche
+  // se non hanno commento. Il testo recintato (#200) è solo quello dei commenti.
+  const visibili = ((righe ?? []) as unknown as Array<{ rating: number | null; comment: string | null; nascosta_il?: string | null }>)
+    .filter((r) => !r.nascosta_il);
+  const voti = visibili.map((r) => r.rating).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const votoMedio = voti.length ? Math.round((voti.reduce((a, b) => a + b, 0) / voti.length) * 10) / 10 : null;
+
   // #200 — Ogni recensione dentro il suo recinto: e' testo scritto da terzi.
-  const reviews = ((righe ?? []) as unknown as Array<{ rating: number | null; comment: string | null; nascosta_il?: string | null }>)
-    .filter((r) => !r.nascosta_il)
+  const reviews = visibili
     .filter((r) => typeof r.comment === 'string' && r.comment.trim().length > 0)
     .map((r) => {
       const stelle = typeof r.rating === 'number' ? ` (${Math.max(1, Math.min(5, Math.round(r.rating)))}/5)` : '';
       return `${recinta('recensione', r.comment ?? '', MAX_LEN)}${stelle}`;
     });
 
-  if (reviews.length === 0) {
-    return ApiErrors.invalidRequest('Nessuna recensione da analizzare.');
+  // Nessuna recensione visibile non è un errore del cliente: il riassunto è vuoto.
+  if (visibili.length === 0) {
+    return NextResponse.json({ summary: '', pros: [], cons: [], suggestions: [], count: 0, conCommento: 0, votoMedio: null });
   }
 
   const productLine = `Prodotto: ${String(prodotto.name ?? '').slice(0, 120)}\n\n`;
-  const dataText = `${productLine}Recensioni dei clienti (${reviews.length}):\n${reviews.join('\n')}`;
+  const votiLine = voti.length ? `Voti: ${voti.length}, media ${votoMedio}/5.\n` : '';
+  const dataText = `${productLine}${votiLine}Recensioni dei clienti con un commento (${reviews.length} su ${visibili.length}):\n${reviews.join('\n') || '(nessun commento scritto: solo voti)'}`;
 
   try {
     const { toolInput } = await runMessage<SummaryInput>({
@@ -150,7 +158,9 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
       pros: cleanList(toolInput.pros),
       cons: cleanList(toolInput.cons),
       suggestions: cleanList(toolInput.suggestions, 5),
-      count: reviews.length,
+      count: visibili.length,
+      conCommento: reviews.length,
+      votoMedio,
     });
   } catch (err) {
     if (err instanceof AiConfigError) return ApiErrors.unavailable('Servizio AI non configurato.');
