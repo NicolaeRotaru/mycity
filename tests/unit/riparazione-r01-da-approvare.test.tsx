@@ -52,13 +52,14 @@ const SCHEDE_VUOTE = ok({ attiva: true, daScrivere: 0, daApprovare: 0, schede: [
 const RICH_PIENE = ok({ attiva: true, daFare: 0, daApprovare: 1, richieste: [RICHIESTA] });
 const RICH_VUOTE = ok({ attiva: true, daFare: 0, daApprovare: 0, richieste: [] });
 
-async function monta(el: ReactElement, rotte: Record<string, Risposta>) {
+async function monta(el: ReactElement, rotte: Record<string, Risposta | "sospesa">) {
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
       const r = rotte[url];
       if (!r) throw new Error(`rotta non prevista: ${url}`);
+      if (r === "sospesa") return new Promise(() => undefined);
       const status = r.status ?? 200;
       return { ok: status < 400, status, json: async () => r.corpo };
     }),
@@ -117,6 +118,101 @@ describe("Schede dalle foto", () => {
     expect(r.querySelector('[data-testid="va-in-vetrina"]')).toBeNull();
     const approva = Array.from(r.querySelectorAll("button")).find((b) => b.textContent === "Approva")!;
     expect(approva.disabled).toBe(true);
+  });
+});
+
+const approvaDi = (r: HTMLElement) => Array.from(r.querySelectorAll("button")).find((b) => b.textContent === "Approva")!;
+const conAnteprima = (cambi: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+  ok({ attiva: true, daScrivere: 0, daApprovare: 1, schede: [{ ...SCHEDA, ...extra, anteprima: { ...SCHEDA.anteprima, ...cambi } }] });
+
+describe("Schede dalle foto: il controllo, «va in vetrina» e «resta bozza»", () => {
+  const FRASE = "Il nome promette un prodotto che le foto non mostrano";
+
+  it("controllo che ferma: il riquadro elenca il problema, dice che non si approva e «Approva» è spento", async () => {
+    const r = await monta(createElement(SchedeDalleFoto), { [SCH]: conAnteprima({ controllo: [FRASE], controlloFerma: true }) });
+    const riquadro = r.querySelector('[data-testid="controllo-scheda"]');
+    expect(riquadro, "manca il riquadro del controllo").not.toBeNull();
+    expect(riquadro!.textContent).toContain(FRASE);
+    expect(riquadro!.textContent).toContain("non si può approvare");
+    expect(approvaDi(r).disabled, "«Approva» è attivo con un controllo che ferma").toBe(true);
+    expect(r.querySelector('[data-testid="va-in-vetrina"]')).toBeNull();
+  });
+
+  it("controllo che non ferma: il riquadro dice che entra come bozza, «Approva» è attivo e non promette la vetrina", async () => {
+    const r = await monta(createElement(SchedeDalleFoto), { [SCH]: conAnteprima({ controllo: ["Manca il peso"], controlloFerma: false }) });
+    const riquadro = r.querySelector('[data-testid="controllo-scheda"]');
+    expect(riquadro!.textContent).toContain("Manca il peso");
+    expect(riquadro!.textContent).toContain("Non ferma la scheda");
+    expect(riquadro!.textContent).not.toContain("non si può approvare");
+    expect(approvaDi(r).disabled).toBe(false);
+    expect(r.querySelector('[data-testid="va-in-vetrina"]'), "promette la vetrina con un controllo aperto").toBeNull();
+  });
+
+  it("manca qualcosa per vendere: «resta bozza» dice cosa manca e non promette la vetrina", async () => {
+    const r = await monta(createElement(SchedeDalleFoto), { [SCH]: conAnteprima({ perVendere: ["allergeni", "ingredienti"] }) });
+    const bozza = r.querySelector('[data-testid="resta-bozza"]');
+    expect(bozza, "manca l'avviso «resta bozza»").not.toBeNull();
+    expect(bozza!.textContent).toContain("resta bozza");
+    expect(bozza!.textContent).toContain("allergeni, ingredienti");
+    expect(r.querySelector('[data-testid="va-in-vetrina"]')).toBeNull();
+  });
+
+  it("completa e senza controllo: «va in vetrina», con la frase giusta per il negozio online, non ancora online o non noto", async () => {
+    const online = await monta(createElement(SchedeDalleFoto), { [SCH]: conAnteprima({}, { negozioInVetrina: true }) });
+    expect(online.querySelector('[data-testid="va-in-vetrina"]')!.textContent).toContain("va in vetrina da solo");
+    expect(online.querySelector('[data-testid="resta-bozza"]')).toBeNull();
+    const nonOnline = await monta(createElement(SchedeDalleFoto), { [SCH]: conAnteprima({}, { negozioInVetrina: false }) });
+    expect(nonOnline.querySelector('[data-testid="va-in-vetrina"]')!.textContent).toContain("il negozio non è ancora online");
+    const nonNoto = await monta(createElement(SchedeDalleFoto), { [SCH]: conAnteprima({}, { negozioInVetrina: null }) });
+    const frase = nonNoto.querySelector('[data-testid="va-in-vetrina"]')!.textContent!;
+    expect(frase).toContain("va in vendita da solo");
+    expect(frase).not.toContain("non è ancora online");
+    expect(frase).not.toContain("in vetrina");
+  });
+});
+
+describe("Richieste dei negozi: quando «Approva» resta spento", () => {
+  it("qualcosa è cambiato nel frattempo: lo dice e «Approva» è spento", async () => {
+    const r = await monta(createElement(RichiesteDeiNegozi), {
+      [RIC]: ok({ attiva: true, daFare: 0, daApprovare: 1, richieste: [{ ...RICHIESTA, cambiatoNelFrattempo: ["il prezzo del caffè"] }] }),
+    });
+    expect(r.querySelector('[data-testid="cambiato-nel-frattempo"]')?.textContent).toContain("il prezzo del caffè");
+    expect(approvaDi(r).disabled, "«Approva» è attivo su un lavoro cambiato dopo la proposta").toBe(true);
+  });
+
+  it("il lavoro salvato non si legge: lo dice e «Approva» è spento", async () => {
+    const r = await monta(createElement(RichiesteDeiNegozi), {
+      [RIC]: ok({ attiva: true, daFare: 0, daApprovare: 1, richieste: [{ ...RICHIESTA, leggibile: false, problemi: [], cambiatoNelFrattempo: [] }] }),
+    });
+    expect(testo(r)).toContain("Il lavoro salvato non si legge");
+    expect(approvaDi(r).disabled, "«Approva» è attivo su un lavoro che non si legge").toBe(true);
+  });
+});
+
+describe("durante il caricamento le sezioni restano al loro posto", () => {
+  it("richieste dei negozi in sezione: ancora e titolo h2 ci sono mentre carica, con il caricamento dentro", async () => {
+    const r = await monta(createElement(RichiesteDeiNegozi, { sezione: true }), { [RIC]: "sospesa" });
+    const sez = r.querySelector("#richieste-dei-negozi");
+    expect(sez, "l'ancora non c'è durante il caricamento").not.toBeNull();
+    expect(sez!.querySelector("h2")?.textContent).toBe("Richieste dei negozi");
+    expect(sez!.querySelector('[role="status"]'), "il caricamento non è dentro la sezione").not.toBeNull();
+  });
+
+  it("schede dalle foto in sezione: ancora e titolo h2 ci sono mentre carica, con il caricamento dentro", async () => {
+    const r = await monta(createElement(SchedeDalleFoto, { sezione: true }), { [SCH]: "sospesa" });
+    const sez = r.querySelector("#schede-dalle-foto");
+    expect(sez, "l'ancora non c'è durante il caricamento").not.toBeNull();
+    expect(sez!.querySelector("h2")?.textContent).toBe("Schede dalle foto");
+    expect(sez!.querySelector('[role="status"]')).not.toBeNull();
+  });
+
+  it("pagina «Da approvare»: i due link puntano a qualcosa anche mentre carica", async () => {
+    const r = await monta(createElement(DaApprovare), { [SCH]: "sospesa", [RIC]: "sospesa" });
+    for (const id of ["richieste-dei-negozi", "schede-dalle-foto"]) {
+      expect(r.querySelector(`a[href="#${id}"]`)).not.toBeNull();
+      expect(r.querySelector(`#${id}`), `il link #${id} non punta a niente`).not.toBeNull();
+    }
+    expect(r.querySelectorAll("h2")).toHaveLength(2);
   });
 });
 
