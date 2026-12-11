@@ -32,6 +32,8 @@ const stato = vi.hoisted(() => ({
   lavori: {} as Record<string, unknown>,
   /** Come risponde n8n alla consegna (collaudo dell'11/12, D2: «di sicuro non preso»). */
   avvio: { ok: true } as { ok: boolean; errore?: string; forseArrivato?: true },
+  /** Tabelle la cui lettura cade con un guasto passeggero (ricollaudo dell'11/12 sera: il database lento). */
+  tabelleGuaste: [] as string[],
 }));
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
@@ -120,7 +122,23 @@ function rpcDelRitocco(s: StatoFinto) {
 
 vi.mock('@/lib/supabase/server', async () => {
   const { adminFinto } = await import('./_sito-dal-pulsante-finto');
-  return { getAdminSupabase: () => ({ ...adminFinto(stato), rpc: rpcDelRitocco(stato) }), getCurrentUser: async () => null, getServerSupabase: async () => ({}) };
+  // Una lettura che cade come cade il database lento: `57014`, «statement timeout». Non è la tabella che manca.
+  const guasta = (): unknown => {
+    const q: unknown = new Proxy({}, {
+      get: (_t, k) => (k === 'then'
+        ? (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }).then(ok)
+        : () => q),
+    });
+    return q;
+  };
+  return {
+    getAdminSupabase: () => {
+      const admin = adminFinto(stato);
+      return { ...admin, from: (t: string) => (stato.tabelleGuaste.includes(t) ? guasta() : admin.from(t)), rpc: rpcDelRitocco(stato) };
+    },
+    getCurrentUser: async () => null,
+    getServerSupabase: async () => ({}),
+  };
 });
 
 const { esitoDelRitocco, chiediRitocco, rispondiAlRitocco, statoDelRitocco, COMPITO_RITOCCO_SITO, schemaDelRitocco, rispostaDalContenuto } = await import('@/lib/agenzia/ritocco-del-sito');
@@ -221,7 +239,7 @@ beforeEach(() => {
   stato.db = preparaDb();
   stato.utente = NEGOZIO; stato.archiviata = false; stato.risposta = null;
   stato.usati = 0; stato.oggi = 0; stato.oggiNegozio = 0;
-  stato.chiamate = []; stato.guasti = {}; stato.corpi = []; stato.lavori = {}; stato.avvio = { ok: true };
+  stato.chiamate = []; stato.guasti = {}; stato.corpi = []; stato.lavori = {}; stato.avvio = { ok: true }; stato.tabelleGuaste = [];
 });
 
 describe('(c) i tre esiti e il conto della pressione', () => {
@@ -421,5 +439,60 @@ describe('(d) i compiti per l’AD', () => {
     expect(c).toMatch(/«fuori_tema»/);
     expect(c).toMatch(/UNA domanda sola/);
     expect(c).toMatch(/come li direbbe un cliente/);
+  });
+});
+
+// ———————————————————————————————— (e) ricollaudo dell'11/12 sera: un guasto passeggero non spegne il ritocco
+
+describe('(e) la lettura dei ritocchi che cade per un attimo non fa rifare tutto il sito', () => {
+  it('guasto passeggero: lo stato non si legge (la rotta risponde 503 e la pagina mostra «Riprova»), non «ritocco spento»', async () => {
+    conSitoOnline();
+    const buono = await statoDelRitocco(NEGOZIO);
+    expect(buono?.acceso, 'prima del guasto il ritocco è acceso').toBe(true);
+    stato.tabelleGuaste = ['ritocchi_sito_dal_pulsante'];
+    const s = await statoDelRitocco(NEGOZIO);
+    // Con `acceso:false` la pagina manda il clic su «Rifai il sito» al sito intero: una pressione spesa per niente.
+    expect(s, 'un guasto non è «il ritocco qui non c’è»').toBeNull();
+  });
+
+  it('controprova: solo la tabella che manca (prima della 999zu) vuol dire «ritocco spento»', async () => {
+    conSitoOnline();
+    stato.db.tabelleMancanti.push('ritocchi_sito_dal_pulsante');
+    expect(await statoDelRitocco(NEGOZIO)).toEqual({ tipo: 'ritocco', acceso: false, pezzi: [], corrente: null });
+  });
+
+  it('dopo la corsa partita, se la rilettura cade, il pulsante resta sul ritocco: mai sul sito intero', async () => {
+    const sito = conSitoOnline();
+    stato.tabelleGuaste = ['ritocchi_sito_dal_pulsante'];
+    const r = await chiediRitocco(NEGOZIO, 'locale', 'Scrivete che siamo aperti dal 1987');
+    expect(r.esito, 'il lavoro è partito: non si dice «guasto», il negozio non deve ripremere').toBe('partito');
+    const s = r.esito === 'partito' ? r.stato : null;
+    expect(s?.acceso, 'il pulsante resta sul ritocco').toBe(true);
+    expect(s?.pezzi.length).toBeGreaterThan(0);
+    expect(stato.usati, 'una pressione sola').toBe(1);
+    expect(stato.corpi.length, 'un lavoro solo all’AD').toBe(1);
+    expect(JSON.stringify(riga().sito), 'il sito online non si tocca finché l’AD non risponde').toBe(JSON.stringify(sito));
+  });
+
+  it('n8n non prende il ritocco: il motivo parla del pezzo, non del «sito», e la pressione non conta', async () => {
+    conSitoOnline();
+    stato.avvio = { ok: false, errore: 'n8n giù' };
+    const r = await chiediRitocco(NEGOZIO, 'locale', 'Scrivete che siamo aperti dal 1987');
+    expect(r).toEqual({ esito: 'non_partito', messaggio: MOTIVI.ritoccoNonPartito });
+    expect(MOTIVI.ritoccoNonPartito).not.toMatch(/il sito non è partito/i);
+    expect(riga().sito_errore).toBe(MOTIVI.ritoccoNonPartito);
+    expect(stato.usati).toBe(0);
+  });
+
+  it('n8n non prende la risposta alla domanda dell’AD: il pezzo «non è arrivato» (la pressione era già della prima domanda)', async () => {
+    conSitoOnline();
+    await chiediRitocco(NEGOZIO, 'offerta', 'Manca un prodotto');
+    stato.lavori[ultimoLavoro().lavoro] = pronta({ esito: 'domanda', contenuto: null, cosa_ho_cambiato: null, domanda: 'Quale prodotto manca?', messaggio: null });
+    await statoDelRitocco(NEGOZIO);
+    stato.avvio = { ok: false, errore: 'n8n giù' };
+    const r = await rispondiAlRitocco(NEGOZIO, 'La focaccia');
+    expect(r).toEqual({ esito: 'non_partito', messaggio: MOTIVI.ritoccoNonArrivato });
+    expect(riga().sito_errore).toBe(MOTIVI.ritoccoNonArrivato);
+    expect(stato.usati, 'la pressione del mese torna').toBe(0);
   });
 });

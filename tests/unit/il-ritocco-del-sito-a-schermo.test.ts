@@ -41,6 +41,16 @@ async function monto() {
 }
 const pulsante = (r: HTMLElement, testo: string) => Array.from(r.querySelectorAll('button')).find((b) => testoVisibile(b) === testo) as HTMLButtonElement | undefined;
 const lascia = async (ms = 30) => { await act(async () => { await new Promise((r) => setTimeout(r, ms)); }); };
+/**
+ * Aspetta che la pagina arrivi a uno stato, invece di un tempo fisso (ricollaudo dell'11/12 sera: 30 ms non bastavano col
+ * computer carico, e in sei run insieme la prova cadeva in cinque). Le attese fisse restano solo dove si prova che
+ * qualcosa NON succede.
+ */
+const finche = async (cond: () => boolean, ms = 5000) => {
+  const fine = Date.now() + ms;
+  while (!cond() && Date.now() < fine) await lascia(20);
+  expect(cond(), 'la pagina non è arrivata allo stato atteso').toBe(true);
+};
 function scrivi(el: HTMLTextAreaElement, testo: string) {
   const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!;
   setter.call(el, testo);
@@ -63,7 +73,7 @@ describe('«Rifai il sito» su un pezzo solo, a schermo', () => {
       return json({ ok: true, data: base });
     });
     const s = await monto();
-    await lascia();
+    await finche(() => !!pulsante(s.radice, 'Rifai il sito'));
     expect(pulsante(s.radice, 'Rifai il sito'), 'il pulsante c’è').toBeTruthy();
     await act(async () => { clicca(pulsante(s.radice, 'Rifai il sito')!); });
     const nomi = Array.from(s.radice.querySelectorAll('[data-testid="ritocco-scelta"] button')).map((b) => testoVisibile(b));
@@ -81,7 +91,7 @@ describe('«Rifai il sito» su un pezzo solo, a schermo', () => {
     expect(campo.value, 'la risposta pronta finisce nel campo').toBe('Manca un prodotto: ');
     await act(async () => { scrivi(campo, 'Manca un prodotto: la focaccia'); });
     await act(async () => { clicca(pulsante(s.radice, 'Manda')!); });
-    await lascia(60);
+    await finche(() => post.length > 0 && testoVisibile(s.radice).includes('di solito ci vogliono pochi minuti'));
     expect(post).toEqual([{ url: '/api/seller/sito-generato/ritocco', corpo: { azione: 'inizia', pezzo: 'offerta', messaggio: 'Manca un prodotto: la focaccia' } }]);
     expect(JSON.stringify(post[0].corpo), 'mai l’id del negozio nel corpo').not.toMatch(/seller|negozio_id|0de1905e/);
     expect(testoVisibile(s.radice), 'mentre l’AD lavora: cosa succede e quanto ci vuole').toContain('di solito ci vogliono pochi minuti');
@@ -94,7 +104,7 @@ describe('«Rifai il sito» su un pezzo solo, a schermo', () => {
     ] } };
     vi.stubGlobal('fetch', async (url: string) => (url.includes('/ritocco') ? json({ ok: true, data: inCorso }) : json({ ok: true, data: { ...base, stato: 'in_corso' } })));
     const s = await monto();
-    await lascia();
+    await finche(() => testoVisibile(s.radice).includes('Come vorresti chiamarlo?'));
     const t = testoVisibile(s.radice);
     expect(t).toContain('Come vorresti chiamarlo?');
     expect(t).toContain('La tua risposta');
@@ -109,10 +119,10 @@ describe('«Rifai il sito» su un pezzo solo, a schermo', () => {
       return url.includes('/ritocco') ? json({ ok: true, data: ritocco }) : json({ ok: true, data: base });
     });
     const s = await monto();
-    await lascia();
+    await finche(() => !!pulsante(s.radice, 'Rifai il sito'));
     await act(async () => { clicca(pulsante(s.radice, 'Rifai il sito')!); });
     await act(async () => { clicca(pulsante(s.radice, 'Tutto il sito, da capo')!); });
-    await lascia(60);
+    await finche(() => post.length > 0);
     expect(post).toEqual([{ url: '/api/seller/sito-generato', body: null }]);
     s.smonta();
   }, 60000);
@@ -125,15 +135,15 @@ describe('«Rifai il sito» su un pezzo solo, a schermo', () => {
       return json({ ok: true, data: base });
     });
     const s = await monto();
-    await lascia(60);
     const principale = () => Array.from(s.radice.querySelectorAll('button')).find((b) => ['Rifai il sito', 'Un attimo…'].includes(testoVisibile(b))) as HTMLButtonElement | undefined;
+    await finche(() => !!principale());
     expect(principale(), 'il pulsante c’è').toBeTruthy();
     await act(async () => { clicca(principale()!); });
     await lascia(60);
     expect(post, 'nessuna pressione del sito intero').toEqual([]);
     expect(testoVisibile(principale()!)).toBe('Un attimo…');
     expect(principale()!.disabled).toBe(true);
-    await lascia(900);
+    await finche(() => !!pulsante(s.radice, 'Rifai il sito'));
     await act(async () => { clicca(pulsante(s.radice, 'Rifai il sito')!); });
     expect(s.radice.querySelector('[data-testid="ritocco-scelta"]'), 'arrivata la lettura, si apre la scelta').toBeTruthy();
     expect(post).toEqual([]);
@@ -149,13 +159,13 @@ describe('«Rifai il sito» su un pezzo solo, a schermo', () => {
       return json({ ok: true, data: base });
     });
     const s = await monto();
-    await lascia(60);
+    await finche(() => !!pulsante(s.radice, 'Rifai il sito'));
     await act(async () => { clicca(pulsante(s.radice, 'Rifai il sito')!); });
-    await lascia(60);
+    await finche(() => !!s.radice.querySelector('[data-testid="ritocco-non-letto"]'));
     expect(post, 'nessuna pressione del sito intero').toEqual([]);
     expect(testoVisibile(s.radice.querySelector('[data-testid="ritocco-non-letto"]'))).toContain('Non riesco a leggere i pezzi del tuo sito');
     await act(async () => { clicca(pulsante(s.radice, 'Riprova')!); });
-    await lascia(60);
+    await finche(() => !!s.radice.querySelector('[data-testid="ritocco-scelta"]'));
     expect(s.radice.querySelector('[data-testid="ritocco-scelta"]'), 'riletto, si apre la scelta dei pezzi').toBeTruthy();
     expect(post).toEqual([]);
     s.smonta();
@@ -168,9 +178,9 @@ describe('«Rifai il sito» su un pezzo solo, a schermo', () => {
       return url.includes('/ritocco') ? json({ ok: true, data: { ...ritocco, acceso: false, pezzi: [] } }) : json({ ok: true, data: base });
     });
     const s = await monto();
-    await lascia();
+    await finche(() => !!pulsante(s.radice, 'Rifai il sito'));
     await act(async () => { clicca(pulsante(s.radice, 'Rifai il sito')!); });
-    await lascia(60);
+    await finche(() => post.length > 0);
     expect(post).toEqual(['/api/seller/sito-generato']);
     s.smonta();
   }, 60000);

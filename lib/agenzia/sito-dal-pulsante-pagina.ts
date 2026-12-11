@@ -75,6 +75,10 @@ export const MOTIVI = {
   ritoccoNonAmmesso: `Il pezzo nuovo non ha passato i nostri controlli e non l’abbiamo messo online: un prezzo, un telefono, un orario o il nome di una persona non li pubblichiamo mai in automatico. Il sito resta com’era. ${NON_CONTATO}`,
   ritoccoCodiceInterno: `Il pezzo nuovo conteneva un nostro codice interno, che online non deve andare, e non l’abbiamo pubblicato. Non dipende dai dati della tua vetrina. ${NON_CONTATO}`,
   ritoccoNonArrivato: `Il pezzo nuovo non è arrivato: il sito resta com’era. ${NON_CONTATO}`,
+  // Ricollaudo dell'11/12 sera (minore): n8n che non prende il ritocco diceva «Il sito non è partito». Si parla del pezzo.
+  // Come `nonPartito` e `nostro`: la corsa si rimette e non conta da nessuna parte.
+  ritoccoNonPartito: `Il pezzo nuovo non è partito: il servizio che lo scrive in questo momento non risponde. Il sito resta com’era. ${NON_CONTATO}`,
+  ritoccoNostro: `Il pezzo nuovo non è partito per un problema nostro, non tuo. Il sito resta com’era. ${NON_CONTATO}`,
 } as const;
 
 /**
@@ -91,7 +95,7 @@ export const NON_CONTATO_ABBONATO = {
 /** Il motivo (o l'avviso del pulsante) come lo legge il negozio: per l'abbonato, senza il «tuo mese» che non ha. */
 export function motivoDaMostrare(testo: string | null, abbonato: boolean): string | null {
   if (!testo || !abbonato || !testo.endsWith(NON_CONTATO)) return testo;
-  const nonPartita = testo === MOTIVI.nonPartito || testo === MOTIVI.nostro;
+  const nonPartita = testo === MOTIVI.nonPartito || testo === MOTIVI.nostro || testo === MOTIVI.ritoccoNonPartito || testo === MOTIVI.ritoccoNostro;
   return `${testo.slice(0, -NON_CONTATO.length)}${nonPartita ? NON_CONTATO_ABBONATO.nonPartita : NON_CONTATO_ABBONATO.restituita}`;
 }
 

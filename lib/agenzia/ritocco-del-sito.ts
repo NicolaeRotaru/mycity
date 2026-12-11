@@ -380,12 +380,26 @@ function statoVero(rit: RigaRitocco, riga: RigaSitoDalPulsante | null): StatoDel
 /** Per quanto la chat di un ritocco finito resta a schermo: un'ora. Dopo, il riquadro torna alla scelta. */
 export const CHAT_FINITA_VISIBILE_MS = 60 * 60_000;
 
-/** Lo stato per la pagina: i pezzi del sito col testo di oggi, e l'ultimo ritocco se è aperto o finito da poco. */
-export async function statoDelRitoccoDa(admin: SupabaseClient, sellerId: string, riga: RigaSitoDalPulsante | null, adesso = Date.now()): Promise<StatoDelRitocco> {
+/** I pezzi del sito online, col testo di oggi. Vuoto se online non c'è un sito con le pagine. */
+function pezziDiOggi(riga: RigaSitoDalPulsante | null): StatoDelRitocco['pezzi'] {
   const c = riga?.sito && haLePagine(riga.sito) ? riga.sito.contenuto ?? null : null;
-  const pezzi = c ? pezziDelSito(riga?.sito?.fascia).map((p) => ({ pezzo: p, nome: PEZZI[p].nome, oggi: testoDiOggi(c, p) })) : [];
+  return c ? pezziDelSito(riga?.sito?.fascia).map((p) => ({ pezzo: p, nome: PEZZI[p].nome, oggi: testoDiOggi(c, p) })) : [];
+}
+
+/**
+ * Lo stato per la pagina: i pezzi del sito col testo di oggi, e l'ultimo ritocco se è aperto o finito da poco.
+ * Ricollaudo dell'11/12 sera (grave): un guasto qualunque della lettura dei ritocchi diceva «ritocco spento», e la pagina
+ * mandava il clic su «Rifai il sito» al sito intero, spendendo una pressione. Adesso solo la tabella che manca (prima
+ * della 999zu) vuol dire spento, come in `ritoccoDellaCorsa`; ogni altro errore lancia: la rotta risponde 503 e la
+ * pagina mostra «Riprova».
+ */
+export async function statoDelRitoccoDa(admin: SupabaseClient, sellerId: string, riga: RigaSitoDalPulsante | null, adesso = Date.now()): Promise<StatoDelRitocco> {
+  const pezzi = pezziDiOggi(riga);
   const ultimo = await admin.from('ritocchi_sito_dal_pulsante').select(COLONNE_RITOCCO).eq('seller_id', sellerId).order('id', { ascending: false }).limit(1);
-  if (ultimo.error) return { tipo: 'ritocco', acceso: false, pezzi: [], corrente: null };
+  if (ultimo.error) {
+    if (tabellaNonAncoraCreata(ultimo.error)) return { tipo: 'ritocco', acceso: false, pezzi: [], corrente: null };
+    throw new Error(ultimo.error.message);
+  }
   const rit = Array.isArray(ultimo.data) ? ultimo.data[0] : null;
   let corrente: StatoDelRitocco['corrente'] = null;
   if (rigaRitoccoValida(rit) && comeId(rit.seller_id) === sellerId) {
@@ -396,6 +410,21 @@ export async function statoDelRitoccoDa(admin: SupabaseClient, sellerId: string,
     }
   }
   return { tipo: 'ritocco', acceso: pezzi.length > 0, pezzi, corrente };
+}
+
+/**
+ * Lo stato dopo una corsa già partita (o già in corso). Se la rilettura cade, il lavoro è comunque partito: non si dice
+ * «guasto» (il negozio ripremerebbe) e non si dice «spento» (il clic andrebbe al sito intero). Il pulsante resta sul
+ * ritocco; la chat torna alla lettura dopo.
+ */
+async function statoDopoLaCorsa(admin: SupabaseClient, sellerId: string, riga: RigaSitoDalPulsante | null, adesso: number): Promise<StatoDelRitocco> {
+  try {
+    return await statoDelRitoccoDa(admin, sellerId, riga, adesso);
+  } catch (e) {
+    logger.warn('[ritocco-del-sito] stato non riletto dopo la corsa', { sellerId, errore: String(e) });
+    const pezzi = pezziDiOggi(riga);
+    return { tipo: 'ritocco', acceso: pezzi.length > 0, pezzi, corrente: null };
+  }
 }
 
 /** Lo stato del ritocco per la rotta (GET), dopo aver guardato se la corsa è tornata. `null` se non si legge. */
@@ -426,15 +455,15 @@ async function manda(sellerId: string, riga: RigaSitoDalPulsante, pezzo: Pezzo, 
     const job = await lavoroDelRitocco(sellerId, riga, pezzo, lavoroAd, chat, domande);
     if (!adCollegato()) {
       logger.error('[ritocco-del-sito] il collegamento con l’AD non è acceso (manca N8N_SCHEDA_SEGRETO)', { sellerId });
-      return { partito: false, motivo: MOTIVI.nostro };
+      return { partito: false, motivo: MOTIVI.ritoccoNostro };
     }
     const r = await avviaLavoro(lavoroAd, VENDITORE_DEL_PULSANTE, taglia(`Ritocco del sito · ${riga.nome_attivita}`, 120), { nome: riga.nome_attivita, lavoro: 'ritocco-del-sito', pezzo }, job);
     if (r.ok || r.forseArrivato) return { partito: true, motivo: '' };
     logger.warn('[ritocco-del-sito] n8n non ha preso il lavoro', { sellerId, errore: r.errore ?? null });
-    return { partito: false, motivo: MOTIVI.nonPartito };
+    return { partito: false, motivo: MOTIVI.ritoccoNonPartito };
   } catch (e) {
     logger.error('[ritocco-del-sito] lavoro non preparato', { sellerId, errore: String(e instanceof Error ? e.message : e) });
-    return { partito: false, motivo: MOTIVI.nostro };
+    return { partito: false, motivo: MOTIVI.ritoccoNostro };
   }
 }
 
@@ -495,7 +524,7 @@ export async function chiediRitocco(sellerIdGrezzo: string, pezzoGrezzo: unknown
     }
     const esito = (presa.data as { esito?: unknown } | null)?.esito;
     const conto = contoDalDatabase(presa.data);
-    if (esito === 'in_corso') return { esito: 'gia_in_corso', stato: await statoDelRitoccoDa(admin, sellerId, riga, adesso) };
+    if (esito === 'in_corso') return { esito: 'gia_in_corso', stato: await statoDopoLaCorsa(admin, sellerId, riga, adesso) };
     if (esito === 'senza_sito') return { esito: 'escluso', messaggio: FRASI_RITOCCO.senzaSito };
     if (esito === 'tetto_mese') {
       const tetto = conto.tetto ?? tettoDelMese(abbonato);
@@ -508,10 +537,10 @@ export async function chiediRitocco(sellerIdGrezzo: string, pezzoGrezzo: unknown
     const chat = [{ chi: 'pagina' as const, testo: domanda }, { chi: 'negozio' as const, testo: m.testo }];
     const inviato = await manda(sellerId, riga, pezzo, lavoro, chat, 0);
     const inCorso: RigaSitoDalPulsante = { ...riga, sito_stato: 'in_corso', lavoro_sito: lavoro, sito_errore: null, aggiornato_il: new Date(adesso).toISOString() };
-    if (inviato.partito) return { esito: 'partito', stato: await statoDelRitoccoDa(admin, sellerId, inCorso, adesso) };
+    if (inviato.partito) return { esito: 'partito', stato: await statoDopoLaCorsa(admin, sellerId, inCorso, adesso) };
     if (await rimettiIlRitocco(admin, sellerId, lavoro, inviato.motivo)) return { esito: 'non_partito', messaggio: inviato.motivo };
     logger.error('[ritocco-del-sito] corsa non rimessa: resta in corso fino ai 45 minuti', { sellerId, lavoro });
-    return { esito: 'partito', stato: await statoDelRitoccoDa(admin, sellerId, inCorso, adesso) };
+    return { esito: 'partito', stato: await statoDopoLaCorsa(admin, sellerId, inCorso, adesso) };
   } catch (e) {
     logger.warn('[ritocco-del-sito] ritocco non riuscito', { sellerId, errore: String(e) });
     return { esito: 'guasto', messaggio: MESSAGGI.guasto };
@@ -551,11 +580,14 @@ export async function rispondiAlRitocco(sellerIdGrezzo: string, messaggioGrezzo:
     const chat = (await messaggiDel(admin, d.ritocco, sellerId)).map((x) => ({ chi: x.chi, testo: x.testo }));
     const inviato = await manda(sellerId, riga, d.pezzo, lavoroAd, chat, 1);
     if (!inviato.partito) {
-      await admin.rpc('ritocco_sito_senza_modifica', { p_lavoro: d.lavoro, p_motivo: inviato.motivo, p_messaggio: FRASI_RITOCCO.nonPartito });
-      return { esito: 'non_partito', messaggio: inviato.motivo };
+      // La pressione qui è già della prima domanda: il ritocco finisce senza modifica e la pressione del mese torna, ma
+      // resta fra le 3 di oggi. Il motivo è quello del pezzo «non arrivato», non della corsa «non partita» (che non conta
+      // da nessuna parte): per l'abbonato le due frasi finiscono in modo diverso (`motivoDaMostrare`).
+      await admin.rpc('ritocco_sito_senza_modifica', { p_lavoro: d.lavoro, p_motivo: MOTIVI.ritoccoNonArrivato, p_messaggio: FRASI_RITOCCO.nonPartito });
+      return { esito: 'non_partito', messaggio: MOTIVI.ritoccoNonArrivato };
     }
     const dopo = await rigaAggiornata(admin, sellerId, adesso);
-    return { esito: 'partito', stato: await statoDelRitoccoDa(admin, sellerId, 'riga' in dopo ? dopo.riga : riga, adesso) };
+    return { esito: 'partito', stato: await statoDopoLaCorsa(admin, sellerId, 'riga' in dopo ? dopo.riga : riga, adesso) };
   } catch (e) {
     logger.warn('[ritocco-del-sito] risposta non riuscita', { sellerId, errore: String(e) });
     return { esito: 'guasto', messaggio: MESSAGGI.guasto };
