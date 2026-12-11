@@ -74,6 +74,10 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
   // la mappa, quella risposta è per una domanda vecchia e non conferma niente. Prima confermava al
   // modulo il testo vecchio col suo punto, mentre il campo mostrava già il testo nuovo.
   const mossaRef = useRef(0);
+  // 11/12/2026 — Il numero dell'ultima ricerca lanciata: la rotella di «Cerca» segue quella. La risposta di
+  // una ricerca vecchia non la spegne, e un testo cambiato mentre si cerca la spegne (la risposta non
+  // varrà, e l'avviso dice di premere «Cerca»).
+  const ricercaRef = useRef(0);
   const [confermata, setConfermata] = useState(salvataConfermabile);
   const [coords, setCoords] = useState(initialCoords);
   // 26/11/2026 — Il posto che «Cerca» ha trovato, scritto per intero («Via Roma, Piacenza, …»): prima
@@ -187,6 +191,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       return;
     }
     const mossa = ++mossaRef.current;
+    const miaRicerca = ++ricercaRef.current;
     const superata = () => mossaRef.current !== mossa;
     setSearching(true);
     setError(null);
@@ -254,7 +259,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
     } catch {
       if (!superata()) setError('Errore di rete durante la ricerca. Riprova.');
     } finally {
-      setSearching(false);
+      if (ricercaRef.current === miaRicerca) setSearching(false);
     }
   };
 
@@ -313,6 +318,8 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
               setAddress(e.target.value);
               indirizzoRef.current = e.target.value;
               mossaRef.current += 1;
+              ricercaRef.current += 1;
+              setSearching(false);
               // 26/11/2026 — Il testo nuovo partiva con le coordinate vecchie e `confermata` com'era:
               // chi vedeva la mappa nel posto sbagliato e aggiungeva «, Piacenza» senza ripremere
               // «Cerca» salvava le coordinate dell'altra città. Cambiato il testo, la posizione va
