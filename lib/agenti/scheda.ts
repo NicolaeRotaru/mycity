@@ -298,25 +298,30 @@ export function promessaFuoriFascia(id: IdFascia, t: string): boolean {
     const fuori = (i: number) => !negata(i);
     // Il listino è al mese: «a settimana» vale quattro volte, e vale per ogni numero che lo precede nella frase
     // («3 post e 2 video a settimana»), finché non si parla d'altro (un mese, l'analisi).
-    const alMese = (i: number) => {
+    // Restituisce il moltiplicatore e la posizione della parola della frequenza («settimana», «mese»). «Ogni settimana 4 post»:
+    // la settimana sta prima del numero, e conta se dopo non si parla di mese.
+    const alMese = (i: number): [number, number] => {
       for (let j = i + 1; j < Math.min(w.length, i + 9); j++) {
-        if (/^(?:mese|mensile|mensili|mensilmente|analisi|rapporto|incontro|incontri)$/.test(w[j])) return 1;
-        if (/^(?:settimana|settimanale|settimanali|settimanalmente)$/.test(w[j])) return 4;
+        if (/^(?:mese|mensile|mensili|mensilmente|analisi|rapporto|incontro|incontri)$/.test(w[j])) return [1, j];
+        if (/^(?:settimana|settimanale|settimanali|settimanalmente)$/.test(w[j])) return [4, j];
       }
-      return 1;
+      if (w[i - 3] === 'ogni' && w[i - 2] === 'settimana') return [4, i - 2];
+      return [1, i];
     };
     for (let i = 0; i < w.length; i++) {
       const x = w[i];
       const quanti = numero(w[i - 1]);
-      const alMeseDi = quanti === undefined ? undefined : quanti * alMese(i);
+      const [moltiplicatore, k] = alMese(i);
+      const alMeseDi = quanti === undefined ? undefined : quanti * moltiplicatore;
       if ((x === 'video' || x === 'reel' || x === 'reels') && fuori(i)) {
         if (f.video === 0 && quanti !== 0) return true;
         if (alMeseDi !== undefined && alMeseDi > f.video) return true;
       }
       if ((x === 'post' || x === 'contenuti') && alMeseDi !== undefined && alMeseDi > f.post && fuori(i)) return true;
-      if (x === 'volte' && alMeseDi !== undefined && fuori(i)) { // «3 volte a settimana»: di cosa, lo dice la frase
-        if (w.some((y) => y === 'video' || y === 'reel' || y === 'reels')) { if (alMeseDi > f.video) return true; }
-        else if (w.some((y) => /^(?:post|contenuti|pubblic\w*|foto)$/.test(y)) && alMeseDi > f.post) return true;
+      if ((x === 'volte' || x === 'volta') && alMeseDi !== undefined && fuori(i)) { // «3 volte a settimana»: conta se riguarda quel contenuto, vicino
+        const vicino = (re: RegExp) => [w[i - 2], w[i - 3], w[i - 4], w[k + 1], w[k + 2]].some((y) => y !== undefined && re.test(y));
+        if (vicino(/^(?:video|reel|reels)$/)) { if (alMeseDi > f.video) return true; }
+        else if (vicino(/^(?:post|contenuti|pubblicazioni|pubblicazione|foto)$/) && alMeseDi > f.post) return true;
       }
       if ((x === 'storie' || x === 'stories' || x === 'story') && fuori(i)) {
         const racconto = DI.has(w[i + 1] ?? '') && !/^(?:instagram|facebook|tiktok)$/.test(w[i + 2] ?? '');

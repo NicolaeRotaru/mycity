@@ -19,3 +19,21 @@ test('le frasi dentro il listino restano giuste', () => {
   expect(promessaFuoriFascia('base', 'Sul profilo 2 post a settimana.')).toBe(false); // 8 al mese
   expect(promessaFuoriFascia('business', '12 post al mese, e l’analisi ogni mese.')).toBe(false);
 });
+
+test('«ogni settimana 4 post»: la settimana prima del numero vale quattro volte', () => {
+  expect(promessaFuoriFascia('business', 'Ogni settimana 4 post sul vostro profilo.')).toBe(true); // 16 al mese contro 12
+  expect(promessaFuoriFascia('business', 'Ogni settimana 2 post sul vostro profilo.')).toBe(false); // 8 al mese
+});
+
+test('«una volta a settimana un video» nel Business sono 4 video al mese contro 2', () => {
+  expect(promessaFuoriFascia('business', 'Una volta a settimana un video per il vostro negozio.')).toBe(true);
+  expect(promessaFuoriFascia('business', 'Un video una volta al mese.')).toBe(false);
+  expect(promessaFuoriFascia('business', 'Un video 1 volta al mese e un post 5 volte a settimana.')).toBe(true);
+});
+
+test('«2 volte a settimana» per i video del mese è una frase sul contatto, non una promessa di pubblicazione', () => {
+  for (const id of ['business', 'premium'] as const) {
+    expect(promessaFuoriFascia(id, 'Vi scriviamo 2 volte a settimana per i video del mese.')).toBe(false);
+  }
+  expect(promessaFuoriFascia('business', 'Vi scriviamo 2 volte a settimana.')).toBe(false);
+});
