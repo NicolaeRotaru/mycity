@@ -96,16 +96,17 @@ const RETE_CHE_CADE = (versione: string) => `
   CREATE TRIGGER cade BEFORE INSERT ON supabase_migrations.schema_migrations
     FOR EACH ROW WHEN (NEW.version = '${versione}') EXECUTE FUNCTION supabase_migrations.cade();`;
 
-const TITOLO = BIN
-  ? 'R13-004 · la migrazione e la sua registrazione vanno insieme, e due lanci insieme non la applicano due volte'
-  : 'R13-004 · SALTATA: PostgreSQL locale non trovato (PG_BIN, /usr/lib/postgresql/*/bin, pg_config): queste prove lanciano lo script vero su un database locale';
-if (!BIN) console.warn(TITOLO);
+const TITOLO = 'R13-004 · la migrazione e la sua registrazione vanno insieme, e due lanci insieme non la applicano due volte';
 
-describe.skipIf(!BIN)(TITOLO, { timeout: 120_000 }, () => {
+// Niente salto: senza PostgreSQL la prova è rossa e lo dice (la CI lo installa, come per postgres-usa-e-getta).
+describe(TITOLO, { timeout: 120_000 }, () => {
   let server: Server;
   const cartelle: string[] = [];
   beforeAll(() => {
-    server = avviaServer(BIN as string);
+    if (!BIN) {
+      throw new Error('PostgreSQL locale non trovato (PG_BIN, /usr/lib/postgresql/*/bin, pg_config): queste prove lanciano lo script vero su un database locale');
+    }
+    server = avviaServer(BIN);
   });
   afterAll(() => {
     server?.ferma();
