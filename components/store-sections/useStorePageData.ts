@@ -4,11 +4,28 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase/client';
 import { queryKeys } from '@/lib/queries/keys';
 import { normalizeCustomization, accentHex, socialLinks } from '@/lib/store-customization';
-import { normalizeSite } from '@/lib/store-site';
+import { normalizeSite, type StoreSite } from '@/lib/store-site';
 import type { SectionContext, SectionPromo, SectionReview, StoreContextRow } from './SectionContext';
 import { domandaNegozio } from '@/lib/queries/catalogo';
 import { fetchNomiPubblici } from '@/lib/queries/seller-public-profiles';
 import { conAutoriPubblici } from '@/lib/queries/profili-pubblici';
+
+/**
+ * Il sito salvato, letto una volta per sito e non a ogni disegno: se una parte è scartata, `normalizeSite` lo scrive
+ * nel registro (e a Sentry), e senza memoria lo riscriveva a ogni disegno, per ogni visitatore. La chiave è l'oggetto
+ * che arriva da React Query, che resta lo stesso finché il sito salvato non cambia; un sito nuovo si rilegge (e, se
+ * serve, si riscrive l'avviso). Non è `useMemo`: la memoria vale anche fra due pezzi della pagina che leggono lo
+ * stesso negozio, e il hook resta chiamabile come una funzione.
+ */
+const sitiLetti = new WeakMap<object, StoreSite>();
+function sitoDelNegozio(salvato: unknown): StoreSite {
+  if (!salvato || typeof salvato !== 'object') return normalizeSite(salvato);
+  const letto = sitiLetti.get(salvato);
+  if (letto) return letto;
+  const site = normalizeSite(salvato);
+  sitiLetti.set(salvato, site);
+  return site;
+}
 
 /**
  * Carica tutto ciò che serve a renderizzare una pagina vetrina (home o custom):
@@ -115,7 +132,7 @@ export function useStorePageData(id: string) {
   const socials = socialLinks(custom);
   const reviews = reviewsQ.data ?? [];
   const promos = promosQ.data ?? [];
-  const site = normalizeSite(store?.store_site);
+  const site = sitoDelNegozio(store?.store_site);
 
   const ctx: SectionContext | null =
     store && approved

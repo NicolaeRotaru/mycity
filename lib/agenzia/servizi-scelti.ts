@@ -72,17 +72,12 @@ const NotaInArrivo = z.string().transform(pulisciNota)
   .optional()
   .transform((t) => (t ? t : null));
 
-/** Quello che arriva dal browser dell'agente: almeno un servizio, nessuno fuori elenco, la nota corta e senza contatti. */
-export const ServiziInArrivo = z.object({
-  servizi: ElencoServizi
-    .min(1, 'Scegli almeno un servizio di cui ha bisogno.')
-    .transform((b) => SERVIZI_AGENZIA.filter((x) => b.includes(x))),
-  nota: NotaInArrivo,
-});
-
 /**
+ * Quello che arriva dal browser dell'agente: nessun servizio fuori elenco, la nota corta e senza contatti.
+ *
  * 2/12/2026 — Nicola: «se il venditore non ha selezionato i servizi il cliente deve poterli selezionare». Dal modulo
  * dell'agente i servizi sono facoltativi: senza, li sceglie il titolare dal link (lib/agenzia/scelte-del-venditore.ts).
+ * La vecchia regola «almeno un servizio» non c'è più: chi scrive una rotta nuova per l'agente usa questa.
  */
 export const ServiziFacoltativi = z.object({
   servizi: ElencoServizi

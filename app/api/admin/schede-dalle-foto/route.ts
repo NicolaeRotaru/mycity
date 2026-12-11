@@ -115,14 +115,14 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
       ? admin.from('profiles').select('id, store_name, full_name').in('id', idNegozi)
       : Promise.resolve({ data: [], error: null }),
     admin.from('categories').select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari'),
-    // Gli altri prodotti dei negozi: il controllo guarda prezzi fuori scala e doppioni (10/12).
-    idNegozi.length
-      ? admin.from('products').select(ALTRI_PRODOTTI_COLS).in('seller_id', idNegozi).limit(ALTRI_PRODOTTI_MASSIMI)
-      : Promise.resolve({ data: [], error: null }),
+    // Gli altri prodotti dei negozi: il controllo guarda prezzi fuori scala e doppioni (10/12). Negozio per negozio,
+    // letti come li legge l'«Approva».
+    Promise.all(idNegozi.map(async (id) => [id, await altriProdottiDelNegozio(admin, id)] as const)),
   ]);
-  if (prodotti.error || negozi.error || categorie.error || delNegozio.error) {
+  const erroreAltri = delNegozio.find(([, letti]) => letti.error)?.[1].error;
+  if (prodotti.error || negozi.error || categorie.error || erroreAltri) {
     logger.error('[admin-schede-dalle-foto] dettagli non letti', {
-      message: prodotti.error?.message ?? negozi.error?.message ?? categorie.error?.message ?? delNegozio.error?.message,
+      message: prodotti.error?.message ?? negozi.error?.message ?? categorie.error?.message ?? erroreAltri?.message,
     });
     return ApiErrors.unavailable('Non riesco a leggere le schede adesso. Riprova fra poco.');
   }
@@ -130,8 +130,8 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
   type Negozio = { id: string; store_name: string | null; full_name: string | null };
   const perProdotto = new Map(((prodotti.data ?? []) as Prodotto[]).map((p) => [p.id, p]));
   const perNegozio = new Map(((negozi.data ?? []) as Negozio[]).map((n) => [n.id, n]));
-  const altriDelNegozio = (sellerId: string) =>
-    ((delNegozio.data ?? []) as (AltroProdottoDelNegozio & { seller_id: string })[]).filter((a) => a.seller_id === sellerId);
+  const altriPerNegozio = new Map(delNegozio.map(([id, letti]) => [id, letti.altri ?? []]));
+  const altriDelNegozio = (sellerId: string) => altriPerNegozio.get(sellerId) ?? [];
   const inVetrina = new Map(await Promise.all(idNegozi.map(async (id) => [id, await negozioVisibile(admin, id)] as const)));
   const tutte = (categorie.data ?? []) as CategoryRow[];
   /** «Alimentari › Dolci», letta come la leggerà l'approvazione: lo slug della principale e il nome della sottocategoria. */
@@ -292,8 +292,41 @@ function controlloDelProdotto(opts: {
 
 /** Le colonne degli altri prodotti del negozio che servono al controllo. */
 const ALTRI_PRODOTTI_COLS = 'id, seller_id, name, category_id, price, unit, status';
-/** Un negozio con più prodotti di così è raro: oltre, il confronto guarda i primi. */
+/**
+ * Un negozio con più prodotti di così è raro: oltre, il confronto guarda i primi in ordine di id, e il registro lo dice.
+ * Il database può darne meno di quante se ne chiedono (PostgREST ne dà al massimo `max_rows`, 1000 in
+ * supabase/config.toml): lo scopre il conteggio esatto.
+ */
 const ALTRI_PRODOTTI_MASSIMI = 5000;
+
+/**
+ * Gli altri prodotti di UN negozio, letti nello stesso modo dalla card e dall'«Approva»: solo quel negozio, in ordine
+ * di id, con lo stesso tetto. Prima la card li leggeva per tutti i negozi in coda insieme e senza ordine, l'«Approva»
+ * negozio per negozio: con più negozi in coda, o oltre il tetto, confrontavano liste diverse (la card diceva «nessun
+ * doppione», l'«Approva» lo trovava, o il contrario). Se il negozio ha più prodotti di quanti ne arrivano, il troncamento
+ * non passa in silenzio: il conteggio esatto lo scopre e il registro lo scrive.
+ */
+async function altriProdottiDelNegozio(
+  admin: ReturnType<typeof getAdminSupabase>,
+  sellerId: string,
+): Promise<{ altri: AltroProdottoDelNegozio[]; error: null } | { altri: null; error: { message: string } }> {
+  const { data, error, count } = await admin
+    .from('products')
+    .select(ALTRI_PRODOTTI_COLS, { count: 'exact' })
+    .eq('seller_id', sellerId)
+    .order('id', { ascending: true })
+    .limit(ALTRI_PRODOTTI_MASSIMI);
+  if (error) return { altri: null, error };
+  const altri = (data ?? []) as unknown as AltroProdottoDelNegozio[];
+  if (typeof count === 'number' && count > altri.length) {
+    logger.warn('[admin-schede-dalle-foto] il negozio ha più prodotti di quanti ne legge il controllo: confronta solo i primi', {
+      sellerId,
+      letti: altri.length,
+      totale: count,
+    });
+  }
+  return { altri, error: null };
+}
 
 /**
  * Un alimento sulla sola radice «Alimentari» non dice se è fresco ed escluso dal recesso: la porta unica del
@@ -436,11 +469,12 @@ export const POST = withAdminAuthRateLimit(
     const [
       { data: riga, error: erroreProdotto },
       { data: categorieLette, error: erroreCategorie },
-      { data: altriLetti, error: erroreAltri },
+      { altri: altriLetti, error: erroreAltri },
     ] = await Promise.all([
       admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id, tipo`).eq('id', scheda.product_id).maybeSingle(),
       admin.from('categories').select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari').order('name'),
-      admin.from('products').select(ALTRI_PRODOTTI_COLS).eq('seller_id', scheda.seller_id).limit(ALTRI_PRODOTTI_MASSIMI),
+      // Gli stessi che ha confrontato la card: stesso negozio, stesso ordine, stesso tetto.
+      altriProdottiDelNegozio(admin, scheda.seller_id),
     ]);
     if (erroreProdotto || erroreCategorie || erroreAltri) {
       await rimettiInAttesa('lettura');
@@ -490,7 +524,7 @@ export const POST = withAdminAuthRateLimit(
       update,
       bozzaIniziale: scheda.bozza_iniziale,
       categorie,
-      altri: (altriLetti ?? []) as AltroProdottoDelNegozio[],
+      altri: altriLetti ?? [],
     });
     const dellAd = problemi.filter((p) => p.colpa === 'ad');
     if (dellAd.length > 0) {

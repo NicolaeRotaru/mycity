@@ -28,7 +28,7 @@ export const NOMI_CANALI: Record<Canale, string> = {
   website: 'Sito web',
 };
 
-const testoCorto = z.string().max(400).optional();
+const testoCorto = z.string({ invalid_type_error: 'Scrivi il canale come testo.' }).max(400, 'Massimo 400 caratteri.').optional();
 export const CanaliInArrivo = z.object(Object.fromEntries(CANALI.map((c) => [c, testoCorto])) as Record<Canale, typeof testoCorto>).strict();
 
 export type EsitoCanali = { ok: true; canali: Canali } | { ok: false; errori: Partial<Record<Canale, string>> };
@@ -41,7 +41,17 @@ const MESSAGGIO_SITO = 'Scrivi l’indirizzo pubblico del tuo sito, per esempio 
  */
 export function controllaCanali(grezzi: unknown): EsitoCanali {
   const forma = CanaliInArrivo.safeParse(grezzi ?? {});
-  if (!forma.success) return { ok: false, errori: { website: 'Richiesta non leggibile.' } };
+  if (!forma.success) {
+    // Ogni errore sotto il suo campo: un link Instagram troppo lungo si legge sotto «Instagram», non sotto «Sito web».
+    const errori: Partial<Record<Canale, string>> = {};
+    for (const problema of forma.error.issues) {
+      const campo = problema.path[0];
+      if (typeof campo === 'string' && (CANALI as readonly string[]).includes(campo)) errori[campo as Canale] ??= problema.message;
+    }
+    // Il messaggio generico solo per quello che non è di un campo: la richiesta non è un oggetto, o porta un campo
+    // che non esiste.
+    return { ok: false, errori: Object.keys(errori).length > 0 ? errori : { website: 'Richiesta non leggibile.' } };
+  }
   const scritti = Object.fromEntries(CANALI.map((c) => [c, (forma.data[c] ?? '').trim()])) as Record<Canale, string>;
   const corretti = normalizzaSocials({ ...scritti }) as Record<Canale, string>;
 
