@@ -1646,14 +1646,22 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
           {/* h3 senza classe di misura usciva a 20px in Fraunces per la regola di
               globals.css, cioe' piu' grande dei titoli di pari grado. Qui il grado e'
               giusto — sta dentro la sezione «Recensioni» — e la misura e' dichiarata. */}
-          <h3 className="font-serif text-lg font-bold text-ink-900 mb-1">Lascia la tua recensione</h3>
+          <h3 className="font-serif text-lg font-bold text-ink-900 mb-1">
+            {eAbbonamentoSdg ? 'Un abbonamento non si recensisce' : 'Lascia la tua recensione'}
+          </h3>
           {/* 5/11/2026 — Come verifichiamo le recensioni (art. 22 c.4-bis Codice del Consumo):
               è la regola che il database applica davvero. */}
-          <p className="mb-3 text-xs text-ink-500">
-            Pubblicano recensioni solo i clienti con un ordine consegnato di questo prodotto.
-            {INVITI_E_PUNTI_ACCESI && ' Chi aggiunge una foto riceve 20 punti fedeltà.'}
+          {/* 11/12/2026 — Un abbonamento ai servizi non diventa mai un ordine consegnato: nessuno potrebbe
+              recensirlo, quindi la pagina non lo promette (né il modulo, né «dopo averlo ricevuto»). */}
+          <p className="mb-f2 text-xs text-ink-500">
+            {eAbbonamentoSdg
+              ? 'Le recensioni sono dei prodotti consegnati: un abbonamento ai servizi non è un ordine, quindi qui non se ne lasciano.'
+              : <>
+                  Pubblicano recensioni solo i clienti con un ordine consegnato di questo prodotto.
+                  {INVITI_E_PUNTI_ACCESI && ' Chi aggiunge una foto riceve 20 punti fedeltà.'}
+                </>}
           </p>
-          {!isAuthenticated ? (
+          {eAbbonamentoSdg ? null : !isAuthenticated ? (
             <p className="text-sm text-ink-600">
               <Link href={`/sign-in?returnTo=/product/${id}`} className="text-primary-700 font-semibold hover:underline">
                 Accedi
