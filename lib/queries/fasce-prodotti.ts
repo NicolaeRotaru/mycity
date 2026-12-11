@@ -7,6 +7,17 @@ import {
   type LettoreVista,
 } from '@/lib/queries/seller-public-profiles';
 import { hasConsent } from '@/lib/consent';
+import { logger } from '@/lib/logger';
+
+/**
+ * Una lettura caduta non è «nessun prodotto»: si registra e l'errore sale, così la query non salva
+ * un vuoto come risposta riuscita (riprova) e chi la legge nei log trova quale fascia è caduta.
+ */
+function lanciaSeCaduta(errore: unknown, fascia: string): void {
+  if (!errore) return;
+  logger.warn(`[fasce] la lettura della fascia «${fascia}» non è riuscita`, errore);
+  throw errore;
+}
 
 /**
  * LE FASCE DI PRODOTTI: tendenze, simili, sponsorizzati, suggerimenti nel
@@ -67,7 +78,8 @@ const COLONNE_FASCIA = 'id, name, price, images, seller_id';
 export async function leggiTendenze(supa: LettoreConFunzioni, leggiNegozi?: LettoreNegozi): Promise<Tendenza[]> {
   // Top prodotti per views nelle ultime 24h: aggregazione lato DB (RPC 052)
   // invece di scaricare fino a 500 righe di product_views e contare nel browser.
-  const { data: trending } = await supa.rpc('trending_product_ids_24h', { p_limit: 8 });
+  const { data: trending, error: erroreVisite } = await supa.rpc('trending_product_ids_24h', { p_limit: 8 });
+  lanciaSeCaduta(erroreVisite, 'tendenze');
   const rows = (trending ?? []) as { product_id: string; view_count: number | string }[];
 
   if (rows.length === 0) return [];
@@ -76,11 +88,12 @@ export async function leggiTendenze(supa: LettoreConFunzioni, leggiNegozi?: Lett
   for (const r of rows) counts.set(r.product_id, Number(r.view_count));
   const topIds = rows.map((r) => r.product_id);
 
-  const { data: products } = await supa
+  const { data: products, error: erroreProdotti } = await supa
     .from('products')
     .select(COLONNE_FASCIA)
     .in('id', topIds)
     .eq('status', 'available');
+  lanciaSeCaduta(erroreProdotti, 'tendenze');
 
   const approvati = await conNegozioApprovato(supa, (products ?? []) as RigaFascia[], COLONNE_NEGOZIO_IN_VETRINA, leggiNegozi);
   return approvati
@@ -130,7 +143,8 @@ export async function leggiSimili(
         .limit(12)
     : Promise.resolve({ data: [] });
 
-  const [daNegozio, daCategoria] = (await Promise.all([stessoNegozio, stessaCategoria])) as Array<{ data: RigaFascia[] | null }>;
+  const [daNegozio, daCategoria] = (await Promise.all([stessoNegozio, stessaCategoria])) as Array<{ data: RigaFascia[] | null; error?: unknown }>;
+  lanciaSeCaduta(daNegozio.error ?? daCategoria.error, 'simili');
   const primi = daNegozio.data ?? [];
   const poi = daCategoria.data ?? [];
 
@@ -183,7 +197,8 @@ export async function leggiSponsorizzati(
   if (placement === 'category_top' && categorySlug) {
     q = q.eq('category_slug', categorySlug);
   }
-  const { data } = await q;
+  const { data, error } = await q;
+  lanciaSeCaduta(error, 'sponsorizzati');
   const righe = ((data ?? []) as RigaSponsorizzata[]).filter((it) => it.product);
   const negozi = await fetchSellerPublicMap(supa, righe.map((it) => it.product?.seller_id), COLONNE_NEGOZIO_IN_VETRINA);
 
@@ -270,7 +285,7 @@ export async function leggiSpessoCompratiInsieme(
   supa: LettoreVista,
   { productId, sellerId }: { productId: string; sellerId: string },
 ): Promise<CompratoInsieme[]> {
-  const { data } = await supa
+  const { data, error } = await supa
     .from('products')
     .select('id, name, price, images, stock, has_variants, seller_id')
     .eq('seller_id', sellerId)
@@ -278,6 +293,7 @@ export async function leggiSpessoCompratiInsieme(
     .neq('id', productId)
     .order('created_at', { ascending: false })
     .limit(4);
+  lanciaSeCaduta(error, 'spesso comprati insieme');
   const approvati = await conNegozioApprovato(
     supa,
     (data ?? []) as Array<Omit<CompratoInsieme, 'price'> & { price: number | string }>,
@@ -314,7 +330,7 @@ export async function leggiVistiDiRecente(
   { userId, excludeId }: { userId: string; excludeId?: string },
 ): Promise<VistoDiRecente[]> {
   if (typeof window !== 'undefined' && !hasConsent('analytics')) return [];
-  const { data } = await supa
+  const { data, error } = await supa
     .from('recently_viewed')
     .select(`
           viewed_at,
@@ -323,6 +339,7 @@ export async function leggiVistiDiRecente(
     .eq('user_id', userId)
     .order('viewed_at', { ascending: false })
     .limit(12);
+  lanciaSeCaduta(error, 'visti di recente');
   const righe = ((data ?? []) as Array<{ viewed_at: string; product: RigaFascia | null }>).filter(
     (it) => it.product && it.product.id !== excludeId,
   );
