@@ -7,7 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { leggiCruscottoOggi } from '@/lib/queries/cruscotto-oggi';
 
 function finto(gte: Array<[string, unknown]>): SupabaseClient {
-  const catena: any = new Proxy(function () {}, {
+  const catena: object = new Proxy(function () {}, {
     get(_t, prop) {
       if (prop === 'then') {
         return (ok: (v: unknown) => unknown) => ok({ data: [], count: 0, error: null });
