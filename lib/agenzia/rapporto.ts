@@ -103,6 +103,35 @@ const NUMERO_DI_GOOGLE = /(google|maps|tripadvisor)[^.]*(\d[.,]\d|\d\s*stell|\bv
 /** Nel rapporto nessun voto in stelle, di nessuno («4,6 su 5», «4.6/5»): i voti sono di Google o TripAdvisor. */
 // Una data come «31/5» non è un voto (collaudo finale): «/5» conta solo dopo un decimale («4,6/5»).
 const UN_VOTO = /\d\s*([.,]\s*\d)?\s*su\s*(5|cinque)\b|\d[.,]\d\s*\/\s*5\b/i;
+/**
+ * Un voto detto senza «Google» e senza un conto di recensioni («un 4 e mezzo», «quattro virgola sette», «95% delle
+ * recensioni è positivo», «9 clienti su 10 ci consigliano», «voto 9», «9/10», «stelline», «5 stelle», «centinaia di
+ * recensioni»). Stretta apposta: una frase scartata fa cadere tutta la bozza, quindi ogni forma ha la sua parola-spia
+ * («alle 5 e mezzo», «20% dei clienti in più», «31/5», «le stelle di Natale» restano).
+ */
+const NUMERO_A_PAROLE = '(?:uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)';
+const SPIA_DEL_VOTO = /\b(?:vot[oai]|valutazion\w*|punteggi\w*|giudiz\w*|recension\w*|stell\w*|client\w*|ospit\w*|dicono|prend\w*|media|pagella)\b/i;
+const DOPO_UNA_DATA = /(?:^|[\s(])(?:il|dal|dall['’]|al|all['’]|del|dell['’]|entro|fino\s+al|giorno|dopo\s+il|prima\s+del|tra\s+il|fra\s+il)\s*$/i;
+const VOTI_SENZA_GOOGLE: RegExp[] = [
+  new RegExp(`\\b(?:un|il|di|con|voto|danno|diamo|dare|valutazione|punteggio)\\s+(?:[1-9]|${NUMERO_A_PAROLE})\\s+e\\s+mezzo\\b`, 'i'),
+  new RegExp(`\\b${NUMERO_A_PAROLE}\\s+virgola\\s+(?:${NUMERO_A_PAROLE}|zero|\\d)\\b`, 'i'),
+  /\d+\s*%\s+(?:delle|dei|degli)\s+(?:recension\w*|giudizi|valutazion\w*)\s+(?:è|e'|sono\b|era\b|erano\b)/i,
+  /\brecension\w*\s+(?:positiv\w*|negativ\w*)\s+(?:al|del|:)\s*\d+\s*%/i,
+  /\d+\s+(?:client\w*|ospit\w*|person\w*)\s+su\s+(?:\d+|dieci|cento|cinque)\b[^.]*\b(?:consigli\w*|raccomand\w*|soddisf\w*|apprezz\w*|vot\w*|dicono|danno)/i,
+  /\bvoto\s+(?:di\s+)?(?:\d|[a-zà-ÿ]+\s+virgola)/i,
+  /\bstellin[ae]\b/i,
+  /\b[1-5]\s*stell[ae]\b(?!\s+di\s+natale)/i,
+  /\b(?:centinaia|migliaia|decine|dozzine)\s+di\s+recension/i,
+];
+const FRAZIONE_DI_VOTO = /(?<![\d/])(\d{1,2}(?:[.,]\d)?)\s*\/\s*(10|5)\b(?!\s*\/\s*\d)/g;
+export function unVotoSenzaGoogle(t: string): boolean {
+  if (VOTI_SENZA_GOOGLE.some((re) => re.test(t))) return true;
+  if (!SPIA_DEL_VOTO.test(t)) return false;
+  for (const m of t.matchAll(FRAZIONE_DI_VOTO)) {
+    if (Number(m[1].replace(',', '.')) <= Number(m[2]) && !DOPO_UNA_DATA.test(t.slice(0, m.index ?? 0))) return true;
+  }
+  return false;
+}
 const PREZZO_SENZA_MONETA = /\d+\s*(a persona|a testa|cad\.?|al pezzo|al chilo|al kg)\b|\bcoperto\s*\d/i;
 
 /**
@@ -119,7 +148,7 @@ export function fraseMostrabile(v: unknown, min = 10, max = 300): string | null 
   const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
   if (t.length < min || t.length > max) return null;
   if (!senzaPrezzo(t.replace(VOTO, 'voto'))) return null;
-  if (CONTATTO.test(t) || INDIRIZZO_WEB.test(t) || MENZIONE.test(t) || EMAIL_A_PAROLE.test(t) || NUMERO_DI_GOOGLE.test(t) || UN_VOTO.test(t) || PREZZO_SENZA_MONETA.test(t)) return null;
+  if (CONTATTO.test(t) || INDIRIZZO_WEB.test(t) || MENZIONE.test(t) || EMAIL_A_PAROLE.test(t) || NUMERO_DI_GOOGLE.test(t) || UN_VOTO.test(t) || unVotoSenzaGoogle(t) || PREZZO_SENZA_MONETA.test(t)) return null;
   return t;
 }
 
