@@ -20,6 +20,9 @@ import {
   type RichiestaInSospeso,
 } from '@/lib/privacy/cancellazioni-in-sospeso';
 
+/** R03-014 — Tetto di pagine per la lettura degli ordini fermi in NEW (venti ordini per pagina). */
+const PAGINE_ORDINI_FERMI = 10;
+
 export const runtime = 'nodejs';
 
 /**
@@ -142,28 +145,43 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
 
   // 1) Ordini stuck in NEW da piu' di 1 ora (seller non accetta = bad UX buyer)
   const oneHourAgo = new Date(Date.now() - 60 * 60_000).toISOString();
-  const { data: stuckNew, error: err_stuckNew } = await admin
-    .from('orders')
-    .select('id, created_at, delivery_slot, total_price, seller_id, profiles!orders_seller_id_fkey(store_name, store_hours)')
-    .eq('delivery_status', 'NEW')
-    .lt('created_at', oneHourAgo)
-    .order('created_at', { ascending: true })
-    .limit(20);
+  // R03-014 — I più recenti per primi (sono quelli che non hanno ancora suonato) e a pagine: l'ordine
+  // della sera per domani si scarta qui sotto, e prima venti di questi tenevano i posti agli altri.
+  // Si legge finché non ci sono venti ordini da segnalare, o finiscono gli ordini, o si arriva al tetto di pagine.
+  let err_stuckNew: unknown = null;
+  const stuckNew: Array<{ id: string; created_at: string; seller?: { store_name?: string } | null }> = [];
+  let dopoQuesto: string | null = null;
+  for (let pagina = 0; pagina < PAGINE_ORDINI_FERMI && stuckNew.length < 20; pagina++) {
+    let lettura = admin
+      .from('orders')
+      .select('id, created_at, delivery_slot, total_price, seller_id, profiles!orders_seller_id_fkey(store_name, store_hours)')
+      .eq('delivery_status', 'NEW')
+      .lt('created_at', oneHourAgo);
+    if (dopoQuesto) lettura = lettura.lt('created_at', dopoQuesto);
+    const { data: righe, error } = await lettura.order('created_at', { ascending: false }).limit(20);
+    if (error) { err_stuckNew = error; break; }
+    for (const o of righe ?? []) {
+      if (stuckNew.length >= 20) break;
+      const seller = (o as { profiles?: { store_name?: string; store_hours?: unknown } | null }).profiles;
+      // 5/11/2026 — L'ordine della sera per la mattina dopo resta nuovo, in regola, fino all'apertura:
+      // si segnala solo quando mancano meno di 30 minuti alla scadenza vera per accettarlo (la stessa
+      // del giro che annulla), non a un'ora dalla nascita.
+      const scadenza = scadenzaAccettazione(
+        o as { created_at: string; delivery_slot?: string | null },
+        ORE_PER_ACCETTARE,
+        seller?.store_hours,
+      );
+      if (scadenza && scadenza.getTime() - Date.now() > 30 * 60_000) continue;
+      stuckNew.push({ id: (o as { id: string }).id, created_at: (o as { created_at: string }).created_at, seller });
+    }
+    if ((righe ?? []).length < 20) break;
+    dopoQuesto = (righe as Array<{ created_at: string }>)[(righe ?? []).length - 1].created_at;
+  }
   if (err_stuckNew) controlliSaltati.push('ordini fermi in NEW');
 
-  for (const o of stuckNew ?? []) {
-    const seller = (o as { profiles?: { store_name?: string; store_hours?: unknown } | null }).profiles;
-    const id = (o as { id: string }).id;
-    // 5/11/2026 — L'ordine della sera per la mattina dopo resta nuovo, in regola, fino all'apertura:
-    // si segnala solo quando mancano meno di 30 minuti alla scadenza vera per accettarlo (la stessa
-    // del giro che annulla), non a un'ora dalla nascita.
-    const scadenza = scadenzaAccettazione(
-      o as { created_at: string; delivery_slot?: string | null },
-      ORE_PER_ACCETTARE,
-      seller?.store_hours,
-    );
-    if (scadenza && scadenza.getTime() - Date.now() > 30 * 60_000) continue;
-    const minutesStuck = Math.floor((Date.now() - new Date((o as { created_at: string }).created_at).getTime()) / 60_000);
+  for (const o of stuckNew) {
+    const { id, seller } = o;
+    const minutesStuck = Math.floor((Date.now() - new Date(o.created_at).getTime()) / 60_000);
     alerts.push({
       key: `ORDER_STUCK_NEW|${id}`,
       type: 'ORDER_STUCK_NEW',
@@ -305,6 +323,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .eq('delivery_status', 'DELIVERED')
     .or('payout_status.in.(PROCESSING,FAILED),rider_payout_status.in.(PROCESSING,FAILED)')
     .lt('delivered_at', oneHourAgo)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('delivered_at', { ascending: false })
     .limit(20);
   if (err_payoutStuck) controlliSaltati.push('bonifici anomali');
   for (const o of payoutStuck ?? []) {
@@ -334,6 +354,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .select('id, seller_id, profiles!orders_seller_id_fkey(store_name)')
     .eq('payout_status', 'PENDING_SELLER_ONBOARDING')
     .lt('created_at', oneDayAgo)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('created_at', { ascending: false })
     .limit(20);
   if (err_onboardingFermi) controlliSaltati.push('attivazioni pagamenti ferme');
   for (const o of onboardingFermi ?? []) {
@@ -353,6 +375,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .eq('payout_status', 'AWAITING_REMITTANCE')
     .eq('delivery_status', 'DELIVERED')
     .lt('delivered_at', quarantottOreFa)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('delivered_at', { ascending: false })
     .limit(20);
   if (err_rimesseFerme) controlliSaltati.push('rimesse contanti non confermate');
   for (const o of rimesseFerme ?? []) {
@@ -505,6 +529,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .select('rider_id, for_date, expected_cents, collected_cents')
     .eq('status', 'MISMATCH')
     .gte('for_date', yesterday)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('for_date', { ascending: false })
     .limit(20);
   if (err_mismatches) controlliSaltati.push('quadrature contanti');
   for (const m of mismatches ?? []) {
@@ -590,6 +616,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .eq('payment_method', 'card')
     .eq('delivery_status', 'DELIVERED')
     .lt('delivered_at', treOreFa)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('delivered_at', { ascending: false })
     .limit(20);
   if (errTrattenuti) controlliSaltati.push('bonifici trattenuti oltre la finestra');
   for (const o of trattenutiTroppo ?? []) {
@@ -672,6 +700,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .select('event_id, type, claimed_at')
     .eq('processed', false)
     .lt('claimed_at', trentaMinutiFa)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('claimed_at', { ascending: false })
     .limit(20);
   if (errEventi) controlliSaltati.push('eventi Stripe non lavorati');
   for (const e of eventiFermi ?? []) {
