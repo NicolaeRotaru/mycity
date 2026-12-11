@@ -286,7 +286,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
             <span className={c('nota')}>La scheda l’ha trovato dal nome. Chiedilo al titolare: se è il loro, lo colleghiamo alla sua vetrina.</span>
           </label>
         )}
-        {!pronto && <p className={c('nota')}>{mycity === null ? 'Dimmi se lo mettiamo su MyCity' : !fasciaScelta ? 'Scegli l’abbonamento (o «solo MyCity»)' : 'Senza MyCity serve un abbonamento: sceglilo'} per andare avanti.</p>}
+        {!pronto && <p className={c('nota')}>{mycity === null ? 'Dimmi se lo mettiamo su MyCity' : !fasciaScelta ? (mycity === false ? 'Scegli l’abbonamento' : 'Scegli l’abbonamento (o «solo MyCity»)') : 'Senza MyCity serve un abbonamento: sceglilo'} per andare avanti.</p>}
         <div className={c('azioni')}>
           <button type="button" className={c('bottone')} onClick={aggiungi} disabled={fase === 'invio' || !pronto}>{fase === 'invio' ? 'Aggiungo…' : 'Sì, aggiungi'}</button>
           <button type="button" className={c('bottone secondario')} onClick={() => setFase('pronto')} disabled={fase === 'invio'}>Non ancora</button>

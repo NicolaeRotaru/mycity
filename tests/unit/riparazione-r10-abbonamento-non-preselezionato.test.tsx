@@ -50,6 +50,14 @@ describe('R10-001 — nessun abbonamento scelto in partenza', () => {
     expect(r.textContent).toMatch(/scegli.*abbonamento/i);
   });
 
+  it('con MyCity su «No» e nessun abbonamento il testo non nomina «solo MyCity»', async () => {
+    const { r, bottone, radio } = await monta();
+    await act(async () => { radio('no').click(); });
+    expect(bottone('Sì, aggiungi').disabled).toBe(true);
+    expect(r.textContent).toMatch(/scegli.*abbonamento/i);
+    expect(r.textContent).not.toMatch(/solo MyCity\W*» per andare avanti|\(o «solo MyCity»\)/);
+  });
+
   it('con la scelta esplicita «solo MyCity» parte, con fascia nulla', async () => {
     const { bottone, radio, chiamate } = await monta();
     await act(async () => { radio('si').click(); });
