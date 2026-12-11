@@ -803,6 +803,16 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
       toast.error(selectedVariant ? 'Questa combinazione è esaurita: prova un\'altra opzione.' : 'Prodotto esaurito.');
       return;
     }
+    // 11/12/2026 — Con «Aggiungi» ripetuto il carrello sommava oltre i pezzi disponibili e il messaggio
+    // diceva sempre «aggiunto». Si conta ciò che c'è già nello stesso articolo (stessa variante): non si
+    // porta il carrello sopra lo stock, e il messaggio dice quanti ne entrano davvero.
+    const giaNelCarrelloQui = getCart().filter(stessaRiga).reduce((t, c) => t + (Number(c.quantity) || 0), 0);
+    const spazio = stock === undefined ? Infinity : Math.max(0, stock - giaNelCarrelloQui);
+    if (spazio <= 0) {
+      toast.info(`Ne hai già ${giaNelCarrelloQui} nel carrello, sono tutti quelli disponibili.`, { id: 'gia-aggiunto', duration: 3000 });
+      return;
+    }
+    const pezziDaAggiungere = Math.min(qty, spazio);
     // R02-016 — Il secondo tocco dello stesso gesto (scheda o barra in fondo) non aggiunge un altro
     // pezzo: addToCart somma alla riga che c'è. Il tocco frenato non sparisce in silenzio: lo dice.
     // Il freno scarta solo il tocco ripetuto sulla stessa scelta: un'altra variante o un'altra
@@ -826,16 +836,21 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
       // sostituiscono. Col pieno qui, il carrello scriveva «il prezzo è sceso» a ogni promo.
       price,
       image: images[0],
-      quantity: qty,
+      quantity: pezziDaAggiungere,
       sellerId: product.seller_id ?? sellerProfile?.id ?? undefined,
       storeName: sellerProfile?.store_name ?? undefined,
       variantId: selectedVariant?.id,
       variantLabel: selectedVariant?.label,
     });
-    toast.success(
-      `${product.name}${selectedVariant ? ` (${selectedVariant.label})` : ''} aggiunto al carrello`,
-      { duration: 2000 },
-    );
+    const nomeAggiunto = `${product.name}${selectedVariant ? ` (${selectedVariant.label})` : ''}`;
+    if (pezziDaAggiungere < qty) {
+      toast.info(
+        `${nomeAggiunto}: ne hai ora ${giaNelCarrelloQui + pezziDaAggiungere} nel carrello, sono tutti quelli disponibili.`,
+        { duration: 3000 },
+      );
+    } else {
+      toast.success(`${nomeAggiunto} aggiunto al carrello`, { duration: 2000 });
+    }
   };
 
   // 4/12/2026 — Sul telefono la barra in fondo, con la taglia ancora da scegliere, diceva «Esaurito»
