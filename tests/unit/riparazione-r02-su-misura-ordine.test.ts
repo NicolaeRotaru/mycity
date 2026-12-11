@@ -48,7 +48,7 @@ beforeEach(() => {
           business: {
             perche: 'Un bar di quartiere che merita più clienti la mattina.',
             servizi: {
-              social: 'Pubblichiamo 3 post e 2 video a settimana.',
+              social: 'Pubblichiamo 5 video a settimana.',
               sito_web: 'Un sito di più pagine col menu della colazione.',
               analisi: 'Ogni mese i bar vicini a confronto.',
             },
@@ -65,12 +65,12 @@ describe('il su misura salvato passa dal filtro delle promesse prima dell ordine
     const esito = await chiediIlPianoCompleto(ID);
     expect(esito.esito).toBe('chiesto');
     const salvata = (ordine().dati_attivita as { dallaScheda: { perche: string | null; servizi: Record<string, string> } }).dallaScheda;
-    expect(salvata.servizi.social).toBeUndefined(); // «3 post e 2 video a settimana» non è nel Business
+    expect(salvata.servizi.social).toBeUndefined(); // «5 video a settimana» non è nel Business
     expect(salvata.servizi.sito_web).toBeTruthy();
     expect(salvata.servizi.analisi).toBeTruthy();
     expect(salvata.perche).toBeTruthy();
     const perLui = JSON.stringify(stato.avviati[0].job.dati);
-    expect(perLui).not.toContain('3 post e 2 video a settimana');
+    expect(perLui).not.toContain('5 video a settimana');
     expect(perLui).toContain('Un sito di più pagine col menu della colazione.');
   });
 
