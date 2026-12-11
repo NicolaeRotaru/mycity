@@ -163,8 +163,10 @@ async function chiamaIlServer(
   url: string,
   token: string,
   body: unknown,
+  attivi?: Set<AbortController>,
 ): Promise<{ res: Response; json: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const ctrl = new AbortController();
+  attivi?.add(ctrl);
   const timer = setTimeout(() => ctrl.abort(), TEMPO_MASSIMO_MS);
   try {
     const res = await fetch(url, {
@@ -199,6 +201,7 @@ async function chiamaIlServer(
     throw e;
   } finally {
     clearTimeout(timer);
+    attivi?.delete(ctrl);
   }
 }
 
@@ -222,6 +225,21 @@ export default function SupportProductAssistant() {
   const applicaInCorso = useRef(false);
   const creaInCorso = useRef(false);
   const daFotoInCorso = useRef(false);
+
+  // Le chiamate in volo: se la chat si chiude (il componente si smonta) vengono interrotte, e la
+  // loro risposta non fa piu' comparire toast ne' aggiorna lo stato.
+  const attivi = useRef(new Set<AbortController>());
+  const smontato = useRef(false);
+  useEffect(() => {
+    smontato.current = false;
+    const insieme = attivi.current;
+    return () => {
+      smontato.current = true;
+      insieme.forEach((c) => c.abort());
+      insieme.clear();
+    };
+  }, []);
+  const chiama = (url: string, token: string, body: unknown) => chiamaIlServer(url, token, body, attivi.current);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -271,7 +289,7 @@ export default function SupportProductAssistant() {
         return;
       }
       const history = next.map((m) => ({ role: m.role, content: m.content }));
-      const { res, json } = await chiamaIlServer('/api/ai/catalog-chat', session.access_token, {
+      const { res, json } = await chiama('/api/ai/catalog-chat', session.access_token, {
         history,
         imageUrls: newSession,
         focusProductId: focused?.id,
@@ -295,6 +313,7 @@ export default function SupportProductAssistant() {
         },
       ]);
     } catch (err) {
+      if (smontato.current) return;
       toast.error(err instanceof AssistenteNonDisponibile ? err.message : friendlyError(err));
       setMessages((prev) => [
         ...prev,
@@ -322,7 +341,7 @@ export default function SupportProductAssistant() {
         toast.error('Sessione scaduta');
         return;
       }
-      const { res, json } = await chiamaIlServer('/api/ai/catalog-apply', session.access_token, {
+      const { res, json } = await chiama('/api/ai/catalog-apply', session.access_token, {
         productId: proposal.productId,
         patch: proposal.patch,
       });
@@ -342,6 +361,7 @@ export default function SupportProductAssistant() {
         if (riga.includes('NON ') && !esito.testo.includes(riga)) toast.warning(riga);
       }
     } catch (err) {
+      if (smontato.current) return;
       toast.error(friendlyError(err));
     } finally {
       applicaInCorso.current = false;
@@ -375,7 +395,7 @@ export default function SupportProductAssistant() {
         toast.error('Sessione scaduta');
         return;
       }
-      const { res, json } = await chiamaIlServer('/api/vision/extract-product', session.access_token, {
+      const { res, json } = await chiama('/api/vision/extract-product', session.access_token, {
         image_urls: imgs,
       });
       if (!res.ok) {
@@ -393,6 +413,7 @@ export default function SupportProductAssistant() {
         },
       ]);
     } catch (err) {
+      if (smontato.current) return;
       toast.error(err instanceof AssistenteNonDisponibile ? err.message : friendlyError(err));
       setMessages((prev) => [
         ...prev,
@@ -422,7 +443,7 @@ export default function SupportProductAssistant() {
       }
       // R36 — Allergeni e ingredienti letti dalle foto entrano nella bozza solo
       // se il negoziante li ha visti e confermati qui sotto.
-      const { res, json } = await chiamaIlServer('/api/ai/catalog-create', session.access_token, {
+      const { res, json } = await chiama('/api/ai/catalog-create', session.access_token, {
         imageUrls: nd.imageUrls,
         draft: bozzaDaCreare(nd.draft, dichiarazioniConfermate),
       });
@@ -443,6 +464,7 @@ export default function SupportProductAssistant() {
       ]);
       toast.success('Bozza prodotto creata');
     } catch (err) {
+      if (smontato.current) return;
       toast.error(friendlyError(err));
     } finally {
       creaInCorso.current = false;

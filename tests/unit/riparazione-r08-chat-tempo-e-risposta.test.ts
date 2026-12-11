@@ -109,4 +109,21 @@ describe('R08-013 la chat prodotti regge una pagina d\'errore e un server che no
     expect(chiamate).toBe(2);
     s.smonta();
   });
+
+  it('chat chiusa mentre la richiesta e in volo: niente toast ne errori dopo il tempo massimo', async () => {
+    globalThis.fetch = ((_u: unknown, init?: { signal?: AbortSignal }) => {
+      chiamate++;
+      return new Promise((_ok, no) => {
+        init?.signal?.addEventListener('abort', () => no(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      });
+    }) as typeof fetch;
+    const s = accendi(Chat);
+    await scrivi(s.radice, 'metti a 4,90 il pane');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await act(async () => { clicca(invia(s.radice)); });
+    expect(chiamate).toBe(1);
+    s.smonta();
+    await act(async () => { await vi.advanceTimersByTimeAsync(200_000); });
+    expect(errori, 'toast comparso su una chat gia chiusa').toEqual([]);
+  });
 });
