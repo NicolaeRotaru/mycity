@@ -1,6 +1,6 @@
 {
   "sessione": "R10",
-  "aggiornato": "2026-12-11 11:16",
+  "aggiornato": "2026-12-11 11:20",
   "finita": true,
   "testa": "665cd4bcf57ca2bbf0f751e191d052284b11d004",
   "verifica": {
@@ -123,7 +123,7 @@
     },
     {
       "id": "R10-006",
-      "chiave": "microcopy|col ritiro in negozio il riepilogo mostra ancora «consegna mycity",
+      "chiave": "microcopy|col ritiro in negozio il riepilogo mostra ancora «consegna mycity · gratis»",
       "esito": "riparato",
       "commit": "95a200b70a68500e234d59b252e6f71fefc36763",
       "file_toccati": [
@@ -319,6 +319,8 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "lotto A (grande), lotto B (piccolo), giro finale 010+005 (piccolo), revisore A (grande), revisore B (piccolo), giro di correzione 003+008+011 (grande). Tetto di 6 raggiunto: le due correzioni chieste da npm run verify (lookbehind e copia col nome) le ha fatte il capo squadra."
-  }
+    "nota": "lotto A (grande), lotto B (piccolo), giro finale 010+005 (piccolo), revisore A (grande), revisore B (piccolo), giro di correzione 003+008+011 (grande). Tetto di 6 raggiunto: le due correzioni chieste da npm run verify (lookbehind e copia col nome) le ha fatte il capo squadra.",
+    "subagenti": 6
+  },
+  "costo_usd": 21.79
 }
