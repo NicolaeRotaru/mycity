@@ -45,11 +45,17 @@ psql -q -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $DB;" >/dev/null
 # diventavano rosse solo sul computer. Qui il database ricostruito fa entrare ogni
 # sessione come postgres (se manca lo crea, senza password): migrazioni, proprietari e
 # prove sono quelli della CI. Con PGUSER=postgres non cambia niente.
+# Se postgres esiste ma NON e' superutente non si entra come lui (non potrebbe nemmeno
+# creare le estensioni dell'impalcatura): si resta come prima, con un avviso su stderr.
 psql -q -X -d "$DB" -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
 DO $$
 BEGIN
   IF current_user = 'postgres'
      OR NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
+    RETURN;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres' AND NOT rolsuper) THEN
+    RAISE WARNING 'il ruolo postgres esiste ma non e'' superutente: le sessioni restano come %, e le prove che vogliono il proprietario postgres possono dare un rosso falso', current_user;
     RETURN;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres') THEN
