@@ -250,6 +250,8 @@
  ],
  "conto": {
   "agenti": 5,
-  "nota": "2 lotti di riparazione (il grande sul modello grande, il piccolo su sonnet), 2 collaudi in worktree separate, 1 giro di correzione; tetto 6. Costo della sessione da get_session usage.cost_usd: 21,06 $ a referto finito."
- }
+  "nota": "2 lotti di riparazione (il grande sul modello grande, il piccolo su sonnet), 2 collaudi in worktree separate, 1 giro di correzione; tetto 6. Costo della sessione da get_session usage.cost_usd: 21,06 $ a referto finito.",
+  "subagenti": 5
+ },
+ "costo_usd": 21.06
 }
