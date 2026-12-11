@@ -116,7 +116,7 @@ describe('il sorvegliante e i rinvii che abbiamo deciso noi', () => {
       esito.giorniDellaPiuVecchia,
       'conta i giorni del fattorino rinviato: il numero nell avviso parla di una persona che non c entra',
     ).toBe(12);
-    expect(String(esito.riga)).toContain('1 cancellazione e rinviata apposta');
+    expect(String(esito.riga)).toContain('1 cancellazione è rinviata apposta');
   });
 
   it('IL VERSO IN CUI SBAGLIARE — una cassa che non si legge non esclude nessuno', () => {
@@ -131,7 +131,7 @@ describe('il sorvegliante e i rinvii che abbiamo deciso noi', () => {
       'un permesso negato sulla cassa spegne l allarme per tutti: e il difetto gia riparato dentro cancellazione.ts',
     ).not.toBeNull();
     expect(esito.daSegnalare).toHaveLength(1);
-    expect(String(esito.riga)).toContain('non si e potuta leggere');
+    expect(String(esito.riga)).toContain('non si è potuta leggere');
   });
 
   it('una riga di profilo senza id non si puo accoppiare a una cassa: si segnala, non si scusa', () => {
