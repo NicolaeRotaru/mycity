@@ -205,7 +205,9 @@ async function allarmeAgliAmministratori(titolo: string, corpo: string, link = '
  */
 async function avvisaSeLaPostaESpenta(orderId: string, esito: SendEmailResult): Promise<void> {
   if (process.env.VERCEL_ENV !== 'production') return;
-  if (esito.ok || !('skipped' in esito) || !/RESEND_(API_KEY|FROM)/.test(esito.reason)) return;
+  // R04 — «Sono in coda» solo se la riga in email_queue è entrata: con `inCoda: false` la scrittura è
+  // fallita, e la campanella «a mano» di posta-non-partita suona già per ogni email non messa in coda.
+  if (esito.ok || !('skipped' in esito) || !/RESEND_(API_KEY|FROM)/.test(esito.reason) || esito.inCoda === false) return;
   try {
     await notifyAdmins(
       // R13-025 — Senza faccina, come gli altri avvisi (migrazione 215, R31-024, R06-010).
