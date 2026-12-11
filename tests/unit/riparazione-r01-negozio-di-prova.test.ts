@@ -1,10 +1,14 @@
 /**
- * Il negozio di prova (profilo 44444444-4444-4444-4444-aaaaaaaa0001) non entra nella mappa del sito
+ * Il negozio di prova (profilo ffb27af9-ad17-42a5-8215-a7ad3dfe0224) non entra nella mappa del sito
  * e non conta tra i «negozi attivi» di «Chi siamo».
+ *
+ * 11/12/2026 — Fino a oggi la prova usava 44444444-4444-4444-4444-aaaaaaaa0001, l'id messo il 5/12:
+ * nella tabella dei profili non esiste, quindi la prova era verde mentre il negozio vero restava in
+ * pubblico. L'id qui sotto e' quello letto l'11/12 nella vista seller_public_profiles.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const PROVA = '44444444-4444-4444-4444-aaaaaaaa0001';
+const PROVA = 'ffb27af9-ad17-42a5-8215-a7ad3dfe0224';
 
 const stato: { client: unknown } = { client: null };
 vi.mock('@/lib/supabase/anonimo', () => ({ creaClientAnonimo: () => stato.client }));
@@ -38,6 +42,12 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe('il negozio di prova fuori dal pubblico', () => {
+  it("l'elenco condiviso dei negozi di prova contiene l'id vero", async () => {
+    const { ID_NEGOZI_DI_PROVA, NEGOZI_DI_PROVA } = await import('@/lib/negozi-di-prova');
+    expect(ID_NEGOZI_DI_PROVA, "L'id vero del negozio di prova manca nell'elenco condiviso").toContain(PROVA);
+    expect(NEGOZI_DI_PROVA.has(PROVA)).toBe(true);
+  });
+
   it('la mappa del sito non elenca il negozio di prova né i suoi prodotti', async () => {
     stato.client = finto({
       seller_public_profiles: [{ id: 'vero-1', created_at: '2026-01-01' }, { id: PROVA, created_at: '2026-01-01' }],

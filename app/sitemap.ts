@@ -5,6 +5,8 @@ import { logger } from '@/lib/logger';
 import { env } from '@/lib/env';
 // Lo stesso conto della vetrina, del piede e del menu (una casa sola: `lib/queries/categorie-piene.ts`).
 import { categorieConProdotti } from '@/lib/queries/categorie-piene';
+// 11/12/2026 — L'elenco dei negozi di prova ha una casa sola (lo legge anche app/about/page.tsx).
+import { NEGOZI_DI_PROVA } from '@/lib/negozi-di-prova';
 
 export const revalidate = 3600; // sitemap rigenerato ogni ora
 
@@ -12,10 +14,10 @@ export const revalidate = 3600; // sitemap rigenerato ogni ora
  * 4/12/2026 — IL NEGOZIO DI PROVA NON VA SU GOOGLE.
  * Il profilo di prova (produzione, profiles) e' approvato come un negozio vero, quindi la vista pubblica lo
  * elenca e la mappa lo mandava a indicizzare insieme ai suoi prodotti. Si toglie qui dall'elenco dei negozi:
- * sparisce lui e, siccome i prodotti si leggono per negozio, anche i suoi prodotti. Lo stesso elenco sta in
- * app/about/page.tsx (conteggio dei negozi). Archiviarlo nel database e' lavoro di Nicola.
+ * sparisce lui e, siccome i prodotti si leggono per negozio, anche i suoi prodotti. L'elenco sta in
+ * lib/negozi-di-prova.ts (11/12/2026: l'id del 5/12 non esisteva nel database, ora c'e' quello vero).
+ * Archiviarlo nel database e' lavoro di Nicola.
  */
-const NEGOZI_DI_PROVA = new Set(['44444444-4444-4444-4444-aaaaaaaa0001']);
 
 const STATIC_PATHS: Array<{ path: string; priority: number; changeFrequency: 'daily' | 'weekly' | 'monthly' }> = [
   { path: '/',          priority: 1.0, changeFrequency: 'daily'   },
