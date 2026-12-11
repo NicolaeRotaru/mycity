@@ -38,4 +38,20 @@ describe("R07 README: niente affermazioni false", () => {
     expect(readme).toMatch(new RegExp(`Node\\.js ${major}\\b`));
     expect(readme).not.toMatch(/Node\.js 20\+/);
   });
+
+  it("non dice sort -V come ordine e nomina LC_ALL=C sort", () => {
+    expect(readme).not.toMatch(/Esegui in ordine \(`sort -V`\)/);
+    expect(readme).toMatch(/LC_ALL=C sort/);
+  });
+
+  it("il modo indicato per applicare le migrazioni è lo script, e il SQL Editor avverte che non registra", () => {
+    expect(readme).toMatch(/Per applicarle:\s+1\. [^\n]*applica-migrazioni-mancanti\.sh/);
+    expect(readme).not.toMatch(/1\. Vai sul tuo Supabase project/);
+    expect(readme).toMatch(/SQL Editor[^\n]*\*\*non\*\* registra/);
+    expect(readme).toMatch(/db:check-drift/);
+  });
+
+  it("non fissa un nome come ultima migrazione", () => {
+    expect(readme).not.toMatch(/999zt/);
+  });
 });

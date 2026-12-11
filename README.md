@@ -87,10 +87,10 @@ NEXT_PUBLIC_GA_MEASUREMENT_ID=G-XXXXXXXXXX
 Le migrations stanno in `migrations/`. Sono numerate (`001_`, `002_`, ...).
 Per applicarle:
 
-1. Vai sul tuo Supabase project → SQL Editor
-2. Esegui in ordine (`sort -V`) tutti i file di `migrations/`, da `001_*.sql` fino all'ultima (oggi `999zt_*`)
+1. Imposta `SUPABASE_DB_URL` (la stringa di connessione Postgres del tuo Supabase project) e lancia `SUPABASE_DB_URL=postgres://... bash scripts/applica-migrazioni-mancanti.sh`: funziona anche su un database vuoto
+2. Lo script applica in ordine `LC_ALL=C sort` (byte per byte, come `tests/sql/harness/apply.sh`; `sort -V` sbaglia l'ordine, per esempio con `108_` e `108b_`) tutti i file di `migrations/`, da `001_*.sql` fino all'ultima (la trovi con `ls migrations | LC_ALL=C sort | tail -1`)
 3. Verifica nell'output che non ci siano errori
-4. Le migrations **non** sono tutte idempotenti (`001` e `002` hanno `CREATE TABLE` senza `IF NOT EXISTS`): non ri-eseguire i file già applicati. Per applicare solo quelle che mancano usa `scripts/applica-migrazioni-mancanti.sh`, che le registra in `supabase_migrations.schema_migrations`
+4. Le migrations **non** sono tutte idempotenti (`001` e `002` hanno `CREATE TABLE` senza `IF NOT EXISTS`): non ri-eseguire i file già applicati. Lo script applica solo quelle che mancano e le registra in `supabase_migrations.schema_migrations`, che è la tabella che legge `npm run db:check-drift`. Incollare un file a mano nel SQL Editor di Supabase è solo un'eccezione: **non** registra la migrazione, e `db:check-drift` la darebbe per non applicata
 
 ### 4. Avvia in dev
 
@@ -167,7 +167,7 @@ public/                 # Static assets
 
 ## Roadmap migrazioni
 
-Le migrations già presenti sono quelle in `migrations/` (da `001` a `999zt` oggi); quelle applicate in produzione le dice `npm run db:check-drift`.
+Le migrations già presenti sono quelle in `migrations/` (l'ultima la trovi con `ls migrations | LC_ALL=C sort | tail -1`); quelle applicate in produzione le dice `npm run db:check-drift`.
 Quando aggiungi una nuova migration:
 
 1. Numerala dopo l'ultima presente in `migrations/` (guarda il nome più alto, non partire da `038_`)
