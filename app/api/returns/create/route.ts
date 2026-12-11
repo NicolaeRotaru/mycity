@@ -332,7 +332,7 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
      * stessa predefinita e li' era sbagliata.
      */
     category: 'order',
-    title: '↩️ Nuova richiesta di reso',
+    title: 'Nuova richiesta di reso',
     body: `Il cliente ha richiesto il reso per l'ordine #${order.id.slice(0, 8)}`,
     link: `/seller/orders/${order.id}`,
   }, {
@@ -340,7 +340,7 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
     ordine: order.id,
     reso: ret.id,
     ripiego: {
-      titolo: '↩️ Nuova richiesta di reso (avviso al negozio non scritto)',
+      titolo: 'Nuova richiesta di reso (avviso al negozio non scritto)',
       corpo: `Reso richiesto per l'ordine #${order.id.slice(0, 8)}, ma l'avviso al negozio non è partito: avvisalo tu.`,
       link: '/admin/orders',
     },
@@ -361,7 +361,7 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
   }
   try {
     await notifyAdmins(
-      '↩️ Nuova richiesta di reso',
+      'Nuova richiesta di reso',
       `Reso chiesto sull'ordine #${order.id.slice(0, 8)}: il bonifico di quell'ordine resta fermo finché il negozio non decide.`,
       `/admin/orders`,
       { unaVoltaPer: `reso-nuovo:${ret.id}` },
