@@ -231,6 +231,18 @@ const PRIMA_DI_GOOGLE = new Set(['il', 'lo', 'la', 'scheda', 'profilo', 'pagina'
 // «chi vi cerca su Google»: parla di chi cerca, non di cosa si pubblica.
 const CERCARE = /^(?:cerca|cercano|cercate|cerchi|cercare|trova|trovano|trovate|trovi|trovare|trovarvi|trovarti)$/;
 
+// «Rispondiamo ai commenti su Instagram ogni giorno»: una frequenza che parla di risposte o di messaggi non è una promessa di post.
+const INTERAZIONE = new Set(['commenti', 'commento', 'messaggi', 'messaggio', 'dm', 'direct', 'risposte', 'risposta', 'recensioni', 'recensione', 'domande', 'richieste', 'notifiche', 'chat']);
+const DI_PUBBLICAZIONE = (x: string): boolean => (GENERI[x] !== undefined && x !== 'volta' && x !== 'volte') || /^pubblic/.test(x);
+/** Vero se, tornando indietro nella stessa parte di frase dalla parola `i`, la prima cosa che si incontra è una risposta o un messaggio. */
+function riguardaUnaRisposta(w: string[], i: number): boolean {
+  for (let j = i - 1; j >= 0 && w[j] !== ','; j--) {
+    if (INTERAZIONE.has(w[j])) return true;
+    if (DI_PUBBLICAZIONE(w[j])) return false;
+  }
+  return false;
+}
+
 const AGGIORNAMENTO = /^(?:aggiorn\w*|pubblic\w*|novità|contenut\w*|post|foto|cura\w*|gestit\w*|gestiamo)$/;
 
 /** La frequenza che finisce alla parola `i`: quante volte al mese, e da che parola comincia. */
@@ -264,7 +276,7 @@ function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
   const virgolaFra = (a: number, b: number) => w.slice(Math.min(a, b), Math.max(a, b) + 1).includes(',');
   type Frequenza = { volte: number; da: number; a: number; usata: boolean };
   const frequenze: Frequenza[] = [];
-  w.forEach((_, i) => { const q = frequenzaA(w, i); if (q) frequenze.push({ ...q, a: i, usata: false }); });
+  w.forEach((_, i) => { const q = frequenzaA(w, i); if (q && !riguardaUnaRisposta(w, q.da)) frequenze.push({ ...q, a: i, usata: false }); });
   let senzaNumero = false; // «Instagram con reel» in un abbonamento che non ha i video
   const cose: Array<{ genere: GenereDelContenuto; i: number; n: number | undefined; q: Frequenza | null; soloConFrequenza: boolean }> = [];
   w.forEach((x, i) => {
@@ -274,6 +286,7 @@ function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
     // «Post: 12 al mese»: il numero sta dopo i due punti.
     const n = quanti(w[i - 1]) ?? (w[i + 1] === ':' ? quanti(w[i + 2]) : undefined);
     if (n === undefined && x !== 'storia' && ['con', 'anche'].includes(w[i - 1] ?? '') && ((genere === 'video' && f.video === 0) || (genere === 'storie' && fascia !== 'premium'))) senzaNumero = true;
+    if ((x === 'volta' || x === 'volte') && riguardaUnaRisposta(w, i)) return; // «rispondiamo ai messaggi due volte al giorno»
     if ((x === 'volta' || x === 'volte' || x === 'storia') && n === undefined) return; // «a volte», «la storia»
     cose.push({ genere, i, n, q: null, soloConFrequenza: x === 'storia' }); // «una storia» conta solo con «al giorno», «a settimana»…
   });
