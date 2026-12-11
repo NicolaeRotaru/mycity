@@ -44,6 +44,13 @@ describe('righe del file più lunghe dei tetti del database', () => {
     expect(stato.scritte).toHaveLength(0);
   });
 
+  it('l\'errore porta anche il nome accorciato (40 caratteri) della riga', async () => {
+    const { corpo } = await manda([RIGA, { ...RIGA, name: 'Focaccia genovese ' + 'x'.repeat(200) }]);
+    const t = testoErrore(corpo);
+    expect(t).toContain('Riga 2 («Focaccia genovese ' + 'x'.repeat(22) + '»)');
+    expect(t).not.toContain('x'.repeat(23));
+  });
+
   it('descrizione oltre 4000 caratteri: rifiutata con la sua riga; esattamente 4000 e nome da 120 passano', async () => {
     const { status, corpo } = await manda([RIGA, { ...RIGA, description: 'd'.repeat(4001) }]);
     expect(status).toBe(400);
@@ -60,12 +67,13 @@ describe('righe del file più lunghe dei tetti del database', () => {
     expect(status).toBe(200);
   });
 
-  it('un valore d attributo lungo si taglia a 500, ma ingredienti e valori nutrizionali arrivano a 2000', async () => {
-    const { status } = await manda([{ ...RIGA, attributes: { materiale: 'm'.repeat(900), ingredienti: 'i'.repeat(1500) } }]);
+  it('un valore d attributo lungo si taglia a 500, ma ingredienti, allergeni e valori nutrizionali arrivano a 2000', async () => {
+    const { status } = await manda([{ ...RIGA, attributes: { materiale: 'm'.repeat(900), ingredienti: 'i'.repeat(1500), allergeni: 'a'.repeat(1800) } }]);
     expect(status).toBe(200);
     const a = stato.scritte[0].attributes as Record<string, string>;
     expect(a.materiale).toHaveLength(500);
     expect(a.ingredienti).toHaveLength(1500);
+    expect(a.allergeni).toHaveLength(1800);
   });
 
   it('se il database rifiuta lo stesso una riga, il messaggio non manda ad aprire una scheda che non c è', async () => {

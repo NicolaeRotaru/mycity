@@ -56,7 +56,11 @@ async function handler(req: NextRequest, user: { id: string }, db: ClientDiChiCh
   const elenco = (categorie ?? []) as CategoriaDelFile[];
   const sbagliata = righe.findIndex((r) => erroriDellaRiga(r, elenco).length > 0);
   if (sbagliata >= 0) {
-    return ApiErrors.invalidRequest(`Riga ${sbagliata + 1}: ${erroriDellaRiga(righe[sbagliata], elenco).join(', ')}.`);
+    // «Riga N» è la posizione nell'elenco inviato (la pagina manda solo le righe valide, senza intestazione): col nome
+    // accorciato il negoziante ritrova la riga nel suo file.
+    const nome = typeof righe[sbagliata]?.name === 'string' ? righe[sbagliata].name.trim().slice(0, 40) : '';
+    const dellaRiga = nome ? ` («${nome}»)` : '';
+    return ApiErrors.invalidRequest(`Riga ${sbagliata + 1}${dellaRiga}: ${erroriDellaRiga(righe[sbagliata], elenco).join(', ')}.`);
   }
 
   let bozze = 0;

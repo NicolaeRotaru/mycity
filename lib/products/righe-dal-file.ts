@@ -1,7 +1,7 @@
 import { getAttributesForCategory } from '@/lib/category-attributes';
 import { cosaMancaPerVendere } from '@/lib/products/prontoPerLaVendita';
 import { DESCRIZIONE_PRODOTTO_MAX, NOME_PRODOTTO_MAX, lunghezzaNomeProdotto } from '@/lib/products/schema';
-import { tettoDelCampo } from '@/lib/ai/tetti-bozza';
+import { MAX_VALORE_LUNGO, tettoDelCampo } from '@/lib/ai/tetti-bozza';
 
 /**
  * LE RIGHE DEL CARICAMENTO DA FILE, CON LE REGOLE DEL MODULO (12/11/2026, R09-006).
@@ -82,7 +82,7 @@ export function erroriDellaRiga(r: Partial<RigaDalFile> | null | undefined, cate
 export function rigaPulita(r: RigaDalFile): RigaDalFile {
   const attributi: Record<string, string> = {};
   for (const [k, v] of Object.entries(r.attributes ?? {})) {
-    if (typeof v === 'string' && v.trim()) attributi[k] = v.trim().slice(0, tettoDelCampo(k));
+    if (typeof v === 'string' && v.trim()) attributi[k] = v.trim().slice(0, k === 'allergeni' ? MAX_VALORE_LUNGO : tettoDelCampo(k)); // gli allergeni come gli ingredienti: prima arrivavano a 2000
   }
   return {
     name: r.name.trim(),
