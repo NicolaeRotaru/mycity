@@ -87,10 +87,17 @@ const updateSchema = z.object({
  * MyCity (5/11/2026): esiste solo se è stato lanciato il seed, e prima il suo id
  * passava senza controllo anche quando il profilo non c'era.
  */
-async function assertSeller(admin: ReturnType<typeof getAdminSupabase>, sellerId: string): Promise<boolean> {
-  const { data } = await admin.from('profiles').select('role').eq('id', sellerId).maybeSingle();
-  return (data as { role?: string } | null)?.role === 'seller';
+async function assertSeller(admin: ReturnType<typeof getAdminSupabase>, sellerId: string): Promise<'si' | 'no' | 'guasto'> {
+  const { data, error } = await admin.from('profiles').select('role').eq('id', sellerId).maybeSingle();
+  // R03-008 — Un guasto del database non è «non è un venditore»: la rotta chiede di riprovare.
+  if (error) {
+    logger.error('[admin] negozio di destinazione non letto', { sellerId, message: error.message });
+    return 'guasto';
+  }
+  return (data as { role?: string } | null)?.role === 'seller' ? 'si' : 'no';
 }
+
+const NEGOZIO_NON_LETTO = 'Non riesco a controllare il negozio adesso: riprova fra poco.';
 
 function externalPatch(d: { external_source_url?: string | null; external_marketplace?: string | null; external_data?: unknown }) {
   const patch: Record<string, unknown> = {};
@@ -247,7 +254,9 @@ export const POST = withAdminAuth(async ({ user, req }) => {
   const d = parsed.data;
 
   const admin = getAdminSupabase();
-  if (!(await assertSeller(admin, d.seller_id))) return ApiErrors.invalidRequest('Negozio di destinazione non valido');
+  const negozio = await assertSeller(admin, d.seller_id);
+  if (negozio === 'guasto') return ApiErrors.internal(NEGOZIO_NON_LETTO);
+  if (negozio === 'no') return ApiErrors.invalidRequest('Negozio di destinazione non valido');
 
   // 28/11/2026 (CUC-R04-001) — Come il modulo del negozio in creazione: un alimentare nuovo non nasce
   // sulla sola radice «Alimentari». Lì un pane, senza la spunta, accettava «Ho cambiato idea».
@@ -311,8 +320,10 @@ export const PATCH = withAdminAuth(async ({ user, req }) => {
   const { id, variants, scorteViste, stock_visto: scortaVista, ...rest } = parsed.data;
 
   const admin = getAdminSupabase();
-  if (rest.seller_id && !(await assertSeller(admin, rest.seller_id))) {
-    return ApiErrors.invalidRequest('Negozio di destinazione non valido');
+  if (rest.seller_id) {
+    const negozio = await assertSeller(admin, rest.seller_id);
+    if (negozio === 'guasto') return ApiErrors.internal(NEGOZIO_NON_LETTO);
+    if (negozio === 'no') return ApiErrors.invalidRequest('Negozio di destinazione non valido');
   }
 
   const patch: Record<string, unknown> = {};
