@@ -7,7 +7,9 @@ import { haUnNomeDiPersona } from './nomi-di-persona';
 /**
  * Il nome del locale si toglie solo come parola intera («Bar» non toglie «Barbara Rossi»). Un nome di una sola parola
  * che è anche un nome di persona resta dov'è se toglierlo nasconderebbe un nome e cognome («Mario Bianchi» col locale
- * «Mario»), salvo che segua un tipo di locale («Gino Pizzeria»): lì è il nome dell'attività.
+ * «Mario»), salvo che segua un tipo di locale («Gino Pizzeria»): lì è il nome dell'attività. Ogni volta che il nome
+ * compare si guarda con le altre già tolte: «Gino Pizzeria apre alle sette, poi Gino Bianchi chiude» (locale «Gino»)
+ * toglie il primo e lascia il secondo, che è una persona.
  */
 const TIPI_DI_LOCALE = new Set(['pizzeria', 'ristorante', 'trattoria', 'osteria', 'bar', 'caffè', 'caffe', 'caffetteria', 'pasticceria', 'gelateria', 'panetteria', 'forneria', 'macelleria', 'salumeria', 'enoteca', 'hotel', 'locanda', 'bistrot', 'pub', 'birreria', 'rosticceria', 'tavola', 'cucina', 'locale']);
 function senzaNomeDelLocale(testo: string, nome: string): string {
@@ -15,17 +17,23 @@ function senzaNomeDelLocale(testo: string, nome: string): string {
   if (n.length < 2) return testo;
   const re = new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
   if (/\s/.test(n) || !haUnNomeDiPersona(testo)) return testo.replace(re, ' il locale ');
-  let fuori = '';
-  let da = 0;
-  for (const m of testo.matchAll(re)) {
-    const i = m.index ?? 0;
-    const dopo = /^\s+(\p{L}+)/u.exec(testo.slice(i + m[0].length))?.[1]?.toLowerCase();
-    const tolto = `${testo.slice(0, i)} il locale ${testo.slice(i + m[0].length)}`;
-    const nascondeUnaPersona = !haUnNomeDiPersona(tolto) && !(dopo && TIPI_DI_LOCALE.has(dopo));
-    fuori += testo.slice(da, i) + (nascondeUnaPersona ? m[0] : ' il locale ');
-    da = i + m[0].length;
-  }
-  return fuori + testo.slice(da);
+  const pezzi = [...testo.matchAll(re)];
+  const togliendo = (resta: (k: number) => boolean) => {
+    let fuori = '';
+    let da = 0;
+    pezzi.forEach((m, k) => {
+      const i = m.index ?? 0;
+      fuori += testo.slice(da, i) + (resta(k) ? m[0] : ' il locale ');
+      da = i + m[0].length;
+    });
+    return fuori + testo.slice(da);
+  };
+  const conTutteTolte = togliendo(() => false);
+  return togliendo((k) => {
+    const m = pezzi[k];
+    const dopo = /^\s+(\p{L}+)/u.exec(testo.slice((m.index ?? 0) + m[0].length))?.[1]?.toLowerCase();
+    return !(dopo && TIPI_DI_LOCALE.has(dopo)) && haUnNomeDiPersona(togliendo((j) => j === k)) && !haUnNomeDiPersona(conTutteTolte);
+  });
 }
 import { TETTI_FLUSSO_14, type dallaSchedaDellAgente } from './piano-completo-ad';
 import { STANDARD } from './sito-finito/standard';
