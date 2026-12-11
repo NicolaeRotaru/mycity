@@ -210,7 +210,8 @@ const VIETATI = /\b(sisal|scommess\w*|gratta e vinci|superenalotto|tabacc\w*|sig
  * «a Mestre», «il quotidiano locale» non sono frequenze). Si toglie la frase che promette più post, video o storie
  * della fascia (a cifre o a parole; a settimana vale ×4, come nel listino «12 post al mese, 3 a settimana»; al giorno
  * ×28) o che lega una frequenza alla scheda Google (nel Premium, «curata ogni mese», al massimo una volta al mese).
- * Se non resta nessuna frase, vale «canali e tono» del piano di partenza.
+ * Si toglie anche la frase che nomina video o storie in una fascia che non li ha, pure senza numero («Reel su
+ * Instagram» nel Base). Se non resta nessuna frase, vale «canali e tono» del piano di partenza.
  */
 type GenereDelContenuto = 'post' | 'video' | 'storie';
 const A_PAROLE: Record<string, number> = {
@@ -221,7 +222,7 @@ const A_PAROLE: Record<string, number> = {
 const quanti = (w: string | undefined): number | undefined => (w === undefined ? undefined : /^\d+$/.test(w) ? Number(w) : A_PAROLE[w]);
 const GENERI: Record<string, GenereDelContenuto> = {
   post: 'post', contenuto: 'post', contenuti: 'post', pubblicazione: 'post', pubblicazioni: 'post', carosello: 'post', caroselli: 'post',
-  volta: 'post', volte: 'post', video: 'video', videoclip: 'video', reel: 'video', reels: 'video', storia: 'storie', storie: 'storie', stories: 'storie', story: 'storie',
+  posts: 'post', volta: 'post', volte: 'post', video: 'video', videoclip: 'video', reel: 'video', reels: 'video', storia: 'storie', storie: 'storie', stories: 'storie', story: 'storie',
 };
 const NEGAZIONI = new Set(['senza', 'niente', 'non', 'nessun', 'nessuno', 'nessuna', 'né']);
 const DI = new Set(['di', 'del', 'della', 'dello', 'dei', 'degli', 'delle']);
@@ -238,6 +239,9 @@ const RISPONDERE = /^(?:rispond\w*|controll\w*|moder\w*)$/;
 // verbi (postiamo, carichiamo, condividiamo, aggiorniamo) e le foto, non solo «post» e «pubblichiamo».
 const PUBBLICAZIONE = /^(?:posts?|post(?:iamo|are|ato|ati|ate|eremo|ando)|pubblic\w*|carich\w*|caric[aoi]\w*|condivi[ds]\w*|aggiorn\w*|foto\w*|contenut\w*|reels?|videos?|videoclip|stori[ae]|stories|story|caroselli?|novità)$/;
 const DI_PUBBLICAZIONE = (x: string): boolean => (GENERI[x] !== undefined && x !== 'volta' && x !== 'volte') || PUBBLICAZIONE.test(x);
+// Fra un contenuto e il suo numero detto dopo: «I post sono 12 al mese», «Post su Instagram: 12 al mese».
+const PONTE = /^(?::|sono|saranno|restano|diventano|su|sul|sulla|in|per|instagram|facebook|tiktok|social)$/;
+const ALTRO_CANALE = /^(?:instagram|facebook|tiktok|social)$/;
 // Le parole che possono stare fra la frequenza e la risposta: «rispondiamo ai messaggi su Facebook due volte al giorno».
 const LEGAME = /^(?:a|ad|ai|agli|al|allo|alle|all|i|gli|il|lo|la|le|l|su|sul|sullo|sulla|sui|sugli|sulle|in|nel|nella|nei|nelle|di|del|della|dei|degli|delle|da|dal|dalla|dai|dalle|per|con|entro|anche|sempre|tutti|tutte|nostri|nostre|nostro|nostra|vostri|vostre|vostro|vostra|loro|clienti|instagram|facebook|tiktok|whatsapp|google|maps|social|scheda|profilo|pagina|account|volta|volte)$/;
 /**
@@ -271,7 +275,10 @@ function soloDiRisposta(w: string[], da: number, a: number, altre: Array<{ da: n
   return true;
 }
 
-const AGGIORNAMENTO = /^(?:aggiorn\w*|pubblic\w*|novità|contenut\w*|post|foto|cura\w*|gestit\w*|gestiamo)$/;
+// Collaudo 11/12/2026: le frequenze si scrivono anche abbreviate («3 post x settimana», «a sett.», «/week», «al dì»)
+// e coi giorni della settimana («tutti i lunedì», «il lunedì»).
+const PER_OGNI = ['a', 'alla', 'al', 'per', 'ogni', 'x', '/'];
+const GIORNO_DELLA_SETTIMANA = /^(?:lunedì|martedì|mercoledì|giovedì|venerdì|sabato|sabati|domenica|domeniche)$/;
 
 /** La frequenza che finisce alla parola `i`: quante volte al mese, e da che parola comincia. */
 function frequenzaA(w: string[], i: number): { volte: number; da: number } | null {
@@ -279,16 +286,19 @@ function frequenzaA(w: string[], i: number): { volte: number; da: number } | nul
   const ogniN = (unita: number) => { const n = quanti(p); return n !== undefined && n > 0 && pp === 'ogni' ? { volte: unita / n, da: i - 2 } : null; };
   const dopoUnaQuantita = (u: string | undefined) => !!u && (GENERI[u] !== undefined || quanti(u) !== undefined);
   switch (x) {
-    case 'giorno': return p === '/' ? { volte: 28, da: i - 1 } : p === 'al' || p === 'ogni' || p === 'per' ? { volte: 28, da: i - 1 } : null;
+    case 'giorno': case 'dì': case 'day': return ['al', 'ogni', 'per', 'x', '/'].includes(p ?? '') ? { volte: 28, da: i - 1 } : null;
     case 'giorni': return p === 'i' && pp === 'tutti' ? { volte: 28, da: i - 2 } : ogniN(28);
     case 'alterni': return p === 'giorni' && pp === 'a' ? { volte: 14, da: i - 2 } : null;
-    case 'settimana': return p === '/' ? { volte: 4, da: i - 1 } : ['a', 'alla', 'per', 'ogni'].includes(p ?? '') || (p === 'la' && dopoUnaQuantita(pp)) ? { volte: 4, da: i - 1 } : null;
+    case 'settimana': case 'sett': case 'settim': case 'week': return PER_OGNI.includes(p ?? '') || (p === 'la' && dopoUnaQuantita(pp)) ? { volte: 4, da: i - 1 } : null;
     case 'settimane': return ogniN(4);
-    case 'mese': return p === '/' ? { volte: 1, da: i - 1 } : ['al', 'a', 'per', 'ogni'].includes(p ?? '') || (p === 'il' && dopoUnaQuantita(pp)) ? { volte: 1, da: i - 1 } : null;
+    case 'mese': case 'month': return PER_OGNI.includes(p ?? '') || (p === 'il' && dopoUnaQuantita(pp)) ? { volte: 1, da: i - 1 } : null;
     case 'mesi': return ogniN(1);
     case 'quotidiano': case 'quotidiana': return p && GENERI[p] ? { volte: 28, da: i } : null;
     default:
-      if (p === 'ogni' && /^(?:lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica)$/.test(x)) return { volte: 4, da: i - 1 };
+      if (GIORNO_DELLA_SETTIMANA.test(x) && p === 'ogni') return { volte: 4, da: i - 1 };
+      // «pubblichiamo il lunedì», «un post il lunedì»; non «indichiamo che la domenica siamo chiusi».
+      if (GIORNO_DELLA_SETTIMANA.test(x) && ['il', 'la'].includes(p ?? '') && !!pp && DI_PUBBLICAZIONE(pp)) return { volte: 4, da: i - 1 };
+      if (GIORNO_DELLA_SETTIMANA.test(x) && ['i', 'le'].includes(p ?? '') && ['tutti', 'tutte'].includes(pp ?? '')) return { volte: 4, da: i - 2 };
       if (/^(?:settimanal[ei]|settimanalmente|weekly)$/.test(x)) return { volte: 4, da: i };
       if (/^quindicinal[ei]$/.test(x)) return { volte: 2, da: i };
       if (/^(?:mensil[ei]|mensilmente|monthly)$/.test(x)) return { volte: 1, da: i };
@@ -300,23 +310,44 @@ function frequenzaA(w: string[], i: number): { volte: number; da: number } | nul
 /** Vero se la frase promette più di quello che la fascia dà: una quantità oltre il listino o una frequenza per la scheda Google. */
 function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
   const f = FASCE[fascia];
-  const w = frase.toLowerCase().match(/[\p{L}\p{N}]+|[,/:]/gu) ?? [];
+  // Il «;» non chiude la frase («Sulla scheda Google; aggiornamenti settimanali»): vale come una virgola.
+  const w = frase.toLowerCase().replace(/;/g, ',').match(/[\p{L}\p{N}]+|[,/:]/gu) ?? [];
   const virgolaFra = (a: number, b: number) => w.slice(Math.min(a, b), Math.max(a, b) + 1).includes(',');
+  const parte = (i: number): [number, number] => {
+    let s = i; while (s > 0 && w[s - 1] !== ',') s--;
+    let e = i; while (e < w.length - 1 && w[e + 1] !== ',') e++;
+    return [s, e];
+  };
+  // «Chi vi cerca su Google ogni giorno»: parla di chi cerca, non di cosa si pubblica.
+  const cercata = (k: number) => {
+    let j = k - 1;
+    while (j >= 0 && k - j <= 3 && PRIMA_DI_GOOGLE.has(w[j])) j--;
+    return j >= 0 && VERSO.has(w[j]) && (CERCARE.test(w[j - 1] ?? '') || CERCARE.test(w[j - 2] ?? ''));
+  };
+  const canale = (j: number) => CANALI.has(w[j]) && !(w[j] === 'google' && cercata(j));
   type Frequenza = { volte: number; da: number; a: number; usata: boolean };
   const frequenze: Frequenza[] = [];
   const tutte: Array<{ volte: number; da: number; a: number }> = [];
   w.forEach((_, i) => { const q = frequenzaA(w, i); if (q) tutte.push({ ...q, a: i }); });
   const diRisposta = (da: number, a: number) => soloDiRisposta(w, da, a, tutte.filter((q) => q.a < da || q.da > a));
   tutte.forEach((q) => { if (!diRisposta(q.da, q.a)) frequenze.push({ ...q, usata: false }); });
-  let senzaNumero = false; // «Instagram con reel» in un abbonamento che non ha i video
+  let senzaNumero = false; // «Reel su Instagram», «Storie su Instagram» in un abbonamento che non li ha
   const cose: Array<{ genere: GenereDelContenuto; i: number; n: number | undefined; q: Frequenza | null; soloConFrequenza: boolean }> = [];
   w.forEach((x, i) => {
     const genere = GENERI[x];
     if (!genere || w.slice(Math.max(0, i - 3), i).some((y) => NEGAZIONI.has(y))) return;
     if (genere === 'storie' && DI.has(w[i + 1] ?? '') && !/^(?:instagram|facebook|tiktok)$/.test(w[i + 2] ?? '')) return; // «le storie del quartiere»: un racconto
-    // «Post: 12 al mese»: il numero sta dopo i due punti.
-    const n = quanti(w[i - 1]) ?? (w[i + 1] === ':' ? quanti(w[i + 2]) : undefined);
-    if (n === undefined && x !== 'storia' && ['con', 'anche'].includes(w[i - 1] ?? '') && ((genere === 'video' && f.video === 0) || (genere === 'storie' && fascia !== 'premium'))) senzaNumero = true;
+    // Il numero può stare anche dopo: «Post 12 al mese», «I post sono 12 al mese», «Post al mese: 12», «Post su Instagram: 12».
+    let n = quanti(w[i - 1]);
+    if (n === undefined && x !== 'volta' && x !== 'volte') {
+      for (let j = i + 1; j <= i + 4 && j < w.length && w[j] !== ','; j++) {
+        if (tutte.some((q) => j >= q.da && j <= q.a)) continue; // «al mese», «mensili», «ogni sette giorni»
+        if (quanti(w[j]) !== undefined) { n = quanti(w[j]); break; }
+        if (!PONTE.test(w[j])) break;
+      }
+    }
+    // Un contenuto che la fascia non ha, anche senza numero: «Instagram con i reel», «Storie su Instagram» nel Base.
+    if (x !== 'storia' && ((genere === 'video' && f.video === 0) || (genere === 'storie' && fascia !== 'premium'))) senzaNumero = true;
     if (x === 'volta' || x === 'volte') { // «rispondiamo ai messaggi due volte al giorno»: le volte sono della frequenza che segue
       const sua = tutte.find((q) => q.da === i + 1);
       if (sua ? diRisposta(sua.da, sua.a) : diRisposta(i, i)) return;
@@ -340,27 +371,31 @@ function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
   if (senzaNumero) return true;
   const oltre = (genere: GenereDelContenuto, alMese: number) => (genere === 'post' ? alMese > f.post : genere === 'video' ? alMese > f.video : fascia !== 'premium' && alMese > 0);
   if (cose.some((c) => (c.n !== undefined || c.q) && (c.q || !c.soloConFrequenza) && oltre(c.genere, (c.n ?? 1) * (c.q?.volte ?? 1)))) return true;
-  // Una frequenza senza un contenuto davanti: «3 a settimana», «Instagram tutti i giorni».
+  // Una frequenza senza un contenuto davanti: «3 a settimana», «Instagram tutti i giorni». Conta se nella sua parte di
+  // frase (fino alla virgola), a qualunque distanza, c'è un canale o una parola di pubblicazione: «Ogni giorno
+  // rispondiamo ai commenti e pubblichiamo su Instagram».
   for (const q of frequenze.filter((x) => !x.usata)) {
     const n = quanti(w[q.da - 1]);
-    const canale = w.some((x, j) => CANALI.has(x) && j >= q.da - 4 && j <= q.a + 3 && !virgolaFra(j, q.da));
-    if ((n !== undefined || canale) && oltre('post', (n ?? 1) * q.volte)) return true;
+    const [s, e] = parte(q.da);
+    const daPubblicare = w.slice(s, e + 1).some((x, k) => canale(s + k) || DI_PUBBLICAZIONE(x));
+    if ((n !== undefined || daPubblicare) && oltre('post', (n ?? 1) * q.volte)) return true;
   }
   // La scheda Google: nessuna frequenza (nel Premium, al massimo una volta al mese).
   for (let k = 0; k < w.length; k++) {
-    if (w[k] !== 'google') continue;
+    if (w[k] !== 'google' || cercata(k)) continue;
     let j = k - 1;
     while (j >= 0 && k - j <= 3 && PRIMA_DI_GOOGLE.has(w[j])) j--;
-    const verso = j >= 0 && VERSO.has(w[j]) && !CERCARE.test(w[j - 1] ?? '') && !CERCARE.test(w[j - 2] ?? '');
-    let s = k; while (s > 0 && w[s - 1] !== ',') s--;
-    let e = k; while (e < w.length - 1 && w[e + 1] !== ',') e++;
+    const verso = j >= 0 && VERSO.has(w[j]);
+    const [s, e] = parte(k);
+    // Legata alla scheda: nella stessa parte di frase, oppure dopo, anche oltre una virgola e a qualunque distanza
+    // («Sulla scheda Google, offerte nuove ogni settimana»), se fino alla fine della sua parte non arriva un altro canale
+    // («…, su Instagram 3 post a settimana» è di Instagram).
+    const legata = (da: number, a: number) => (da >= s && a <= e) || (da > e && !w.slice(k + 1, parte(da)[1] + 1).some((x) => ALTRO_CANALE.test(x)));
     const legate = [
-      ...(verso ? frequenze.filter((q) => q.da >= s && q.a <= e) : []),
+      ...(verso ? frequenze.filter((q) => legata(q.da, q.a)) : []),
       ...frequenze.filter((q) => q.da > k && q.da - k <= 5 && !virgolaFra(k, q.da)),
-      // «Sulla scheda Google, aggiornamenti settimanali»: la virgola stacca la frequenza, ma l'aggiornamento è della scheda.
-      ...(verso ? frequenze.filter((q) => q.da > k && q.da - k <= 6 && virgolaFra(k, q.da) && w.slice(k + 1, q.da).some((x) => AGGIORNAMENTO.test(x))) : []),
     ];
-    const conUnNumero = verso && cose.some((c) => c.i >= s && c.i <= e && c.n !== undefined);
+    const conUnNumero = verso && cose.some((c) => c.n !== undefined && legata(c.i, c.i));
     if (fascia === 'premium' ? legate.some((q) => q.volte > 1) : legate.length > 0 || conUnNumero) return true;
   }
   return false;
@@ -370,7 +405,8 @@ function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
 function canaliNelListino(t: string, fascia: Abbonamento): string {
   const frasi: string[] = [];
   let da = 0;
-  for (const m of t.matchAll(/[.;!?]+(?=\s|$)/g)) {
+  // La frase finisce al punto, non al «;»; «a sett.» non chiude la frase.
+  for (const m of t.matchAll(/(?<!\bsett(?:im)?)[.!?]+(?=\s|$)/gi)) {
     const fine = (m.index ?? 0) + m[0].length;
     frasi.push(t.slice(da, fine));
     da = fine;
