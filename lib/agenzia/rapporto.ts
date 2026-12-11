@@ -133,13 +133,24 @@ export function unVotoSenzaGoogle(t: string): boolean {
   return false;
 }
 /**
- * Un obiettivo del piano («Raccogliere 30 recensioni entro marzo») nomina un numero di recensioni da raggiungere, non
- * uno letto su Google. Il pezzo «verbo + numero + recensioni» si toglie prima del controllo: se nel resto c'è ancora
- * un voto o un conteggio («e avere 4,8 su Google», «oltre alle 120 già presenti») la frase si scarta lo stesso.
+ * Un obiettivo del piano («Raccogliere 30 recensioni entro marzo», «Obiettivo: 30 recensioni») nomina un numero di
+ * recensioni da raggiungere, non uno letto su Google. Il pezzo «verbo + numero + recensioni» si toglie prima del
+ * controllo, ma solo se fra il verbo e il numero ci sono i due punti o parole brevi di legame («a», «almeno», «quota»)
+ * e se prima, nella stessa frase, non c'è Google: «Su Google ci sono 120 recensioni» dopo «Obiettivo del locale:», «Su
+ * Google leggiamo che puntiamo a 120 recensioni», «Raccogliere da Google 120 recensioni» restano scartate. Se nel resto
+ * c'è ancora un voto o un conteggio («e avere 4,8 su Google», «Abbiamo già 120 recensioni e…», «oltre alle 120 già
+ * presenti») la frase si scarta lo stesso.
  */
-const OBIETTIVO_DI_RECENSIONI = /\b(?:raccogliere|raccogliamo|raccoglieremo|ottenere|otteniamo|otterremo|arrivare|arriviamo|puntare|puntiamo|portare|portiamo|raggiungere|raggiungiamo|collezionare|ricevere|chiedere|chiediamo|obiettivo|traguardo)\b[^.\d]*?\d+\s*(?:nuove\s+)?recension\w*/gi;
+const OBIETTIVO_DI_RECENSIONI = /\b(?:raccogliere|raccogliamo|raccoglieremo|ottenere|otteniamo|otterremo|arrivare|arriviamo|puntare|puntiamo|portare|portiamo|raggiungere|raggiungiamo|collezionare|ricevere|chiedere|chiediamo|obiettivo|traguardo)\b(?:\s*:)?(?:\s+(?:a|ad|almeno|quota|circa|altre|ulteriori|le|ben|un|totale|di))*\s*\d+\s*(?:nuove\s+|altre\s+)?recension\w*/gi;
+const GIA_PRESENTI = /\d+\s+(?:già|attuali|presenti|esistenti)\b|\boltre\s+(?:alle|le|ai|i)\s+\d+/i;
 function numeroDiGoogleInUnaFrase(t: string): boolean {
-  return NUMERO_DI_GOOGLE.test(t.replace(OBIETTIVO_DI_RECENSIONI, ' '));
+  let tolto = false;
+  const resto = t.replace(OBIETTIVO_DI_RECENSIONI, (pezzo: string, da: number) => {
+    if (/(?:google|maps|tripadvisor)[^.]*$/i.test(t.slice(0, da))) return pezzo;
+    tolto = true;
+    return ' ';
+  });
+  return NUMERO_DI_GOOGLE.test(resto) || (tolto && GIA_PRESENTI.test(resto));
 }
 const PREZZO_SENZA_MONETA = /\d+\s*(a persona|a testa|cad\.?|al pezzo|al chilo|al kg)\b|\bcoperto\s*\d/i;
 
