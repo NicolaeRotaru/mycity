@@ -21,7 +21,10 @@ describe('la sola radice su un prodotto già nella sua sottocategoria', () => {
   it('il server non scrive la categoria e dice che resta dov\'è', () => {
     const r = resolveAiPatch({ patch: PROPOSTA, current: { attributes: {}, category_id: 'pane', price: 3 }, categories });
     expect(r.update).toEqual({});
-    expect(r.rifiutati.map((x) => x.motivo).join(' ')).toMatch(/Categoria lasciata in «Pane e forno»/);
+    expect(r.restaDove).toMatch(/Categoria lasciata in «Pane e forno»/);
+    // La frase non è un rifiuto né una modifica: le richieste dell'AD li leggono come problemi.
+    expect(r.rifiutati).toEqual([]);
+    expect(r.changed).toEqual([]);
   });
 
   it('con altre modifiche valide la categoria resta e il resto si scrive', () => {
@@ -32,6 +35,7 @@ describe('la sola radice su un prodotto già nella sua sottocategoria', () => {
     });
     expect(r.update).toEqual({ name: 'Focaccia' });
     expect(r.update).not.toHaveProperty('category_id');
+    expect(r.rifiutati).toEqual([]);
   });
 
   it('la chat dice che il prodotto resta dov\'è, senza invitare a scriverla a mano', () => {

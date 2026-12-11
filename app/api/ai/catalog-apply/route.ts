@@ -84,7 +84,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   const categories = (categoriesData ?? []) as CategoryRow[];
   const current = row as unknown as ProductRow;
 
-  const { update, changed, protetti, rifiutati } = resolveAiPatch({
+  const { update, changed, protetti, rifiutati, restaDove } = resolveAiPatch({
     patch,
     current: {
       attributes: current.attributes ?? null,
@@ -126,6 +126,8 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
     if (rifiutati.length > 0) {
       return ApiErrors.invalidRequest(rifiutati.map((r) => r.motivo).join('; '), { rifiutati });
     }
+    // R02-005 — La sola radice su un prodotto già nella sua sottocategoria: non c'è niente da scrivere, e si dice perché.
+    if (restaDove) return ApiErrors.invalidRequest(restaDove);
     return ApiErrors.invalidRequest('Nessuna modifica valida da applicare.');
   }
 

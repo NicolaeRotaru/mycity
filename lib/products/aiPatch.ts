@@ -84,6 +84,8 @@ export type ResolvedPatch = {
    * in un «modifiche salvate».
    */
   rifiutati: CampoRifiutato[];
+  /** R02-005 — «Categoria lasciata in …»: la sola radice su un prodotto già nella sua sottocategoria. Non è un rifiuto. */
+  restaDove?: string;
 };
 
 export type CampoRifiutato = { campo: string; motivo: string };
@@ -552,7 +554,9 @@ function campiDopoLaProposta(
 /** L'inizio della nota «il prodotto resta dov'è» (sola radice proposta su un prodotto gia' nella sua sottocategoria). */
 export const INIZIO_CATEGORIA_LASCIATA = 'Categoria lasciata in «';
 
-export type CategoriaDellaProposta = { id: string; tenuta?: true; nota?: string } | { motivo: string } | null;
+// `restaDove` (solo con `tenuta`) NON è `nota`: `nota` è «la sottocategoria non c'è» e lo leggono anche le richieste
+// dell'AD; la frase «resta dov'è» la leggono solo la chat e catalog-apply.
+export type CategoriaDellaProposta = { id: string; tenuta?: true; nota?: string; restaDove?: string } | { motivo: string } | null;
 
 export function categoriaDellaProposta(
   categories: CategoryRow[],
@@ -581,7 +585,7 @@ export function categoriaDellaProposta(
     return {
       id: dentro.id,
       tenuta: true,
-      nota: `${INIZIO_CATEGORIA_LASCIATA}${dentro.name}»: il prodotto resta dov'è, la sola «${top.name}» non lo sposta`,
+      restaDove: `${INIZIO_CATEGORIA_LASCIATA}${dentro.name}»: il prodotto resta dov'è, la sola «${top.name}» non lo sposta`,
     };
   }
   return { id: top.id };
@@ -1022,6 +1026,7 @@ export function pianoPatchPerIlModulo(
     if (esito && 'motivo' in esito) avvisi.push(esito.motivo);
     else if (esito) {
       if (esito.nota) avvisi.push(esito.nota);
+      if (esito.restaDove) avvisi.push(esito.restaDove);
       // Come il server: anche la categoria di adesso, se nominata, si scrive (come
       // prima); non si riscrive solo quando la sola radice lascia la sottocategoria.
       if (!esito.tenuta) scritture.push({ campo: 'category_id', valore: esito.id, etichetta: 'categoria' });
@@ -1266,6 +1271,7 @@ export function resolveAiPatch(opts: {
   const update: Record<string, unknown> = {};
   const changed: string[] = [];
   const rifiutati: CampoRifiutato[] = [];
+  let restaDove: string | undefined;
 
   // La proposta si legge con `propostaLeggibile`, come la leggono la chat e il
   // modulo: una voce scritta male sparisce invece di far cadere la rotta. Le
@@ -1357,10 +1363,9 @@ export function resolveAiPatch(opts: {
     } else if (esito && esito.tenuta) {
       // Il prodotto resta dov'e': non si scrive, ma si dice (prima la rotta rispondeva
       // «nessuna modifica valida» e la chat invitava a scriverla a mano).
-      if (esito.nota) {
-        changed.push(esito.nota);
-        rifiutati.push({ campo: 'category_id', motivo: esito.nota });
-      }
+      // Non va in `changed` né in `rifiutati`: li leggono anche le richieste dei negozi dell'AD, che li
+      // prenderebbero per un errore. La frase ha un campo suo.
+      restaDove = esito.restaDove;
     } else if (esito && !esito.tenuta) {
       // Anche se e' la categoria di adesso («lasciala in Panificio»): si scrive come
       // prima, cosi' la rotta risponde «salvato» e non «nessuna modifica valida».
@@ -1404,5 +1409,5 @@ export function resolveAiPatch(opts: {
     changed.push('stato');
   }
 
-  return { update, changed, protetti, rifiutati };
+  return restaDove ? { update, changed, protetti, rifiutati, restaDove } : { update, changed, protetti, rifiutati };
 }

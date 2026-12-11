@@ -58,10 +58,7 @@ describe('la chat e il lotto: la categoria proposta', () => {
       categories: categorie,
     });
     expect(esito.update).not.toHaveProperty('category_id');
-    // Non e' un rifiuto per un errore: e' la nota che il prodotto resta dov'e' (e nient'altro).
-    expect(esito.rifiutati).toEqual([
-      { campo: 'category_id', motivo: expect.stringMatching(/^Categoria lasciata in «Panificio»/) },
-    ]);
+    expect(esito.rifiutati).toEqual([]);
   });
 
   it('controprova: la sottocategoria scritta giusta (anche in minuscolo) si scrive', () => {
