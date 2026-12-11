@@ -48,6 +48,9 @@ const UN_VOTO = new RegExp(
     String.raw`\d[.,]\d\s*(?:\/\s*5\b|stell[ae])|\b[1-5]\s*stell[ae]\b`, // «4.5 stelle», «5 stelle»
     String.raw`\b(?:uno|due|tre|quattro|cinque)(?:\s+e\s+mezzo)?\s+su\s+(?:5|cinque)\b`, // «quattro e mezzo su cinque»
     String.raw`\d+\s*recension`, // «120 recensioni»
+    String.raw`\b[1-5]\s*\/\s*5\b\s*(?:su\s+)?(?:google|maps|tripadvisor|stell|voto)`, // «4/5 su Google» (senza Google, «4/5» può essere una data)
+    String.raw`\b(?:una?|uno|due|tre|quattro|cinque)(?:\s+e\s+mezzo)?\s+stell[ae]\b(?!\s+(?:di\s+natale|michelin|filanti|marine))`, // «quattro stelle»
+    String.raw`\b(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta|cento|(?:due|tre|quattro|cinque|sei|sette|otto|nove)cento|mille|mila)\w*\s+recension`, // «cento recensioni», «oltre duecento recensioni»
     '[★⭐]',
     String.raw`(?:google|tripadvisor)[^.]*(?:${DECIMALE}|\bvoto\b|\d\s*stell)`, // «su Google 4,6»
     String.raw`(?:${DECIMALE}|\d\s*stell)[^.]*(?:google|tripadvisor)`, // «4,6 su Google»

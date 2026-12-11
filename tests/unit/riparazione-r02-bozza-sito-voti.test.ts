@@ -51,4 +51,23 @@ describe('bozza del sito: niente voti di Google', () => {
     expect(letta).not.toBeNull();
     expect(letta?.sezioni.chi_siamo.testo).toContain('5 su 5');
   });
+  test.each([
+    'Un forno di quartiere, ci danno 4/5 su Google e pane caldo ogni mattina.',
+    'Un forno di quartiere che ha quattro stelle e pane caldo ogni mattina, tutti i giorni.',
+    'Un forno di quartiere con cento recensioni e pane caldo ogni mattina, tutti i giorni.',
+    'Un forno di quartiere valutato 4 su 5 stelle, con pane caldo ogni mattina.',
+    'Un forno di quartiere con cinque stelle su TripAdvisor e pane caldo ogni mattina.',
+    'Un forno di quartiere con oltre duecento recensioni e pane caldo ogni mattina.',
+  ])('ferma i voti scritti in parole o in altre forme: %s', (t) => {
+    expect(BozzaSitoInArrivo.safeParse(bozza(t)).success).toBe(false);
+  });
+  test.each([
+    'Un forno di quartiere aperto 5 giorni su 7, con pane caldo ogni mattina.',
+    'Un forno di quartiere aperto 5 giorni su cinque, con pane caldo ogni mattina.',
+    'Ci trovi su Google Maps a 1,5 km dal centro, con parcheggio proprio qui davanti.',
+    'Siamo a 300 metri dalla stazione, con pane caldo ogni mattina per tutti.',
+  ])('lascia libere le frasi che non sono voti: %s', (t) => {
+    expect(BozzaSitoInArrivo.safeParse(bozza(t)).success).toBe(true);
+    expect(leggiBozzaSalvata(bozza(t))).not.toBeNull();
+  });
 });
