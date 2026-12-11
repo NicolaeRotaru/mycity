@@ -15,6 +15,8 @@ import { CLASSIFICA_INVITI_ACCESA, INVITI_E_PUNTI_ACCESI } from '@/lib/funzioni-
 
 export default function ReferralPage() {
   const [copied, setCopied] = useState(false);
+  // R10-009 — Se il telefono rifiuta la copia, lo diciamo e mostriamo il link da copiare a mano.
+  const [copiaRifiutata, setCopiaRifiutata] = useState(false);
 
   const { data: profile, isLoading, isError: profiloNonLetto, refetch: rileggiProfilo } = useQuery({
     queryKey: queryKeys.referrals.mine,
@@ -93,7 +95,15 @@ export default function ReferralPage() {
   const shareText = `Iscriviti a MyCity Piacenza, il marketplace dei negozi locali. Usa il mio codice ${profile.referral_code}: appena ricevi il tuo primo ordine io ricevo 5 € di credito, e tu parti col benvenuto di MyCity.\n${inviteLink}`;
 
   const copy = async () => {
-    await navigator.clipboard.writeText(inviteLink);
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+    } catch {
+      // Permesso negato o pagina non sicura: niente «Link copiato!», e il link resta a video.
+      setCopiaRifiutata(true);
+      toast.error('Non siamo riusciti a copiare il link: copialo a mano qui sotto.');
+      return;
+    }
+    setCopiaRifiutata(false);
     // #224 — L'invito partito non si contava da nessuna parte: si vedevano gli
     // iscritti col codice, mai quanti inviti erano stati mandati. Senza il
     // numero di partenza il tasso di conversione dell'invito non esiste.
@@ -143,6 +153,19 @@ export default function ReferralPage() {
             </>
           )}
         </button>
+        {copiaRifiutata && (
+          <div role="alert" className="mt-4 rounded-lg bg-white p-3 text-left text-sm text-ink-900">
+            <p className="font-semibold">Non siamo riusciti a copiare il link.</p>
+            <p className="mt-1 text-ink-700">Tieni premuto sul link qui sotto, selezionalo e copialo a mano.</p>
+            <input
+              readOnly
+              value={inviteLink}
+              aria-label="Link di invito"
+              onFocus={(e) => e.currentTarget.select()}
+              className="mt-2 w-full rounded-md border border-cream-300 bg-cream-50 px-2 py-1.5 text-sm text-ink-900"
+            />
+          </div>
+        )}
       </div>
 
       {/* SHARE */}
