@@ -186,7 +186,7 @@ describe('R05-009 — fascia persa con l ordine già nato: gli amministratori lo
     await expect(persa()).resolves.toBe(true);
     expect(stato.rimborsi).toEqual([{ payment_intent: 'pi_maria', chiave: 'refund_fascia_pc_maria' }]);
     expect(stato.avvisi.map((a) => a.titolo)).not.toContain(TITOLO);
-    expect(stato.avvisi.map((a) => a.titolo)).toEqual(['⚠️ Pagamento rimborsato: fascia non più possibile']);
+    expect(stato.avvisi.map((a) => a.titolo)).toEqual(['Pagamento rimborsato: fascia non più possibile']);
   });
 });
 

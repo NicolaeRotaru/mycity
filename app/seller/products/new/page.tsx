@@ -25,6 +25,8 @@ import { loadAutosave, clearAutosave } from '@/lib/hooks/useFormAutosave';
 import type { ProductUnit, ProductCondition } from '@/lib/products/schema';
 import { type ProductVariant } from '@/lib/products/variants';
 import { saveProductVariants, loadProductVariants } from '@/lib/products/persistVariants';
+import { salvaProdottoDalBrowser } from '@/lib/products/salva-dal-browser';
+import { inModalitaDemo } from '@/lib/modalita-demo';
 
 const AUTOSAVE_KEY = 'mc_new_product_draft';
 
@@ -105,6 +107,32 @@ function NewProductInner() {
    * resta nascosta solo finche' non si sa (il ripiego `= false` qui sotto), e la risposta
    * vera si rilegge dopo qualche minuto.
    */
+  /**
+   * 11/12/2026 — IN DEMO LE PAROLE DICONO IL VERO. Un negozio approvato che il database non mette in vetrina
+   * (`negozio_in_vetrina`, lo stesso che legge il cruscotto) prepara i prodotti, ma i clienti non vedono niente:
+   * il modulo non dice «Pubblica» né «come la vede il cliente», e il messaggio dopo il salvataggio nemmeno.
+   */
+  const { data: vetrinaNonVisibile = false } = useQuery({
+    queryKey: ['seller', 'nuovo-prodotto', 'in-demo'],
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async (): Promise<boolean> => {
+      // Una lettura che non riesce non dice «demo»: meglio le parole di sempre che un avviso falso.
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return false;
+        const { data: profilo, error: errProfilo } = await supabase.from('profiles').select('is_approved').eq('id', user.id).maybeSingle();
+        if (errProfilo) return false;
+        const approvato = (profilo as { is_approved?: boolean } | null)?.is_approved === true;
+        if (!approvato) return false;
+        const { data, error } = await supabase.rpc('negozio_in_vetrina', { p_id: user.id });
+        return inModalitaDemo({ approvato, inVetrina: error ? null : data === true });
+      } catch {
+        return false;
+      }
+    },
+  });
+
   const { data: recessoSegnabile = false } = useQuery({
     queryKey: ['products', 'colonna-del-recesso'],
     queryFn: async (): Promise<boolean> => {
@@ -316,27 +344,49 @@ function NewProductInner() {
             external_synced_at: new Date().toISOString(),
           }
         : {};
+      /**
+       * 11/12/2026 — IN VENDITA LO METTE LA PORTA DEL SERVER, CON I SUOI CONTROLLI.
+       * Il prodotto nuovo si scriveva dal browser già «in vendita»: i controlli del server (una foto, la
+       * descrizione, i campi della categoria, la sottocategoria degli alimentari) non si applicavano, e una
+       * scheda senza foto o senza descrizione andava in vetrina. Ora nasce bozza, con le taglie, e la
+       * pubblicazione passa da `PATCH /api/seller/products/:id` (lib/products/salvataggio-tracciato.ts): se
+       * la scheda non è completa resta bozza, e il negoziante lo legge.
+       */
       const { data, error } = await supabase
         .from('products')
-        .insert({ ...payload, seller_id: user.id, ...external })
+        .insert({ ...payload, status: 'draft', seller_id: user.id, ...external })
         .select('id')
         .single();
       if (error) throw error;
+      const id = data.id as string;
       if (variants.length > 0) {
         try {
-          await saveProductVariants(data.id as string, variants);
+          await saveProductVariants(id, variants);
         } catch (errore) {
           // Il prodotto esiste già: un secondo «Salva» ne creerebbe un altro.
-          throw new TaglieNonSalvate(data.id as string, errore);
+          throw new TaglieNonSalvate(id, errore);
         }
       }
-      return { id: data.id as string, sellerId: user.id, status: payload.status };
+      if (payload.status !== 'draft') {
+        try {
+          await salvaProdottoDalBrowser({ prodottoId: id, payload: { status: payload.status }, origine: 'venditore-nuovo-prodotto' });
+        } catch (errore) {
+          throw new PubblicazioneNonRiuscita(id, errore);
+        }
+      }
+      return { id, sellerId: user.id, status: payload.status };
     },
     onSuccess: ({ id, sellerId, status }) => {
       setCreato(true);
       clearAutosave(AUTOSAVE_KEY);
       if (status === 'available') trackProductPublished(id, sellerId);
-      toast.success(status === 'draft' ? 'Bozza salvata' : 'Prodotto pubblicato!');
+      toast.success(
+        status === 'draft'
+          ? 'Bozza salvata'
+          : vetrinaNonVisibile
+            ? 'Prodotto salvato: i clienti lo vedranno quando la tua vetrina sarà visibile'
+            : 'Prodotto pubblicato!',
+      );
       router.push('/seller/products');
     },
     onError: (err: unknown) => {
@@ -345,6 +395,14 @@ function NewProductInner() {
         setCreato(true);
         clearAutosave(AUTOSAVE_KEY);
         toast.error(`Il prodotto è stato creato, ma le taglie no (${friendlyError(err.causa)}). Aggiungile qui dalla modifica.`);
+        router.push(`/seller/products/${err.prodottoId}/edit`);
+        return;
+      }
+      if (err instanceof PubblicazioneNonRiuscita) {
+        // Il prodotto esiste in bozza: si completa dalla modifica, non con un secondo «Salva».
+        setCreato(true);
+        clearAutosave(AUTOSAVE_KEY);
+        toast.error(`Il prodotto è salvato in bozza, ma non è in vendita: ${friendlyError(err.causa)}`);
         router.push(`/seller/products/${err.prodottoId}/edit`);
         return;
       }
@@ -449,6 +507,7 @@ function NewProductInner() {
           sellerOffersExpress={consegnaDelModulo.offre}
           consegnaDelNegozioNonLetta={consegnaDelModulo.consegnaNonLetta}
           recessoSegnabile={recessoSegnabileQui}
+          vetrinaNonVisibile={vetrinaNonVisibile}
           autosaveKey={fromId ? undefined : AUTOSAVE_KEY}
           // R01-012 — l'invio finisce quando finisce l'inserimento: fino ad allora il modulo
           // non ne fa partire un altro (l'errore lo dice già `onError` della mutazione).
@@ -482,6 +541,14 @@ class TaglieNonSalvate extends Error {
   constructor(readonly prodottoId: string, readonly causa: unknown) {
     super('Taglie non salvate');
     this.name = 'TaglieNonSalvate';
+  }
+}
+
+/** L'inserimento in bozza è riuscito, la pubblicazione no (la porta del server l'ha fermata, o la rete). */
+class PubblicazioneNonRiuscita extends Error {
+  constructor(readonly prodottoId: string, readonly causa: unknown) {
+    super('Pubblicazione non riuscita');
+    this.name = 'PubblicazioneNonRiuscita';
   }
 }
 

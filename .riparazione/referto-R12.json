@@ -1,0 +1,355 @@
+{
+  "sessione": "R12",
+  "aggiornato": "2026-12-11 18:50",
+  "finita": true,
+  "testa": "51c2b3737117b5594b9c153fc49e906653b8383b",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "51c2b3737117b5594b9c153fc49e906653b8383b",
+    "nota": "typecheck, lint e 3033 file di prove verdi (19144 prove, 3 saltate come sulla base). Il primo giro su ac6a773 aveva trovato una lettura cieca aggiunta da R12-009, chiusa con 51c2b37."
+  },
+  "voci": [
+    {
+      "id": "R12-001",
+      "chiave": "architettura|il nome del locale si toglie anche dentro altre parole prima del controllo dei nomi di persona",
+      "esito": "parziale",
+      "commit": "ae1450d9de8dfd131066647bf0edf49dab5d9d7e",
+      "file_toccati": [
+        "lib/agenzia/analisi-dell-ordine-ad.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r12-nome-del-locale-analisi.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r12-nome-del-locale-analisi.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ae1450d9de8dfd131066647bf0edf49dab5d9d7e^ --file lib/agenzia/analisi-dell-ordine-ad.ts --prove tests/unit/riparazione-r12-nome-del-locale-analisi.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Il nome del locale si toglie solo come parola intera, senza lookbehind. Col locale «Bar», «Barbara Rossi» ora fa cadere l'analisi; col locale «Gino» o «Aurora», «Gino Srl è in centro dal 1998.», «Benvenuti da Gino Piacenza, in centro.» e «Aurora Café è in centro, vicino alla piazza.» passano come prima.",
+      "cosa_resta": "Col locale «Mario», «Mario Bianchi ci accoglie» passa ancora: il nome del locale si toglie intero e il cognome resta solo. Per farlo cadere senza rompere «Gino Srl», «Gino Piacenza», «Aurora Café» (che il collaudo vuole leciti) serve una scelta di Nicola: un elenco di sigle, città e tipi di locale da non leggere come cognomi, oppure accettare che quelle frasi cadano.",
+      "verificato_da": "revisore A (sonnet): prova e rimessa rifatte in un worktree a parte, confronto base/testa su 10.880 casi (884 frasi × 10-20 nomi di locale): nessuna frase lecita rotta; l'unico buco è quello dichiarato (nome del locale uguale al nome della persona: «Mario Bianchi», «Gino Rossi», «Aurora Bianchi», «Chiara Rosa»)"
+    },
+    {
+      "id": "R12-003",
+      "chiave": "architettura|il nome del locale si toglie anche dentro altre parole nel piano dell'ad",
+      "esito": "parziale",
+      "commit": "b1d24160fe928348ade1d367a88ba285930869db",
+      "file_toccati": [
+        "lib/agenzia/piano-completo-ad.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r12-nome-del-locale-piano.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r12-nome-del-locale-piano.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base b1d24160fe928348ade1d367a88ba285930869db^ --file lib/agenzia/piano-completo-ad.ts --prove tests/unit/riparazione-r12-nome-del-locale-piano.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Stesso meccanismo nei due punti del piano (controllo gioco e tabacco, controllo nomi e prezzi). Col locale «Tab» cadono «In vetrina i tabacchi di una volta.» e «TABACCHI in vetrina.»; col locale «Bar» cade «Barbara Rossi»; le frasi lecite con «Gino» e «Aurora» passano.",
+      "cosa_resta": "Col locale «Mario», «Mario Bianchi ci accoglie» passa ancora: il nome del locale si toglie intero e il cognome resta solo. Per farlo cadere senza rompere «Gino Srl», «Gino Piacenza», «Aurora Café» (che il collaudo vuole leciti) serve una scelta di Nicola: un elenco di sigle, città e tipi di locale da non leggere come cognomi, oppure accettare che quelle frasi cadano.",
+      "verificato_da": "revisore A (sonnet): prova e rimessa rifatte in un worktree a parte, confronto base/testa su 10.880 casi (884 frasi × 10-20 nomi di locale): nessuna frase lecita rotta; l'unico buco è quello dichiarato (nome del locale uguale al nome della persona: «Mario Bianchi», «Gino Rossi», «Aurora Bianchi», «Chiara Rosa»)"
+    },
+    {
+      "id": "R12-007",
+      "chiave": "architettura|il nome del locale si toglie anche dentro altre parole nella bozza del sito dell'ad",
+      "esito": "parziale",
+      "commit": "101547dc6c7bd7db1e144da91695e7e5b8371d08",
+      "file_toccati": [
+        "lib/agenzia/sito-dell-ordine-ad.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r12-nome-del-locale-sito.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r12-nome-del-locale-sito.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 101547dc6c7bd7db1e144da91695e7e5b8371d08^ --file lib/agenzia/sito-dell-ordine-ad.ts --prove tests/unit/riparazione-r12-nome-del-locale-sito.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Come nell'analisi, nella bozza del sito: il nome del locale si toglie solo come parola intera, senza lookbehind; le frasi lecite con «Gino» e «Aurora» passano.",
+      "cosa_resta": "Col locale «Mario», «Mario Bianchi ci accoglie» passa ancora: il nome del locale si toglie intero e il cognome resta solo. Per farlo cadere senza rompere «Gino Srl», «Gino Piacenza», «Aurora Café» (che il collaudo vuole leciti) serve una scelta di Nicola: un elenco di sigle, città e tipi di locale da non leggere come cognomi, oppure accettare che quelle frasi cadano.",
+      "verificato_da": "revisore A (sonnet): prova e rimessa rifatte in un worktree a parte, confronto base/testa su 10.880 casi (884 frasi × 10-20 nomi di locale): nessuna frase lecita rotta; l'unico buco è quello dichiarato (nome del locale uguale al nome della persona: «Mario Bianchi», «Gino Rossi», «Aurora Bianchi», «Chiara Rosa»)"
+    },
+    {
+      "id": "R12-005",
+      "chiave": "architettura|i voti detti senza stelle né conteggio passano ancora il controllo comune delle frasi",
+      "esito": "non_fatto",
+      "nota": "Tolta coi revert 944a2e6 e 736706c, su decisione della regia: caduta di nuovo dopo il giro di correzione. Il revisore B, base contro testa su 1153 frasi, ha trovato frasi lecite che la base teneva e la correzione scartava: «L'Hotel Palace Parma ha 5 stelle e una spa.», «Il nostro 4 stelle ospita i gruppi.», «Michelin 2 stelle per lo chef ospite.», «Guida Michelin: 2 stelle per lo chef.», «Biscotti a forma di 5 stelle per i bambini.», «Il sito è veloce: voto 9 nel test di velocità.». Restavano anche voti che passano come sulla base («Un nove dai clienti», «Valutati 9/10», «Il 96% dei clienti ci ama», «Stelle: 5»). Il confine fra un voto e una frase lecita con numeri e stelle non si chiude con regole a parole senza rompere frasi vere. Va a Nicola.",
+      "commit_tolto": "57942b0ad6a64773abf7df4235d15cea6fc20357",
+      "revert": [
+        "944a2e6",
+        "736706c"
+      ],
+      "verificato_da": "revisore A (sonnet): rompe_altro; giro di correzione sul modello grande; revisore B (sonnet): parziale con 6 frasi lecite perse, quindi caduta"
+    },
+    {
+      "id": "R12-006",
+      "chiave": "architettura|un obiettivo del piano come «raccogliere 30 recensioni entro marzo» viene scartato dal controllo comune delle frasi",
+      "esito": "non_fatto",
+      "nota": "Tolta coi revert 00037fa e 25b59a5, su decisione della regia: caduta di nuovo dopo il giro di correzione (non_regge). Il revisore B ha trovato conteggi di Google che la base scartava e la correzione lasciava passare, coi numeri a parole: «Obiettivo 30 recensioni; sono ottantasette.», «Obiettivo 30 recensioni; ne mancano diciotto.», «Obiettivo 30 recensioni; Google ne conta ottantasette.»; e conteggi travestiti da obiettivo che non si distinguono per costruzione: «Obiettivo: 87 recensioni su Google.», «Traguardo: 120 recensioni su Google.», «Arrivare a 87 recensioni su Google.». Va a Nicola.",
+      "commit_tolto": "5cf178ba0a9325b89f64a0f5773c5a69c60a9081",
+      "revert": [
+        "00037fa",
+        "25b59a5"
+      ],
+      "verificato_da": "revisore A (sonnet): non_regge; giro di correzione sul modello grande; revisore B (sonnet): non_regge"
+    },
+    {
+      "id": "R12-002",
+      "chiave": "architettura|il campo «canali e tono» scritto dall'ad non è confrontato col listino",
+      "esito": "non_fatto",
+      "nota": "Tolta col revert 126cb57 su decisione della regia (seconda caduta). Il revisore C, base contro testa su 2041 frasi × 3 fasce, ha trovato frasi lecite che la base teneva e la correzione toglieva («Ogni giorno è diverso, e Instagram lo racconta.», «Ogni giorno il banco cambia: lo mostriamo su Instagram.», «Chi guarda la scheda Google vede che apriamo ogni mattina.», «Sulla scheda Google lo diciamo chiaro: aperti ogni sera.») e promesse che restavano («Foto nuove sulla scheda Google tutte le settimane.», «Aggiorniamo la scheda Google tutti i mesi.», «Su Google, un post ogni settimana.», «Presenza quotidiana su Instagram e Facebook.», «1 post/giorno su Instagram.», «Tre uscite a settimana su Instagram.» nel Base). Va a Nicola.",
+      "commit_tolto": "a5929fe759c04dc0be7c5fff72090bbea7ec117a",
+      "revert": "126cb57",
+      "verificato_da": "revisore C (sonnet): rompe_altro"
+    },
+    {
+      "id": "R12-004",
+      "chiave": "architettura|il piano dell'ad toglie in silenzio frasi lecite come «rispondiamo ai commenti su instagram ogni giorno» da «canali e tono»",
+      "esito": "non_fatto",
+      "nota": "Tolta col revert ceeab34 su decisione della regia (seconda caduta). Il revisore C ha trovato promesse che la base toglieva e la correzione lasciava passare («Rispondiamo e pubblichiamo ogni giorno su Instagram.», «Rispondiamo ai commenti e pubblichiamo ogni giorno su Instagram.», «Rispondiamo sempre e pubblichiamo tutti i giorni su Facebook.»), frasi lecite nuove che sparivano («Rispondiamo ai commenti dei post su Instagram ogni mattina.», «…sotto i post ogni sera»), e lecite ancora tolte come sulla base («Rispondiamo ai commenti dei post su Instagram ogni giorno.», «Rispondiamo alle recensioni su Google ogni giorno.», «Rispondiamo ai commenti due volte al giorno.»). Va a Nicola.",
+      "commit_tolto": "f110905b128bfbf22be82acc58f30d9f4a290b74",
+      "revert": "ceeab34",
+      "verificato_da": "revisore C (sonnet): non_regge e rompe_altro"
+    },
+    {
+      "id": "R12-012",
+      "chiave": "qa-flussi|lo stesso negozio scritto con «interno 3» o «1° piano» dopo il civico viene rifiutato come se fosse un altro negozio con lo stesso nome",
+      "esito": "non_fatto",
+      "nota": "Tolta col revert ac6a773, su decisione della regia: caduta di nuovo dopo il giro di correzione. Il revisore B ha trovato coppie di indirizzi DIVERSI che la correzione rendeva uguali e la base no: «Via Roma 5 c/o Rossi, 2 Piacenza» con «Via Roma 2», «Via Roma 5 c/o Rossi, 4 Mario» con «Via Roma 4», «Via Roma 10 c/o Rossi, A» con «Via Roma 10 A». Le forme dell'onda 1 («interno 3», «1° piano», «scala B»…) restano chiuse come sulla base; restano aperti «p.t.», «c/o …», «2° p.», «p. 1», il comune o il CAP prima dell'interno. Va a Nicola.",
+      "commit_tolto": "cf0817865790eec2351f3257ec0cfac0473684cf",
+      "revert": [
+        "ac6a773"
+      ],
+      "verificato_da": "revisore C (sonnet): parziale con una coppia diversa resa uguale; giro di correzione sul «c/o»; revisore B (sonnet): altre coppie diverse rese uguali, quindi caduta"
+    },
+    {
+      "id": "R12-011",
+      "chiave": "qa-flussi|rimettere «in vendita» un prodotto esaurito sulla sola categoria «alimentari»: il modulo dice «sottocategoria (opzionale)», poi il server rifiuta",
+      "esito": "riparato",
+      "commit": "f463e9df48691c85997ffc742355d230dd6a463e",
+      "file_toccati": [
+        "components/seller/ProductForm.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r12-esaurito-torna-in-vendita.test.tsx"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r12-esaurito-torna-in-vendita.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f463e9df48691c85997ffc742355d230dd6a463e^ --file components/seller/ProductForm.tsx --prove tests/unit/riparazione-r12-esaurito-torna-in-vendita.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il modulo chiede la sottocategoria negli stessi casi del server: ogni prodotto che torna «In vendita» (da bozza o da esaurito) e uno in vendita che cambia categoria. Server e regola del recesso non cambiano.",
+      "verificato_da": "revisore C (sonnet): modulo e server confrontati riga per riga (ProductForm.tsx:483-490 contro salvataggio-tracciato.ts:405-429 e recesso-per-categoria.ts:132): stessi casi, né più né meno; prova e rimessa rifatte, 2749 prove esistenti verdi"
+    },
+    {
+      "id": "R12-009",
+      "chiave": "microcopy|in modalità demo il modulo prodotto dice «pubblica prodotto» e «come la vede il cliente», ma i clienti non vedono niente",
+      "esito": "parziale",
+      "commit": "e3da4efa9dc1fd51203fb487d90655e4ba64989d",
+      "file_toccati": [
+        "components/seller/ProductForm.tsx",
+        "app/seller/products/new/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r12-demo-le-parole-dicono-il-vero.test.tsx"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r12-demo-le-parole-dicono-il-vero.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e3da4efa9dc1fd51203fb487d90655e4ba64989d^ --file components/seller/ProductForm.tsx,app/seller/products/new/page.tsx --prove tests/unit/riparazione-r12-demo-le-parole-dicono-il-vero.test.tsx --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Nuova opzione vetrinaNonVisibile del modulo, accesa dalla pagina del nuovo prodotto quando il negozio è approvato e negozio_in_vetrina dice no (se la lettura non riesce, le parole di sempre). In demo: «Salva il prodotto», «Anteprima — come lo vedranno i clienti quando la vetrina sarà visibile», e il toast lo dice. Fuori demo tutto com'era. Con 51c2b37 la lettura di profiles guarda il proprio errore (se non riesce, le parole di sempre): il verify aveva trovato la lettura cieca con la regola di struttura dell'area venditore (tests/unit/il-negoziante-giudicato-da-una-lettura-fallita.test.ts); prova rimessa di quel commit con quella prova: uscita 0.",
+      "cosa_resta": "Finché la lettura di negozio_in_vetrina non risponde, in demo il modulo dice per un attimo le parole di prima («Pubblica prodotto», «come la vede il cliente»), e se si salva subito il toast dice ancora «Prodotto pubblicato!» (new/page.tsx:365-371). La chiave della lettura (['seller','nuovo-prodotto','in-demo']) non porta l'id del negozio. La pagina di modifica del prodotto non passa ancora vetrinaNonVisibile (è fra i nuovi difetti visti).",
+      "verificato_da": "revisore C (sonnet): diff e percorso di lettura (client del browser, profiles.is_approved poi rpc negozio_in_vetrina, se fallisce le parole di sempre); fuori demo identico; space-y-f1 è un token vero (8 px); rimessa rifatta, uscita 0; parziale per le parole che cambiano dopo il primo render",
+      "commit_correzione_errore": "51c2b3737117b5594b9c153fc49e906653b8383b"
+    },
+    {
+      "id": "R12-010",
+      "chiave": "qa-flussi|faccine nei titoli delle notifiche scritte dal codice del sito",
+      "esito": "riparato",
+      "commit": "e42d7d1a08ff66a5a7cf9cf1f9a193536b479a0b",
+      "file_toccati": [
+        "lib/stripe/webhook/fascia-al-pagamento.ts",
+        "lib/stripe/webhook/ordini.ts",
+        "app/api/returns/create/route.ts",
+        "tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts",
+        "tests/unit/riparazione-r05-fascia-persa-avvisa-admin.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r12-titoli-senza-faccine.test.ts",
+        "tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts",
+        "tests/unit/riparazione-r05-fascia-persa-avvisa-admin.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r12-titoli-senza-faccine.test.ts tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts tests/unit/riparazione-r05-fascia-persa-avvisa-admin.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e42d7d1a08ff66a5a7cf9cf1f9a193536b479a0b^ --file lib/stripe/webhook/fascia-al-pagamento.ts,lib/stripe/webhook/ordini.ts,app/api/returns/create/route.ts --prove tests/unit/riparazione-r12-titoli-senza-faccine.test.ts,tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts,tests/unit/riparazione-r05-fascia-persa-avvisa-admin.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Tolte le faccine dai titoli delle notifiche in fascia-al-pagamento.ts, ordini.ts e returns/create; cancel, reject e cod non ne avevano più. Le due prove comuni concesse dalla regia (ordine-già-nato riga 116, fascia-persa riga 189) cambiano solo il titolo atteso. Nessuna logica di pagamento cambia.",
+      "verificato_da": "revisore C (sonnet): nelle due prove comuni cambia solo il titolo atteso; nel codice cambiano solo 3 stringhe di titolo; scansione Unicode dei sei route: nessun titolo di notifica con faccine; nessuna logica di pagamento cambiata; rimessa rifatta, uscita 0"
+    },
+    {
+      "id": "R12-008",
+      "chiave": "architettura|commenti superati che descrivono la vetrina come «abbonamento o segno»",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "lib/modalita-demo.ts",
+          "modifica": "Righe 10-11: sostituire «ma il pubblico non li vede finché non attiva un abbonamento ai servizi.» con «ma il pubblico non li vede finché la vetrina non è su MyCity: succede se ha scelto «solo i servizi» (`su_mycity` falso), se l'attività è archiviata, o se nessuno ha ancora detto «sì» (`su_mycity` vuoto) e non c'è né il segno `visibile_senza_abbonamento` né un abbonamento in corso. Con `su_mycity` vero la vetrina si vede anche senza abbonamento: MyCity è gratis.»"
+        }
+      ],
+      "prova": "lib/agenzia/solo-mycity.ts:18-20 descrive già la 999zm (approvato, non archiviato, su_mycity non falso, poi su_mycity vero o il segno o un abbonamento attivo o in ritardo), come migrations/999zm_su_mycity_e_i_servizi_non_si_escludono.sql dalla riga 44",
+      "nota": "Nessun commit: il commento di solo-mycity.ts è già giusto sulla base; resta solo lib/modalita-demo.ts, che non è mio."
+    },
+    {
+      "id": "R12-013",
+      "chiave": "qa-flussi|tre file di prove passano solo se i casi girano nell'ordine in cui sono scritti",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/i-documenti-dell-iscrizione-a-meta-scadono.test.ts",
+          "modifica": "Schema e migrazione 171 restano in beforeAll; gli INSERT dei dati in un beforeEach; un afterEach fa TRUNCATE di profiles e storage.objects e svuota kyc_file_da_togliere; il caso 'rigirata' fa da sé il primo giro (DELETE=2, prendi=2) prima dei suoi controlli."
+        },
+        {
+          "file": "tests/unit/il-copilot-dice-cosa-non-e-entrato.test.ts",
+          "modifica": "Righe 320-331: i due cicli `for (i<12) await attendi()` diventano finche(condizione, 10 s): dopo Invia si aspetta il pulsante 'Applica tutte', dopo 'Applica tutte' un toast (success, warning o error) e poi attendi()."
+        },
+        {
+          "file": "tests/unit/i-nomi-si-leggono-anche-coi-profili-chiusi.test.ts",
+          "modifica": "Un beforeEach azzera __CLIENT_SUPABASE__, __UTENTE__, __PROFILO__, __DATI_QUERY__, __ESITO_QUERY__; in autori() (riga ~282) globale.__UTENTE__ = chi ? { id: chi } : null, come fa aSchermo (riga 175)."
+        }
+      ],
+      "nota": "Difetto ancora sulla base: il caso 'rigirata' (riga 113) si appoggia ai dati del caso prima; il copilot ha due cicli fissi da 12 giri (righe 325 e 330); autori() (riga 276) non scrive __UTENTE__. Le tre prove non importano file di R12: la regia ha detto che restano altrui."
+    },
+    {
+      "id": "R12-014",
+      "chiave": "qa-flussi|la prova «ogni stato non finale ha un allarme» legge il vincolo solo nella forma in (...)",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/ondata2-accettato-mai-pronto-passa-a-nicola.test.ts",
+          "modifica": "La diff della scheda R12 per questa voce: statiDiConsegnaDelDatabase legge il corpo del CHECK con parentesi bilanciate (IN (...) e = ANY (ARRAY['a'::text, ...])), prende l'ULTIMA migrazione che definisce orders_delivery_status_check, lancia un errore «Nessun vincolo orders_delivery_status_check con degli stati trovato in <cartella>» se non ne trova, e legge la cartella da process.env.MIGRAZIONI_DI_PROVA (predefinita migrations/)."
+        },
+        {
+          "file": "tests/unit/riparazione-r12-vincolo-stati.test.ts",
+          "modifica": "File nuovo, da creare insieme alla modifica qui sopra, col contenuto di `git show 38e8df5c56c415416dca3c01f190aebd0e9535c5:tests/unit/riparazione-r08-vincolo-stati.test.ts`: crea cartelle di migrazioni finte fuori dal deposito, lancia vitest sulla prova ondata2 con MIGRAZIONI_DI_PROVA, e controlla tre casi (ANY con uno stato senza allarme: cade e nomina lo stato; ANY con gli stati veri: passa; nessun vincolo: cade con «Nessun vincolo orders_delivery_status_check»)."
+        }
+      ],
+      "nota": "Sulla base la regex della riga 165 legge ancora solo `delivery_status IN (...)`. La prova non importa file di R12; la prova nuova senza la modifica dell'altra sarebbe rossa, quindi non nasce nel ramo."
+    },
+    {
+      "id": "R12-015",
+      "chiave": "stati-ui|il nuovo prodotto si scrive dal browser dritto nel database: i controlli del server (bozza se mancano foto o descrizione) non si applicano",
+      "esito": "riparato",
+      "commit": "2cbdf6604ceecca6cfbef54c1b7416d6fd80585c",
+      "file_toccati": [
+        "app/seller/products/new/page.tsx",
+        "tests/unit/riparazione-r01-pubblica-dopo-il-successo.test.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r12-nuovo-prodotto-dal-server.test.tsx",
+        "tests/unit/riparazione-r01-pubblica-dopo-il-successo.test.tsx"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r12-nuovo-prodotto-dal-server.test.tsx tests/unit/riparazione-r01-pubblica-dopo-il-successo.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 2cbdf6604ceecca6cfbef54c1b7416d6fd80585c^ --file app/seller/products/new/page.tsx --prove tests/unit/riparazione-r12-nuovo-prodotto-dal-server.test.tsx,tests/unit/riparazione-r01-pubblica-dopo-il-successo.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il prodotto nuovo nasce sempre bozza, scritto col client del venditore (RLS come oggi), e prima si salvano le taglie; la messa in vendita passa dalla rotta che c'era già, PATCH /api/seller/products/:id via salvaProdottoDalBrowser, che fa i controlli della scheda (foto, descrizione, campi della categoria, sottocategoria). Se la rotta lo ferma resta bozza e il negoziante legge il motivo. Nessuna rotta nuova, nessun permesso più largo, nessuna migrazione. Prova comune concessa dalla regia (riparazione-r01-pubblica-dopo-il-successo): aggiunti solo il finto di salva-dal-browser e l'expect sulla pubblicazione unica.",
+      "nota": "Tutte e 15 le prove che importano la pagina, più la nuova, verdi (16 file, 70 prove).",
+      "verificato_da": "revisore B (sonnet): regge. Nessun service role né admin client nel percorso nuovo (insert col client del venditore, PATCH con supaUtente); con la PATCH che fallisce (rete, 500) un solo inserimento, stato bozza, una sola PATCH, messaggio onesto e la pagina di modifica; «Salva come bozza» non prova la PATCH; nella prova comune solo aggiunte; prova e rimessa rifatte, uscita 0"
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "La pagina di modifica prodotto in demo dice ancora «Apri l'anteprima cliente» e «Salva modifiche» come se i clienti vedessero",
+      "dimensione": "microcopy",
+      "severita": "minore",
+      "file": "app/seller/products/[id]/edit/page.tsx",
+      "descrizione": "ProductForm ha ora l'opzione vetrinaNonVisibile (spenta di default); la pagina di modifica non la passa, quindi in demo il link all'anteprima cliente e il testo dello stato «In vendita» restano quelli di prima. Serve lo stesso calcolo che c'è in app/seller/products/new/page.tsx."
+    },
+    {
+      "titolo": "Due oggetti di email con la faccina 💶",
+      "dimensione": "microcopy",
+      "severita": "minore",
+      "file": "lib/stripe/webhook/fascia-al-pagamento.ts:173 · lib/stripe/webhook/fascia-al-pagamento.ts:237",
+      "descrizione": "«💶 Rimborso di …» come oggetto di email: non sono titoli di notifica e la voce non li nomina."
+    },
+    {
+      "titolo": "Un negozio non ancora approvato legge «Pubblica prodotto» e «come la vede il cliente»",
+      "dimensione": "microcopy",
+      "severita": "minore",
+      "file": "components/seller/ProductForm.tsx · app/seller/products/new/page.tsx",
+      "descrizione": "La modalità demo di lib/modalita-demo.ts vale solo per i negozi approvati: per uno in verifica le parole restano quelle di prima, anche se i clienti non vedono niente."
+    },
+    {
+      "titolo": "un conteggio di Google detto senza la parola «recensioni» passa il controllo comune delle frasi («Ne abbiamo 87 su Google.», «Su Maps siamo a 120.»)",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "lib/agenzia/rapporto.ts (NUMERO_DI_GOOGLE)",
+      "descrizione": "Passava già sulla base; fuori dalle due voci del controllo comune riparate qui."
+    },
+    {
+      "titolo": "il commento di salvataggio-tracciato dice ancora che il primo inserimento del nuovo prodotto scrive products dal browser senza passare di qui",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "lib/products/salvataggio-tracciato.ts:~545",
+      "descrizione": "Dopo la riparazione del nuovo prodotto la messa in vendita passa dalla PATCH che usa questo file: il commento è superato."
+    },
+    {
+      "titolo": "se le taglie del nuovo prodotto non si salvano, l'avviso «creato, ma le taglie no» non dice che il prodotto è rimasto in bozza",
+      "dimensione": "microcopy",
+      "severita": "minore",
+      "file": "app/seller/products/new/page.tsx:~361",
+      "descrizione": "Il prodotto resta bozza (prima restava in vendita senza taglie), ma il messaggio non lo dice."
+    },
+    {
+      "titolo": "se la PATCH del nuovo prodotto riesce sul server ma la risposta si perde, il messaggio dice «non è in vendita» anche se lo è",
+      "dimensione": "microcopy",
+      "severita": "minore",
+      "file": "app/seller/products/new/page.tsx",
+      "descrizione": "La pagina di modifica, dove il negoziante arriva subito dopo, mostra lo stato vero."
+    }
+  ],
+  "domande_per_nicola": [
+    "Filtro delle frasi dell'AD: col locale «Mario», la frase «Mario Bianchi ci accoglie» deve far cadere il documento? Per farlo senza far cadere «Gino Srl», «Gino Piacenza», «Aurora Café» serve un elenco di sigle, città e tipi di locale da non leggere come cognomi.",
+    "«Canali e tono» del piano dell'AD (R12-002, R12-004, seconda caduta): due correzioni tolte. Il confine fra una frequenza di pubblicazione e una frase lecita («ogni giorno» per gli orari, per le risposte ai commenti, per raccontare il locale) non si chiude con le regole a parole: vuoi una scelta diversa (per esempio controllare solo i numeri espliciti di post, o chiedere all'AD di non scrivere frequenze in quel campo)?",
+    "Controllo comune delle frasi (R12-005 voti senza stelle, R12-006 obiettivi di recensioni, seconda caduta): le regole a parole non separano un voto o un conteggio da una frase lecita con numeri e stelle senza rompere frasi vere («Michelin 2 stelle per lo chef ospite», «Obiettivo: 87 recensioni su Google»). Vuoi un'altra strada, per esempio che l'AD non scriva mai numeri di recensioni o voti e il controllo resti quello di oggi?",
+    "Lo stesso negozio scritto con «p.t.», «c/o …» o il comune prima dell'interno (R12-012, seconda caduta): togliere la coda dopo il civico ha reso uguali indirizzi diversi in forme rare («Via Roma 5 c/o Rossi, 2 Piacenza» con «Via Roma 2»). Preferisci che il controllo dei doppioni chieda conferma al negoziante invece di rifiutare con il 409?"
+  ],
+  "conto": {
+    "agenti": 6,
+    "nota": "lotto 1 sonnet, lotto 2 sonnet, revisore A sonnet, lotto 3 opus (ripreso due volte con un messaggio: giro di R12-012 e applicazione di R12-015), revisore C sonnet, revisore B sonnet. costo_usd è l'ultimo valore di get_session senza id prima della consegna (aggiornato da get_session alle 17:42 UTC).",
+    "subagenti": 6
+  },
+  "costo_usd": 26.35
+}
