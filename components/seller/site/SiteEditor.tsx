@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -77,9 +77,13 @@ export default function SiteEditor() {
   // dirty = bozza modificata ma non ancora salvata (guida l'avviso "uscire senza salvare?").
   const [dirty, setDirty] = useState(false);
   const site = draft ?? initial;
+  // La bozza di adesso, letta anche quando il salvataggio torna: se non e' piu' quella che e' partita,
+  // il negoziante ha scritto ancora nel frattempo (le bozze sono immutabili: un oggetto nuovo per modifica).
+  const bozzaCorrente = useRef<StoreSite | null>(null);
 
   // Ogni modifica dei sub-editor passa di qui: aggiorna la bozza e segna "non salvato".
   const commit = (next: StoreSite) => {
+    bozzaCorrente.current = next;
     setDraft(next);
     setDirty(true);
   };
@@ -134,11 +138,18 @@ export default function SiteEditor() {
       if (!res.ok || !json?.ok) throw new Error(json?.error?.message ?? 'Errore di salvataggio');
       return json.data.site as StoreSite;
     },
-    onSuccess: (saved) => {
-      setDraft(saved);
-      setDirty(false);
+    onSuccess: (saved, partito) => {
       qc.invalidateQueries({ queryKey: queryKeys.seller.profile });
       if (profile?.id) qc.invalidateQueries({ queryKey: queryKeys.stores.detail(profile.id) });
+      // Se nel frattempo e' cambiato qualcosa, la bozza di adesso e' piu' nuova di quella salvata:
+      // si tiene (e si resta «da salvare»), invece di sovrascriverla con la risposta del server.
+      if (bozzaCorrente.current !== null && bozzaCorrente.current !== partito) {
+        toast.success('Sito salvato! Quello che hai scritto dopo resta da salvare.');
+        return;
+      }
+      bozzaCorrente.current = saved;
+      setDraft(saved);
+      setDirty(false);
       toast.success('Sito salvato!');
       router.push(pathname); // torna alla panoramica
       if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
