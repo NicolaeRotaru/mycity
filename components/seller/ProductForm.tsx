@@ -466,9 +466,20 @@ export default function ProductForm({
    * bozza a pubblicato la sottocategoria è obbligatoria come in creazione (la porta del server,
    * lib/products/salvataggio-tracciato.ts, ripete la regola per «Attiva» dall'elenco).
    */
-  const bozzaCheSiPubblica = mode !== 'create' && (initialValues?.status ?? 'available') === 'draft' && status !== 'draft';
+  /**
+   * 11/12/2026 — IL MODULO DICE PRIMA QUELLO CHE IL SERVER PRETENDE.
+   * La porta del server (lib/products/salvataggio-tracciato.ts) chiede la sottocategoria a ogni prodotto che
+   * finisce «In vendita» senza esserlo già (da bozza o da esaurito) e a uno in vendita che cambia categoria. Il
+   * modulo la chiedeva solo alla bozza: un esaurito sulla sola radice «Alimentari» rimesso in vendita leggeva
+   * «Sottocategoria (opzionale)» e poi il server rifiutava. Esaurito che resta esaurito e bozza che resta bozza
+   * non si fermano: il server li lascia passare.
+   */
+  const statoDiPartenza = initialValues?.status ?? 'available';
+  const bozzaCheSiPubblica = mode !== 'create' && status === 'available' && statoDiPartenza !== 'available';
+  const inVenditaCheCambiaCategoria =
+    mode !== 'create' && status === 'available' && statoDiPartenza === 'available' && currentCategoryId !== (initialValues?.category_id ?? '');
   const sottocategoriaObbligatoria =
-    (mode === 'create' || bozzaCheSiPubblica) &&
+    (mode === 'create' || bozzaCheSiPubblica || inVenditaCheCambiaCategoria) &&
     categories.find((c) => c.id === currentTopId)?.slug === 'alimentari' &&
     subcategories.length > 0;
   const mancaSottocategoria = sottocategoriaObbligatoria && currentCategoryId === currentTopId;
