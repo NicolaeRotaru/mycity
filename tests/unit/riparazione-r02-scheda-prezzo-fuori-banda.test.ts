@@ -32,4 +32,26 @@ describe('la scheda e il prezzo fuori banda', () => {
       expect(/NON si applica/.test(riga), `prezzo ${proposto}`).toBe(!('price' in update));
     }
   });
+
+  it('un prezzo a zero o sotto zero il server lo scarta: la scheda non scrive «→ 0,00 €»', () => {
+    for (const proposto of [0, -0.01, -5]) {
+      const riga = righeDellaProposta({ price: proposto }, prodotto).find((r) => r.startsWith('Prezzo'))!;
+      expect(riga, `prezzo ${proposto}`).toMatch(/NON si applica/);
+      expect(riga, `prezzo ${proposto}`).not.toMatch(/→/);
+    }
+  });
+
+  it('anche senza un prezzo di adesso la scheda e il server decidono uguale, zero e negativi compresi', () => {
+    for (const attuale of [10, null, 0]) {
+      for (const proposto of [-5, -0.01, 0, 0.01, 3, 13.01]) {
+        const riga = righeDellaProposta({ price: proposto }, { price: attuale, categorySlug: null }).find((r) => r.startsWith('Prezzo'))!;
+        const { update } = resolveAiPatch({
+          patch: { price: proposto },
+          current: { attributes: null, category_id: null, has_variants: false, price: attuale },
+          categories: [],
+        });
+        expect(/NON si applica/.test(riga), `attuale ${attuale}, proposto ${proposto}`).toBe(!('price' in update));
+      }
+    }
+  });
 });

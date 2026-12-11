@@ -827,7 +827,10 @@ export function righeDellaProposta(
   if (typeof patch.price === 'number') {
     // R02-004 — La stessa regola del server (`resolveAiPatch`): un prezzo oltre la banda non entra, e la scheda lo
     // dice prima di «Applica» invece di mostrare un prezzo nuovo che poi il server rifiuta.
-    if (patch.price > 0 && prezzoAiFuoriBanda(patch.price, prodotto.price)) {
+    // Un prezzo a zero o sotto zero `resolveAiPatch` lo scarta in silenzio: la scheda non lo promette.
+    if (!(patch.price > 0)) {
+      out.push(`Prezzo ${eur(patch.price)}: NON si applica, un prezzo deve essere più di zero: il prezzo lo decidi tu`);
+    } else if (prezzoAiFuoriBanda(patch.price, prodotto.price)) {
       out.push(`Prezzo ${eur(patch.price)}: NON si applica, è oltre il ${Math.round(BANDA_PREZZO_AI * 100)}% dal prezzo di adesso (${eur(Number(prodotto.price))}): il prezzo lo decidi tu`);
     } else {
       out.push(`Prezzo: ${prodotto.price != null ? eur(prodotto.price) : '—'} → ${eur(patch.price)}`);
