@@ -440,6 +440,9 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "3 che riparano (lotto 1 sonnet, lotto 2 sonnet, lotto 3 sulla sola R04-003 col modello grande), 2 revisori in sola lettura (A sonnet con 8 voci, B modello grande con 8 voci, come ha deciso la regista), 1 giro di correzione col modello grande. Nessun Workflow. Spesa letta da usage.cost_usd: 19,86 $ di listino a fine lavoro (tetto 35 $)."
-  }
+    "nota": "3 che riparano (lotto 1 sonnet, lotto 2 sonnet, lotto 3 sulla sola R04-003 col modello grande), 2 revisori in sola lettura (A sonnet con 8 voci, B modello grande con 8 voci, come ha deciso la regista), 1 giro di correzione col modello grande. Nessun Workflow. Spesa letta da usage.cost_usd: 19,86 $ di listino a fine lavoro (tetto 35 $).",
+    "subagenti": 6,
+    "costo_usd": 19.86
+  },
+  "costo_usd": 19.86
 }
