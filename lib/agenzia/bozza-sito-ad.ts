@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { senzaPrezzo } from './scheda-cliente';
-import { pareDatoDiGoogle } from './rapporto';
 import type { SezioneSito } from './contenuti-servizi';
 
 /**
@@ -33,31 +32,60 @@ export const TITOLI_SEZIONI: Record<SezioneBozza, string> = {
 
 const SENZA_PREZZI = 'non deve contenere prezzi (li scrive il titolare)';
 /** Gli orari («dalle 8.30 alle 19.30») non sono prezzi: si tolgono prima del controllo (collaudo, 24/11). */
-export const senzaPrezzoTranneOrari = (t: string) => senzaPrezzo(t.replace(/\b\d{1,2}[.:]\d{2}\b/g, ' '));
+export const senzaPrezzoTranneOrari = (t: string) =>
+  // Gli orari e le distanze («1,5 km dal centro») non sono prezzi.
+  senzaPrezzo(t.replace(/\b\d{1,2}[.:]\d{2}\b/g, ' ').replace(/\d+(?:[.,]\d+)?\s*(?:km|chilometri|metri|m)\b/gi, ' '));
 const SENZA_VOTI = 'non deve contenere voti o recensioni di Google o TripAdvisor (non sono un nostro dato)';
-/** Un voto in stelle («4,6 su 5», «4.5 stelle») o un conto di recensioni di Google: non va nel sito del negozio. */
-const UN_VOTO = /\d\s*([.,]\s*\d)?\s*su\s*(5|cinque)\b|\d[.,]\d\s*(\/\s*5\b|stell[ae])|[★⭐]/i;
-export const senzaVoti = (t: string) => !UN_VOTO.test(t) && !pareDatoDiGoogle(t);
-const testoBozza = (min: number, max: number) => z.string().trim().min(min).max(max).refine(senzaPrezzoTranneOrari, SENZA_PREZZI).refine(senzaVoti, SENZA_VOTI);
+/**
+ * Un voto o un conto di recensioni ricopiato da Google o TripAdvisor, letto da vicino: il voto sta attaccato al numero
+ * («4,6 su 5», «4.5 stelle», «quattro e mezzo su cinque»), non in una frase che nomina Google Maps e poi dice «1,5 km»
+ * o «5 giorni su cinque». Quello di `pareDatoDiGoogle` (rapporto.ts) è più largo e scarta anche quelle.
+ */
+const DECIMALE = String.raw`\d[.,]\d(?!\d)(?!\s*(?:km|m|metri|chilometri|kg|ore|min|%))`;
+const UN_VOTO = new RegExp(
+  [
+    String.raw`\d\s*(?:[.,]\s*\d)?\s*su\s*(?:5|cinque)\b`, // «4,6 su 5»
+    String.raw`\d[.,]\d\s*(?:\/\s*5\b|stell[ae])|\b[1-5]\s*stell[ae]\b`, // «4.5 stelle», «5 stelle»
+    String.raw`\b(?:uno|due|tre|quattro|cinque)(?:\s+e\s+mezzo)?\s+su\s+(?:5|cinque)\b`, // «quattro e mezzo su cinque»
+    String.raw`\d+\s*recension`, // «120 recensioni»
+    '[★⭐]',
+    String.raw`(?:google|tripadvisor)[^.]*(?:${DECIMALE}|\bvoto\b|\d\s*stell)`, // «su Google 4,6»
+    String.raw`(?:${DECIMALE}|\d\s*stell)[^.]*(?:google|tripadvisor)`, // «4,6 su Google»
+    String.raw`\bmaps\b[^.]*(?:\d[.,]\d\s*(?:su|stell)|\bvoto\b)`,
+  ].join('|'),
+  'i',
+);
+export const senzaVoti = (t: string) => !UN_VOTO.test(t);
+const testoBase = (min: number, max: number) => z.string().trim().min(min).max(max).refine(senzaPrezzoTranneOrari, SENZA_PREZZI);
+const testoBozza = (min: number, max: number) => testoBase(min, max).refine(senzaVoti, SENZA_VOTI);
 
-const Sezione = z.object({
-  testo: testoBozza(20, 1200),
-  stato: z.literal('da_confermare'),
-}).strict();
-
-export const BozzaSitoInArrivo = z.object({
-  tipo: z.literal('bozza-sito'),
-  id_attivita: z.string().uuid('id_attivita non è un id valido'),
-  scritta_il: z.string().datetime({ offset: true }),
-  origine: z.string().trim().max(40).optional(),
-  sottotitolo: testoBozza(3, 140).optional(),
-  sezioni: z.object(Object.fromEntries(SEZIONI_BOZZA.map((s) => [s, Sezione])) as Record<SezioneBozza, typeof Sezione>).strict(),
-  fonti: z.array(z.string().trim().max(500).regex(/^https:\/\//i, 'una fonte è un indirizzo https')).max(10).optional(),
-}).strict();
+/**
+ * Il filtro dei voti vale su ciò che ARRIVA, non sulla rilettura: una bozza già salvata con un voto (scritta prima
+ * del filtro) si deve poter rileggere, o il negozio la perde in silenzio. `forma(testo)` dà lo schema dei testi.
+ */
+const schemaBozza = (testo: typeof testoBozza) => {
+  const Sezione = z.object({
+    testo: testo(20, 1200),
+    stato: z.literal('da_confermare'),
+  }).strict();
+  return z.object({
+    tipo: z.literal('bozza-sito'),
+    id_attivita: z.string().uuid('id_attivita non è un id valido'),
+    scritta_il: z.string().datetime({ offset: true }),
+    origine: z.string().trim().max(40).optional(),
+    sottotitolo: testo(3, 140).optional(),
+    sezioni: z.object(Object.fromEntries(SEZIONI_BOZZA.map((s) => [s, Sezione])) as Record<SezioneBozza, typeof Sezione>).strict(),
+    fonti: z.array(z.string().trim().max(500).regex(/^https:\/\//i, 'una fonte è un indirizzo https')).max(10).optional(),
+  }).strict();
+};
+/** Quello che la rotta riceve dall'AD: col filtro dei voti. */
+export const BozzaSitoInArrivo = schemaBozza(testoBozza);
+/** Quello che si rilegge dal database: come prima del filtro dei voti. */
+const BozzaSitoSalvata = schemaBozza(testoBase);
 export type BozzaSitoAd = z.infer<typeof BozzaSitoInArrivo>;
 
 export function leggiBozzaSalvata(grezza: unknown): BozzaSitoAd | null {
-  const e = BozzaSitoInArrivo.safeParse(grezza);
+  const e = BozzaSitoSalvata.safeParse(grezza);
   return e.success ? e.data : null;
 }
 

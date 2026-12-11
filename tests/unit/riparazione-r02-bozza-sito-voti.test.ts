@@ -1,4 +1,5 @@
-// La bozza del sito dell'AD non porta voti né recensioni di Google: stesso controllo dei prezzi, rifiutata (422/400).
+// La bozza del sito dell'AD non porta voti né recensioni di Google: stesso controllo dei prezzi, rifiutata (422/400) quando ARRIVA.
+// Una bozza già salvata si rilegge comunque (il filtro è sull'ingresso), e le frasi sulle distanze e sui giorni passano.
 import { describe, expect, test } from 'vitest';
 import { BozzaSitoInArrivo, leggiBozzaSalvata } from '@/lib/agenzia/bozza-sito-ad';
 
@@ -26,9 +27,28 @@ describe('bozza del sito: niente voti di Google', () => {
     'Un forno di quartiere con 120 recensioni e pane caldo ogni mattina per tutti.',
   ])('rifiuta il voto nel testo di una sezione: %s', (t) => {
     expect(BozzaSitoInArrivo.safeParse(bozza(t)).success).toBe(false);
-    expect(leggiBozzaSalvata(bozza(t))).toBeNull();
   });
   test('rifiuta il voto anche nel sottotitolo', () => {
     expect(BozzaSitoInArrivo.safeParse(bozza('Un forno di quartiere che sforna pane ogni mattina da tanti anni.', { sottotitolo: 'Il migliore: 4,8 su 5' })).success).toBe(false);
+  });
+  test.each([
+    'Ci trovi su Google Maps a 1,5 km dal centro, con parcheggio proprio qui davanti.',
+    'Un forno di quartiere aperto 5 giorni su 7, con pane caldo ogni mattina.',
+    'Un forno di quartiere aperto 5 giorni su cinque, con pane caldo ogni mattina.',
+  ])('non scarta una frase che nomina distanze o giorni: %s', (t) => {
+    expect(BozzaSitoInArrivo.safeParse(bozza(t)).success).toBe(true);
+  });
+  test.each([
+    'Un forno di quartiere, valutazione quattro e mezzo su cinque e pane caldo ogni mattina.',
+    'Un forno di quartiere con 120 recensioni su Google e pane caldo ogni mattina, ogni giorno.',
+  ])('tiene fermi i voti scritti a parole o con le recensioni: %s', (t) => {
+    expect(BozzaSitoInArrivo.safeParse(bozza(t)).success).toBe(false);
+  });
+  test('una bozza già salvata con un voto si rilegge (il filtro è sull\'ingresso, non sulla lettura)', () => {
+    const salvata = bozza('Siamo il forno più amato: 5 su 5 e 120 recensioni su Google, ogni mattina.', { sottotitolo: 'Il migliore: 5 su 5' });
+    expect(BozzaSitoInArrivo.safeParse(salvata).success).toBe(false);
+    const letta = leggiBozzaSalvata(salvata);
+    expect(letta).not.toBeNull();
+    expect(letta?.sezioni.chi_siamo.testo).toContain('5 su 5');
   });
 });
