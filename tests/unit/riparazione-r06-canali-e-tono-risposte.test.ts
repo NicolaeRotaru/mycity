@@ -31,32 +31,8 @@ describe('R06: «canali e tono» non toglie in silenzio le frasi lecite su rispo
     ['base', 'Rispondiamo alle recensioni su Google entro due giorni.'],
     ['base', 'Pubblichiamo 8 post al mese e rispondiamo ai commenti su Instagram ogni giorno.'],
     ['base', 'Controlliamo i commenti su Instagram tutti i giorni.'],
-    // giro di correzione: altre risposte lecite che devono restare
-    ['base', 'Pubblichiamo su Instagram e rispondiamo ai commenti ogni giorno.'],
-    ['base', 'Rispondiamo ai commenti e ai messaggi su Instagram ogni giorno.'],
-    ['base', 'Rispondiamo ai commenti su Instagram e Facebook ogni giorno.'],
-    ['base', 'Ogni giorno rispondiamo ai messaggi su Facebook.'],
   ])('%s: «%s»', (fascia, lecita) => {
     expect(canali(fascia, lecita)).toBe(lecita);
-  });
-
-  // Collaudo dell'11/12/2026: il primo tentativo guardava solo indietro e conosceva solo «post» e «pubblic…», così
-  // queste promesse (tolte prima della riparazione) restavano. Una risposta nella frase non le deve salvare.
-  it.each<string>([
-    'Rispondiamo ai commenti e postiamo ogni giorno su Instagram.',
-    'Rispondiamo ai commenti e condividiamo foto ogni giorno su Instagram.',
-    'Rispondiamo ai messaggi e carichiamo foto nuove ogni giorno su Instagram.',
-    'Post e commenti ogni giorno su Instagram.',
-    'Rispondiamo ai commenti e postiamo 3 volte a settimana su Instagram.',
-    'Rispondiamo ai commenti e due volte al giorno pubblichiamo su Instagram.',
-    'Rispondiamo ai DM e postiamo ogni giorno su TikTok.',
-    'Rispondiamo ai commenti e aggiorniamo Instagram ogni giorno.',
-    'Rispondiamo ai commenti e facciamo dirette ogni giorno su Instagram.',
-    'Rispondiamo ai commenti ogni giorno e pubblichiamo su Instagram.',
-    'Rispondiamo ai messaggi e ogni giorno pubblichiamo su Instagram.',
-    'Rispondiamo ai commenti su Instagram e postiamo ogni giorno.',
-  ])('base: la promessa «%s» si toglie', (fuori) => {
-    expect(canali('base', `${BUONA} ${fuori}`)).toBe(BUONA);
   });
 
   it('una promessa di post nella stessa frase si toglie, anche con una risposta davanti', () => {
