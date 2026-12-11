@@ -190,13 +190,12 @@ type GenereDelContenuto = 'post' | 'video' | 'storie';
 const A_PAROLE: Record<string, number> = {
   zero: 0, un: 1, uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, undici: 11,
   dodici: 12, tredici: 13, quattordici: 14, quindici: 15, sedici: 16, diciassette: 17, diciotto: 18, diciannove: 19, venti: 20,
-  ventuno: 21, ventidue: 22, ventitre: 23, ventiquattro: 24, venticinque: 25, ventisei: 26, ventisette: 27, ventotto: 28, ventinove: 29,
-  trenta: 30, trentacinque: 35, quaranta: 40, quarantacinque: 45, cinquanta: 50, sessanta: 60, settanta: 70, ottanta: 80, novanta: 90, cento: 100,
+  venticinque: 25, trenta: 30, quaranta: 40, cinquanta: 50, sessanta: 60, cento: 100,
 };
 const quanti = (w: string | undefined): number | undefined => (w === undefined ? undefined : /^\d+$/.test(w) ? Number(w) : A_PAROLE[w]);
 const GENERI: Record<string, GenereDelContenuto> = {
-  post: 'post', contenuto: 'post', contenuti: 'post', pubblicazione: 'post', pubblicazioni: 'post', carosello: 'post', caroselli: 'post', foto: 'post', fotografie: 'post',
-  volta: 'post', volte: 'post', video: 'video', videoclip: 'video', filmato: 'video', filmati: 'video', clip: 'video', reel: 'video', reels: 'video', storia: 'storie', storie: 'storie', stories: 'storie', story: 'storie',
+  post: 'post', contenuto: 'post', contenuti: 'post', pubblicazione: 'post', pubblicazioni: 'post', carosello: 'post', caroselli: 'post',
+  volta: 'post', volte: 'post', video: 'video', videoclip: 'video', reel: 'video', reels: 'video', storia: 'storie', storie: 'storie', stories: 'storie', story: 'storie',
 };
 const NEGAZIONI = new Set(['senza', 'niente', 'non', 'nessun', 'nessuno', 'nessuna', 'né']);
 const DI = new Set(['di', 'del', 'della', 'dello', 'dei', 'degli', 'delle']);
@@ -205,9 +204,6 @@ const VERSO = new Set(['su', 'sul', 'sulla', 'sullo', 'nel', 'nella', 'in', 'per
 const PRIMA_DI_GOOGLE = new Set(['il', 'lo', 'la', 'scheda', 'profilo', 'pagina', 'account', 'vostra', 'vostro', 'tua', 'tuo', 'sua', 'suo', 'business']);
 // «chi vi cerca su Google»: parla di chi cerca, non di cosa si pubblica.
 const CERCARE = /^(?:cerca|cercano|cercate|cerchi|cercare|trova|trovano|trovate|trovi|trovare|trovarvi|trovarti)$/;
-// I verbi di chi pubblica: una frase che comincia con «ogni giorno» e li contiene promette un contenuto al giorno.
-const PUBBLICA = /^(?:pubblic\w*|mostr\w*|lanci\w*|condivid\w*|carich\w*|postiam\w*|postare|raccont\w*)$/;
-const SOCIAL = new Set(['instagram', 'facebook', 'tiktok', 'social']);
 
 /** La frequenza che finisce alla parola `i`: quante volte al mese, e da che parola comincia. */
 function frequenzaA(w: string[], i: number): { volte: number; da: number } | null {
@@ -222,8 +218,6 @@ function frequenzaA(w: string[], i: number): { volte: number; da: number } | nul
     case 'settimane': return ogniN(4);
     case 'mese': return ['al', 'a', 'per', 'ogni'].includes(p ?? '') || (p === 'il' && dopoUnaQuantita(pp)) ? { volte: 1, da: i - 1 } : null;
     case 'mesi': return ogniN(1);
-    case 'mattina': case 'sera': case 'pomeriggio': return p === 'ogni' ? { volte: 28, da: i - 1 } : null;
-    case 'mattine': case 'sere': case 'pomeriggi': return p === 'le' && pp === 'tutte' ? { volte: 28, da: i - 2 } : null;
     case 'quotidiano': case 'quotidiana': return p && GENERI[p] ? { volte: 28, da: i } : null;
     default:
       if (/^(?:settimanal[ei]|settimanalmente)$/.test(x)) return { volte: 4, da: i };
@@ -264,20 +258,10 @@ function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
     const fra = w.slice(c.i + 1, dopo.n === undefined ? dopo.i : dopo.i - 1);
     if (!c.q && dopo.q && fra.every((x) => ['e', 'ed', 'più', 'di', 'cui'].includes(x))) c.q = dopo.q;
   }
-  // Una frequenza in testa alla frase vale per tutta la frase, virgole comprese: «Tutti i giorni, un post su Instagram»,
-  // «Ogni giorno commenti, foto e post su Instagram».
-  const guida = frequenze.find((q) => q.da === 0);
-  if (guida) {
-    for (const c of cose) {
-      if (!c.q) { c.q = guida; guida.usata = true; }
-    }
-  }
   const oltre = (genere: GenereDelContenuto, alMese: number) => (genere === 'post' ? alMese > f.post : genere === 'video' ? alMese > f.video : fascia !== 'premium' && alMese > 0);
   if (cose.some((c) => (c.n !== undefined || c.q) && (c.q || !c.soloConFrequenza) && oltre(c.genere, (c.n ?? 1) * (c.q?.volte ?? 1)))) return true;
   // Una frequenza senza un contenuto davanti: «3 a settimana», «Instagram tutti i giorni».
   for (const q of frequenze.filter((x) => !x.usata)) {
-    // «Ogni giorno rispondiamo ai messaggi e mostriamo un piatto nuovo su Instagram»: la frequenza in testa vale anche per chi pubblica.
-    if (q === guida && w.some((x) => PUBBLICA.test(x)) && w.some((x) => SOCIAL.has(x)) && oltre('post', q.volte)) return true;
     const n = quanti(w[q.da - 1]);
     const canale = w.some((x, j) => CANALI.has(x) && j >= q.da - 4 && j <= q.a + 3 && !virgolaFra(j, q.da));
     if ((n !== undefined || canale) && oltre('post', (n ?? 1) * q.volte)) return true;
@@ -292,11 +276,7 @@ function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
     let e = k; while (e < w.length - 1 && w[e + 1] !== ',') e++;
     const legate = [
       ...(verso ? frequenze.filter((q) => q.da >= s && q.a <= e) : []),
-      // «Ogni settimana, sulla scheda Google, offerte nuove»: la frequenza in testa vale per tutta la frase.
-      ...(verso && guida ? [guida] : []),
-      // «Aggiorniamo ogni settimana la scheda Google»: la frequenza sta subito prima del nome della scheda.
-      ...frequenze.filter((q) => q.a < k && !virgolaFra(q.a, k) && w.slice(q.a + 1, k).every((x) => PRIMA_DI_GOOGLE.has(x))),
-      ...frequenze.filter((q) => q.da > k && q.da - k <= 7 && !virgolaFra(k, q.da)),
+      ...frequenze.filter((q) => q.da > k && q.da - k <= 5 && !virgolaFra(k, q.da)),
     ];
     const conUnNumero = verso && cose.some((c) => c.i >= s && c.i <= e && c.n !== undefined);
     if (fascia === 'premium' ? legate.some((q) => q.volte > 1) : legate.length > 0 || conUnNumero) return true;
