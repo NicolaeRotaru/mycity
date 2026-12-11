@@ -123,13 +123,12 @@ const VOTI_SENZA_GOOGLE: RegExp[] = [
   /\b[1-5]\s*stell[ae]\b(?!\s+di\s+natale)/i,
   /\b(?:centinaia|migliaia|decine|dozzine)\s+di\s+recension/i,
 ];
-// Senza lookbehind (Safari vecchi): il carattere prima del voto sta nel primo gruppo.
-const FRAZIONE_DI_VOTO = /(^|[^\d/])(\d{1,2}(?:[.,]\d)?)\s*\/\s*(10|5)\b(?!\s*\/\s*\d)/g;
+const FRAZIONE_DI_VOTO = /(?<![\d/])(\d{1,2}(?:[.,]\d)?)\s*\/\s*(10|5)\b(?!\s*\/\s*\d)/g;
 export function unVotoSenzaGoogle(t: string): boolean {
   if (VOTI_SENZA_GOOGLE.some((re) => re.test(t))) return true;
   if (!SPIA_DEL_VOTO.test(t)) return false;
   for (const m of t.matchAll(FRAZIONE_DI_VOTO)) {
-    if (Number(m[2].replace(',', '.')) <= Number(m[3]) && !DOPO_UNA_DATA.test(t.slice(0, (m.index ?? 0) + m[1].length))) return true;
+    if (Number(m[1].replace(',', '.')) <= Number(m[2]) && !DOPO_UNA_DATA.test(t.slice(0, m.index ?? 0))) return true;
   }
   return false;
 }
