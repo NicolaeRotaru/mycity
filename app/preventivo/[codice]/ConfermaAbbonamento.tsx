@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { condizioniAbbonamento, PER_CHI_BASE_SENZA_MYCITY, type Abbonamento } from '@/lib/agenzia/preventivo';
-import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, SOLO_MYCITY } from '@/lib/agenzia/solo-mycity';
+import { PERCENTO_SUL_VENDUTO, SOLO_MYCITY } from '@/lib/agenzia/solo-mycity';
 import { cosaSceglieIlTitolare, type ScelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { ETICHETTE_SERVIZI, SERVIZI_AGENZIA, SPIEGAZIONE_AL_TITOLARE, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
 import { FRASE_CONTANTI, PAGAMENTO_ONLINE_SERVIZI } from '@/lib/agenzia/pagamento-servizi';
@@ -138,6 +138,8 @@ export default function ConfermaAbbonamento({
   /** C'è ancora un'ora da scegliere? Se il server ha appena rifiutato l'ultima, si conferma senza (lo chiamiamo noi). */
   const cePosto = giorni.some((g) => g.orari.some((o) => o.libero && !rifiutati.has(o.id)));
   const quando = scriviScelta(giorni, visita);
+  /** Tornando indietro si cambiano le scelte solo dove non le ha fissate il venditore; sennò restano email, password e appuntamento. */
+  const puoCambiareScelte = mycityScelto || puo.fascia || (puo.servizi && !gratis);
 
   async function chiedi(percorso: 'codice' | 'accetta', corpo: Record<string, unknown>): Promise<Risposta | null> {
     const r = await fetch(`/api/preventivo/${codice}/${percorso}`, {
@@ -259,9 +261,11 @@ export default function ConfermaAbbonamento({
     return (
       <form onSubmit={entra} className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-primary-200 bg-surface-0 p-5" aria-label="Scrivi il codice">
         <p className="text-sm text-ink-700">
-          {gratis ? <>Hai scelto <strong className="text-ink-900">{NOME_SOLO_MYCITY}</strong> · gratis</> : <>Hai scelto il <strong className="text-ink-900">{scelta.nome}</strong> · {scelta.canone}</>}
+          {gratis
+            ? <>Hai scelto <strong className="text-ink-900">il tuo negozio su MyCity</strong> · gratis</>
+            : <>Hai scelto il <strong className="text-ink-900">{scelta.nome}</strong> · {scelta.canone}{mycity && <> + <strong className="text-ink-900">il tuo negozio su MyCity</strong> (gratis)</>}</>}
           {quando && <> · {gratis ? 'appuntamento' : 'visita'} <strong className="text-ink-900">{quando.charAt(0).toLowerCase()}{quando.slice(1)}</strong></>}{' '}
-          <button type="button" onClick={() => { setFase('scelta'); setErrore(null); }} className="font-semibold text-primary-700 underline">Cambia</button>
+          <button type="button" onClick={() => { setFase('scelta'); setErrore(null); }} className="font-semibold text-primary-700 underline">{puoCambiareScelte ? 'Cambia' : 'Cambia email o appuntamento'}</button>
         </p>
         <h2 className="mt-3 text-lg font-bold text-ink-900">{rimandato ? 'Ti abbiamo mandato un codice nuovo' : 'Ti abbiamo mandato un codice'}</h2>
         <p className="mt-1 text-sm text-ink-700">
