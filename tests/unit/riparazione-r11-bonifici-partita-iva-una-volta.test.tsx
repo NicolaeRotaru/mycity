@@ -61,4 +61,11 @@ describe('R11-005 modulo bonifici e partita IVA', () => {
     expect(Object.keys(chiamate[0].corpo).sort()).toEqual(Object.keys(base).sort());
     expect(chiamate[0].corpo.businessVatNumber).toBe('01234567897');
   });
+
+  it('partita IVA presente: il testo non contraddice la pagina profilo («Modifica la richiesta»)', async () => {
+    await monta({ ...base, businessVatNumber: '01234567897' });
+    expect(radice.textContent).toContain('«Modifica la richiesta»');
+    expect(radice.textContent).toContain('scrivi all’assistenza');
+    expect(radice.textContent).not.toContain('per cambiarla scrivi all’assistenza');
+  });
 });

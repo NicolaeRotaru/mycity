@@ -92,7 +92,7 @@ export default function DatiPerIBonifici({ iniziali, quandoSalvati }: { iniziali
             {aiuto && <span className="mt-0.5 block text-xs text-ink-500">{aiuto}</span>}
             {k === 'businessVatNumber' && (
               <span className="mt-0.5 block text-xs text-ink-500">
-                {partitaIva ? 'Si scrive una volta sola: per cambiarla scrivi all’assistenza.' : 'Scrivila prima nel riquadro «Partita IVA» qui sopra.'}
+                {partitaIva ? 'Da qui non si cambia. Se è sbagliata, finché il negozio è in verifica la correggi con «Modifica la richiesta»; dopo, scrivi all’assistenza.' : 'Scrivila prima nel riquadro «Partita IVA» qui sopra.'}
               </span>
             )}
           </label>
