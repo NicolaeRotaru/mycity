@@ -43,7 +43,22 @@ const FUORI = new Set(['piacenza', 'pc', 'italia', 'italy', 'n', 'nr', 'num', 'n
 // «10 (interno 3)»); l'interno può avere la sua lettera («interno 3/B»). Il «km» invece NON è un'aggiunta: su una
 // strada numerata («SS 16 km 5») è lui il civico. Niente lookbehind (vietati nel sito, s02-controllo-07): il civico
 // e il separatore si catturano e si rimettono; le aggiunte in fila si tolgono una per giro.
-const CODA_DOPO_CIVICO = /(\d(?:\s*[/-]?\s*[a-z])?[\s,./(-]+)(?:(?:interno|int|scala|sc|piano)\b\.?\s*[a-z0-9]+(?:[/-][a-z0-9]+)?|\d+\s*[°º]?\s*piano\b)/g;
+const CODA_DOPO_CIVICO = new RegExp(
+  // il civico (con la sua lettera) e il separatore, che si rimettono
+  "(\\d(?:\\s*[/-]?\\s*[a-z])?[\\s,./(-]+)" +
+    // 11/12/2026 — il comune e il CAP messi fra il civico e l'aggiunta («10, 29121 Piacenza, 1° piano»): contano come la coda
+    "(?:(?:\\d{5}\\s+)?[a-z][a-z' ]*,\\s*)?" +
+    "(?:" +
+    "(?:interno|int|scala|sc|piano)\\b\\.?\\s*[a-z0-9]+(?:[/-][a-z0-9]+)?" +
+    "|\\d+\\s*[°º]?\\s*piano\\b" +
+    // 11/12/2026 — «2° p.», «p. 1», «p.t.» (piano terra) e «c/o Studio Rossi» (presso): senza, la lettera entrava nel civico
+    "|\\d+\\s*[°º]\\s*p\\b\\.?" +
+    "|p\\.?\\s?t\\b\\.?" +
+    "|p\\.\\s*\\d+" +
+    "|c/o\\b[^,]*" +
+    ")",
+  "g",
+);
 
 function viaECivico(x: string | null | undefined): { via: string; civico: string } | null {
   let t = String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
