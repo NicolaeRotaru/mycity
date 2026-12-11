@@ -7,7 +7,7 @@ import { env } from '@/lib/env';
 import { MODELS, AiConfigError } from '@/lib/ai/client';
 import { runMessage, AiCallError, mapAiError } from '@/lib/ai/run';
 import { sanitizeImageUrls } from '@/lib/ai/productContext';
-import { jsonRichiesta, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
+import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 
 /**
  * Ordine e copertina foto: il modello valuta le foto del prodotto e propone la
@@ -68,8 +68,10 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
   let body: Body;
   try {
-    body = await jsonRichiesta(req, TETTO_JSON_CON_FOTO);
-  } catch {
+    // Arrivano solo indirizzi (al massimo 8): un JSON normale, non le foto in base64.
+    body = await jsonRichiesta(req, TETTO_JSON);
+  } catch (e) {
+    if (e instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(e.message);
     return ApiErrors.invalidRequest('JSON non valido');
   }
   const imageUrls = sanitizeImageUrls(body.imageUrls, 8);
