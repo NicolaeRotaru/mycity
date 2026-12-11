@@ -55,6 +55,7 @@ afterEach(() => {
   document.body.innerHTML = "";
   finto.opzioniMarker = null;
   finto.setLatLng = [];
+  finto.centro = { lat: 45.07, lng: 9.7 };
 });
 
 async function apri() {
@@ -95,8 +96,29 @@ describe("il segnaposto del negozio da tastiera", () => {
     expect(ultima).toMatchObject({ lat: 45.07, lng: 9.7, confermata: true });
   });
 
-  it("l'avviso dice la strada da tastiera", async () => {
+  it("centro della mappa fuori zona: il bottone non conferma la posizione (come tocco e trascinamento)", async () => {
+    finto.centro = { lat: 45.46, lng: 9.19 }; // Milano
     const s = await apri();
-    expect(s.radice.textContent).toMatch(/Da tastiera.*frecce.*Metti il segnaposto al centro/);
+    const bottone = Array.from(s.radice.querySelectorAll("button")).find((b) =>
+      /segnaposto al centro/i.test(b.textContent ?? ""),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      bottone.click();
+    });
+    expect(s.onChange).toHaveBeenCalled();
+    expect(s.onChange.mock.calls.every(([l]) => l.confermata === false), "il bottone ha confermato un punto fuori zona").toBe(true);
+    expect(s.radice.querySelector("[role=alert]")?.textContent).toMatch(/fuori da Piacenza/);
+  });
+
+  it("il riquadro della mappa ha un nome per il lettore di schermo", async () => {
+    const s = await apri();
+    const riquadro = s.radice.querySelector("[role=img]");
+    expect(riquadro, "il riquadro della mappa non ha un ruolo").not.toBeNull();
+    expect(riquadro!.getAttribute("aria-label")).toMatch(/^Mappa del negozio/);
+  });
+
+  it("l'avviso dice la strada da tastiera: prima il fuoco sulla mappa con Tab, poi le frecce, poi il bottone", async () => {
+    const s = await apri();
+    expect(s.radice.textContent).toMatch(/Da tastiera: porta il fuoco sulla mappa con Tab.*frecce.*Metti il segnaposto al centro/);
   });
 });

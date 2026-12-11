@@ -384,7 +384,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       )}
       {trovato && soloLaVia && (
         <p role="status" className="text-sm text-ink-700">
-          Ho trovato la via, ma non il numero civico: il segnaposto è sulla via. Trascinalo sul negozio, oppure tocca la mappa nel punto giusto. Da tastiera: sposta la mappa con le frecce finché il negozio è al centro e premi «Metti il segnaposto al centro».
+          Ho trovato la via, ma non il numero civico: il segnaposto è sulla via. Trascinalo sul negozio, oppure tocca la mappa nel punto giusto. Da tastiera: porta il fuoco sulla mappa con Tab, sposta la mappa con le frecce finché il negozio è al centro e premi «Metti il segnaposto al centro».
         </p>
       )}
       {daRicercare && (
@@ -436,12 +436,14 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
 
       <div
         ref={mapDivRef}
+        role="img"
+        aria-label="Mappa del negozio: il segnaposto è la posizione scelta"
         className="w-full h-64 rounded-lg border bg-cream-100 z-0"
       />
 
       <p className="text-xs text-ink-500 flex items-start gap-1">
         <Lightbulb size={16} aria-hidden className="shrink-0 mt-0.5" />
-        <span>Cerca un indirizzo, usa la tua posizione, oppure <strong>trascina il segnaposto</strong> sulla mappa per impostare la posizione esatta del negozio. Da tastiera: sposta la mappa con le frecce e premi «Metti il segnaposto al centro».</span>
+        <span>Cerca un indirizzo, usa la tua posizione, oppure <strong>trascina il segnaposto</strong> sulla mappa per impostare la posizione esatta del negozio. Da tastiera: porta il fuoco sulla mappa con Tab, sposta la mappa con le frecce e premi «Metti il segnaposto al centro».</span>
       </p>
     </div>
   );
