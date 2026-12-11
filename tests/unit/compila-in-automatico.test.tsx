@@ -26,6 +26,8 @@ describe('il link di Google', () => {
     'https://maps.app.goo.gl/AbC123xyz',
     'https://www.google.com/maps/place/Pane+Quotidiano/@45.05,9.69,17z',
     'https://www.google.it/maps/place/Forno',
+    'https://www.google.co.uk/maps/place/Forno',
+    'https://maps.google.it/?cid=1',
     'https://maps.google.com/?cid=123',
     'https://goo.gl/maps/abc',
     'https://g.page/forno-piacenza',
@@ -41,6 +43,12 @@ describe('il link di Google', () => {
     'https://www.facebook.com/forno',
     'via Roma 12, Piacenza',
     'javascript:alert(1)',
+    'https://google.us.com/maps',
+    'https://google.it.com/maps',
+    'https://maps.google.it.com/x',
+    'https://google.com@truffa.it/maps',
+    'https://maps.app.goo.gl\\@truffa.it/x',
+    'https://maps.app.goo.gl/x truffa',
     '',
   ])('rifiuta «%s»', (link) => expect(eUnLinkDiGoogle(link)).toBe(false));
 });
@@ -65,6 +73,13 @@ describe('i campi', () => {
     expect(DatiCompilaInAutomatico.safeParse({ ...base, sito: 'www.panequotidiano.it' }).success).toBe(true);
   });
 
+  it('Instagram senza @ è un nome, non un sito', () => {
+    const r = DatiCompilaInAutomatico.parse({ nome: 'Pane Quotidiano', google: 'https://maps.app.goo.gl/x', instagram: 'pane.quotidiano' });
+    expect(r.instagram).toBe('https://instagram.com/pane.quotidiano');
+    const link = DatiCompilaInAutomatico.parse({ nome: 'Pane Quotidiano', google: 'https://maps.app.goo.gl/x', instagram: 'instagram.com/pq' });
+    expect(link.instagram).toBe('instagram.com/pq');
+  });
+
   it('Instagram con la @ diventa il link del profilo', () => {
     const r = DatiCompilaInAutomatico.parse({ nome: 'Pane Quotidiano', google: 'https://maps.app.goo.gl/x', instagram: '@pane.quotidiano' });
     expect(r.instagram).toBe('https://instagram.com/pane.quotidiano');
@@ -73,13 +88,14 @@ describe('i campi', () => {
 
 describe('il testo che arriva all\'AD', () => {
   it('nel caso più lungo entra nella porta di «Scrivi all\'AD»', () => {
-    const lungo = (n: number) => `https://maps.app.goo.gl/${'a'.repeat(n - 'https://maps.app.goo.gl/'.length)}`;
+    // Senza https: il link si allunga di 8 caratteri quando lo scriviamo noi (collaudo dell'11/12).
+    const lungo = (n: number) => `maps.app.goo.gl/${'a'.repeat(n - 'maps.app.goo.gl/'.length)}`;
     const dati = DatiCompilaInAutomatico.parse({
       nome: 'N'.repeat(NOME_MAX),
       google: lungo(GOOGLE_MAX),
-      sito: `https://${'s'.repeat(LINK_MAX - 12)}.it`,
-      instagram: `https://${'i'.repeat(LINK_MAX - 12)}.it`,
-      facebook: `https://${'f'.repeat(LINK_MAX - 12)}.it`,
+      sito: `${'s'.repeat(LINK_MAX - 3)}.it`,
+      instagram: `instagram.com/${'i'.repeat(LINK_MAX - 14)}`,
+      facebook: `${'f'.repeat(LINK_MAX - 3)}.it`,
     });
     const testo = testoDellaRichiesta(dati);
     expect(testo.length).toBeLessThanOrEqual(TESTO_MAX);
@@ -146,6 +162,14 @@ describe('la finestra', () => {
     expect(testo).toContain('Posizione su Google: https://maps.app.goo.gl/AbC123');
     expect(testo).toContain('Instagram: https://instagram.com/panequotidiano');
     expect(document.querySelector('[data-testid="compila-mandata"]')?.textContent).toContain('Richiesta arrivata');
+    expect(document.activeElement?.getAttribute('data-testid'), 'il fuoco resta nella finestra, sulla conferma').toBe('compila-mandata');
+
+    // Riaperta, un clic solo non rimanda la stessa richiesta: il link di Google va riscritto.
+    await clicca(Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Chiudi'));
+    await clicca(r.host.querySelector('[data-testid="apri-compila-in-automatico"]'));
+    expect(input('Posizione su Google Maps').value).toBe('');
+    await clicca(manda());
+    expect(fetchFinto).toHaveBeenCalledTimes(1);
   });
 
   it('se la porta dice di no, il negozio legge il perché', async () => {

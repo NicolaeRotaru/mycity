@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { MapPin, Send, Wand2 } from 'lucide-react';
@@ -31,6 +31,13 @@ export default function CompilaInAutomatico({ nomeAttuale }: { nomeAttuale?: str
   const [erroreInvio, setErroreInvio] = useState<string | null>(null);
   const [inInvio, setInInvio] = useState(false);
   const [mandata, setMandata] = useState(false);
+  const conferma = useRef<HTMLDivElement>(null);
+
+  // Il pulsante che aveva il fuoco sparisce col modulo: senza questo il fuoco cade sul fondo della pagina, fuori
+  // dalla finestra, e il lettore di schermo non legge la conferma (collaudo dell'11/12).
+  useEffect(() => {
+    if (mandata) conferma.current?.focus();
+  }, [mandata]);
 
   const apri = () => {
     // Il nome si riprende dal negozio a ogni apertura, se il negoziante non l'ha ancora scritto lui.
@@ -69,6 +76,9 @@ export default function CompilaInAutomatico({ nomeAttuale }: { nomeAttuale?: str
       const corpo = await r.json().catch(() => null);
       if (!r.ok) throw new Error(apiErrorMessage(corpo, ERRORE_INVIO));
       setMandata(true);
+      // Riaprendo la finestra un clic solo rimanderebbe la stessa richiesta: occuperebbe uno dei 5 posti aperti e
+      // uno degli 8 invii del giorno. I link si svuotano, il nome resta.
+      setCampi((c) => ({ ...c, google: '', sito: '', instagram: '', facebook: '' }));
       void client.invalidateQueries({ queryKey: ['seller', 'scrivi-all-ad'] });
     } catch (e) {
       setErroreInvio(e instanceof Error ? e.message : ERRORE_INVIO);
@@ -87,7 +97,7 @@ export default function CompilaInAutomatico({ nomeAttuale }: { nomeAttuale?: str
         open={aperta}
         onClose={() => setAperta(false)}
         title="Compila in automatico"
-        description="Dacci il nome e la posizione su Google: l'AD legge la tua scheda, il sito e i social e prepara il negozio per te."
+        description="Dacci il nome e la posizione su Google: l'AD legge la tua scheda, il sito e i social e scrive la descrizione del tuo negozio."
         size="lg"
         footer={
           mandata ? (
@@ -109,7 +119,14 @@ export default function CompilaInAutomatico({ nomeAttuale }: { nomeAttuale?: str
         }
       >
         {mandata ? (
-          <div role="status" aria-live="polite" className="rounded-lg bg-emerald-50 p-f2 text-sm text-emerald-950" data-testid="compila-mandata">
+          <div
+            ref={conferma}
+            tabIndex={-1}
+            role="status"
+            aria-live="polite"
+            className="rounded-lg bg-emerald-50 p-f2 text-sm text-emerald-950 focus:outline-none"
+            data-testid="compila-mandata"
+          >
             <p className="font-semibold">Richiesta arrivata.</p>
             <p className="mt-f1">
               L&apos;AD la prepara al suo prossimo giro. Quando Nicola l&apos;approva, la trovi nella tua vetrina e ti arriva un avviso
@@ -190,8 +207,8 @@ export default function CompilaInAutomatico({ nomeAttuale }: { nomeAttuale?: str
               />
             </div>
             <p className="text-xs text-ink-500">
-              Niente cambia nel tuo negozio finché Nicola non controlla il lavoro. L&apos;AD scrive la descrizione del negozio; orari,
-              indirizzo, logo e dati per i pagamenti li completi tu dal profilo, e l&apos;AD ti dice cosa manca.
+              Niente cambia nel tuo negozio finché Nicola non controlla il lavoro. L&apos;AD scrive la descrizione del negozio; il nome,
+              gli orari, l&apos;indirizzo, il logo e i dati per i pagamenti li cambi tu dal profilo, e l&apos;AD ti dice cosa manca.
             </p>
             {erroreInvio && (
               <p role="alert" className="text-sm text-rose-800">

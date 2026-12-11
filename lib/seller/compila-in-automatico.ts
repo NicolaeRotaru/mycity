@@ -32,21 +32,42 @@ export const LINK_MAX = 250;
  * - share.google e g.co/kgs (il «Condividi» della scheda che esce cercando il negozio su Google).
  */
 export function eUnLinkDiGoogle(valore: string): boolean {
+  return linkDiGoogle(valore) !== null;
+}
+
+/**
+ * I domini di Google, e solo quelli: google.com, google.it, google.co.uk, google.com.br… Non google.us.com né
+ * google.it.com, che sono di altri (collaudo dell'11/12).
+ */
+const DOMINIO_GOOGLE = /^google\.(?:[a-z]{2,3}|co\.[a-z]{2}|com\.[a-z]{2})$/;
+
+/**
+ * Il link ripulito, o null se non è di Google. Si scrive nella richiesta il link ripulito, non quello incollato:
+ * `https://maps.app.goo.gl\@truffa.it/x` per il browser va su goo.gl, per altri lettori su truffa.it. Per questo
+ * `\`, `@` prima del percorso e gli spazi non passano.
+ */
+export function linkDiGoogle(valore: string): string | null {
+  const v = valore.trim();
+  if (!v || /[\s\\]/.test(v)) return null;
   let u: URL;
   try {
-    u = new URL(conProtocollo(valore));
+    u = new URL(conProtocollo(v));
   } catch {
-    return false;
+    return null;
   }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  if (u.username || u.password) return null;
   const host = u.hostname.toLowerCase().replace(/^www\./, '');
   const percorso = u.pathname.toLowerCase();
-  if (/^google\.[a-z.]{2,6}$/.test(host) && percorso.startsWith('/maps')) return true;
-  if (/^maps\.google\.[a-z.]{2,6}$/.test(host)) return true;
-  if (host === 'maps.app.goo.gl' || host === 'g.page' || host === 'share.google') return true;
-  if (host === 'goo.gl' && percorso.startsWith('/maps')) return true;
-  if (host === 'g.co' && percorso.startsWith('/kgs')) return true;
-  return false;
+  const ok =
+    (DOMINIO_GOOGLE.test(host) && percorso.startsWith('/maps')) ||
+    (host.startsWith('maps.') && DOMINIO_GOOGLE.test(host.slice('maps.'.length))) ||
+    host === 'maps.app.goo.gl' ||
+    host === 'g.page' ||
+    host === 'share.google' ||
+    (host === 'goo.gl' && percorso.startsWith('/maps')) ||
+    (host === 'g.co' && percorso.startsWith('/kgs'));
+  return ok ? u.href : null;
 }
 
 /** «www.forno.it» e «instagram.com/forno» si scrivono senza https: lo mettiamo noi. */
@@ -74,12 +95,19 @@ const linkFacoltativo = (cosa: string) =>
     .optional()
     .default('');
 
-/** Instagram si scrive spesso «@nome»: lo trasformiamo nel link del profilo. */
+/**
+ * Instagram si scrive spesso «@nome», o solo «nome»: diventa il link del profilo. Un nome come «pane.quotidiano»
+ * sembra un sito, ma senza «instagram.com» e senza «/» è un nome utente (collaudo dell'11/12).
+ */
 const instagram = z
   .string()
   .trim()
   .max(LINK_MAX, 'Il link di Instagram è troppo lungo.')
-  .transform((v) => (/^@[\w.]{1,30}$/.test(v) ? `https://instagram.com/${v.slice(1)}` : v))
+  .transform((v) => {
+    if (!v || /instagram\.com/i.test(v) || v.includes('/')) return v;
+    const nome = /^@?([\w.]{1,30})$/.exec(v)?.[1];
+    return nome ? `https://instagram.com/${nome}` : v;
+  })
   .refine((v) => v === '' || eUnSito(v), 'Scrivi il tuo nome su Instagram con la @ davanti, o incolla il link del profilo.')
   .optional()
   .default('');
@@ -114,7 +142,7 @@ export function testoDellaRichiesta(dati: z.output<typeof DatiCompilaInAutomatic
   const righe = [
     'Compila in automatico il mio negozio.',
     `Nome del negozio: ${dati.nome}`,
-    `Posizione su Google: ${conProtocollo(dati.google)}`,
+    `Posizione su Google: ${linkDiGoogle(dati.google) ?? conProtocollo(dati.google)}`,
     `Sito web: ${facoltativo(dati.sito)}`,
     `Instagram: ${facoltativo(dati.instagram)}`,
     `Facebook: ${facoltativo(dati.facebook)}`,
