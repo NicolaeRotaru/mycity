@@ -248,7 +248,7 @@ const ProductCard = ({
             <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-600 to-primary-700 text-2xs font-bold text-white">
               {initials}
             </span>
-            {/* R02-012 (onda 9) — Era `text-xs`, fuori dalla scala (app/globals.css): 11 sta a un
+            {/* R02-012 (onda 9) — Era `text-[11px]`, fuori dalla scala (app/globals.css): 11 sta a un
                 pixel da 10 e da 12, e si sale al 12 (`text-xs`), come il prezzo barrato qui sotto, per
                 non rimpicciolire un testo che si legge già a fatica. */}
             <span className="truncate text-xs font-semibold text-ink-500">{storeName}</span>

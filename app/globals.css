@@ -570,7 +570,7 @@ h3 { font-size: var(--text-lg); font-weight: var(--weight-bold); line-height: va
  *
  * IL FRENO. `tests/unit/il-campo-che-fa-zoomare-il-telefono.test.ts` pretende
  * che nessun campo di testo usi una classe piccola FUORI da quelle nominate
- * qui: se domani qualcuno scrive `text-sm`, il pavimento non lo coprirebbe
+ * qui: se domani qualcuno scrive `text-[13px]`, il pavimento non lo coprirebbe
  * e la prova diventa rossa. Le due liste non possono divergere in silenzio,
  * perché la prova legge QUESTO file invece di tenerne una copia.
  * ───────────────────────────────────────────────────────────────────────────── */
