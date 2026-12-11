@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 import { env } from '@/lib/env';
 // Lo stesso conto della vetrina, del piede e del menu (una casa sola: `lib/queries/categorie-piene.ts`).
 import { categorieConProdotti } from '@/lib/queries/categorie-piene';
+import { NEGOZI_DI_PROVA as ELENCO_NEGOZI_DI_PROVA } from '@/lib/negozi-di-prova';
 
 export const revalidate = 3600; // sitemap rigenerato ogni ora
 
@@ -12,16 +13,16 @@ export const revalidate = 3600; // sitemap rigenerato ogni ora
  * 4/12/2026 — IL NEGOZIO DI PROVA NON VA SU GOOGLE.
  * Il profilo di prova (produzione, profiles) e' approvato come un negozio vero, quindi la vista pubblica lo
  * elenca e la mappa lo mandava a indicizzare insieme ai suoi prodotti. Si toglie qui dall'elenco dei negozi:
- * sparisce lui e, siccome i prodotti si leggono per negozio, anche i suoi prodotti. Lo stesso elenco sta in
- * app/about/page.tsx (conteggio dei negozi). Archiviarlo nel database e' lavoro di Nicola.
+ * sparisce lui e, siccome i prodotti si leggono per negozio, anche i suoi prodotti. L'elenco sta in
+ * lib/negozi-di-prova.ts, letto anche da app/about/page.tsx. Archiviarlo nel database e' lavoro di Nicola.
  */
-const NEGOZI_DI_PROVA = new Set(['44444444-4444-4444-4444-aaaaaaaa0001']);
+const NEGOZI_DI_PROVA = new Set(ELENCO_NEGOZI_DI_PROVA);
 
 const STATIC_PATHS: Array<{ path: string; priority: number; changeFrequency: 'daily' | 'weekly' | 'monthly' }> = [
   { path: '/',          priority: 1.0, changeFrequency: 'daily'   },
   { path: '/near',      priority: 0.9, changeFrequency: 'daily'   },
   { path: '/stores',    priority: 0.9, changeFrequency: 'daily'   },
-  { path: '/search',    priority: 0.5, changeFrequency: 'weekly'  },
+  // 11/12/2026 — '/search' tolta: e' la ricerca interna, ogni risultato e' una pagina diversa e Google non la vuole.
   { path: '/sell',      priority: 0.6, changeFrequency: 'monthly' },
   { path: '/about',     priority: 0.5, changeFrequency: 'monthly' },
   { path: '/faq',       priority: 0.4, changeFrequency: 'monthly' },
@@ -135,7 +136,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly' as const,
     }));
 
-  const storeEntries: MetadataRoute.Sitemap = ((stores.data ?? []) as StoreSlug[]).map((s) => ({
+  // 11/12/2026 — UN NEGOZIO SENZA PRODOTTI E' UNA PAGINA VUOTA PER GOOGLE. I prodotti disponibili
+  // sono gia' letti qui sopra, negozio per negozio: nessuna lettura in piu'. Si toglie solo se la
+  // lettura e' completa; con un errore o col tetto raggiunto si tengono tutti, come prima.
+  const negoziConProdotti = products.error || products.troncato
+    ? null
+    : new Set(((products.data ?? []) as ProductSlug[]).map((p) => p.seller_id));
+  const negoziDaMandare = negoziConProdotti
+    ? ((stores.data ?? []) as StoreSlug[]).filter((s) => negoziConProdotti.has(s.id))
+    : ((stores.data ?? []) as StoreSlug[]);
+
+  const storeEntries: MetadataRoute.Sitemap = negoziDaMandare.map((s) => ({
     url: `${APP_URL}/store/${s.id}`,
     priority: 0.8,
     changeFrequency: 'weekly' as const,

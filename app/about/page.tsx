@@ -8,6 +8,7 @@ import {
 import { loadPublishedCmsPage } from '@/lib/cms';
 import CmsPageView from '@/components/cms/CmsPageView';
 import { getServerSupabase } from '@/lib/supabase/server';
+import { NEGOZI_DI_PROVA } from '@/lib/negozi-di-prova';
 
 export const metadata = {
   title: 'Chi siamo · MyCity',
@@ -36,8 +37,8 @@ const STATS = [
   { value: 'Alla consegna', label: 'paghi alla consegna, anche in contanti' },
 ];
 
-// 4/12/2026 — Il negozio di prova non conta tra i negozi attivi (stesso elenco di app/sitemap.ts).
-const NEGOZIO_DI_PROVA_ID = '44444444-4444-4444-4444-aaaaaaaa0001';
+// 4/12/2026 — I negozi di prova non contano tra i negozi attivi (elenco in lib/negozi-di-prova.ts,
+// lo stesso di app/sitemap.ts).
 
 /**
  * Conteggio REALE per la riga stat (nessuno schema nuovo): negozi attivi =
@@ -60,13 +61,13 @@ async function buildStats(): Promise<typeof STATS> {
     const { count: conteggio } = await supa
       .from('seller_public_profiles')
       .select('id', { count: 'exact', head: true });
-    // Il negozio di prova, se la vista lo elenca, si toglie dal conto (una seconda count, per id).
+    // I negozi di prova, se la vista li elenca, si tolgono dal conto (una seconda count, per id).
     let storeCount = conteggio;
     if (typeof conteggio === 'number' && conteggio > 0) {
       const { count: dellaProva } = await supa
         .from('seller_public_profiles')
         .select('id', { count: 'exact', head: true })
-        .eq('id', NEGOZIO_DI_PROVA_ID);
+        .in('id', [...NEGOZI_DI_PROVA]);
       storeCount = conteggio - (dellaProva ?? 0);
     }
 
