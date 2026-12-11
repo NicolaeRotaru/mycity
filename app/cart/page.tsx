@@ -329,8 +329,11 @@ export default function CartPage() {
       ]);
       if (!vivo) return;
       const negoziRes = negoziLetti ?? new Map<string, SellerPublicProfile>();
-      // Sconti letti a metà: il prezzo resta quello di sempre, ma chi compra lo deve sapere.
+      // Sconti letti a metà: il prezzo di oggi non si riscrive (sotto), e chi compra lo deve sapere.
       if (scontiRes?.scontiNonLetti) mancata = true;
+      // R05 — Le scorte e i prezzi di una lettura che cade restano quelli che si sapevano (sotto).
+      const prodottiLetti = !!prodottiRes && Array.isArray(prodottiRes.data) && !('error' in prodottiRes && prodottiRes.error);
+      const variantiLette = idVarianti.length === 0 || (!!variantiRes && Array.isArray(variantiRes.data) && !('error' in variantiRes && variantiRes.error));
       setTengoIo(
         Object.fromEntries(merceCheTengoIo((tentativiRes?.data ?? []) as TentativoAperto[])),
       );
@@ -340,7 +343,7 @@ export default function CartPage() {
       // negozio sospeso: la regola di lettura mostra solo i prodotti in vendita) non è un «limite
       // sconosciuto»: è merce che non si può comprare, come la vede la cassa. Solo se la lettura è
       // andata a buon fine: senza risposta non si sa niente.
-      if (prodottiRes && Array.isArray(prodottiRes.data) && !('error' in prodottiRes && prodottiRes.error)) {
+      if (prodottiLetti) {
         for (const id of ids) mappa[id] = 0;
       }
       for (const p of (prodottiRes?.data ?? []) as Array<{ id: string; stock: number | null; price: number | string | null }>) {
@@ -349,9 +352,10 @@ export default function CartPage() {
         // Il prezzo che si mostra e' quello che il server fara' pagare: pieno meno la promozione attiva.
         if (scontiRes && Number.isFinite(pieno)) prezzi[p.id] = discountedUnitCents(pieno, scontiRes.get(p.id) ?? 0) / 100;
       }
-      // Senza gli sconti il prezzo di oggi non si sa: resta quello del carrello, come quando prima
-      // cadeva tutto.
-      if (scontiRes) setPrezzoDiOggi(prezzi);
+      // Senza gli sconti, o con una parte non letta (valgono 0: sarebbe il prezzo pieno al posto dello
+      // scontato), il prezzo di oggi non si sa: non si riscrive. Così anche se cade la lettura dei
+      // prodotti: resta quello che si sapeva, o quello del carrello.
+      if (scontiRes && !scontiRes.scontiNonLetti && prodottiLetti) setPrezzoDiOggi(prezzi);
       // 5/11/2026 — Chi è escluso dal recesso si legge a parte e con `*`, come la scheda prodotto:
       // se la colonna `non_recedibile` (migrazione 180) mancasse, chiederla per nome farebbe
       // cadere tutta la lettura delle scorte. Se cade questa, il carrello dice la frase generale.
@@ -372,13 +376,22 @@ export default function CartPage() {
       setDoveConsegniamo({ lat: casa?.lat ?? null, lng: casa?.lng ?? null });
       // La variante si indicizza con la sua chiave di riga, così una riga con
       // variante non eredita la scorta del prodotto intero.
-      if (idVarianti.length > 0 && variantiRes && Array.isArray(variantiRes.data) && !('error' in variantiRes && variantiRes.error)) {
+      if (idVarianti.length > 0 && variantiLette) {
         for (const id of idVarianti) mappa[`variante::${id}`] = 0;
       }
       for (const v of (variantiRes?.data ?? []) as Array<{ id: string; stock: number | null }>) {
         mappa[`variante::${v.id}`] = v.stock;
       }
-      setDisponibilita(mappa);
+      // Una lettura caduta non cancella le scorte che si sapevano: il pane esaurito tornerebbe nel
+      // totale e la torta senza limite.
+      setDisponibilita((prima) => {
+        if (prodottiLetti && variantiLette) return mappa;
+        const tenute: Record<string, number | null> = {};
+        for (const [chiave, valore] of Object.entries(prima)) {
+          if (chiave.startsWith('variante::') ? !variantiLette : !prodottiLetti) tenute[chiave] = valore;
+        }
+        return { ...tenute, ...mappa };
+      });
       setLettureMancate(mancata);
       // R29-007 — l'insegna del proprio negozio non ancora approvato (vedi insegnaPropria).
       const senzaVista = idNegozi.filter((id) => !negoziRes.has(id));

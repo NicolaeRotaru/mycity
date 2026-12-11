@@ -19,6 +19,12 @@ import { accendi } from './aiuti/schermo';
 
 const stato = vi.hoisted(() => ({
   scontiCadono: false,
+  /** Le promozioni lette: di solito nessuna. */
+  sconti: (() => new Map()) as () => Map<string, number> & { scontiNonLetti?: boolean },
+  /** La lettura dei prodotti per scorte e prezzi (`id, stock, price`) risponde 500. */
+  prodottiCadono: false,
+  /** La lettura dei prodotti per il reso (`*`) risponde 500. */
+  resoCade: false,
   letture: 0,
   prodotti: [] as Array<{ id: string; stock: number; price: number; non_recedibile: boolean }>,
 }));
@@ -35,7 +41,7 @@ vi.mock('@/lib/promotions', async (originale) => ({
   ...(await originale<typeof import('@/lib/promotions')>()),
   fetchActiveDiscounts: async () => {
     if (stato.scontiCadono) throw new TypeError('Failed to fetch');
-    return new Map();
+    return stato.sconti();
   },
 }));
 vi.mock('@/lib/queries/seller-public-profiles', () => ({ fetchSellerPublicMap: async () => new Map() }));
@@ -48,6 +54,10 @@ globalThis.fetch = (async (input: unknown) => {
   if (url.includes('/api/consegna/veloce')) return json({ possibile: true });
   if (url.includes('/rest/v1/products')) {
     stato.letture += 1;
+    const perIlReso = decodeURIComponent(url).includes('select=*');
+    if (perIlReso ? stato.resoCade : stato.prodottiCadono) {
+      return new Response(JSON.stringify({ message: 'errore interno' }), { status: 500, headers: { 'content-type': 'application/json' } });
+    }
     return json(stato.prodotti);
   }
   if (url.includes('/rest/v1/')) return json([]);
@@ -64,6 +74,9 @@ afterEach(() => {
   localStorage.clear();
   vi.useRealTimers();
   stato.scontiCadono = false;
+  stato.sconti = () => new Map();
+  stato.prodottiCadono = false;
+  stato.resoCade = false;
   stato.letture = 0;
   stato.prodotti = [];
 });
@@ -135,5 +148,74 @@ describe('R05 · una lettura del carrello che cade non porta giù le altre', () 
     const t = (await carrello()).textContent ?? '';
     expect(t).toContain('Non più disponibile');
     expect(t).not.toMatch(AVVISO);
+  });
+});
+
+/**
+ * Collaudo: «Riprova» con la lettura dei prodotti che cade cancellava quello che si sapeva (il pane
+ * esaurito tornava nel totale, la torta senza limite), e gli sconti letti a metà mettevano il prezzo
+ * pieno al posto dello scontato. La torta oggi è in promozione del 25%: 12,80 € → 9,60 €.
+ */
+describe('R05 · una lettura che cade non cancella quello che si sapeva', () => {
+  const tortaInPromo = () => new Map([['p-1', 0], ['p-2', 25]]);
+  const AL_CENTESIMO = (euro: number) => formatPrice(euro);
+
+  /** Quello che conta a schermo: totale, scorte, prezzi, avvisi. */
+  function quadro(radice: HTMLElement) {
+    const t = radice.textContent ?? '';
+    return {
+      totale13_60: t.includes(AL_CENTESIMO(13.6)),
+      totale21_10: t.includes(AL_CENTESIMO(21.1)),
+      totale15_80: t.includes(AL_CENTESIMO(15.8)),
+      esaurito: t.includes('Non più disponibile'),
+      neRestano2: t.includes('Ne restano solo 2'),
+      prezzoPieno: t.includes(AL_CENTESIMO(12.8)),
+      // Il pane è entrato a 8,50 e oggi costa 10: questo cambio è vero e si dice.
+      paneCambiato: t.includes(`Il prezzo è cambiato da ${AL_CENTESIMO(8.5)} a ${AL_CENTESIMO(10)}`),
+      tortaCambiata: t.includes(`Il prezzo è cambiato da ${AL_CENTESIMO(9.6)}`),
+      avviso: AVVISO.test(t),
+    };
+  }
+
+  it('con tutte le letture riuscite: totale 13,60, pane esaurito, torta a 9,60 e solo 2, nessun avviso (come prima)', async () => {
+    stato.sconti = tortaInPromo;
+    const q = quadro(await carrello());
+    expect(q).toEqual({
+      totale13_60: true, totale21_10: false, totale15_80: false, esaurito: true, neRestano2: true,
+      prezzoPieno: false, paneCambiato: true, tortaCambiata: false, avviso: false,
+    });
+  });
+
+  it('reso caduto, «Riprova», e adesso cade la lettura dei prodotti: scorte e prezzi restano quelli di prima', async () => {
+    stato.sconti = tortaInPromo;
+    stato.resoCade = true;
+    const radice = await carrello();
+    const prima = quadro(radice);
+    expect(prima.avviso, 'controprova: la lettura del reso è caduta e si dice').toBe(true);
+    expect(prima.totale13_60).toBe(true);
+    expect(prima.neRestano2).toBe(true);
+    stato.resoCade = false;
+    stato.prodottiCadono = true;
+    const riprova = [...radice.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Riprova');
+    await act(async () => { riprova!.click(); });
+    await lascialoLeggere();
+    const dopo = quadro(radice);
+    expect(dopo.avviso, 'la lettura dei prodotti è caduta: si dice').toBe(true);
+    expect(dopo.totale21_10, 'il pane esaurito è rientrato nel totale (21,10 invece di 13,60)').toBe(false);
+    expect(dopo.totale13_60).toBe(true);
+    expect(dopo.esaurito, 'il pane esaurito sembra di nuovo disponibile').toBe(true);
+    expect(dopo.neRestano2, '«Ne restano solo 2» è sparito: si può superare la giacenza').toBe(true);
+    expect(dopo, 'a schermo deve restare tutto come prima del «Riprova»').toEqual(prima);
+  });
+
+  it('sconti letti solo in parte: la torta resta a 9,60, niente «prezzo cambiato», il totale non sale a 15,80', async () => {
+    // La promozione della torta non si è potuta leggere: nella mappa vale 0, segnata come non letta.
+    stato.sconti = () => Object.assign(new Map([['p-1', 0], ['p-2', 0]]), { scontiNonLetti: true });
+    const q = quadro(await carrello());
+    expect(q.prezzoPieno, 'il prezzo pieno 12,80 al posto dello scontato 9,60').toBe(false);
+    expect(q.tortaCambiata, '«prezzo cambiato» per uno sconto che non si è potuto leggere').toBe(false);
+    expect(q.totale15_80, 'il totale è salito a 15,80').toBe(false);
+    expect(q.totale13_60).toBe(true);
+    expect(q.avviso, 'una parte degli sconti non letta: si dice').toBe(true);
   });
 });
