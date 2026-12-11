@@ -11,6 +11,13 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+// I gestori che il selettore registra sulla mappa e sul segnaposto, per muoverli dal test.
+const mappa = vi.hoisted(() => ({
+  mappa: {} as Record<string, (e?: unknown) => void>,
+  segnaposto: {} as Record<string, (e?: unknown) => void>,
+  centro: { lat: 45.06, lng: 9.7 },
+}));
+
 vi.mock("leaflet/dist/leaflet.css", () => ({}));
 vi.mock("leaflet", () => {
   const sempreSe = (base: Record<string, unknown>): Record<string, unknown> => {
@@ -21,9 +28,27 @@ vi.mock("leaflet", () => {
   };
   const L = {
     Icon: { Default: { prototype: {}, mergeOptions: () => undefined } },
-    map: () => sempreSe({}),
+    map: () => {
+      const m: Record<string, unknown> = sempreSe({
+        on: (ev: string, f: (e?: unknown) => void) => {
+          mappa.mappa[ev] = f;
+          return m;
+        },
+        getCenter: () => mappa.centro,
+      });
+      return m;
+    },
     tileLayer: () => sempreSe({}),
-    marker: () => sempreSe({}),
+    marker: () => {
+      const m: Record<string, unknown> = sempreSe({
+        on: (ev: string, f: (e?: unknown) => void) => {
+          mappa.segnaposto[ev] = f;
+          return m;
+        },
+        getLatLng: () => ({ lat: 45.07, lng: 9.71 }),
+      });
+      return m;
+    },
   };
   return { default: L };
 });
@@ -36,6 +61,8 @@ afterEach(() => {
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  mappa.mappa = {};
+  mappa.segnaposto = {};
 });
 
 /** Ogni chiamata a /api/geocode resta in attesa; il test risponde alla n-esima quando vuole. */
@@ -48,21 +75,23 @@ function geocodificatore() {
   return code;
 }
 
-async function apri() {
+async function apri(onChange: (l: unknown) => void = () => undefined) {
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   const radice = document.createElement("div");
   document.body.appendChild(radice);
   const root = createRoot(radice);
   accesi.push(root);
   await act(async () => {
-    root.render(createElement(StoreLocationPicker, { onChange: () => undefined }));
+    root.render(createElement(StoreLocationPicker, { onChange }));
   });
   await act(async () => {
     await new Promise((r) => setTimeout(r, 20));
   });
   const campo = radice.querySelector("input[type=text]") as HTMLInputElement;
+  const cerca = () =>
+    Array.from(radice.querySelectorAll("button")).find((b) => /Cerca/.test(b.textContent ?? "") && !/Usa/.test(b.textContent ?? "")) as HTMLButtonElement;
   const rotella = () => radice.querySelector("button[aria-busy='true']") !== null;
-  return { radice, campo, rotella };
+  return { radice, campo, rotella, cerca };
 }
 
 function scrivi(input: HTMLInputElement, valore: string) {
@@ -124,5 +153,52 @@ describe("la rotella di «Cerca» segue l'ultima ricerca", () => {
     expect(s.rotella(), "la rotella gira mentre l'avviso dice di premere Cerca").toBe(false);
     await rispondi(code[0], TROVATO);
     expect(s.rotella()).toBe(false);
+  });
+
+  const mossaDuranteLaRicerca = async (muovi: (s: Awaited<ReturnType<typeof apri>>) => void | Promise<void>) => {
+    const code = geocodificatore();
+    const onChange = vi.fn<(l: { lat: number; lng: number; confermata: boolean }) => void>();
+    const s = await apri(onChange as (l: unknown) => void);
+    scrivi(s.campo, "Via Garibaldi 5");
+    invio(s.campo);
+    expect(s.rotella()).toBe(true);
+    onChange.mockClear();
+    await act(async () => {
+      await muovi(s);
+    });
+    expect(s.rotella(), "la rotella gira ancora: aspetta la risposta vecchia").toBe(false);
+    expect(s.cerca().disabled, "«Cerca» è spento").toBe(false);
+    const dopoLaMossa = onChange.mock.calls.length;
+    await rispondi(code[0], TROVATO);
+    expect(s.rotella()).toBe(false);
+    expect(onChange.mock.calls.length, "la risposta vecchia ha scritto sopra la posizione data a mano").toBe(dopoLaMossa);
+    expect(s.radice.textContent).not.toContain("Via Garibaldi, Piacenza");
+    return onChange;
+  };
+
+  it("mappa toccata durante la ricerca: rotella spenta, «Cerca» attivo, la risposta vecchia non scrive", async () => {
+    const onChange = await mossaDuranteLaRicerca(() => mappa.mappa.click({ latlng: { lat: 45.06, lng: 9.7 } }));
+    expect(onChange.mock.calls.at(-1)![0]).toMatchObject({ lat: 45.06, lng: 9.7, confermata: true });
+  });
+
+  it("segnaposto trascinato durante la ricerca: rotella spenta, «Cerca» attivo, la risposta vecchia non scrive", async () => {
+    await mossaDuranteLaRicerca(() => mappa.segnaposto.dragend());
+  });
+
+  it("bottone «Metti il segnaposto al centro» durante la ricerca: rotella spenta, «Cerca» attivo", async () => {
+    await mossaDuranteLaRicerca((s) => {
+      const b = Array.from(s.radice.querySelectorAll("button")).find((x) => /segnaposto al centro/i.test(x.textContent ?? "")) as HTMLButtonElement;
+      b.click();
+    });
+  });
+
+  it("posizione dal GPS durante la ricerca: rotella spenta, «Cerca» attivo, la risposta vecchia non scrive", async () => {
+    vi.stubGlobal("navigator", {
+      geolocation: { getCurrentPosition: (ok: (p: unknown) => void) => ok({ coords: { latitude: 45.05, longitude: 9.69 } }) },
+    });
+    await mossaDuranteLaRicerca((s) => {
+      const b = Array.from(s.radice.querySelectorAll("button")).find((x) => /posizione attuale/i.test(x.textContent ?? "")) as HTMLButtonElement;
+      b.click();
+    });
   });
 });

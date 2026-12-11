@@ -149,6 +149,10 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
 
       const updatePos = (lat: number, lng: number) => {
         mossaRef.current += 1;
+        // Il segnaposto l'ha mosso chi cerca: l'eventuale ricerca in corso non vale più, e la sua
+        // rotella si spegne subito (non aspetta la risposta vecchia).
+        ricercaRef.current += 1;
+        setSearching(false);
         setCoords({ lat, lng });
         // Il segnaposto l'ha messo chi cerca: la posizione non è più quella «della via».
         setSoloLaVia(false);
@@ -297,6 +301,8 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
           return;
         }
         mossaRef.current += 1;
+        ricercaRef.current += 1;
+        setSearching(false);
         setAvvisoArea(null);
         setDaRicercare(false);
         setSoloLaVia(false);
