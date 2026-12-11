@@ -47,4 +47,24 @@ describe('R12 — lo stesso negozio scritto con una aggiunta dopo il civico è l
     ];
     for (const [a, b] of coppie) expect(stessoIndirizzo(a, b), `${a} / ${b}`).toBe(false);
   });
+
+  // Giro di correzione: il «c/o» toglieva il pezzo fino alla virgola, e il numero dopo la virgola diventava il civico.
+  it('il numero dopo «c/o Rossi,» non diventa il civico', () => {
+    const coppie: [string, string][] = [
+      ['Via Roma 5 c/o Rossi, 2', 'Via Roma 2'],
+      ['Via Roma 5, c/o Rossi, 2', 'Via Roma 2'],
+      ['Via Roma 5 c/o Studio Bianchi, 7', 'Via Roma 7'],
+      ['Via Roma 5 c/o Rossi 2', 'Via Roma 2'],
+      ['Via Roma 5 c/o Rossi, 2/B', 'Via Roma 2/B'],
+      ['Via Roma 5 c/o Rossi, 2 B', 'Via Roma 2B'],
+    ];
+    for (const [a, b] of coppie) {
+      expect(stessoIndirizzo(a, b), `${a} / ${b}`).toBe(false);
+      expect(stessoIndirizzo(b, a), `${b} / ${a}`).toBe(false);
+    }
+    // Le forme col «c/o» già chiuse restano uguali.
+    for (const forma of ['Via Roma 10 c/o Studio Rossi', 'Via Roma 10, c/o Bar Sport', 'Via Roma 10 c/o Studio Rossi, 29121 Piacenza']) {
+      expect(stessoIndirizzo('Via Roma 10', forma), forma).toBe(true);
+    }
+  });
 });

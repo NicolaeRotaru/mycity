@@ -55,7 +55,9 @@ const CODA_DOPO_CIVICO = new RegExp(
     "|\\d+\\s*[°º]\\s*p\\b\\.?" +
     "|p\\.?\\s?t\\b\\.?" +
     "|p\\.\\s*\\d+" +
-    "|c/o\\b[^,]*" +
+    // il «c/o» va fino alla virgola, ma non se dopo la virgola c'è solo un numero («5 c/o Rossi, 2»): quel numero
+    // diventerebbe il civico, e «Via Roma 5 c/o Rossi, 2» sarebbe «Via Roma 2». Lì l'indirizzo resta com'è.
+    "|c/o\\b[^,]*(?![^,]|,\\s*\\d{1,4}(?!\\d)(?:\\s*[/-]?\\s*[a-z])?\\s*(?:,|$))" +
     ")",
   "g",
 );
