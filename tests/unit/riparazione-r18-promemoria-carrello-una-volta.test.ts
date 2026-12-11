@@ -56,6 +56,8 @@ vi.mock('@/lib/supabase/server', () => ({
       const esegui = async () => {
         await unAttimo();
         if (tabella === 'profiles') return { data: db.profili, error: null };
+        // Il promemoria elenca solo i prodotti ancora in vendita (11/12/2026): il pane c'è.
+        if (tabella === 'products') return { data: [{ id: 'p-pane', status: 'available' }], error: null };
         if (tabella !== 'abandoned_carts' || !valori) return { data: [], error: null };
         const toccate: Riga[] = [];
         for (const r of db.righe.values()) {
@@ -101,7 +103,7 @@ beforeEach(() => {
   vi.mocked(sendEmail).mockClear();
   db.righe.clear();
   db.righe.set('u1', {
-    user_id: 'u1', email: 'maria@example.it', full_name: 'Maria', cart_data: [{ name: 'Pane', quantity: 1 }], cart_total: 12,
+    user_id: 'u1', email: 'maria@example.it', full_name: 'Maria', cart_data: [{ id: 'p-pane', name: 'Pane', quantity: 1 }], cart_total: 12,
     last_activity: '2026-11-22T05:30:00.000000+00:00', recovery_email_sent_at: null, recovered: false,
   });
   db.profili = [{ id: 'u1', email_marketing: true }];

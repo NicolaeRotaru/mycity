@@ -85,6 +85,8 @@ function risposta(tabella: string, operazione: string): unknown {
     return { data: [{ id: 'cliente-1', full_name: 'Maria Rossi', email_marketing: true }], error: null };
   }
   if (tabella === 'abandoned_carts' && operazione === 'update') return { data: { user_id: 'cliente-1' }, error: null };
+  // Il promemoria del carrello elenca solo i prodotti ancora in vendita (11/12/2026): il pane c'è.
+  if (tabella === 'products' && operazione === 'select') return { data: [{ id: 'p1', status: 'available' }], error: null };
   return { data: [], error: null };
 }
 
@@ -106,7 +108,7 @@ vi.mock('@/lib/supabase/server', () => ({
   getAdminSupabase: () => ({
     from: (t: string) => catena(t),
     rpc: async (nome: string) => (nome === 'list_abandoned_carts_to_recover'
-      ? { data: [{ user_id: 'cliente-1', email: 'maria@example.it', full_name: 'Maria Rossi', cart_data: [{ quantity: 2, name: 'Pane di Altamura' }], cart_total: 25 }], error: null }
+      ? { data: [{ user_id: 'cliente-1', email: 'maria@example.it', full_name: 'Maria Rossi', cart_data: [{ id: 'p1', quantity: 2, name: 'Pane di Altamura' }], cart_total: 25 }], error: null }
       : { data: null, error: null }),
     auth: { admin: { getUserById: async (id: string) => ({ data: { user: { email: `${id}@example.it` } } }) } },
   }),
