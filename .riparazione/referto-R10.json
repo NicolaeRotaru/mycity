@@ -1,13 +1,13 @@
 {
   "sessione": "R10",
-  "aggiornato": "2026-12-11 11:20",
+  "aggiornato": "2026-12-11 11:52",
   "finita": true,
-  "testa": "665cd4bcf57ca2bbf0f751e191d052284b11d004",
+  "testa": "c6a7c1af4823086e74e2b1715b0170c14c797571",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "665cd4bcf57ca2bbf0f751e191d052284b11d004",
-    "nota": "typecheck, lint e 2933 file di prove (18703 casi) verdi in 760 s. Il primo giro su 8346e24 era rosso su 2 prove (lookbehind vietato in indirizzo-certo.ts, caduta a meta' file nella prova r04): chiuse con 7c17498 e 665cd4b."
+    "testa": "c6a7c1af4823086e74e2b1715b0170c14c797571",
+    "nota": "dopo il revert di R10-003: typecheck, lint e 2932 file di prove (18698 casi) verdi in 718 s"
   },
   "voci": [
     {
@@ -61,25 +61,8 @@
     {
       "id": "R10-003",
       "chiave": "deploy-sre|lo script del rilascio registra la migrazione per ultima: un intoppo la lascia fatta ma non segnata, e due lanci insieme la applicano due volte",
-      "esito": "riparato",
-      "commit": "665cd4bcf57ca2bbf0f751e191d052284b11d004",
-      "file_toccati": [
-        "scripts/applica-migrazioni-mancanti.sh"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r10-migrazioni-insieme.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r10-migrazioni-insieme.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 723633d^ --file scripts/applica-migrazioni-mancanti.sh --prove tests/unit/riparazione-r10-migrazioni-insieme.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Tre commit (723633d, 103814e, 665cd4b). I file normali: lucchetto pg_advisory_xact_lock e registrazione in testa alla stessa transazione del file, senza ON CONFLICT DO NOTHING: un intoppo non lascia la migrazione fatta ma non segnata, e un secondo lancio insieme cade su duplicate key invece di riapplicare. I file con lavoro dopo il proprio COMMIT (avviso ⚠⚠, oggi solo 115 e 117, già in produzione): l'INSERT entra nell'ultima transazione del file, prima del suo ultimo COMMIT, così si registrano solo se arrivano in fondo; psql legge una copia con lo stesso nome, così gli errori nominano la migrazione. Le 302 migrazioni vere su un database locale nuovo: 302 applicate, secondo giro 0.",
-      "verificato_da": "revisore (modello grande, subagente diverso): parziale al primo giro — un file con lavoro dopo il COMMIT che si rompeva lì restava registrato a metà e il rilascio dopo andava verde su «applicate 0». Giro di correzione (subagente nuovo): INSERT nell'ultima transazione per quei file, con il caso del revisore aggiunto alla prova (rosso anche al secondo lancio, nessuna riga nel registro). Poi npm run verify ha trovato rossa riparazione-r04-migrazioni-cadute-incertezza (b): il psql finto riconosce il file per nome e la copia passava da stdin; corretto dal capo squadra (tetto di 6 subagenti raggiunto) con una copia che porta lo stesso nome. r04, r10 e le 9 prove che nominano lo script verdi, prova rimessa regge."
+      "esito": "non_fatto",
+      "nota": "Annullata dopo il collaudo di K04 (rompe altro), passa all'onda dopo. Con «commit;» minuscolo, «COMMIT WORK;» o CREATE INDEX CONCURRENTLY dopo il COMMIT il file restava registrato a metà e il giro dopo era verde, mentre sulla base restava rosso; un COMMIT dentro una procedura faceva finire l'INSERT nella procedura. Tetto di 6 subagenti raggiunto, niente giro di correzione: i tre commit (723633d, 103814e, 665cd4b) sono annullati con git revert, uno per commit dal più nuovo (870a8bc, 014abdd, c6a7c1a); lo script è identico alla base e la prova riparazione-r10-migrazioni-insieme è tolta."
     },
     {
       "id": "R10-004",
@@ -300,18 +283,18 @@
       "descrizione": "vi.unstubAllEnvs() sta in fondo al caso e non in un afterEach"
     },
     {
-      "titolo": "lo script delle migrazioni riconosce un COMMIT solo a inizio riga: un file scritto su una riga sola non prende l'avviso e resta sulla strada normale",
-      "dimensione": "deploy-sre",
-      "severita": "minore",
-      "file": "scripts/applica-migrazioni-mancanti.sh:346",
-      "descrizione": "limite che c'era già: le migrazioni vere hanno un'istruzione per riga, ma un file come «BEGIN;…;COMMIT;BEGIN;…;COMMIT» su una riga si registrerebbe col primo COMMIT"
-    },
-    {
       "titolo": "il freno degli aiutanti non blocca se node manca o se il freno si rompe mentre si carica",
       "dimensione": "deploy-sre",
       "severita": "minore",
       "file": ".claude/settings.json:24",
       "descrizione": "exec node esce 127 o 1, che Claude Code tratta come errori non bloccanti: il «blocca nel dubbio» vale solo per il file mancante"
+    },
+    {
+      "titolo": "lo script delle migrazioni riconosce il COMMIT di un file solo maiuscolo e a inizio riga",
+      "dimensione": "deploy-sre",
+      "severita": "minore",
+      "file": "scripts/applica-migrazioni-mancanti.sh:345",
+      "descrizione": "«commit;» minuscolo, «COMMIT WORK;» o un file su una riga sola non prendono l'avviso sul lavoro dopo il COMMIT (visto dal collaudo K04): da tenere presente quando la voce dello script si riprende all'onda dopo"
     }
   ],
   "domande_per_nicola": [
@@ -322,5 +305,5 @@
     "nota": "lotto A (grande), lotto B (piccolo), giro finale 010+005 (piccolo), revisore A (grande), revisore B (piccolo), giro di correzione 003+008+011 (grande). Tetto di 6 raggiunto: le due correzioni chieste da npm run verify (lookbehind e copia col nome) le ha fatte il capo squadra.",
     "subagenti": 6
   },
-  "costo_usd": 21.79
+  "costo_usd": 24.96
 }
