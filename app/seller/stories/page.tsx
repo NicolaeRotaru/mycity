@@ -217,28 +217,36 @@ export default function SellerStoriesPage() {
         throw e;
       }
 
-      // Insert record
-      const { error } = await supabase.from('seller_stories').insert({
-        seller_id: user.id,
-        image_url: publicUrl,
-        caption: caption.trim() || null,
-        link_url: linkInterno || null,
-      });
-      if (error) {
-        // R05-012 — la storia non c'è: la foto appena caricata non resta nel magazzino, e a ogni
-        // riprova non se ne accumula un'altra. Al meglio: se anche togliere la foto cade, l'errore
-        // che si mostra resta quello del salvataggio.
+      // Insert record (una risposta con l'errore o un'eccezione: per la foto è lo stesso)
+      let nonSalvata: unknown = null;
+      try {
+        const { error } = await supabase.from('seller_stories').insert({
+          seller_id: user.id,
+          image_url: publicUrl,
+          caption: caption.trim() || null,
+          link_url: linkInterno || null,
+        });
+        nonSalvata = error;
+      } catch (e) {
+        nonSalvata = e;
+      }
+      if (nonSalvata) {
+        // R05-012 — la storia non c'è: la foto appena caricata non resta fra quelle vive, e a ogni
+        // riprova non se ne accumula un'altra. Non si cancella (le foto dei negozi si archiviano):
+        // si sposta in `<negozio>/archivio/storie-non-salvate/`, nella cartella del negozio che le
+        // regole del magazzino già gli concedono (migrazione 119) e che nessuna pagina elenca.
+        // Al meglio: se anche lo spostamento cade, l'errore che si mostra resta quello del salvataggio.
         if (percorsoFoto) {
+          const archivio = `${user.id}/archivio/storie-non-salvate/${percorsoFoto.split('/').pop()}`;
           try {
-            const { error: fotoRestata } = await supabase.storage.from(SECCHIO_STORIE).remove([percorsoFoto]);
-            // Se anche togliere la foto non riesce, lo si scrive nella console: al negoziante si
-            // mostra comunque l'errore del salvataggio.
-            if (fotoRestata) console.warn('[storie] la foto non si è tolta dal magazzino:', fotoRestata.message);
+            const { error: nonArchiviata } = await supabase.storage.from(SECCHIO_STORIE).move(percorsoFoto, archivio);
+            // Se non si sposta lo si scrive nella console: al negoziante si mostra l'errore del salvataggio.
+            if (nonArchiviata) console.warn('[storie] la foto non si è spostata in archivio:', nonArchiviata.message);
           } catch {
-            /* la foto resta, ma la storia no: l'errore da dire è quello del salvataggio */
+            /* la foto resta dov'è, ma la storia no: l'errore da dire è quello del salvataggio */
           }
         }
-        throw error;
+        throw nonSalvata;
       }
     },
     onSuccess: () => {
