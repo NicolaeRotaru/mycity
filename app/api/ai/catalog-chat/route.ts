@@ -7,6 +7,7 @@ import { REGOLA_PREZZO_AI } from '@/lib/ai/regole-copilot';
 import { formatPrice } from '@/lib/format';
 import type Anthropic from '@anthropic-ai/sdk';
 import { rateLimitAsync } from '@/lib/rate-limit';
+import { logger } from '@/lib/logger';
 import { withSellerAuth } from '@/lib/api/middleware';
 import { ApiErrors } from '@/lib/api/responses';
 import { env } from '@/lib/env';
@@ -329,7 +330,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   const admin = getAdminSupabase();
 
   // Catalogo del venditore (SEMPRE filtrato per proprietà) + categorie.
-  const [{ data: productsData }, { data: categoriesData }] = await Promise.all([
+  const [{ data: productsData, error: erroreProdotti }, { data: categoriesData, error: erroreCategorie }] = await Promise.all([
     admin
       .from('products')
       .select(PRODUCT_SNAPSHOT_COLS)
@@ -338,6 +339,11 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
       .limit(MAX_CATALOG),
     admin.from('categories').select('*').order('name'),
   ]);
+  // Una lettura fallita non è un catalogo vuoto: al negozio si dice di riprovare, non di pubblicare un prodotto.
+  if (erroreProdotti || erroreCategorie) {
+    logger.error('[ai-catalog-chat] catalogo non letto', { sellerId: user.id, message: (erroreProdotti ?? erroreCategorie)?.message });
+    return ApiErrors.unavailable('Non riesco a leggere il catalogo in questo momento. Riprova fra poco.');
+  }
 
   const products = (productsData ?? []) as ProductRow[];
   const categories = (categoriesData ?? []) as CategoryRow[];
