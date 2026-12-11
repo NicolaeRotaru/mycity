@@ -25,6 +25,7 @@ import { loadAutosave, clearAutosave } from '@/lib/hooks/useFormAutosave';
 import type { ProductUnit, ProductCondition } from '@/lib/products/schema';
 import { type ProductVariant } from '@/lib/products/variants';
 import { saveProductVariants, loadProductVariants } from '@/lib/products/persistVariants';
+import { inModalitaDemo } from '@/lib/modalita-demo';
 
 const AUTOSAVE_KEY = 'mc_new_product_draft';
 
@@ -105,6 +106,31 @@ function NewProductInner() {
    * resta nascosta solo finche' non si sa (il ripiego `= false` qui sotto), e la risposta
    * vera si rilegge dopo qualche minuto.
    */
+  /**
+   * 11/12/2026 — IN DEMO LE PAROLE DICONO IL VERO. Un negozio approvato che il database non mette in vetrina
+   * (`negozio_in_vetrina`, lo stesso che legge il cruscotto) prepara i prodotti, ma i clienti non vedono niente:
+   * il modulo non dice «Pubblica» né «come la vede il cliente», e il messaggio dopo il salvataggio nemmeno.
+   */
+  const { data: vetrinaNonVisibile = false } = useQuery({
+    queryKey: ['seller', 'nuovo-prodotto', 'in-demo'],
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async (): Promise<boolean> => {
+      // Una lettura che non riesce non dice «demo»: meglio le parole di sempre che un avviso falso.
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return false;
+        const { data: profilo } = await supabase.from('profiles').select('is_approved').eq('id', user.id).maybeSingle();
+        const approvato = (profilo as { is_approved?: boolean } | null)?.is_approved === true;
+        if (!approvato) return false;
+        const { data, error } = await supabase.rpc('negozio_in_vetrina', { p_id: user.id });
+        return inModalitaDemo({ approvato, inVetrina: error ? null : data === true });
+      } catch {
+        return false;
+      }
+    },
+  });
+
   const { data: recessoSegnabile = false } = useQuery({
     queryKey: ['products', 'colonna-del-recesso'],
     queryFn: async (): Promise<boolean> => {
@@ -336,7 +362,13 @@ function NewProductInner() {
       setCreato(true);
       clearAutosave(AUTOSAVE_KEY);
       if (status === 'available') trackProductPublished(id, sellerId);
-      toast.success(status === 'draft' ? 'Bozza salvata' : 'Prodotto pubblicato!');
+      toast.success(
+        status === 'draft'
+          ? 'Bozza salvata'
+          : vetrinaNonVisibile
+            ? 'Prodotto salvato: i clienti lo vedranno quando la tua vetrina sarà visibile'
+            : 'Prodotto pubblicato!',
+      );
       router.push('/seller/products');
     },
     onError: (err: unknown) => {
@@ -449,6 +481,7 @@ function NewProductInner() {
           sellerOffersExpress={consegnaDelModulo.offre}
           consegnaDelNegozioNonLetta={consegnaDelModulo.consegnaNonLetta}
           recessoSegnabile={recessoSegnabileQui}
+          vetrinaNonVisibile={vetrinaNonVisibile}
           autosaveKey={fromId ? undefined : AUTOSAVE_KEY}
           // R01-012 — l'invio finisce quando finisce l'inserimento: fino ad allora il modulo
           // non ne fa partire un altro (l'errore lo dice già `onError` della mutazione).

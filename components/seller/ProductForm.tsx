@@ -289,6 +289,11 @@ interface ProductFormProps {
    * salvate». Una spunta che non si salva e' una promessa falsa, sul recesso.
    */
   recessoSegnabile?: boolean;
+  /**
+   * 11/12/2026 — Il negozio è in modalità demo: approvato, ma la sua vetrina non è sul marketplace (lib/modalita-demo.ts).
+   * I clienti non vedono niente, quindi il modulo non dice «Pubblica» né «come la vede il cliente». Spenta, tutto com'è.
+   */
+  vetrinaNonVisibile?: boolean;
 }
 
 export default function ProductForm({
@@ -302,6 +307,7 @@ export default function ProductForm({
   deleting = false,
   onDiscard,
   recessoSegnabile = false,
+  vetrinaNonVisibile = false,
   productId,
   sellerOffersExpress = false,
   consegnaDelNegozioNonLetta = false,
@@ -1642,9 +1648,10 @@ export default function ProductForm({
         )}
 
         {/* ANTEPRIMA */}
-        <div className="border-t pt-4 space-y-2">
+        <div className="border-t pt-4 space-y-f1">
           <h2 className="text-sm font-semibold text-ink-500 flex items-center gap-1.5">
-            <Eye size={15} strokeWidth={2.2} aria-hidden /> Anteprima — come la vede il cliente
+            <Eye size={15} strokeWidth={2.2} aria-hidden />{' '}
+            {vetrinaNonVisibile ? 'Anteprima — come lo vedranno i clienti quando la vetrina sarà visibile' : 'Anteprima — come la vede il cliente'}
           </h2>
           <div className="bg-white border border-cream-300 rounded-xl overflow-hidden shadow-warm max-w-[16rem]">
             <div className="aspect-square bg-cream-100">
@@ -1678,7 +1685,7 @@ export default function ProductForm({
         {mode === 'create' ? (
           <div className="flex flex-col sm:flex-row gap-2">
             <Button type="submit" loading={submitting} disabled={busy} fullWidth size="lg">
-              Pubblica prodotto
+              {vetrinaNonVisibile ? 'Salva il prodotto' : 'Pubblica prodotto'}
             </Button>
             <button
               type="button"
@@ -1736,7 +1743,7 @@ export default function ProductForm({
           rel="noopener noreferrer"
           className="text-sm inline-flex items-center gap-1.5 text-primary-700 hover:underline"
         >
-          <Eye size={15} strokeWidth={2.2} aria-hidden /> Apri l&apos;anteprima cliente
+          <Eye size={15} strokeWidth={2.2} aria-hidden /> {vetrinaNonVisibile ? 'Apri la pagina del prodotto (i clienti non la vedono ancora)' : "Apri l'anteprima cliente"}
         </Link>
       )}
 
