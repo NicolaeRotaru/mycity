@@ -159,3 +159,16 @@ describe('e2e-tests con i segreti di prova: le prove girate si contano', () => {
     expect(prove?.run).toMatch(/--reporter=[\w,]*\bjson\b/);
   });
 });
+
+describe('il cancello è prudente: «viste» di e2e-tests che manca, vuota o non numerica vale zero', () => {
+  for (const outputs of [{}, { viste: '' }, { viste: 'tante' }, { viste: '-' }] as Record<string, string>[]) {
+    it(`con outputs ${JSON.stringify(outputs)} il lavoro verde non conta fra i passati`, () => {
+      const r = cancello(tuttiVerdiCon({ result: 'success', outputs }));
+      expect(r.uscita, r.log).toBe(0);
+      expect(r.log).toMatch(/⏭️ {2}e2e-tests: verde ma nessuna prova girata, non conta/);
+      expect(r.log).not.toMatch(/✅ e2e-tests/);
+      const totale = Object.keys(tuttiVerdiCon({ result: 'success' })).length;
+      expect(r.log).toContain(`Via libera: ${totale - 1} controlli passati.`);
+    });
+  }
+});

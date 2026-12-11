@@ -1308,7 +1308,9 @@ jobs:
           # libera dato senza aver guardato e' la spunta bugiarda di sempre.
           # 28/11/2026 (R01-004, onda 3) — Il terzo campo e' `viste`, per i lavori che lo
           # dichiarano (la cassa vera): «-» se il lavoro non lo dichiara, «nessuna» se e' vuoto.
-          if ! RIGHE="$(printf '%s' "${ESITI:-}" | jq -er 'to_entries[] | "\(.key) \(.value.result // "sconosciuto") \((.value.outputs // {}) | if has("viste") then ((.viste // "") | if . == "" then "nessuna" else . end) else "-" end)"' 2>/dev/null)"; then
+          # 11/12/2026 — «viste» non numerica vale «nessuna», come lo zero; e per e2e-tests, che lo
+          # dichiara sempre, anche se manca: mai «-», che conterebbe il lavoro fra i passati.
+          if ! RIGHE="$(printf '%s' "${ESITI:-}" | jq -er 'to_entries[] | "\(.key) \(.value.result // "sconosciuto") \(.key as $k | (.value.outputs // {}) | if has("viste") or $k == "e2e-tests" then ((.viste // "") | tostring | if test("^[0-9]+$") then . else "nessuna" end) else "-" end)"' 2>/dev/null)"; then
             echo "::error::Non riesco a leggere l'esito dei controlli: niente via libera per main."
             exit 1
           fi
