@@ -57,3 +57,43 @@ describe('le frasi vicine che passano oggi passano ancora', () => {
     expect(passa(t)).toBe(true);
   });
 });
+
+/*
+ * Il giro di correzione (revisore di oggi): obiettivi leciti ancora scartati, e conteggi di Google accanto a un
+ * obiettivo che sulla base cadevano e il primo tentativo lasciava passare.
+ */
+describe('giro di correzione: gli obiettivi di recensioni passano', () => {
+  it.each([
+    'Obiettivo del primo mese: 30 recensioni nuove.',
+    'Obiettivo del prossimo mese: 20 recensioni nuove.',
+    'Obiettivo del primo trimestre: 40 recensioni nuove.',
+    'Obiettivo dei prossimi tre mesi: 30 recensioni.',
+    'Obiettivo per il 2027: 100 recensioni.',
+    'Obiettivo a fine anno: 100 recensioni.',
+    'Obiettivo entro marzo: 30 recensioni.',
+    'Obiettivo realistico: 30 recensioni nuove entro marzo.',
+    'Raccogliere ogni mese 10 recensioni nuove.',
+    'Raccogliere, entro marzo, 30 recensioni nuove.',
+    'Raccogliere in tre mesi 30 recensioni.',
+    'Raccogliere 30-40 recensioni entro marzo.',
+    'Puntiamo a 30 recensioni entro marzo.',
+  ])('«%s»', (t) => {
+    expect(passa(t)).toBe(true);
+  });
+});
+
+describe('giro di correzione: il conteggio di Google accanto a un obiettivo resta scartato', () => {
+  it.each([
+    'Raccogliere 30 recensioni su Google, dopo le 120 già presenti.',
+    'Raccogliere 30 recensioni nuove dopo le 87 già raccolte.',
+    'Obiettivo 30 recensioni; oggi sono 87.',
+    'Raccogliere 30 recensioni: Google ne mostra 87.',
+    'Raccogliere 30 recensioni; su Tripadvisor 87.',
+    'Raccogliere 30 recensioni nuove, su Google ora 87.',
+    'Raccogliere 30 recensioni nuove sulle 87 che abbiamo su Google.',
+    'Obiettivo 30 recensioni; sulla scheda Google ce ne sono 87.',
+    'Arrivare a 120 recensioni partendo da 87.',
+  ])('«%s»', (t) => {
+    expect(passa(t)).toBe(false);
+  });
+});
