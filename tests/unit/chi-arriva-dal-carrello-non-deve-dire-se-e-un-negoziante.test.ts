@@ -1,4 +1,9 @@
-import { describe, it, expect } from 'vitest';
+/**
+ * @vitest-environment jsdom
+ */
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -13,12 +18,52 @@ import { join } from 'node:path';
  * carrelli lasciati a metà. L'informazione per toglierlo c'era già: il link
  * porta con sé `returnTo`.
  *
- * ⚪ COSA QUESTA PROVA NON FA. In questa repo un .tsx non si può importare in
- * una prova (`jsx: preserve` in tsconfig, che è di tutti e non si tocca):
- * quindi la pagina non viene montata e nessuno qui vede i pixel. Quello che
- * facciamo è rileggere la riga vera dal sorgente e farci passare dentro gli
- * indirizzi veri — la regola che decide viene provata, il disegno no.
+ * R10-006 — Prima la prova solo rileggeva il sorgente: con la riga della pagina
+ * rotta («const dalCarrello = false && …») restava verde. Adesso, oltre alle
+ * frasi, la pagina vera di registrazione viene MONTATA con i moduli esterni
+ * finti, e si guarda cosa compare a video con `returnTo=/checkout`.
  */
+
+const parametri = vi.hoisted(() => ({ cerca: '' }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
+  useSearchParams: () => new URLSearchParams(parametri.cerca),
+}));
+vi.mock('next/link', async () => {
+  const { createElement: ce } = await import('react');
+  return { default: ({ href, children, ...r }: Record<string, unknown>) => ce('a', { href: String(href), ...r }, children as never) };
+});
+vi.mock('next-intl', () => ({ useTranslations: () => (k: string) => k }));
+vi.mock('sonner', () => ({ toast: { error: () => undefined, success: () => undefined } }));
+vi.mock('@/lib/supabase/client', () => ({
+  supabase: { auth: { signUp: async () => ({ data: null, error: null }), signInWithOAuth: async () => ({ error: null }), getUser: async () => ({ data: { user: null } }) }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) },
+}));
+vi.mock('@/components/Turnstile', () => ({ default: () => null }));
+vi.mock('@/components/hooks/useGettoneInArrivo', () => ({ useGettoneInArrivo: () => ({ inArrivo: false }) }));
+vi.mock('@/app/sign-up/azioni', () => ({ chiediPermessoDiIscrizione: async () => ({ ok: true }) }));
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+let div: HTMLDivElement | null = null;
+let root: Root | null = null;
+afterEach(() => {
+  if (root) act(() => root!.unmount());
+  div?.remove();
+  div = null;
+  root = null;
+});
+
+/** La pagina vera, montata con `?returnTo=…` (e il resto della query); torna il testo e i pulsanti a video. */
+async function montaLaPagina(cerca: string) {
+  parametri.cerca = cerca;
+  const { default: Pagina } = await import('@/app/sign-up/page');
+  div = document.createElement('div');
+  document.body.appendChild(div);
+  root = createRoot(div);
+  await act(async () => { root!.render(createElement(Pagina)); });
+  for (let i = 0; i < 4; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  const testo = (div.textContent ?? '').replace(/\s+/g, ' ');
+  return { testo, radio: div.querySelectorAll('input[type="radio"]').length, div };
+}
 
 const PAGINA = readFileSync(join(process.cwd(), 'app/sign-up/page.tsx'), 'utf8');
 
@@ -80,5 +125,34 @@ describe('cosa cambia a video per chi arriva dalla cassa', () => {
     // lettera: la regola se ne andava proprio quando serviva.
     expect(PAGINA).toContain('hint="Almeno 8 caratteri"');
     expect(PAGINA).not.toContain('placeholder="Almeno 8 caratteri"');
+  });
+});
+
+describe('R10-006 — la pagina montata: cosa vede davvero chi arriva dal carrello', () => {
+  it('con returnTo=/checkout non c\'è la scelta Acquirente/Venditore e il pulsante parla dell\'ordine', async () => {
+    const { testo } = await montaLaPagina('returnTo=%2Fcheckout');
+    expect(testo, 'la pagina non si è disegnata').toContain("Crea l'account e continua l'ordine");
+    expect(testo).not.toContain('Come vuoi usare MyCity?');
+    expect(testo).not.toMatch(/Venditore/);
+    expect(testo).not.toMatch(/Rider/);
+  });
+
+  it('anche da /cart?coupon=PANE la scelta del ruolo non compare', async () => {
+    const { testo } = await montaLaPagina('returnTo=' + encodeURIComponent('/cart?coupon=PANE'));
+    expect(testo).not.toContain('Come vuoi usare MyCity?');
+    expect(testo).not.toMatch(/Venditore/);
+  });
+
+  it('chi arriva dal carrello resta acquirente anche se il link chiede role=seller', async () => {
+    const { testo } = await montaLaPagina('returnTo=%2Fcheckout&role=seller');
+    expect(testo).not.toContain('Come vuoi usare MyCity?');
+    expect(testo).not.toMatch(/Registrati come venditore/i);
+  });
+
+  it('senza carrello il modulo resta quello di sempre: la scelta del ruolo c\'è', async () => {
+    const { testo } = await montaLaPagina('');
+    expect(testo).toContain('Come vuoi usare MyCity?');
+    expect(testo).toContain('Acquirente');
+    expect(testo).toContain('Venditore');
   });
 });
