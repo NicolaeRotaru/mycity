@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import AbbonamentiInBreve from '@/components/seller/AbbonamentiInBreve';
-import { ABBONAMENTI, FASCE, FRASE_CONDIZIONI, type Abbonamento } from '@/lib/agenzia/preventivo';
+import { ABBONAMENTI, FASCE, condizioniAbbonamento, type Abbonamento } from '@/lib/agenzia/preventivo';
 import { COMMISSIONE_PERCENTO } from '@/app/seller/earnings/commissione';
 
 const testo = (html: string) =>
@@ -25,7 +25,7 @@ describe('i tre abbonamenti del preventivo', () => {
   it('dicono la disdetta e che sul venduto tramite MyCity resta la commissione della costante', () => {
     for (const primoMeseScontato of [true, false]) {
       const t = testo(renderToStaticMarkup(createElement(AbbonamentiInBreve, { consigliato: 'business', prezzi, primoMeseScontato })));
-      expect(t, `primo mese scontato: ${primoMeseScontato}`).toContain(FRASE_CONDIZIONI);
+      expect(t, `primo mese scontato: ${primoMeseScontato}`).toContain(condizioniAbbonamento(primoMeseScontato)[0]);
       expect(t, `primo mese scontato: ${primoMeseScontato}`).toMatch(COMMISSIONE);
     }
   });
