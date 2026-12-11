@@ -114,7 +114,8 @@ export function OrderSummary({
             scriveva «Gratis» sopra «Consegna MyCity 3,00 €». Ora è una riga sola, col nome del carrello
             e dell'ordine, e «Gratis» solo se le due cifre insieme fanno zero. */}
         <div className="flex justify-between">
-          <span className="text-ink-600">{VOCE_CONSEGNA}</span>
+          {/* Col ritiro in negozio la consegna non c'è: la riga ha lo stesso nome che ha sulla pagina dell'ordine. */}
+          <span className="text-ink-600">{pickupInStore ? 'Ritiro in negozio' : VOCE_CONSEGNA}</span>
           <span className={`font-semibold ${consegna === 0 ? 'text-olive-600' : ''}`}>
             {consegna === 0 ? 'Gratis' : formatPrice(consegna)}
           </span>
