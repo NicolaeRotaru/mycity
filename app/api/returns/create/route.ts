@@ -247,13 +247,15 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
     if ('errore' in esito) return esito.errore;
     if (esito.rifiuto) return ApiErrors.invalidRequest(esito.rifiuto);
     notaRecesso = esito.nota;
-  } else if (body.reason === 'OTHER') {
+  } else if (body.reason === 'OTHER' || body.reason === 'LATE') {
     /**
      * 28/11/2026 (R04-001, onda 2) — «ALTRO» SUL PANE ARRIVA AL NEGOZIO CON L'AVVISO.
      * «Altro» con la nota «ho cambiato idea» su un pane passava come un reso qualsiasi, e il
      * forno non aveva niente che gli dicesse che quel prodotto il recesso non ce l'ha. «Altro»
      * non si rifiuta (può essere un pezzo mancante, e la garanzia vale sempre): decide il negozio,
      * ma con la nota dei prodotti esclusi. Se la lettura cade, il reso nasce lo stesso, senza nota.
+     * R04 — Lo stesso per «Consegna troppo in ritardo»: un ripensamento travestito da ritardo
+     * arrivava al forno senza avviso. Non si rifiuta: decide il negozio, con la stessa nota.
      */
     const esito = await esitoDelRipensamento(supa, body.orderId, body.orderItemId);
     if (!('errore' in esito)) {
