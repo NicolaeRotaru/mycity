@@ -130,7 +130,7 @@ describe('POST /api/cron/expire-stale-orders', () => {
     refundOrderMock.mockRejectedValueOnce(new Error('Stripe non risponde'));
 
     const res = await run();
-    expect(await res.json()).toMatchObject({ ok: true, refunded: 0, failed: 1 });
+    expect(await res.json()).toMatchObject({ ok: false, refunded: 0, failed: 1 });
 
     // Rimesso in NEW: il prossimo giro lo ripesca.
     const rimesso = state.updates.find(

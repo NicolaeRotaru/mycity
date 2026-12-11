@@ -24,7 +24,19 @@ const refundOrderMock = vi.fn(async (_opts: unknown) => ({ refundId: 're_finto',
 vi.mock('@/lib/api/middleware', () => ({ withCronAuth: (g: (r: unknown) => unknown) => (r: unknown) => g(r) }));
 vi.mock('@/lib/supabase/server', async () => {
   const { fintoSupabase } = await import('./_onda3-r16-finto-sorvegliante');
-  return { getAdminSupabase: () => fintoSupabase() };
+  // R03-011 — Il finto risponde errore a ogni rpc sconosciuta: qui la liberazione delle riserve della cassa
+  // riesce (niente da liberare), così il giro dei lavori non risulta in errore per un guasto che non c'è.
+  return {
+    getAdminSupabase: () => {
+      const finto = fintoSupabase();
+      const rpc = finto.rpc;
+      return {
+        ...finto,
+        rpc: async (nome: string, ...resto: unknown[]) =>
+          nome === 'libera_riserve_orfane' ? { data: 0, error: null } : (rpc as (...a: unknown[]) => unknown)(nome, ...resto),
+      };
+    },
+  };
 });
 vi.mock('@/lib/email/client', () => ({ sendEmail: vi.fn(async () => ({ ok: true, id: 'finta' })) }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), spesa: vi.fn() } }));
