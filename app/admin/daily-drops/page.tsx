@@ -153,7 +153,7 @@ export default function AdminDailyDropsPage() {
           />
         )}
         <fieldset disabled={!DROP_DEL_GIORNO_ACCESO} aria-describedby={DROP_DEL_GIORNO_ACCESO ? undefined : 'drop-spento'} className="space-y-4 disabled:opacity-70">
-        <Select label="Prodotto" value={productId} onChange={(e) => setProductId(e.target.value)}>
+        <Select label="Prodotto" value={productId} aria-describedby={prodottiNascosti ? 'drop-prodotti-tagliati' : undefined} onChange={(e) => setProductId(e.target.value)}>
           <option value="">— Seleziona —</option>
           {products.map((p) => (
             <option key={p.id} value={p.id}>{p.name} · {formatPrice(Number(p.price))}</option>

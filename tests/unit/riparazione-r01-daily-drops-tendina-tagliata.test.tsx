@@ -18,12 +18,19 @@ vi.mock('@/lib/supabase/client', () => ({
     from: (t: string) => {
       const b: Record<string, unknown> = {};
       const passa = () => b;
+      // Come PostgREST: il conteggio esce solo se la select lo chiede ({ count: 'exact' }).
+      let chiedeConteggio = false;
       Object.assign(b, {
-        select: passa, eq: passa, order: passa, limit: passa, gte: passa,
+        select: (_colonne?: string, opzioni?: { count?: string }) => { chiedeConteggio = opzioni?.count === 'exact'; return b; },
+        eq: passa, order: passa, limit: passa, gte: passa,
         then: (ok: (r: unknown) => unknown) =>
           Promise.resolve(
             t === 'products'
-              ? { data: Array.from({ length: stato.righe }, (_, i) => ({ id: `p${i}`, name: `Prodotto ${i}`, price: 1 })), error: null, count: stato.totale }
+              ? {
+                  data: Array.from({ length: stato.righe }, (_, i) => ({ id: `p${i}`, name: `Prodotto ${i}`, price: 1 })),
+                  error: null,
+                  count: chiedeConteggio ? stato.totale : null,
+                }
               : { data: [], error: null },
           ).then(ok),
       });
@@ -57,6 +64,8 @@ describe('R01-009 — la tendina dei daily drops dice quando taglia', () => {
     expect(avviso!.textContent).toContain('500');
     expect(avviso!.textContent).toContain('732');
     expect(avviso!.textContent).toMatch(/altri/);
+    // l'avviso è legato alla tendina: il lettore di schermo lo legge insieme al campo
+    expect(c.querySelector('select')!.getAttribute('aria-describedby')).toBe('drop-prodotti-tagliati');
   });
 
   it('meno di 500 prodotti: nessun avviso', async () => {
@@ -64,5 +73,6 @@ describe('R01-009 — la tendina dei daily drops dice quando taglia', () => {
     await monta();
     expect(c.querySelector('#drop-prodotti-tagliati')).toBeNull();
     expect(c.querySelectorAll('select option')).toHaveLength(43);
+    expect(c.querySelector('select')!.getAttribute('aria-describedby')).toBeNull();
   });
 });
