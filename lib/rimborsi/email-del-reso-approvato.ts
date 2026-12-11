@@ -1,5 +1,6 @@
 import { escapeHtml } from '@/lib/html-escape';
 import { env } from '@/lib/env';
+import { vestiEmail } from '@/lib/email/templates';
 
 /**
  * 28/11/2026 (onda 3, R14-016) — IL RESO APPROVATO SI DICE AL CLIENTE ANCHE PER EMAIL.
@@ -50,7 +51,7 @@ export function resoApprovatoAlClienteTemplate(a: {
   ];
   return {
     subject: `Reso approvato per l'ordine ${numero(a.orderId)}: cosa fare adesso`,
-    html: `${righe.map(p).join('')}<p style="margin:24px 0"><a href="${escapeHtml(link)}">Apri l'ordine</a></p>`,
+    html: vestiEmail(`Reso approvato per l'ordine ${numero(a.orderId)}: cosa fare adesso`, `${righe.map(p).join('')}<p style="margin:24px 0"><a href="${escapeHtml(link)}">Apri l'ordine</a></p>`),
     text: `${righe.join(' ')} ${link}`,
   };
 }

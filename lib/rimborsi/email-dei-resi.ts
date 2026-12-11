@@ -1,5 +1,6 @@
 import { escapeHtml } from '@/lib/html-escape';
 import { env } from '@/lib/env';
+import { vestiEmail } from '@/lib/email/templates';
 
 /**
  * 5/11/2026 — LE EMAIL DEI RESI.
@@ -30,7 +31,7 @@ export function resoRichiestoAlNegozioTemplate(a: { orderId: string; motivo: str
   ];
   return {
     subject: `Nuova richiesta di reso per l'ordine ${numero(a.orderId)}`,
-    html: `${righe.map(p).join('')}<p style="margin:24px 0"><a href="${escapeHtml(link)}">Apri l'ordine</a></p>`,
+    html: vestiEmail(`Nuova richiesta di reso per l'ordine ${numero(a.orderId)}`, `${righe.map(p).join('')}<p style="margin:24px 0"><a href="${escapeHtml(link)}">Apri l'ordine</a></p>`),
     text: `${righe.join(' ')} ${link}`,
   };
 }
@@ -46,7 +47,7 @@ export function resoRifiutatoAlClienteTemplate(a: { orderId: string; nota?: stri
   ];
   return {
     subject: `Reso rifiutato per l'ordine ${numero(a.orderId)}`,
-    html: `${righe.map(p).join('')}<p style="margin:24px 0"><a href="${escapeHtml(link)}">Apri l'ordine</a></p>`,
+    html: vestiEmail(`Reso rifiutato per l'ordine ${numero(a.orderId)}`, `${righe.map(p).join('')}<p style="margin:24px 0"><a href="${escapeHtml(link)}">Apri l'ordine</a></p>`),
     text: `${righe.join(' ')} ${link}`,
   };
 }

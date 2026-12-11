@@ -1,5 +1,6 @@
 import { escapeHtml } from '@/lib/html-escape';
 import { env } from '@/lib/env';
+import { vestiEmail } from '@/lib/email/templates';
 
 /**
  * 28/11/2026 (onda 3, R14-015) — IL RESO CHIUSO SENZA RIMBORSO SI DICE AL CLIENTE ANCHE PER EMAIL.
@@ -32,7 +33,7 @@ export function resoChiusoSenzaRimborsoAlClienteTemplate(a: {
   ];
   return {
     subject: `Reso chiuso senza rimborso per l'ordine ${numero(a.orderId)}`,
-    html: `${righe.map(p).join('')}<p style="margin:24px 0"><a href="${escapeHtml(link)}">Apri l'ordine</a></p>`,
+    html: vestiEmail(`Reso chiuso senza rimborso per l'ordine ${numero(a.orderId)}`, `${righe.map(p).join('')}<p style="margin:24px 0"><a href="${escapeHtml(link)}">Apri l'ordine</a></p>`),
     text: `${righe.join(' ')} ${link}`,
   };
 }
