@@ -1,0 +1,324 @@
+{
+  "sessione": "R10",
+  "aggiornato": "2026-12-11 11:16",
+  "finita": true,
+  "testa": "665cd4bcf57ca2bbf0f751e191d052284b11d004",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "665cd4bcf57ca2bbf0f751e191d052284b11d004",
+    "nota": "typecheck, lint e 2933 file di prove (18703 casi) verdi in 760 s. Il primo giro su 8346e24 era rosso su 2 prove (lookbehind vietato in indirizzo-certo.ts, caduta a meta' file nella prova r04): chiuse con 7c17498 e 665cd4b."
+  },
+  "voci": [
+    {
+      "id": "R10-001",
+      "chiave": "deploy-sre|il freno che limita gli aiutanti delle sessioni di riparazione si spegne in silenzio se la sessione non sta proprio accanto alla cartella dell'ad",
+      "esito": "riparato",
+      "commit": "e1cd84e7c74b2eab908ba55980d226b6b7756937",
+      "file_toccati": [
+        ".claude/settings.json"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r10-freno-dalla-cartella-giusta.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r10-freno-dalla-cartella-giusta.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e1cd84e^ --file .claude/settings.json --prove tests/unit/riparazione-r10-freno-dalla-cartella-giusta.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Cambiata solo la riga del comando del freno: lo cerca in ${AD_MYCITY_DIR:-$CLAUDE_PROJECT_DIR/../ad-mycity} e, se manca, lo dice ed esce 2 (blocca) invece di 1. Blocco permissions identico byte per byte. Rilanciato a mano da /tmp: il settimo lancio di un riparatore-minori esce 2, Workflow esce 2.",
+      "nota": "Comportamento nuovo da vedere all'unione: una sessione del sito senza ad-mycity accanto ha Agent, Task e Workflow bloccati (il freno esce 2 e lo dice), a meno che AD_MYCITY_DIR indichi la cartella.",
+      "verificato_da": "revisore (modello grande, subagente diverso): regge — permissions identico alla base; freno vero da / e /tmp con sh e bash: lanci 1-6 escono 0, 7 e 8 escono 2, Workflow 2; percorso con spazi e accenti ok; senza ad-mycity esce 2 con messaggio. Nota: se node manca (127) o il freno si rompe in caricamento (1) Claude Code non blocca: fuori dalla voce"
+    },
+    {
+      "id": "R10-002",
+      "chiave": "deploy-sre|il lavoro del rilascio finisce rosso a ogni unione su main anche quando è spento apposta: un rosso fisso insegna a non guardarlo",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": ".github/workflows/deploy-dopo-ci.yml",
+          "modifica": "diff pronta: con l'interruttore spento apposta e vercel.json main:true il passo esce 0 con ::warning:: SPENTO APPOSTA; il rosso resta con main:false, vercel.json illeggibile, chiavi mancanti"
+        },
+        {
+          "file": "tests/unit/onda3-r01-002-rilascio-dietro-interruttore.test.ts",
+          "modifica": "righe 179-181: titolo '...e resta rosso' -> '...e non finisce rosso ma avvisa'; expect(r.uscita).not.toBe(0) -> toBe(0) + expect(r.log).toMatch(/::warning::Rilascio dopo la CI SPENTO APPOSTA/)"
+        },
+        {
+          "file": "tests/unit/il-rilascio-pubblica-solo-l-ultimo-commit-di-main.test.ts",
+          "modifica": "riga 486: not.toBe(0) -> toBe(0); riga 492: toBe(1) -> toBe(0) + expect(verdetto.log).toContain('SPENTO APPOSTA')"
+        },
+        {
+          "file": "tests/unit/riparazione-r10-rilascio-spento-apposta.test.ts",
+          "modifica": "prova nuova (6 casi, 3 rossi senza la correzione) da unire con la diff del yml"
+        }
+      ],
+      "nota": "Decisione della regista (11/12 10:08): niente commit, la diff resta tutta insieme per il giro dopo (yml + due prove esistenti + prova nuova tests/unit/riparazione-r10-rilascio-spento-apposta.test.ts). Diff completa provata in copia: 35 file e 334 prove verdi, tipi ok."
+    },
+    {
+      "id": "R10-003",
+      "chiave": "deploy-sre|lo script del rilascio registra la migrazione per ultima: un intoppo la lascia fatta ma non segnata, e due lanci insieme la applicano due volte",
+      "esito": "riparato",
+      "commit": "665cd4bcf57ca2bbf0f751e191d052284b11d004",
+      "file_toccati": [
+        "scripts/applica-migrazioni-mancanti.sh"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r10-migrazioni-insieme.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r10-migrazioni-insieme.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 723633d^ --file scripts/applica-migrazioni-mancanti.sh --prove tests/unit/riparazione-r10-migrazioni-insieme.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Tre commit (723633d, 103814e, 665cd4b). I file normali: lucchetto pg_advisory_xact_lock e registrazione in testa alla stessa transazione del file, senza ON CONFLICT DO NOTHING: un intoppo non lascia la migrazione fatta ma non segnata, e un secondo lancio insieme cade su duplicate key invece di riapplicare. I file con lavoro dopo il proprio COMMIT (avviso ⚠⚠, oggi solo 115 e 117, già in produzione): l'INSERT entra nell'ultima transazione del file, prima del suo ultimo COMMIT, così si registrano solo se arrivano in fondo; psql legge una copia con lo stesso nome, così gli errori nominano la migrazione. Le 302 migrazioni vere su un database locale nuovo: 302 applicate, secondo giro 0.",
+      "verificato_da": "revisore (modello grande, subagente diverso): parziale al primo giro — un file con lavoro dopo il COMMIT che si rompeva lì restava registrato a metà e il rilascio dopo andava verde su «applicate 0». Giro di correzione (subagente nuovo): INSERT nell'ultima transazione per quei file, con il caso del revisore aggiunto alla prova (rosso anche al secondo lancio, nessuna riga nel registro). Poi npm run verify ha trovato rossa riparazione-r04-migrazioni-cadute-incertezza (b): il psql finto riconosce il file per nome e la copia passava da stdin; corretto dal capo squadra (tetto di 6 subagenti raggiunto) con una copia che porta lo stesso nome. r04, r10 e le 9 prove che nominano lo script verdi, prova rimessa regge."
+    },
+    {
+      "id": "R10-004",
+      "chiave": "deploy-sre|il controllo della deriva (e la sentinella notturna deriva-migrazioni-produzione.yml:122) dice di applicare le migrazioni mancanti dal sql editor, dalla cli o con…",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "scripts/check-migration-drift.mjs",
+          "modifica": "riga 336: 'Applicale (Supabase SQL editor / CLI / MCP apply_migration) e rilancia.' diventa: si applicano col lavoro «Migrazioni a mano (produzione)» su GitHub, che usa scripts/applica-migrazioni-mancanti.sh (conta, tetto, conferma, registro con l'impronta), poi si rilancia; non dal SQL editor, dalla CLI o con apply_migration"
+        },
+        {
+          "file": ".github/workflows/deriva-migrazioni-produzione.yml",
+          "modifica": "riga 126 (la voce dice 122): in coda al messaggio ::error:: 'Mancano migrazioni...' aggiungere ' Si applicano col lavoro «Migrazioni a mano (produzione)» (scripts/applica-migrazioni-mancanti.sh), non dal SQL editor, dalla CLI o con apply_migration.'"
+        }
+      ],
+      "nota": "decisione della regista: niente commit. Diff provata, 12 prove che leggono i due file verdi (114 casi)."
+    },
+    {
+      "id": "R10-005",
+      "chiave": "layout-responsive|il cerchio «tu» del venditore tiene il posto per la cuffietta dell assistenza, che non c è più",
+      "esito": "riparato",
+      "commit": "f88d4e8aa70fa2be74c8205882d7e8cd85ab68ee",
+      "file_toccati": [
+        "components/MobileTabBar.tsx",
+        "tests/unit/riparazione-r09-pulsante-tu-sopra-la-cassa.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r09-pulsante-tu-sopra-la-cassa.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r09-pulsante-tu-sopra-la-cassa.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f88d4e8^ --file components/MobileTabBar.tsx --prove tests/unit/riparazione-r09-pulsante-tu-sopra-la-cassa.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Tolta la costante POSTO_DELL_ASSISTENZA: il Tu del venditore usa tutteLeCorsie() come l'amministratore (da 176 a 96 px senza barre). Prova comune r09 adattata col permesso della regista (11/12 10:17): i due casi che fissavano il posto della cuffietta ora chiedono il comportamento della voce (venditore sopra la barra e allo stesso fondo dell'amministratore; 96 px anche per il venditore). expect( prima 8, dopo 8; tolti solo import e costante rimasti inutilizzati.",
+      "verificato_da": "revisore (modello piccolo, subagente diverso): regge — asserzioni della r09 invariate per numero, quella sulla cuffietta trasformata in uguale all'amministratore; SupportChatButton non è montato da nessuno; 12 prove che nominano MobileTabBar verdi"
+    },
+    {
+      "id": "R10-006",
+      "chiave": "microcopy|col ritiro in negozio il riepilogo mostra ancora «consegna mycity",
+      "esito": "riparato",
+      "commit": "95a200b70a68500e234d59b252e6f71fefc36763",
+      "file_toccati": [
+        "components/checkout/OrderSummary.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r10-riepilogo-ritiro.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r10-riepilogo-ritiro.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 95a200b^ --file components/checkout/OrderSummary.tsx --prove tests/unit/riparazione-r10-riepilogo-ritiro.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Con pickupInStore la riga dice «Ritiro in negozio · Gratis» (lo stesso nome della pagina dell'ordine); senza ritiro resta «Consegna MyCity». Prova con render statico.",
+      "verificato_da": "revisore (modello piccolo, subagente diverso): regge — OrderSummary non ha altri testi di consegna col ritiro, checkout/page.tsx col ritiro non mostra VOCE_CONSEGNA; prova r10 e r09-un-nome-per-la-consegna-regalata verdi"
+    },
+    {
+      "id": "R10-007",
+      "chiave": "microcopy|il modulo «diventa venditore» invita anche i negozi di abbigliamento, che al lancio non sono previsti",
+      "esito": "riparato",
+      "commit": "c98103dd702c38d5c8a969fbf53622902953473d",
+      "file_toccati": [
+        "lib/agenzia/tipi-attivita.ts",
+        "components/SellerApplicationForm.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r10-modulo-venditore-senza-abbigliamento.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r10-modulo-venditore-senza-abbigliamento.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c98103d^ --file lib/agenzia/tipi-attivita.ts,components/SellerApplicationForm.tsx --prove tests/unit/riparazione-r10-modulo-venditore-senza-abbigliamento.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Gli esempi di «negozio» diventano «Alimentari, fiori, casa, regali…» e il riquadro in testa dice «…che vende qualcosa, tranne l'abbigliamento, per ora.». Gli altri usi di tipi-attivita.ts non leggono il campo esempi.",
+      "verificato_da": "revisore (modello piccolo, subagente diverso): regge — grep abbigliament|vestit|scarpe|moda|boutique|capi su modulo, app/sell e api/seller/apply: resta solo «tranne l'abbigliamento, per ora»; gli usi di tipi-attivita.ts non leggono esempi; prova r10 e 7 prove del modulo verdi"
+    },
+    {
+      "id": "R10-008",
+      "chiave": "qa-flussi|lo stesso negozio scritto con «interno 3» o «1° piano» dopo il civico viene rifiutato come se fosse un altro negozio con lo stesso nome",
+      "esito": "riparato",
+      "commit": "7c174987317fc4a0158e1fc3327a16407302b6c2",
+      "file_toccati": [
+        "lib/agenzia/indirizzo-certo.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r10-indirizzo-aggiunte.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r10-indirizzo-aggiunte.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 163db0e^ --file lib/agenzia/indirizzo-certo.ts --prove tests/unit/riparazione-r10-indirizzo-aggiunte.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Tre commit (163db0e, e7ff21c, 7c17498). In viaECivico si tolgono le aggiunte interno/int/scala/sc/piano e «N° piano» solo se un civico le precede, anche con la sua lettera (10/A, 10 A), coi separatori «/», «-» e «(» e con l'interno con lettera (interno 3/B). Il «km» non si toglie: su una strada numerata è il civico. Niente lookbehind (vietati dalla prova s02-controllo-07): il civico si cattura e si rimette. nuova-attivita.ts usa già stessoIndirizzo.",
+      "verificato_da": "revisore (modello grande, subagente diverso): parziale al primo giro — «SS 16 km 5» e «km 120» risultavano uguali e «10/A interno 3», «10 - int. 3», «10 (interno 3)» sfuggivano. Giro di correzione (subagente nuovo) con tutti i casi del revisore nella prova. Poi npm run verify ha trovato un lookbehind vietato dalla prova s02-controllo-07; tolto dal capo squadra (tetto raggiunto) catturando il civico. Prova r10, s02-controllo-07, mappa-clienti-minori-del-collaudo e aggiungi-attivita verdi; prova rimessa regge."
+    },
+    {
+      "id": "R10-009",
+      "chiave": "qa-flussi|tre file di prove passano solo se i casi girano nell'ordine in cui sono scritti",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/i-documenti-dell-iscrizione-a-meta-scadono.test.ts",
+          "modifica": "schema e migrazione 171 restano in beforeAll; gli INSERT dei dati in un beforeEach; un afterEach fa TRUNCATE di profiles e storage.objects e svuota kyc_file_da_togliere; il caso 'rigirata' fa da sé il primo giro (DELETE=2, prendi=2) prima dei suoi controlli"
+        },
+        {
+          "file": "tests/unit/il-copilot-dice-cosa-non-e-entrato.test.ts",
+          "modifica": "righe 320-331: i due cicli di 12 attendi() diventano finche(condizione, 10 s): dopo Invia si aspetta il pulsante 'Applica tutte', dopo 'Applica tutte' un toast (success, warning o error) e poi attendi()"
+        },
+        {
+          "file": "tests/unit/i-nomi-si-leggono-anche-coi-profili-chiusi.test.ts",
+          "modifica": "un beforeEach azzera __CLIENT_SUPABASE__, __UTENTE__, __PROFILO__, __DATI_QUERY__, __ESITO_QUERY__; in autori() globale.__UTENTE__ = chi ? { id: chi } : null, come aSchermo"
+        }
+      ],
+      "nota": "nessun controllo tolto. Base: seme 4242 rosso nei tre file, 42/123/2024 rossi sui documenti. Con la diff verdi ordine normale e semi 4242, 1, 7, 42, 123, 2024, 99, 31337."
+    },
+    {
+      "id": "R10-010",
+      "chiave": "qa-flussi|due prove diventano rosse quando il computer è carico, perché sforano il tempo massimo, e da sole passano",
+      "esito": "riparato",
+      "commit": "5a8274b276a5ce1a9d3966a6a6c364547b486bb0",
+      "file_toccati": [
+        "vitest.config.ts",
+        "tests/unit/il-rilascio-non-riallinea-da-solo-un-database-rimasto-indietro.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r10-tempo-massimo.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r10-tempo-massimo.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 5cf5de8^ --file vitest.config.ts,tests/unit/il-rilascio-non-riallinea-da-solo-un-database-rimasto-indietro.test.ts --prove tests/unit/riparazione-r10-tempo-massimo.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Due commit: 5cf5de8 porta testTimeout da 15000 a 30000 in vitest.config.ts (copre la prova delle chiavi della cache); 5a8274b porta LENTA della prova del rilascio da 30_000 a 90_000 (misurati 33 s sotto carico), file che nomina il mio script e quindi è mio (regista 11/12 10:08). Allunga l'attesa, nessun controllo tolto. La prova nuova legge i due valori.",
+      "verificato_da": "revisore (modello grande, subagente diverso): regge — 402 file di prove (2721 casi) con 6 processi che occupano la CPU (carico ~10 su 4): tutto verde; il-rilascio-non-riallinea caso più lento 17,5 s, le-chiavi-della-cache 7,5 s"
+    },
+    {
+      "id": "R10-011",
+      "chiave": "stati-ui|il cruscotto del negozio legge gli ordini di trenta giorni senza tetto: oltre mille ordini i totali si fermano in silenzio",
+      "esito": "riparato",
+      "commit": "8346e2476dd942b0030976423599599a9d0b6645",
+      "file_toccati": [
+        "app/seller/dashboard/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r10-cruscotto-oltre-mille-ordini.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r10-cruscotto-oltre-mille-ordini.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 4aa63d9^ --file app/seller/dashboard/page.tsx --prove tests/unit/riparazione-r10-cruscotto-oltre-mille-ordini.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Due commit (4aa63d9, 8346e24). Gli ordini dei 30 giorni si leggono a pagine da 1000 con .range, ordinati per data e id, fino alla prima pagina corta, e si accumulano in una Map per id: un ordine arrivato fra due pagine non fa contare due volte un ordine vecchio. Un errore a una pagina fa vedere la schermata d'errore, non un totale parziale. Nessun calcolo di soldi cambiato.",
+      "verificato_da": "revisore (modello grande, subagente diverso): regge — 0, 999, 1000, 1001, 2000 ordini esatti; errore alla seconda pagina lancia l'errore; segnalato il doppione con un ordine nuovo fra le pagine (13509 invece di 13570), chiuso nel giro di correzione con un caso nella prova (1500 contati, non 1501). 17 prove che nominano il file verdi."
+    },
+    {
+      "id": "R10-012",
+      "chiave": "tipografia|la prova della scala del testo non vede le misure con la virgola, e sei restano a mano nei file appena ripuliti",
+      "esito": "riparato",
+      "commit": "61f87ae9299367ce93bbd5e42a1b32eaa74d3234",
+      "file_toccati": [
+        "app/rider/page.tsx",
+        "components/ui/AuthShell.tsx",
+        "tests/unit/riparazione-r16-scala-testo.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r16-scala-testo.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r16-scala-testo.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 61f87ae^ --file app/rider/page.tsx,components/ui/AuthShell.tsx --prove tests/unit/riparazione-r16-scala-testo.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "La regex della prova r16 (comune, tenuta da R10 per decisione della regista) diventa text-\\[\\d+(?:\\.\\d+)?px\\]; nessun altro controllo toccato. Tra i file letti dalla prova le misure con la virgola erano solo in rider (4×12.5px → text-xs) e AuthShell (2×13.5px → text-sm). Verde su tutti i 74 casi, rossa togliendo la correzione.",
+      "verificato_da": "revisore (modello piccolo, subagente diverso): regge — r16 verde 74/74; scansione di tutti i file letti: nessun text-[N.Mpx] rimasto; nessuna misura px con la virgola in app/ e components/"
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "i moduli montati nelle prove restano in memoria per tutto il processo, e uno stato del modulo passa da un caso all'altro",
+      "dimensione": "qa-flussi",
+      "severita": "minore",
+      "file": "tests/unit/aiuti/monta-componente.ts:47",
+      "descrizione": "uno stato di modulo come porteChiuseAiVisitatori (lib/queries/seller-public-profiles.ts:304) sopravvive tra i casi: fonte di prove che dipendono dall'ordine"
+    },
+    {
+      "titolo": "nella prova del copilota la variabile finta resta accesa se il caso cade",
+      "dimensione": "qa-flussi",
+      "severita": "minore",
+      "file": "tests/unit/il-copilot-dice-cosa-non-e-entrato.test.ts:216",
+      "descrizione": "vi.unstubAllEnvs() sta in fondo al caso e non in un afterEach"
+    },
+    {
+      "titolo": "lo script delle migrazioni riconosce un COMMIT solo a inizio riga: un file scritto su una riga sola non prende l'avviso e resta sulla strada normale",
+      "dimensione": "deploy-sre",
+      "severita": "minore",
+      "file": "scripts/applica-migrazioni-mancanti.sh:346",
+      "descrizione": "limite che c'era già: le migrazioni vere hanno un'istruzione per riga, ma un file come «BEGIN;…;COMMIT;BEGIN;…;COMMIT» su una riga si registrerebbe col primo COMMIT"
+    },
+    {
+      "titolo": "il freno degli aiutanti non blocca se node manca o se il freno si rompe mentre si carica",
+      "dimensione": "deploy-sre",
+      "severita": "minore",
+      "file": ".claude/settings.json:24",
+      "descrizione": "exec node esce 127 o 1, che Claude Code tratta come errori non bloccanti: il «blocca nel dubbio» vale solo per il file mancante"
+    }
+  ],
+  "domande_per_nicola": [
+    "R10-001: da ora una sessione del sito senza ad-mycity accanto (o senza AD_MYCITY_DIR) ha Agent, Task e Workflow bloccati dal freno, come chiede la voce. Va bene anche fuori dalle campagne?"
+  ],
+  "conto": {
+    "agenti": 6,
+    "nota": "lotto A (grande), lotto B (piccolo), giro finale 010+005 (piccolo), revisore A (grande), revisore B (piccolo), giro di correzione 003+008+011 (grande). Tetto di 6 raggiunto: le due correzioni chieste da npm run verify (lookbehind e copia col nome) le ha fatte il capo squadra."
+  }
+}
