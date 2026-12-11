@@ -8,7 +8,8 @@ import {
 import { loadPublishedCmsPage } from '@/lib/cms';
 import CmsPageView from '@/components/cms/CmsPageView';
 import { getServerSupabase } from '@/lib/supabase/server';
-import { NEGOZI_DI_PROVA } from '@/lib/negozi-di-prova';
+import { eNegozioDiProva } from '@/lib/negozi-di-prova';
+import { logger } from '@/lib/logger';
 
 export const metadata = {
   title: 'Chi siamo · MyCity',
@@ -37,8 +38,8 @@ const STATS = [
   { value: 'Alla consegna', label: 'paghi alla consegna, anche in contanti' },
 ];
 
-// 4/12/2026 — I negozi di prova non contano tra i negozi attivi (elenco in lib/negozi-di-prova.ts,
-// lo stesso di app/sitemap.ts).
+// 4/12/2026 — Il negozio di prova non conta tra i negozi attivi.
+// 11/12/2026 — La regola sta in lib/negozi-di-prova.ts, la stessa della mappa del sito (app/sitemap.ts).
 
 /**
  * Conteggio REALE per la riga stat (nessuno schema nuovo): negozi attivi =
@@ -61,14 +62,24 @@ async function buildStats(): Promise<typeof STATS> {
     const { count: conteggio } = await supa
       .from('seller_public_profiles')
       .select('id', { count: 'exact', head: true });
-    // I negozi di prova, se la vista li elenca, si tolgono dal conto (una seconda count, per id).
+    // I negozi di prova, se la vista li elenca, si tolgono dal conto. Si leggono id e nome dei negozi
+    // pubblici (sono pochi) e decide la regola unica: «Provola e Formaggi» resta un negozio vero.
+    // 11/12/2026 — Se questa lettura cade, la cifra non si mostra: meglio tre statistiche che un conto
+    // che rimette dentro il negozio di prova senza dirlo.
     let storeCount = conteggio;
     if (typeof conteggio === 'number' && conteggio > 0) {
-      const { count: dellaProva } = await supa
+      const { data: negozi, error: erroreNegozi } = await supa
         .from('seller_public_profiles')
-        .select('id', { count: 'exact', head: true })
-        .in('id', [...NEGOZI_DI_PROVA]);
-      storeCount = conteggio - (dellaProva ?? 0);
+        .select('id, store_name');
+      if (erroreNegozi) {
+        logger.warn('[about] lettura dei negozi pubblici fallita: la cifra dei negozi attivi non si mostra', {
+          errore: erroreNegozi.message,
+        });
+        storeCount = null;
+      } else {
+        const dellaProva = ((negozi ?? []) as Array<{ id: string; store_name?: string | null }>).filter(eNegozioDiProva).length;
+        storeCount = conteggio - dellaProva;
+      }
     }
 
     const stats = [...STATS];

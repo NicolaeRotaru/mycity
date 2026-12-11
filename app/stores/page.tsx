@@ -15,6 +15,7 @@ import { Card } from '@/components/ui/Card';
 import { queryKeys } from '@/lib/queries/keys';
 import { leggiInBlocchi, leggiTutteLeRighe } from '@/lib/supabase/blocchi';
 import { conRipiegoSchema, senzaColonne, stessaFormaDi, COLONNE_124_VISTA } from '@/lib/db/migrazione-124';
+import { togliNegoziDiProva } from '@/lib/negozi-di-prova';
 
 type Store = StoreCardData & {
   store_phone: string | null;
@@ -65,7 +66,8 @@ const fetchStoresData = async () => {
   );
   if (error) throw error;
 
-  const stores = (storesRaw ?? []) as Store[];
+  // 11/12/2026 — I negozi di prova non compaiono nell'elenco dei negozi (regola in lib/negozi-di-prova.ts).
+  const stores = togliNegoziDiProva((storesRaw ?? []) as Store[]);
   const storeIds = stores.map((s) => s.id);
   if (storeIds.length === 0) {
     return { stores: [], productsByStore: {}, reviewsByStore: {}, countByStore: {}, categoriesByStore: {}, categories: [], categorieMancanti: false };
