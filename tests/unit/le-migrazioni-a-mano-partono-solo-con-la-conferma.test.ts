@@ -448,6 +448,15 @@ describe('il conto, prima di scrivere e di nuovo subito prima', () => {
     expect(contaCon(bashFinto(4, elenco), { QUANTE: '4 ', ULTIMA: ' 163 ' }).status).toBe(0);
   });
 
+  it('dopo 999zz il conto accetta come ultima il numero che la CI suggerisce (999zza, 999zzza)', () => {
+    // La CI scrive «ultima» = il nome davanti a «_» dell'ultima migrazione nuova: con 999zza_ è «999zza».
+    for (const ultima of ['999zz', '999zza', '999zzz', '999zzza']) {
+      const fila = ['999zt_il_sito.sql', `${ultima}_la_nuova.sql`];
+      const r = contaCon(bashFinto(4, fila), { QUANTE: '2', ULTIMA: ultima });
+      expect(r.status, `ultima «${ultima}»: ${r.stdout}${r.stderr}`).toBe(0);
+    }
+  });
+
   it('una casella scritta male ferma il conto prima ancora di chiedere al database', () => {
     const segno = join(cartellaNuova('conto'), 'chiamato');
     // Il `bash` finto lascia un segno se viene chiamato: qui non deve esserlo mai.
@@ -455,6 +464,7 @@ describe('il conto, prima di scrivere e di nuovo subito prima', () => {
     const casi: Array<[string, string]> = [
       ['', '163'], ['4x', '163'], ['4 4', '163'], ['-1', '163'],
       ['0', ''], ['0', '16'], ['0', '1634'], ['0', 'tutte'], ['0', '163_'], ['0', '16 3'],
+      ['0', '999zab'], ['0', '999zzA'], ['0', '999aa'], ['0', '999zz1'],
     ];
     for (const [quante, ultima] of casi) {
       const r = contaCon(finto, { QUANTE: quante, ULTIMA: ultima });
