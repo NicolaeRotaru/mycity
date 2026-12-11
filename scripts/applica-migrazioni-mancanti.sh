@@ -328,8 +328,8 @@ for f in ${DA_APPLICARE[@]+"${DA_APPLICARE[@]}"}; do
   #    tutte dopo il COMMIT resta solo NOTIFY, e li' il danno e' nullo; ma non
   #    in tutte: la 115 e la 117 (contate il 12/11/2026, R01-023) dopo il COMMIT
   #    aprono un altro BEGIN e fanno lavoro vero, e se quel pezzo si rompe la
-  #    prima meta' resta applicata, e registrata (R10-003: la registrazione sta
-  #    prima del file, e quel COMMIT conferma tutte e due). Per questo
+  #    prima meta' resta applicata e la migrazione non si registra (R10-003: per
+  #    questi file la registrazione sta nell'ultima transazione, vedi sotto). Per questo
   #    sotto ci sono due avvisi diversi: uno leggero quando dopo il COMMIT c'e'
   #    solo NOTIFY, uno forte quando c'e' altro.
   # 2) L'applicazione e la registrazione stanno nello stesso comando psql (R02-004): prima erano
@@ -342,13 +342,14 @@ for f in ${DA_APPLICARE[@]+"${DA_APPLICARE[@]}"}; do
   # niente). Il controllo della deriva (scripts/check-migration-drift.mjs) la
   # confronta con il file di oggi: una migrazione cambiata dopo essere stata
   # applicata non passa piu' verde.
+  dopo=""
   if grep -qE '^[[:space:]]*COMMIT[[:space:]]*;' "$f"; then
     # R01-023 — Cosa c'e' DOPO il primo COMMIT: righe vuote, commenti, NOTIFY e altri COMMIT non
     # fanno danni; qualunque altra istruzione si applica fuori dalla transazione del wrapper.
     dopo="$(awk 'trovato && NF && $0 !~ /^[[:space:]]*--/ && toupper($0) !~ /^[[:space:]]*(NOTIFY|COMMIT)[[:space:];]/ { print; exit }
                  toupper($0) ~ /^[[:space:]]*COMMIT[[:space:]]*;/ { trovato = 1 }' "$f")"
     if [ -n "$dopo" ]; then
-      avviso_migrazione "⚠⚠ $name dopo il suo COMMIT fa altro lavoro («$(printf '%s' "$dopo" | head -c 60)»): se si rompe li', la prima parte resta applicata e la migrazione risulta registrata, quindi il rilascio dopo non la riprova. Controlla lo schema a mano se questo passo fallisce."
+      avviso_migrazione "⚠⚠ $name dopo il suo COMMIT fa altro lavoro («$(printf '%s' "$dopo" | head -c 60)»): se si rompe li', la prima parte resta applicata e la migrazione non si registra. Controlla lo schema a mano se questo passo fallisce."
     else
       avviso_migrazione "⚠ $name contiene un COMMIT suo: dopo resta solo NOTIFY, quindi una rottura a meta' non lascia lavoro a meta'."
     fi
@@ -368,11 +369,23 @@ for f in ${DA_APPLICARE[@]+"${DA_APPLICARE[@]}"}; do
   # Due lanci insieme (il rilascio e un lancio a mano): il lucchetto del database li mette in fila
   # file per file, e senza ON CONFLICT DO NOTHING il secondo trova la riga del primo e si ferma
   # con «duplicate key» invece di riapplicare in silenzio la stessa migrazione.
-  psql "$DB" -q -v ON_ERROR_STOP=1 --single-transaction \
-    -c "DO \$\$ BEGIN PERFORM pg_advisory_xact_lock(hashtext('applica-migrazioni-mancanti')); END \$\$" \
-    -c "INSERT INTO supabase_migrations.schema_migrations (version, name, statements)
-        VALUES ('$versione', '$descrizione', ARRAY['-- md5:$impronta'])" \
-    -f "$f"
+  #
+  # Ma non per i file con lavoro DOPO il loro COMMIT (l'avviso forte qui sopra): li' l'INSERT in
+  # testa sarebbe confermato dal primo COMMIT, e se il pezzo dopo si rompe la migrazione
+  # risulterebbe registrata a meta', col rilascio dopo verde su «applicate 0» per sempre. Per loro
+  # l'INSERT va nell'ULTIMA transazione del file, subito prima del suo ultimo COMMIT: si registra
+  # solo se arriva in fondo, e una rottura a meta' resta rossa anche al rilascio dopo.
+  lucchetto="DO \$\$ BEGIN PERFORM pg_advisory_xact_lock(hashtext('applica-migrazioni-mancanti')); END \$\$"
+  registra="INSERT INTO supabase_migrations.schema_migrations (version, name, statements) VALUES ('$versione', '$descrizione', ARRAY['-- md5:$impronta']);"
+  if [ -n "$dopo" ]; then
+    REGISTRA="$registra" awk '
+      NR == FNR { if (toupper($0) ~ /^[[:space:]]*COMMIT[[:space:]]*;/) ultimo = FNR; next }
+      FNR == ultimo { print ENVIRON["REGISTRA"] }
+      { print }' "$f" "$f" \
+      | psql "$DB" -q -v ON_ERROR_STOP=1 --single-transaction -c "$lucchetto" -f -
+  else
+    psql "$DB" -q -v ON_ERROR_STOP=1 --single-transaction -c "$lucchetto" -c "$registra" -f "$f"
+  fi
   applicate=$((applicate + 1))
 done
 

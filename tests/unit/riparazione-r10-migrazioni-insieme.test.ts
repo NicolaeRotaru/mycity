@@ -10,7 +10,10 @@
  *   ① la registrazione cade: la migrazione non resta fatta ma non segnata;
  *   ② la connessione cade subito dopo il COMMIT del file: fatta e segnata vanno insieme, e il
  *      rilascio dopo non si ferma;
- *   ③ due lanci insieme sulla stessa migrazione: si applica una volta sola.
+ *   ③ due lanci insieme sulla stessa migrazione: si applica una volta sola;
+ *   ④ un file con lavoro DOPO il suo COMMIT che si rompe li': nessuna riga nel registro, e il
+ *      rilascio dopo resta rosso invece di dire «applicate 0» con la colonna che manca per sempre;
+ *   ⑤ lo stesso file quando va tutto bene: registrato una volta, e il giro dopo applica zero.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync, spawn } from 'node:child_process';
@@ -146,5 +149,39 @@ describe('R10-003 · la migrazione e la sua registrazione vanno insieme', { time
     } finally {
       if (porta.exitCode === null) porta.kill('SIGKILL');
     }
+  });
+  it('lavoro dopo il COMMIT che si rompe: nessuna riga nel registro, e il rilascio dopo resta rosso', async () => {
+    const caso = nuovoCaso('caso_dopo_il_commit', '', {
+      '504_lavoro_dopo_il_commit.sql':
+        'BEGIN;\nCREATE TABLE public.a (x int);\nCOMMIT;\nBEGIN;\nALTER TABLE public.a ADD y int;\nSELECT 1/0;\nCOMMIT;\n',
+    });
+    const registrata = () => caso.sql("SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version = '504'");
+
+    const primo = await caso.lancia();
+    expect(primo.status, 'il secondo pezzo del file si e\' rotto: lo script deve uscire rosso').not.toBe(0);
+    expect(registrata(), 'registrata a meta\': il rilascio dopo non la riprova piu\'').toBe('0');
+
+    const secondo = await caso.lancia();
+    expect(secondo.stdout, 'il rilascio dopo dice «applicate 0» con la colonna y che manca').not.toContain('▶ applicate 0 ');
+    expect(secondo.status, 'il rilascio dopo deve restare rosso: la migrazione non e\' finita').not.toBe(0);
+    expect(registrata()).toBe('0');
+    expect(caso.sql("SELECT count(*) FROM information_schema.columns WHERE table_name = 'a' AND column_name = 'y'")).toBe('0');
+  });
+
+  it('lavoro dopo il COMMIT che va a buon fine: registrata una volta, e il giro dopo applica zero', async () => {
+    const caso = nuovoCaso('caso_dopo_il_commit_verde', '', {
+      '505_due_pezzi.sql':
+        "BEGIN;\nCREATE TABLE public.b (x int);\nCOMMIT;\n\nNOTIFY pgrst, 'reload schema';\n\nBEGIN;\nALTER TABLE public.b ADD y int;\nCOMMIT;\n\nNOTIFY pgrst, 'reload schema';\n",
+    });
+
+    const primo = await caso.lancia();
+    expect(primo.status, primo.stderr).toBe(0);
+    expect(primo.stdout).toContain('▶ applicate 1 ');
+    expect(caso.sql("SELECT count(*) FROM information_schema.columns WHERE table_name = 'b' AND column_name = 'y'")).toBe('1');
+    expect(caso.sql("SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version = '505'")).toBe('1');
+
+    const secondo = await caso.lancia();
+    expect(secondo.status, secondo.stderr).toBe(0);
+    expect(secondo.stdout).toContain('▶ applicate 0 ');
   });
 });
