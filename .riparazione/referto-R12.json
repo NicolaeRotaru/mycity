@@ -348,6 +348,8 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "lotto 1 sonnet, lotto 2 sonnet, revisore A sonnet, lotto 3 opus (ripreso due volte con un messaggio: giro di R12-012 e applicazione di R12-015), revisore C sonnet, revisore B sonnet. Spesa letta da get_session: 26,35 $ prima della chiusura."
-  }
+    "nota": "lotto 1 sonnet, lotto 2 sonnet, revisore A sonnet, lotto 3 opus (ripreso due volte con un messaggio: giro di R12-012 e applicazione di R12-015), revisore C sonnet, revisore B sonnet. costo_usd è l'ultimo valore di get_session senza id prima della consegna (aggiornato da get_session alle 17:42 UTC).",
+    "subagenti": 6
+  },
+  "costo_usd": 26.35
 }
