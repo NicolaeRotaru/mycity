@@ -205,6 +205,10 @@ const VERSO = new Set(['su', 'sul', 'sulla', 'sullo', 'nel', 'nella', 'in', 'per
 const PRIMA_DI_GOOGLE = new Set(['il', 'lo', 'la', 'scheda', 'profilo', 'pagina', 'account', 'vostra', 'vostro', 'tua', 'tuo', 'sua', 'suo', 'business']);
 // «chi vi cerca su Google»: parla di chi cerca, non di cosa si pubblica.
 const CERCARE = /^(?:cerca|cercano|cercate|cerchi|cercare|trova|trovano|trovate|trovi|trovare|trovarvi|trovarti)$/;
+// Rispondere ai commenti ogni giorno non è pubblicare ogni giorno: «Rispondiamo ai commenti su Instagram ogni giorno».
+const RISPOSTA = /^(?:rispond\w*|risposta|risposte)$/;
+// Cosa si risponde: «ai commenti dei post», «ai messaggi sui post»: il post è l'oggetto della risposta, non una promessa.
+const OGGETTO_DELLA_RISPOSTA = new Set(['di', 'dei', 'degli', 'sui', 'ai', 'nei', 'sotto']);
 // I verbi di chi pubblica: una frase che comincia con «ogni giorno» e li contiene promette un contenuto al giorno.
 const PUBBLICA = /^(?:pubblic\w*|mostr\w*|lanci\w*|condivid\w*|carich\w*|postiam\w*|postare|raccont\w*)$/;
 const SOCIAL = new Set(['instagram', 'facebook', 'tiktok', 'social']);
@@ -246,6 +250,7 @@ function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
   w.forEach((x, i) => {
     const genere = GENERI[x];
     if (!genere || w.slice(Math.max(0, i - 3), i).some((y) => NEGAZIONI.has(y))) return;
+    if (OGGETTO_DELLA_RISPOSTA.has(w[i - 1] ?? '') && w.slice(Math.max(0, i - 5), i).some((y) => RISPOSTA.test(y))) return; // «rispondiamo ai commenti dei post»
     if (genere === 'storie' && DI.has(w[i + 1] ?? '') && !/^(?:instagram|facebook|tiktok)$/.test(w[i + 2] ?? '')) return; // «le storie del quartiere»: un racconto
     const n = quanti(w[i - 1]);
     if ((x === 'volta' || x === 'volte' || x === 'storia') && n === undefined) return; // «a volte», «la storia»
@@ -265,17 +270,19 @@ function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
     if (!c.q && dopo.q && fra.every((x) => ['e', 'ed', 'più', 'di', 'cui'].includes(x))) c.q = dopo.q;
   }
   // Una frequenza in testa alla frase vale per tutta la frase, virgole comprese: «Tutti i giorni, un post su Instagram»,
-  // «Ogni giorno commenti, foto e post su Instagram».
+  // «Ogni giorno commenti, foto e post su Instagram». Non se prima del contenuto si risponde a qualcuno.
   const guida = frequenze.find((q) => q.da === 0);
   if (guida) {
     for (const c of cose) {
-      if (!c.q) { c.q = guida; guida.usata = true; }
+      if (!c.q && !w.slice(guida.a + 1, c.i).some((y) => RISPOSTA.test(y))) { c.q = guida; guida.usata = true; }
     }
   }
+  const risposteDavanti = (da: number) => w.some((x, j) => RISPOSTA.test(x) && j < da && da - j <= 6 && !virgolaFra(j, da));
   const oltre = (genere: GenereDelContenuto, alMese: number) => (genere === 'post' ? alMese > f.post : genere === 'video' ? alMese > f.video : fascia !== 'premium' && alMese > 0);
   if (cose.some((c) => (c.n !== undefined || c.q) && (c.q || !c.soloConFrequenza) && oltre(c.genere, (c.n ?? 1) * (c.q?.volte ?? 1)))) return true;
   // Una frequenza senza un contenuto davanti: «3 a settimana», «Instagram tutti i giorni».
   for (const q of frequenze.filter((x) => !x.usata)) {
+    if (risposteDavanti(q.da)) continue; // «Rispondiamo ai commenti su Instagram ogni giorno»
     // «Ogni giorno rispondiamo ai messaggi e mostriamo un piatto nuovo su Instagram»: la frequenza in testa vale anche per chi pubblica.
     if (q === guida && w.some((x) => PUBBLICA.test(x)) && w.some((x) => SOCIAL.has(x)) && oltre('post', q.volte)) return true;
     const n = quanti(w[q.da - 1]);
