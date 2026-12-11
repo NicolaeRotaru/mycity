@@ -111,6 +111,8 @@ function SharedCartInner() {
   // carrello il prezzo pieno, e la cassa poi avvisava «il prezzo è cambiato».
   const [sconti, setSconti] = useState<Map<string, number>>(new Map());
   const [tentativo, setTentativo] = useState(0);
+  // R08-010 — La lettura degli sconti è caduta: i prezzi mostrati sono quelli pieni e la lista lo dice.
+  const [scontiNonLetti, setScontiNonLetti] = useState(false);
 
   const parsed = parseCartParam(cartParam);
   const oltreIlTetto = righeOltreIlTetto(cartParam);
@@ -163,9 +165,17 @@ function SharedCartInner() {
           caduta = true;
         }
       }
+      let scontiCaduti = false;
       if (!caduta && righe.length > 0) {
-        setSconti(await fetchActiveDiscounts(supabase, righe.map((p) => p.id)).catch(() => new Map<string, number>()));
+        const letti = await fetchActiveDiscounts(supabase, righe.map((p) => p.id)).catch(() => {
+          scontiCaduti = true;
+          return new Map<string, number>();
+        });
+        // La mappa segnata `scontiNonLetti` è la lettura riuscita a metà: vale come caduta.
+        if ((letti as { scontiNonLetti?: boolean }).scontiNonLetti) scontiCaduti = true;
+        setSconti(letti);
       }
+      setScontiNonLetti(scontiCaduti);
       setNonLetta(caduta);
       setProducts(caduta ? [] : righe);
       setLoading(false);
@@ -266,6 +276,16 @@ function SharedCartInner() {
           Ecco i prodotti che ti sono stati suggeriti. Aggiungili al tuo carrello con un click.
         </p>
       </header>
+
+      {scontiNonLetti && available.length > 0 && (
+        <div role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-accent-200 bg-accent-50 p-4 text-sm text-accent-900">
+          <AlertTriangle size={16} strokeWidth={2.2} className="mt-0.5 shrink-0 text-accent-500" aria-hidden />
+          <span>
+            Non siamo riusciti a leggere le offerte attive: i prezzi qui sotto potrebbero non tenerne conto e
+            cambiare in cassa. Ricarica la pagina fra un momento per vederli aggiornati.
+          </span>
+        </div>
+      )}
 
       <ul className="space-y-3 mb-6">
         {available.map((p) => {
