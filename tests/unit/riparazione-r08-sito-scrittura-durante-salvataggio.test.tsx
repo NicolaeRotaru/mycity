@@ -38,7 +38,7 @@ vi.mock('@/lib/supabase/client', () => {
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => {} }),
   usePathname: () => '/seller/site',
-  useSearchParams: () => new URLSearchParams(`page=${globalThis.__PAGINA__}`),
+  useSearchParams: () => new URLSearchParams(`page=${(globalThis as Record<string, unknown>).__PAGINA__}`),
 }));
 vi.mock('next-intl', () => ({ useTranslations: () => (k: string) => k, useLocale: () => 'it' }));
 vi.mock('sonner', () => ({ toast: Object.assign(() => {}, { success: () => {}, error: () => {}, warning: () => {} }) }));
