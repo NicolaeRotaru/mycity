@@ -138,7 +138,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
       .select(`${PRODUCT_SNAPSHOT_COLS}, seller_id`)
       .eq('seller_id', user.id)
       .in('id', ids),
-    admin.from('categories').select('id, name, slug, parent_id').order('name'),
+    admin.from('categories').select('*').order('name'),
   ]);
 
   // S10 (5/11/2026) — Se una delle due letture cade non si scrive niente. Prima

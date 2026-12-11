@@ -140,7 +140,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
   const { data: categoriesData, error: erroreCategorie } = await admin
     .from('categories')
-    .select('id, name, slug, parent_id')
+    .select('*')
     .order('name');
   // Revisione S10 — Una lettura caduta non deve chiudere il lavoro: si rimette
   // «pronto» e si dice di riprovare (come in catalog-apply-bulk).
