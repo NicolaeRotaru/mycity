@@ -41,14 +41,15 @@ const FUORI = new Set(['piacenza', 'pc', 'italia', 'italy', 'n', 'nr', 'num', 'n
 // numero le precede, così «Via del Piano 5» resta com'è. Si ripete perché possono essere più d'una. Il civico può avere
 // la sua lettera («10/A», «10 A»), e fra civico e aggiunta possono stare anche «/», «-» e «(» («10 - int. 3»,
 // «10 (interno 3)»); l'interno può avere la sua lettera («interno 3/B»). Il «km» invece NON è un'aggiunta: su una
-// strada numerata («SS 16 km 5») è lui il civico.
-const CODA_DOPO_CIVICO = /(?<=\d(?:\s*[/-]?\s*[a-z])?[\s,./(-]+)(?:(?:interno|int|scala|sc|piano)\b\.?\s*[a-z0-9]+(?:[/-][a-z0-9]+)?|\d+\s*[°º]?\s*piano\b)/g;
+// strada numerata («SS 16 km 5») è lui il civico. Niente lookbehind (vietati nel sito, s02-controllo-07): il civico
+// e il separatore si catturano e si rimettono; le aggiunte in fila si tolgono una per giro.
+const CODA_DOPO_CIVICO = /(\d(?:\s*[/-]?\s*[a-z])?[\s,./(-]+)(?:(?:interno|int|scala|sc|piano)\b\.?\s*[a-z0-9]+(?:[/-][a-z0-9]+)?|\d+\s*[°º]?\s*piano\b)/g;
 
 function viaECivico(x: string | null | undefined): { via: string; civico: string } | null {
   let t = String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   for (const [re, parola] of ABBREVIAZIONI) t = t.replace(re, parola);
   for (let n = 0; n < 5; n++) {
-    const senza = t.replace(CODA_DOPO_CIVICO, ' ');
+    const senza = t.replace(CODA_DOPO_CIVICO, '$1 ');
     if (senza === t) break;
     t = senza;
   }
