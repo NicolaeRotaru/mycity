@@ -146,10 +146,18 @@ export const POST = withAuthRateLimit({ name: 'kyc-upload', max: 20, windowMs: 1
   // #180 — Il tetto vero, non quello dichiarato da chi chiama. Prima si
   // guardava l'intestazione `content-length`: bastava ometterla per saltare il
   // controllo, e il file finiva comunque tutto in memoria.
-  const richiesta = await richiestaConTetto(req, MAX_BYTES + 64 * 1024);
-  if (!richiesta) return ApiErrors.payloadTooLarge('File troppo grande.');
-
-  const form = await richiesta.formData();
+  // R03-011 — Un caricamento interrotto a metà (la rete mobile cade, il corpo multipart arriva
+  // troncato) fa lanciare la lettura del corpo. Prima nessuno lo prendeva: 500 generico e nessuna
+  // riga [kyc] nel registro. È un file arrivato a metà, non un guasto nostro: si dice di riprovare.
+  let form: FormData;
+  try {
+    const richiesta = await richiestaConTetto(req, MAX_BYTES + 64 * 1024);
+    if (!richiesta) return ApiErrors.payloadTooLarge('File troppo grande.');
+    form = await richiesta.formData();
+  } catch (e) {
+    logger.warn('[kyc] corpo multipart illeggibile', { userId: user.id, err: e instanceof Error ? e.message : String(e) });
+    return ApiErrors.invalidRequest('Il file non è arrivato intero: riprova.');
+  }
   const file = form.get('file');
   const kindRaw = form.get('kind');
   const kind = typeof kindRaw === 'string' ? kindRaw : '';
