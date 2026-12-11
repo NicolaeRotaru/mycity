@@ -1,6 +1,6 @@
 {
   "sessione": "R07",
-  "aggiornato": "2026-12-11 10:20",
+  "aggiornato": "2026-12-11 10:25",
   "finita": true,
   "testa": "c9930d9f22ef7285d34a32c2b070d1b3be962a32",
   "verifica": {
@@ -197,25 +197,14 @@
     {
       "id": "R07-009",
       "chiave": "qa-flussi|la prova del contratto fra mycity e il flusso n8n degli inviti si salta sempre in ci, senza che nessuno lo dichiari",
-      "esito": "riparato",
+      "esito": "scelta_di_nicola",
+      "domanda": "Vuoi che la prova del contratto n8n giri davvero nella CI? Serve una copia del deposito di n8n, con un token se è privato",
+      "nota": "Il commit 2a8197a resta: la CI ora dichiara il salto con un ::warning:: visibile nel lavoro unit-tests (prova tests/unit/riparazione-r07-ci.test.ts, rimessa: regge). Il collaudo K01 ha visto che la prova continua a non girare mai in CI: per farla girare serve la copia del deposito di n8n.",
       "commit": "2a8197a846d1ec2f1460c4f9ff6bed5630975bc6",
       "file_toccati": [
         ".github/workflows/ci.yml"
       ],
-      "prova_file": [
-        "tests/unit/riparazione-r07-ci.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r07-ci.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 2a8197a846d1ec2f1460c4f9ff6bed5630975bc6^ --file .github/workflows/ci.yml --prove tests/unit/riparazione-r07-ci.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Il salto ora è dichiarato: un passo prima dei test unitari emette un ::warning:: visibile quando manca il deposito N8N accanto al sito. La prova comune non è toccata. Farla girare davvero in CI richiede un checkout del deposito N8N (vedi domande_per_nicola).",
-      "verificato_da": "collaudo lotto 1 (subagente): percorso del warning uguale a quello della prova comune, sintassi ::warning giusta, il passo non fallisce mai, rimessa: regge"
+      "verificato_da": "collaudo lotto 1 (subagente): percorso del warning uguale a quello della prova comune, sintassi ::warning giusta, il passo non fallisce mai, rimessa: regge; collaudo K01: chiusa a metà, l'esito passa a scelta di Nicola"
     },
     {
       "id": "R07-010",
