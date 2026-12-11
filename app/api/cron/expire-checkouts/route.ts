@@ -189,7 +189,9 @@ export const POST = withCronAuth(async (req): Promise<NextResponse> => {
       category: 'system',
       user_id: a.id,
       title: titoloAvviso,
-      body: `${daAvvisare.length} carrello/i sono scaduti ma hanno gia' degli ordini (o un pagamento arrivato e l'ordine non ancora nato): la merce NON e' stata rimessa in vendita. Vanno chiusi a mano.`,
+      body: conOrdiniNati > 0
+        ? `${daAvvisare.length} carrello/i sono scaduti ma hanno gia' degli ordini (o un pagamento arrivato e l'ordine non ancora nato): la merce NON e' stata rimessa in vendita. Vanno chiusi a mano.`
+        : `${daAvvisare.length} carrello/i sono scaduti ma hanno un pagamento arrivato e l'ordine non e' ancora nato: la merce NON e' stata rimessa in vendita. Vanno chiusi a mano.`,
       link: '/admin/orders',
     }));
     if (errAdmins) {

@@ -195,6 +195,7 @@ describe('R14-008 — il giro dei carrelli scaduti e il pagamento che arriva all
     expect(pezziAScaffale()).toBe(0);
     expect(esito.saltati).toBe(1);
     expect(avvisiDelGiro().map((n: Riga) => n.user_id)).toEqual(['admin1']);
+    expect(avvisiDelGiro().map((n: Riga) => n.title), 'nessun ordine è nato: il titolo non dice «con ordini»').toEqual(['Carrello scaduto senza ordini creati']);
   });
 
   it('controprova: un carrello scaduto che nessun pagamento ha preso torna a scaffale come sempre', async () => {

@@ -51,10 +51,14 @@ describe('R08 titolo dell avviso dei carrelli scaduti', () => {
     expect(titoli()).toHaveLength(1);
     expect(titoli()[0]).not.toContain('con ordini');
     expect(titoli()[0]).toBe('Carrello scaduto senza ordini creati');
+    const testo = String((stato.db.tabelle.notifications ?? [])[0].body);
+    expect(testo).not.toContain('hanno gia');
+    expect(testo).toContain("pagamento arrivato e l'ordine non e' ancora nato");
   });
 
   it('almeno un ordine nato davvero: il titolo di prima', async () => {
     await giro([carrello({})], [{ id: 'o1', stripe_session_id: 'cs_1', seller_id: 's1' }]);
     expect(titoli()).toEqual(['Carrello scaduto con ordini gia creati']);
+    expect(String((stato.db.tabelle.notifications ?? [])[0].body)).toContain("hanno gia' degli ordini");
   });
 });
