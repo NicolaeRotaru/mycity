@@ -1,13 +1,13 @@
 {
  "sessione": "R05",
- "aggiornato": "2026-12-11 11:22",
+ "aggiornato": "2026-12-11 11:58",
  "finita": true,
- "testa": "d13054355a3624e1d10c8b8afeab165b1acfb486",
+ "testa": "901a0681448b1818b9cb488712b9aabfb8f1ee58",
  "verifica": {
   "comando": "npm run verify",
   "esito": "verde",
-  "testa": "d13054355a3624e1d10c8b8afeab165b1acfb486",
-  "nota": "verde su d130543: 2936 file di prova passati, 1 saltato (preesistente), 0 rossi; tsc e lint puliti. Il primo verify (su 0726299) aveva 2 rossi: l'invariante il-negoziante-giudicato-da-una-lettura-fallita (mio, corretto in 4d5579b) e tests/unit/riparazione-r04-campanella-del-contante.test.ts (non importa miei file, da sola 3/3: instabile sotto carico, nel secondo verify verde)."
+  "testa": "901a0681448b1818b9cb488712b9aabfb8f1ee58",
+  "nota": "verde su 901a068 (dopo il giro di correzione del collaudo K02): 2936 file di prova passati, 1 saltato (preesistente), 0 rossi; tsc e lint puliti. Nel primo verify (0726299) tests/unit/riparazione-r04-campanella-del-contante.test.ts era caduta (non importa miei file, da sola 3/3: npx vitest run tests/unit/riparazione-r04-campanella-del-contante.test.ts); nel secondo e nel terzo verify è verde."
  },
  "voci": [
   {
@@ -103,7 +103,7 @@
     "tests/unit/la-pagina-del-servizio-regge-se-la-rotta-sbaglia.test.tsx",
     "tests/unit/pagina-servizio-con-lavoro-consegnato.test.tsx"
    ],
-   "nota": "prove comuni adattate con l'assenso della regista (11/12, «restano tue»), eccezione firmata onda 1: aggiunto solo un finto useProfile, nessun controllo tolto",
+   "nota": "prove comuni adattate con l'assenso della regista (11/12, «restano tue»), eccezione firmata onda 1: aggiunto solo un finto useProfile, nessun controllo tolto; in attesa della risposta di Nicola sulla regola delle prove comuni (collaudo K02)",
    "verificato_da": "qa: prova vera (approvato → /seller/help, in verifica → /contact, il portiere apre davvero il link); col profilo non caricato esce /contact, mai un link chiuso; le due prove comuni adattate non sono più deboli"
   },
   {
@@ -228,14 +228,15 @@
    "rimessa": {
     "esito": "regge",
     "uscita": 0,
-    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f4f110af33b288881ad3fa9b9c7b328ac6308bfb^ --file lib/stripe/webhook/fascia-al-pagamento.ts --prove tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts,tests/unit/riparazione-r05-fascia-persa-avvisa-admin.test.ts --json"
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f4f110af33b288881ad3fa9b9c7b328ac6308bfb^ --file lib/stripe/webhook/fascia-al-pagamento.ts --prove tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts,tests/unit/riparazione-r05-fascia-persa-avvisa-admin.test.ts --json (rifatta dopo c899b71: uscita 0, 9 prove)"
    },
    "copre_tutta_la_voce": true,
-   "cosa_ho_fatto": "Con la fascia persa e l'ordine già nato parte notifyAdmins come nel carrello scaduto (titolo «Fascia non più possibile con ordini già creati», link /admin/orders, chiave una-volta fascia-persa-ordini-nati:<pc> perché il gestore prosegue e una riconsegna ripasserebbe di qui). L'avviso è in try/catch con logger.error: il risultato resta false come prima; rimborsi, carrello, merce e ordine invariati.",
+   "cosa_ho_fatto": "Con la fascia persa e l'ordine già nato parte notifyAdmins come nel carrello scaduto (titolo «Fascia persa dopo il pagamento, con ordini già creati», link /admin/orders, chiave una-volta fascia-persa-ordini-nati:<pc> perché il gestore prosegue e una riconsegna ripasserebbe di qui). L'avviso è in try/catch con logger.error: il risultato resta false come prima; rimborsi, carrello, merce e ordine invariati. Giro di correzione del collaudo K02 (c899b71): il testo diceva che il pagamento era avvenuto a fascia già persa; ora dice il vero (pagato, ordini nati da un passaggio precedente, fascia persa al ripasso).",
    "nota": "prova comune tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts:107 adattata con l'assenso della regista (11/12, «tienila tu») nel commit 0726299: si aspettava nessun avviso agli amministratori, ora si aspetta l'avviso che la voce chiede; non è un controllo tolto, gli altri 3 test del file invariati",
-   "verificato_da": "qa: diff e notifyAdmins letti; prova 5/5 (promessa rifiutata ed errore sincrono); il ramo ritorna false come prima, nessun effetto su rimborsi/carrello/rpc/idempotenza/risposta a Stripe; chiave distinta da fascia-persa:<pc>, una riconsegna dà 23505 → «già mandato»; 254/255 prove del webhook verdi (la R12 attesa), tsc 0",
+   "verificato_da": "qa: diff e notifyAdmins letti; prova 5/5 (promessa rifiutata ed errore sincrono); il ramo ritorna false come prima, nessun effetto su rimborsi/carrello/rpc/idempotenza/risposta a Stripe; chiave distinta da fascia-persa:<pc>, una riconsegna dà 23505 → «già mandato»; 254/255 prove del webhook verdi (la R12 attesa), tsc 0; collaudo K02: regge, con il testo dell'avviso da correggere (fatto in c899b71)",
    "commit_aggiuntivi": [
-    "072629963c9fec682ca45a467646f667ac044a47"
+    "072629963c9fec682ca45a467646f667ac044a47",
+    "c899b71536ccde12902240437f2e07476222d0ac"
    ],
    "prove_comuni_adattate": [
     "tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts"
@@ -294,14 +295,15 @@
    "rimessa": {
     "esito": "regge",
     "uscita": 0,
-    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c7a737027952aa93cf99fae13adfd7b48851e182^ --file app/seller/stories/page.tsx --prove tests/unit/riparazione-r05-storie-foto-orfana.test.tsx --json (rifatta dopo 4d5579b: uscita 0)"
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c7a737027952aa93cf99fae13adfd7b48851e182^ --file app/seller/stories/page.tsx --prove tests/unit/riparazione-r05-storie-foto-orfana.test.tsx --json (rifatta dopo 901a068: uscita 0, 7 prove)"
    },
    "copre_tutta_la_voce": true,
-   "cosa_ho_fatto": "Se l'insert della storia fallisce, la pagina toglie dal magazzino «stories» la foto appena caricata (percorso restituito da caricaImmagine) e legge l'esito della rimozione (se cade, lo scrive nella console); l'errore mostrato resta quello del salvataggio. Il secondo commit fa leggere l'errore della rimozione: senza, l'invariante «nessuna chiamata al database resta cieca» (il-negoziante-giudicato-da-una-lettura-fallita) era rossa.",
-   "verificato_da": "qa: la policy di cancellazione del magazzino stories permette al proprietario di togliere la propria foto (035); se la rimozione lancia resta l'errore del salvataggio; la prova cade senza la correzione",
-   "nota": "il fix del registro dava due strade («inserire prima la riga» oppure «rimuovere la foto se l'insert fallisce (archiviare, non cancellare)»): scelta la rimozione della foto appena caricata e mai mostrata, perché non c'è un archivio del magazzino stories; resta scoperto il caso (raro) di un insert che lancia invece di restituire {error}",
+   "cosa_ho_fatto": "Se il salvataggio della storia fallisce (errore restituito o eccezione), la foto appena caricata si sposta con move in <userId>/archivio/storie-non-salvate/<nome file> dello stesso magazzino «stories» invece di restare orfana; niente cancellazioni (regola di Nicola «si archivia»). L'esito di move si legge (console.warn se cade); l'errore mostrato resta quello del salvataggio. Le policy di oggi lo permettono già: stories update/insert owner folder (migrations/119_radiografia_18_agosto.sql:250-263), stories read own (070:66-70). Nessuno elenca il magazzino per mostrare foto (pagina e vetrina leggono seller_stories.image_url).",
+   "verificato_da": "collaudo K02: non reggeva (cancellava invece di archiviare); corretto in 901a068 coprendo anche l'insert che lancia; 16 file di prova vicini verdi compresa l'invariante delle chiamate cieche",
+   "nota": "giro di correzione del collaudo K02: la prima versione cancellava la foto con remove(); ora la archivia (901a068). Limite: il magazzino è pubblico, la foto archiviata resta raggiungibile da chi conosce l'indirizzo esatto, ma nessuno lo rimanda.",
    "commit_aggiuntivi": [
-    "4d5579b9d62b6c1796de34ece80fb09d7f07fea3"
+    "4d5579b9d62b6c1796de34ece80fb09d7f07fea3",
+    "901a0681448b1818b9cb488712b9aabfb8f1ee58"
    ]
   }
  ],
@@ -333,6 +335,13 @@
    "severita": "minore",
    "file": "lib/stripe/webhook/pagamento-senza-ordine.ts:101",
    "descrizione": "notifyAdmins senza chiave una-volta (il ramo gemello della fascia persa ora la usa): una riconsegna dello stesso evento manda un secondo avviso. Inoltre, in entrambi i rami l'avviso è atteso senza tempo limite."
+  },
+  {
+   "titolo": "l'avviso del rimborso per fascia persa dice «pagato quando la fascia non si poteva più servire»",
+   "dimensione": "microcopy",
+   "severita": "minore",
+   "file": "lib/stripe/webhook/fascia-al-pagamento.ts:146",
+   "descrizione": "nel ramo del rimborso (nessun ordine nato) la frase regge, ma è la stessa formula corretta nel ramo degli ordini già nati: da rileggere insieme."
   }
  ],
  "domande_per_nicola": [
@@ -340,8 +349,8 @@
  ],
  "conto": {
   "agenti": 5,
-  "nota": "5 subagenti nuovi (3 riparatori: lotto 1 e 2 sonnet, lotto 3 opus; 2 collaudatori sonnet) più 4 riprese degli stessi per R05-005, la porta di dblink, la riga 107 della R12 e il collaudo di R05-009; due righe corrette a mano dal capo squadra dopo il primo verify e la guardia. Spesa letta da get_session: usage.cost_usd 13,45 $ su un tetto di 35 $.",
+  "nota": "5 subagenti nuovi (3 riparatori: lotto 1 e 2 sonnet, lotto 3 opus; 2 collaudatori sonnet) più 5 riprese degli stessi (R05-005, porta di dblink, riga 107 della R12, collaudo di R05-009, giro di correzione K02 su R05-009 e R05-012); due righe corrette a mano dal capo squadra dopo il primo verify e la guardia. Spesa letta da get_session: usage.cost_usd 17,24 $ su un tetto di 35 $.",
   "subagenti": 5
  },
- "costo_usd": 13.45
+ "costo_usd": 17.24
 }
