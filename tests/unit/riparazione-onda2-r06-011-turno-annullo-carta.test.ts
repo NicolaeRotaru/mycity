@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 /**
  * 28/11/2026 (onda 2, R06-011) — SUL RAMO CARTA L'ANNULLO PRENDE IL TURNO PRIMA DEL GIRO E DEL RIMBORSO.
@@ -50,7 +50,16 @@ let db: ReturnType<typeof finto>;
 vi.mock('@/lib/supabase/server', () => ({ getAdminSupabase: () => db }));
 
 import { annullaERimborsa } from '@/lib/ordini/annulla';
+import { logger } from '@/lib/logger';
 import { finto, carrello } from './carrello-finto';
+
+/**
+ * Onda 3 — Gli errori scritti nel log, per guardarli. Il finto database deve saper fare tutto quello che
+ * lib/ordini/annulla.ts gli chiede (anche `.is`): se un metodo manca, il TypeError viene preso dal codice
+ * come un guasto qualunque, la prova passa per la strada sbagliata e si vede solo da una riga di log.
+ */
+const erroriNelLog = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+const motiviNelLog = () => erroriNelLog.mock.calls.map((c) => JSON.stringify(c[1] ?? {}));
 
 const riga = (id: string) => db.tabelle.orders.find((r) => r.id === id)!;
 /** Quello che la rotta ha letto prima di chiamare l'annullo: una copia, non la riga. */
@@ -71,6 +80,11 @@ beforeEach(() => {
   stripe.length = 0;
   inVolo = async () => undefined;
   refundOrder.mockClear();
+  erroriNelLog.mockClear();
+});
+afterEach(() => {
+  const fintoMonco = motiviNelLog().filter((m) => /is not a function/.test(m));
+  expect(fintoMonco, 'il finto database non sa fare un metodo che annulla.ts usa').toEqual([]);
 });
 
 describe('R06-011 — sul ramo carta l annullo prende il turno prima del giro e del rimborso', () => {
@@ -148,7 +162,7 @@ describe('R06-011 — sul ramo carta l annullo prende il turno prima del giro e 
       q.update = (v: Record<string, unknown>) => {
         if (t === 'orders' && v.delivery_status && v.delivery_status !== 'CANCELED') {
           const rotta: Record<string, unknown> = {};
-          for (const k of ['eq', 'neq', 'select']) rotta[k] = () => rotta;
+          for (const k of ['eq', 'neq', 'is', 'select']) rotta[k] = () => rotta;
           rotta.then = (ok: (x: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'connessione persa' } }).then(ok);
           return rotta;
         }
@@ -161,6 +175,9 @@ describe('R06-011 — sul ramo carta l annullo prende il turno prima del giro e 
 
     expect(esito).toMatchObject({ ok: false, motivo: 'RIMBORSO_FALLITO' });
     expect(avvisi).toContain('Ordine annullato e NON rimborsato');
+    // Il motivo è la scrittura caduta che la prova ha preparato, non un metodo che manca al finto.
+    const nonTornato = erroriNelLog.mock.calls.find((c) => /non è tornato com era/.test(String(c[0])));
+    expect(nonTornato?.[1]).toMatchObject({ orderId: 'pane', motivo: 'connessione persa' });
   });
 
   it('un ordine con la carta già consegnato (annullo dell amministrazione) non si scrive annullato: il turno non si prende', async () => {
