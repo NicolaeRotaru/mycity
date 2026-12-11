@@ -461,6 +461,15 @@ function CatalogTab() {
       } else if (avviso) {
         toast.warning(avviso);
       }
+      // R02-015 — Anche chi è «applicato» può avere un motivo (la categoria proposta e non spostata,
+      // «categoria non cambiata, mancano…»): si legge, con la scritta che dice quanti prodotti.
+      const conNota = (Array.isArray(data.esiti) ? data.esiti : []).filter(
+        (e: { esito?: string; motivo?: string }) => e.esito === 'applicato' && typeof e.motivo === 'string' && e.motivo.trim(),
+      ) as { productId: string; motivo: string }[];
+      if (conNota.length > 0) {
+        const note = Array.from(new Set(conNota.map((e) => e.motivo.trim()))).join('; ');
+        toast.warning(`${conNota.length} prodotti applicati con una nota: ${note}.`);
+      }
       setJob({ ...job, status: data.ripetibile ? 'ready' : 'applied' });
       // 5/11/2026 (unione) — Il lavoro ricordato si dimentica solo quando è applicato davvero (S06).
       if (!data.ripetibile) ricordaLavoro(null);
