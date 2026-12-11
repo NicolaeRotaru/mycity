@@ -295,7 +295,139 @@ FINE
   fi
 fi
 
+# =============================================================================
+# R13-004 (11/12/2026) — UN LANCIO ALLA VOLTA, E LA REGISTRAZIONE COL SUO FILE
+# =============================================================================
+# COSA SUCCEDEVA. Il file si applicava e si registrava DOPO, nello stesso psql.
+# Per i file con un COMMIT loro (102 su 302 l'11/12/2026) quel COMMIT chiudeva
+# la transazione, e la registrazione girava dopo, da sola: se cadeva (il registro
+# che rifiuta la riga, la rete del pooler che si chiude proprio li') la
+# migrazione restava fatta ma non segnata, e il rilascio dopo si fermava su
+# «already exists». E senza un lucchetto due lanci insieme (il rilascio e un
+# lancio a mano) passavano tutti e due il controllo qui sopra e applicavano due
+# volte la stessa migrazione; ON CONFLICT DO NOTHING nascondeva il doppione.
+#
+# COSA FA ADESSO, file per file, in UNA sessione psql:
+#  1. prende un lucchetto di SESSIONE (pg_advisory_lock, non quello di
+#     transazione, che il primo COMMIT del file scioglierebbe) e lo tiene finche'
+#     psql esce, cioe' a file applicato e registrato;
+#  2. col lucchetto in mano richiede al registro: se un altro lancio l'ha appena
+#     applicata, la salta e lo dice, invece di riapplicarla;
+#  3. applica e registra in uno di tre modi, secondo come il file tiene le sue
+#     transazioni (lo legge TRANSAZIONI_DEL_FILE, qui sotto):
+#     - «nessuno» (nessun COMMIT suo): file e registrazione nella stessa
+#       transazione, come prima. Se si rompe: niente oggetti e niente riga.
+#     - «solo_notify» (un solo COMMIT, e dopo solo NOTIFY o commenti): la
+#       registrazione va PRIMA del file, dentro la transazione che il COMMIT del
+#       file conferma. Si confermano insieme, o non si conferma niente.
+#     - «altro» (tutto il resto: lavoro dopo il COMMIT, piu' COMMIT, END,
+#       ROLLBACK, COMMIT WORK, CONCURRENTLY, VACUUM, comandi di psql, o un file
+#       che non si legge con certezza): la registrazione resta DOPO il file, e
+#       quindi entra solo se il file arriva in fondo. Prima di toccare il file la
+#       si prova e la si annulla: se il registro la rifiuta, il file non parte.
+#       Resta solo la rete che cade fra la fine del file e la registrazione: li'
+#       il file e' fatto e non segnato, e il giro dopo si ferma rosso, mai verde
+#       su una migrazione a meta' (un file che conferma da solo i suoi pezzi non
+#       si puo' rendere tutto-o-niente da fuori).
+#  Nel testo del file non si aggiunge niente. Nel dubbio la lettura sceglie
+#  «altro»: un falso allarme porta solo alla strada «applica, poi registra», che
+#  non lascia mai una migrazione registrata a meta'.
+#
+# Il lucchetto lo tiene il database: vale fra tutti i lanci sullo stesso
+# database, da qualunque strada arrivino. Col Transaction pooler (porta 6543) un
+# lucchetto di sessione non regge: questo script si usa col Session pooler.
+#
+# TRANSAZIONI_DEL_FILE legge il file come lo legge PostgreSQL: salta i commenti
+# (-- e /* */), le stringhe ('...', E'...', "...") e i corpi $$...$$ o
+# $tag$...$tag$, e guarda la prima parola di ogni istruzione, maiuscola o
+# minuscola che sia. Un «COMMIT;» dentro il corpo di una procedura non e' un
+# COMMIT del file. Stampa la classe e, per «altro», la riga che l'ha decisa.
+IFS= read -r -d '' TRANSAZIONI_DEL_FILE <<'AWK' || true
+function chiudi(   s, parole, w, tipo) {
+  s = toupper(stmt); gsub(/[ \t]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s)
+  if (s != "") {
+    split(s, parole, " "); w = parole[1]
+    tipo = "lavoro"
+    if (s == "COMMIT" || s == "COMMIT WORK" || s == "COMMIT TRANSACTION") tipo = "commit"
+    else if (w == "COMMIT" || w == "END" || w == "ROLLBACK" || w == "ABORT" || w == "PREPARE" || w == "SAVEPOINT" || w == "RELEASE") tipo = "fine"
+    else if (w == "NOTIFY") tipo = "notify"
+    else if (w == "VACUUM" || w == "CALL" || s ~ /(^| )CONCURRENTLY( |$)/ || s ~ /^(CREATE|DROP|ALTER) (DATABASE|TABLESPACE|SYSTEM)( |$)/) tipo = "fine"
+    n++; tipi[n] = tipo; righe[n] = riga1
+  }
+  stmt = ""; riga1 = ""
+}
+{
+  linea = $0; sub(/\r$/, "", linea)
+  lung = length(linea); i = 1
+  while (i <= lung) {
+    c = substr(linea, i, 1)
+    if (dq != "") {
+      if (c == "$" && substr(linea, i, length(dq)) == dq) {
+        i += length(dq); dq = ""
+        if (toupper(corpo) ~ /(^|[^A-Z0-9_])(COMMIT|ROLLBACK)([^A-Z0-9_]|$)/) corpo_tx = 1
+        corpo = ""; continue
+      }
+      corpo = corpo c; i++; continue
+    }
+    if (bc > 0) {
+      if (substr(linea, i, 2) == "*/") { bc--; i += 2; continue }
+      if (substr(linea, i, 2) == "/*") { bc++; i += 2; continue }
+      i++; continue
+    }
+    if (sq) {
+      if (sq == 2 && c == "\\") { i += 2; continue }
+      if (c == "'") sq = 0
+      i++; continue
+    }
+    if (di) { if (c == "\"") di = 0; i++; continue }
+    if (substr(linea, i, 2) == "--") break
+    if (substr(linea, i, 2) == "/*") { bc = 1; i += 2; continue }
+    if (c == "\\") { meta = 1; if (motivo_meta == "") motivo_meta = linea; break }
+    prima = (i > 1) ? substr(linea, i - 1, 1) : " "
+    if (stmt ~ /^[ \t]*$/ && c !~ /[ \t;]/) riga1 = linea
+    if (c == "'") {
+      sq = 1
+      if (prima ~ /[Ee]/ && (i < 3 || substr(linea, i - 2, 1) !~ /[A-Za-z0-9_$]/)) sq = 2
+      stmt = stmt " S "; i++; continue
+    }
+    if (c == "\"") { di = 1; stmt = stmt " I "; i++; continue }
+    if (c == "$" && prima !~ /[A-Za-z0-9_$]/) {
+      resto = substr(linea, i)
+      if (match(resto, /^\$[A-Za-z_][A-Za-z_0-9]*\$/) || match(resto, /^\$\$/)) {
+        dq = substr(resto, 1, RLENGTH); i += RLENGTH; stmt = stmt " C "; continue
+      }
+    }
+    if (c == ";") { chiudi(); i++; continue }
+    stmt = stmt c; i++
+  }
+  stmt = stmt " "
+  if (dq != "") corpo = corpo "\n"
+}
+END {
+  if (stmt !~ /^[ \t]*$/) chiudi()
+  ncommit = 0; primo = 0; dopo = ""; motivo = ""
+  for (k = 1; k <= n; k++) {
+    if (tipi[k] == "commit") { ncommit++; if (!primo) primo = k }
+    else if (tipi[k] == "fine" && motivo == "") motivo = righe[k]
+  }
+  if (primo) for (k = primo + 1; k <= n; k++) if (tipi[k] != "notify") { dopo = righe[k]; break }
+  if (dq != "" || sq || di || bc > 0) { classe = "altro"; motivo = "virgolette, commento o corpo $$ non chiuso" }
+  else if (meta) { classe = "altro"; motivo = motivo_meta }
+  else if (motivo != "") classe = "altro"
+  else if (ncommit == 0) classe = "nessuno"
+  else if (dopo != "") { classe = "altro"; motivo = dopo }
+  else if (corpo_tx) { classe = "altro"; motivo = "un COMMIT o un ROLLBACK dentro un corpo $$" }
+  else classe = "solo_notify"
+  sub(/^[ \t]+/, "", motivo)
+  printf "%s\t%s\n", classe, motivo
+}
+AWK
+
 applicate=0
+# Gli errori di psql passano da qui, e poi sullo standard error come prima: serve a riconoscere il
+# lancio che trova la migrazione appena registrata da un altro (punto 2 qui sopra).
+ERRORI_PSQL="$(mktemp)"
+trap 'rm -f "$ERRORI_PSQL"' EXIT
 
 for f in ${DA_APPLICARE[@]+"${DA_APPLICARE[@]}"}; do
   name="$(basename "$f")"
@@ -317,23 +449,16 @@ for f in ${DA_APPLICARE[@]+"${DA_APPLICARE[@]}"}; do
   echo "▶ applico $name"
   # QUANTO VALE DAVVERO "UNA TRANSAZIONE SOLA" (misurato il 6/9/2026).
   #
-  # Qui c'era scritto: «se la migrazione si rompe a meta', non lascia il database
-  # in uno stato intermedio e non si registra come applicata». Vero solo a meta',
-  # e conviene sapere quale meta'.
-  #
-  # 1) --single-transaction avvolge il file in una transazione, ma se il file ne
-  #    apre una sua con BEGIN e la chiude con COMMIT, quel COMMIT chiude la
-  #    transazione del wrapper: tutto quello che segue viene eseguito e
-  #    confermato per conto suo. Succede in una ventina di migrazioni. In quasi
-  #    tutte dopo il COMMIT resta solo NOTIFY, e li' il danno e' nullo; ma non
-  #    in tutte: la 115 e la 117 (contate il 12/11/2026, R01-023) dopo il COMMIT
-  #    aprono un altro BEGIN e fanno lavoro vero, e se quel pezzo si rompe la
-  #    prima meta' resta applicata e la migrazione non si registra. Per questo
-  #    sotto ci sono due avvisi diversi: uno leggero quando dopo il COMMIT c'e'
-  #    solo NOTIFY, uno forte quando c'e' altro.
-  # 2) L'applicazione e la registrazione stanno nello stesso comando psql (R02-004): prima erano
-  #    due connessioni, e un intoppo di rete fra le due lasciava la migrazione applicata ma non
-  #    registrata, riapplicata al rilascio dopo.
+  # Se il file apre una sua transazione con BEGIN e la chiude con COMMIT, quel
+  # COMMIT chiude anche quella dello script: quello che segue si conferma per
+  # conto suo. In quasi tutti questi file dopo il COMMIT resta solo NOTIFY, e li'
+  # il danno e' nullo; ma la 115 e la 117 (contate il 12/11/2026, R01-023) dopo
+  # il COMMIT aprono un altro BEGIN e fanno lavoro vero: se quel pezzo si rompe,
+  # la prima meta' resta applicata e la migrazione non si registra. Per questo ci
+  # sono due avvisi: uno leggero per «solo_notify», uno forte per «altro» (vedi
+  # R13-004 qui sopra). Applicazione e registrazione stanno nello stesso psql
+  # (R02-004): prima erano due connessioni, e un intoppo fra le due lasciava la
+  # migrazione applicata ma non registrata.
   #
   # 13/11/2026 (R16-003) — L'IMPRONTA DEL FILE ENTRA NEL REGISTRO. Nella colonna
   # `statements` si scrive l'md5 del file, come commento SQL «-- md5:<impronta>»
@@ -341,25 +466,46 @@ for f in ${DA_APPLICARE[@]+"${DA_APPLICARE[@]}"}; do
   # niente). Il controllo della deriva (scripts/check-migration-drift.mjs) la
   # confronta con il file di oggi: una migrazione cambiata dopo essere stata
   # applicata non passa piu' verde.
-  if grep -qE '^[[:space:]]*COMMIT[[:space:]]*;' "$f"; then
-    # R01-023 — Cosa c'e' DOPO il primo COMMIT: righe vuote, commenti, NOTIFY e altri COMMIT non
-    # fanno danni; qualunque altra istruzione si applica fuori dalla transazione del wrapper.
-    dopo="$(awk 'trovato && NF && $0 !~ /^[[:space:]]*--/ && toupper($0) !~ /^[[:space:]]*(NOTIFY|COMMIT)[[:space:];]/ { print; exit }
-                 toupper($0) ~ /^[[:space:]]*COMMIT[[:space:]]*;/ { trovato = 1 }' "$f")"
-    if [ -n "$dopo" ]; then
-      avviso_migrazione "⚠⚠ $name dopo il suo COMMIT fa altro lavoro («$(printf '%s' "$dopo" | head -c 60)»): se si rompe li', la prima parte resta applicata e la migrazione non si registra. Controlla lo schema a mano se questo passo fallisce."
-    else
-      avviso_migrazione "⚠ $name contiene un COMMIT suo: dopo resta solo NOTIFY, quindi una rottura a meta' non lascia lavoro a meta'."
-    fi
+  classe=""; motivo=""
+  IFS=$'\t' read -r classe motivo <<< "$(awk "$TRANSAZIONI_DEL_FILE" "$f")" || true
+  case "$classe" in
+    nessuno|solo_notify) ;;
+    *) classe="altro"; motivo="${motivo:-non riesco a leggere con certezza le sue transazioni}" ;;
+  esac
+  if [ "$classe" = "solo_notify" ]; then
+    avviso_migrazione "⚠ $name contiene un COMMIT suo: dopo resta solo NOTIFY, quindi una rottura a meta' non lascia lavoro a meta'. La registrazione entra con quel COMMIT."
+  elif [ "$classe" = "altro" ]; then
+    avviso_migrazione "⚠⚠ $name tiene da solo le sue transazioni («$(printf '%s' "$motivo" | head -c 60)»): se si rompe dopo un suo COMMIT, la prima parte resta applicata e la migrazione non si registra (si registra solo se il file arriva in fondo). Controlla lo schema a mano se questo passo fallisce."
   fi
   impronta="$( (md5sum "$f" 2>/dev/null || md5 -r "$f") | cut -d' ' -f1)"
-  # R02-004 — Applicazione e registrazione stanno in UN solo psql (una connessione, la stessa
-  # transazione del file): se la registrazione cade, anche l'applicazione torna indietro, e al
-  # rilascio dopo non si riapplica una migrazione gia' fatta ma mai registrata.
-  psql "$DB" -q -v ON_ERROR_STOP=1 --single-transaction -f "$f" \
-    -c "INSERT INTO supabase_migrations.schema_migrations (version, name, statements)
-        VALUES ('$versione', '$descrizione', ARRAY['-- md5:$impronta'])
-        ON CONFLICT (version) DO NOTHING"
+  # Senza ON CONFLICT DO NOTHING: col lucchetto e il ricontrollo una riga gia' presente qui vuol
+  # dire qualcosa di storto, e deve fermare il passo invece di sparire.
+  registra="INSERT INTO supabase_migrations.schema_migrations (version, name, statements)
+        VALUES ('$versione', '$descrizione', ARRAY['-- md5:$impronta'])"
+  azioni=(
+    -c "DO \$\$ BEGIN PERFORM pg_advisory_lock(hashtext('applica-migrazioni-mancanti')); END \$\$"
+    -c "DO \$\$ BEGIN
+          IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations
+                      WHERE version = '$versione'
+                         OR (name = '$descrizione' AND version NOT IN ($PREFISSI_DEL_DEPOSITO))) THEN
+            RAISE EXCEPTION 'MIGRAZIONE_GIA_REGISTRATA_DA_UN_ALTRO_LANCIO';
+          END IF;
+        END \$\$"
+  )
+  case "$classe" in
+    nessuno)     azioni+=(-c "BEGIN" -f "$f" -c "$registra; COMMIT") ;;
+    solo_notify) azioni+=(-c "BEGIN" -c "$registra" -f "$f") ;;
+    *)           azioni+=(-c "BEGIN; $registra; ROLLBACK" -c "BEGIN" -f "$f" -c "$registra; COMMIT") ;;
+  esac
+  esito=0
+  psql "$DB" -X -q -v ON_ERROR_STOP=1 "${azioni[@]}" 2> "$ERRORI_PSQL" || esito=$?
+  if [ "$esito" -ne 0 ] && grep -q 'MIGRAZIONE_GIA_REGISTRATA_DA_UN_ALTRO_LANCIO' "$ERRORI_PSQL"; then
+    echo "  ↷ $name l'ha appena applicata e registrata un altro lancio, mentre aspettavo il mio turno: la salto."
+    saltate=$((saltate + 1))
+    continue
+  fi
+  cat "$ERRORI_PSQL" >&2
+  [ "$esito" -eq 0 ] || exit "$esito"
   applicate=$((applicate + 1))
 done
 
