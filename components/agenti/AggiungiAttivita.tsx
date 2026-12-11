@@ -81,6 +81,8 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
   const scegli = (b: ServizioAgenzia) => setServizi((x) => (x.includes(b) ? x.filter((y) => y !== b) : [...x, b]));
   const [sbloccata, setSbloccata] = useState(false);
   const [giaOnline, setGiaOnline] = useState(false);
+  /** R10-005 — Col pagamento online acceso la pagina non si sblocca da qui: si sblocca quando il titolare paga dal link. */
+  const [pagaOnline, setPagaOnline] = useState(false);
   const [avvisoDovuto, setAvvisoDovuto] = useState(true);
   const [link, setLink] = useState<string | null>(null);
   const [gia, setGia] = useState(false);
@@ -103,7 +105,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
     const tetto = ferma ? setTimeout(() => { scaduto = true; ferma.abort(); }, ATTESA_MASSIMA_MS) : null;
     try {
       const r = await fetch('/api/agente/aggiungi', { method: 'POST', ...(ferma ? { signal: ferma.signal } : {}), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lavoro, mycity, fascia, ...(gratis ? {} : { servizi, ...(nota.trim() ? { nota: nota.trim() } : {}) }), ...(sitoSuo && sitoDaControllare ? { sitoConfermato: sitoDaControllare } : {}) }) });
-      const d = (await r.json().catch(() => null)) as { ok?: boolean; data?: { link?: string | null; nuova?: boolean; avvisato?: boolean; avvisoDovuto?: boolean; sbloccata?: boolean; giaOnline?: boolean; segnato?: boolean }; error?: { message?: string } } | null;
+      const d = (await r.json().catch(() => null)) as { ok?: boolean; data?: { link?: string | null; nuova?: boolean; avvisato?: boolean; avvisoDovuto?: boolean; sbloccata?: boolean; giaOnline?: boolean; pagaOnline?: boolean; segnato?: boolean }; error?: { message?: string } } | null;
       if (!r.ok || !d?.ok) {
         setErrore(d?.error?.message ?? 'Non sono riuscito ad aggiungere l’attività. Riprova fra poco.');
         setFase('errore');
@@ -114,6 +116,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
       setAvvisato(d.data?.avvisato === true);
       setSbloccata(d.data?.sbloccata === true);
       setGiaOnline(d.data?.giaOnline === true);
+      setPagaOnline(d.data?.pagaOnline === true);
       setSegnato(d.data?.segnato !== false);
       setAvvisoDovuto(d.data?.avvisoDovuto ?? d.data?.nuova !== false);
       setFase('fatto');
@@ -192,6 +195,8 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
             : <p className={c('errore')}>Non sono riuscito a segnarla come gratis: senza quel segno resta nascosta anche dopo l’approvazione. Dillo a Nicola.</p>
           : giaOnline
           ? <p>Ha già un abbonamento pagato online: resta quello.</p>
+          : pagaOnline
+          ? <p>La sua pagina si sblocca quando il titolare paga l’abbonamento dal link.</p>
           : sbloccata
             ? <p>La sua pagina è sbloccata col {nomeFascia}, fino alla disdetta.{mycity ? ' Sul marketplace la sua vetrina si vede solo dopo l’approvazione di Nicola.' : ''}</p>
             : <p className={c('errore')}>La sua pagina non si è sbloccata col {nomeFascia}: dillo a Nicola.</p>}
@@ -213,7 +218,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
         ) : (
           <p className={c('errore')}>Il link del preventivo non si legge da qui: lo trovi in Admin → Preventivi col link.</p>
         )}
-        {!gratis && <p className={c('nota')}>Per ora l’abbonamento si paga in contanti, di persona, al primo servizio.</p>}
+        {!gratis && !pagaOnline && <p className={c('nota')}>Per ora l’abbonamento si paga in contanti, di persona, al primo servizio.</p>}
         {attesa === 'controllo' && <p className={c('nota')}>{gratis ? 'Controllo da solo, ogni 10 secondi, se il titolare ha confermato.' : 'Controllo da solo, ogni 10 secondi, se il titolare ha confermato: appena conferma ti porto alla pagina «Adesso tocca a SDG».'}</p>}
         {attesa === 'confermato' && ((entratoGratis ?? gratis)
           ? <p>Il titolare è entrato. Adesso la sua vetrina aspetta l’approvazione di Nicola.</p>
