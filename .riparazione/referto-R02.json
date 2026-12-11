@@ -1,0 +1,449 @@
+{
+  "sessione": "R02",
+  "finita": true,
+  "voci": [
+    {
+      "id": "R02-001",
+      "chiave": "ai-endpoints|il filtro delle promesse non capisce le frasi coordinate né «n volte a settimana»",
+      "esito": "non_fatto",
+      "commit": "891b8d73865e0700b50d7dd7b4403fe95ffe077b",
+      "commit_aggiuntivi": [
+        "e55105e144a6a6cfa179dc47c4a28709d593eabd",
+        "bbf56fe171e7f8baf40f83ebb4e6de83fe692efd"
+      ],
+      "nota": "Annullata su richiesta della regia dopo il secondo collaudo K02: ROMPE ALTRO. La ricerca in avanti di 8 parole in lib/agenti/scheda.ts:313-315 scartava il listino esatto («8 post e un controllo settimanale dei commenti.» nel Base, «12 post pronti entro la prima settimana.» nel Business), e restavano non prese frasi come «Pubblichiamo 3 volte a settimana sui vostri profili.». I tre commit della voce (af556f2, d7b7bd3, e227a86) sono annullati uno per uno con git revert (e55105e, bbf56fe, 891b8d7): lib/agenti/scheda.ts è identico alla base e la prova riparazione-r02-promesse-fascia.test.ts è tolta. Per chiuderla serve leggere la frase (a chi si riferisce «settimana»), non contare le parole vicine."
+    },
+    {
+      "id": "R02-002",
+      "chiave": "ai-endpoints|il motivo dello scarto, nel premium, nomina storie e visite che il premium dà",
+      "esito": "scelta_di_nicola",
+      "domanda": "Nel Premium il filtro delle promesse oggi non scarta niente (lib/agenti/scheda.ts: SOPRA.premium = null), quindi il motivo sbagliato non compare mai. Vuoi che il Premium scarti le schede che promettono più post o video del listino (20 post, 4 video al mese, da lib/agenti/fasce.ts), con il motivo «più post o video del listino»? La correzione pronta è il commit b938dea, ritirato con 2223c64.",
+      "commit": "2223c648ca8627e0370b395a74e571e641d77c2c",
+      "nota": "Il collaudo B ha visto che b938dea faceva scartare al Premium testi che sulla base passavano: una regola nuova che la voce non chiede. Annullata con 2223c64; le prove che importano scheda.ts restano verdi."
+    },
+    {
+      "id": "R02-003",
+      "chiave": "ai-endpoints|la catena della bozza del sito del 24/11 controlla i testi solo con senzaprezzo: nessun filtro sui voti, né quello vecchio né quello nuovo di frasemostrabile.",
+      "esito": "riparato",
+      "commit": "33452cbe9cac720b68dbc69c08ba97cbd6f2e5c0",
+      "commit_aggiuntivi": [
+        "787bc534fe9b37b97a743c6e352127a4bdf4cead",
+        "f1d9c46d0e1ece094b983dde8c3caf3b780595da",
+        "d0695e92ca832965e6eb381805ada16cbbe28198"
+      ],
+      "file_toccati": [
+        "lib/agenzia/bozza-sito-ad.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-bozza-sito-voti.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-bozza-sito-voti.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 787bc534fe9b37b97a743c6e352127a4bdf4cead^ --file lib/agenzia/bozza-sito-ad.ts --prove tests/unit/riparazione-r02-bozza-sito-voti.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Lo schema d'ingresso BozzaSitoInArrivo, usato dalla rotta, ferma voti e recensioni in cifre e in parole («4,6 su 5», «4.5 stelle», «4/5 su Google», «quattro stelle», «cento recensioni», «cinque stelle su TripAdvisor»); lo schema di lettura resta come sulla base, così una bozza già salvata si rilegge. Restano liberi «Aperti 5 giorni su 7», «5 giorni su cinque», «Google Maps a 1,5 km dal centro», «a 300 metri».",
+      "verificato_da": "collaudo B e collaudo K02 della regista hanno trovato falsi scarti, rilettura persa e voti in parole, chiusi in f1d9c46 e 33452cb; collaudo C (sonnet) sulla versione intermedia: 291 test verdi; rimessa sulla voce intera a 0"
+    },
+    {
+      "id": "R02-004",
+      "chiave": "ai-endpoints|il su misura delle schede già salvate arriva all'ordine di sdg senza ripassare dal filtro delle promesse",
+      "esito": "riparato",
+      "commit": "769ac4529b082f23219fe327d58b3a697ededa04",
+      "file_toccati": [
+        "lib/agenzia/pezzi-dell-ordine.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-su-misura-ordine.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-su-misura-ordine.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 769ac4529b082f23219fe327d58b3a697ededa04^ --file lib/agenzia/pezzi-dell-ordine.ts --prove tests/unit/riparazione-r02-su-misura-ordine.test.ts --json (rifatta dopo e3b1cfb)"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "schedaDellAgente (pezzi-dell-ordine.ts) ripassa il su_misura dal filtro delle promesse della fascia; da lì lo leggono ordine-sdg, il piano, il sito e l'analisi: un solo punto.",
+      "verificato_da": "collaudo B (sonnet): tutti i lettori passano da schedaDellAgente (ordine-sdg, piano, sito, analisi); rifiltrare una risposta pulita non cambia niente",
+      "commit_aggiuntivi": [
+        "e3b1cfb1b793fa7b0126c67d73bef86dcb1fd14e"
+      ],
+      "nota": "Dopo l annullamento del filtro delle frasi coordinate la prova usava «3 post e 2 video a settimana», che il filtro di oggi non riconosce: in e3b1cfb la frase è diventata «Pubblichiamo 5 video a settimana.» (fuori dal Business anche senza moltiplicare). Rimessa rifatta: --base 769ac45^ --file lib/agenzia/pezzi-dell-ordine.ts, uscita 0."
+    },
+    {
+      "id": "R02-005",
+      "chiave": "ai-endpoints|la sola «alimentari» proposta su un prodotto che sta già in «panificio» non scrive niente, e la chat risponde «nessuna modifica valida» invece di dire che il prodotto resta dov'è",
+      "esito": "riparato",
+      "commit": "6de3f1419df40e3965688dd31b2fc7708a4bb3cb",
+      "commit_aggiuntivi": [
+        "10429f67446d715591b3f43f0fa017dc47f27d78"
+      ],
+      "file_toccati": [
+        "lib/products/aiPatch.ts",
+        "app/api/ai/catalog-apply/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-categoria-lasciata-dove-sta.test.ts",
+        "tests/unit/riparazione-r02-categoria-lasciata-nella-rotta.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-categoria-lasciata-dove-sta.test.ts tests/unit/riparazione-r02-categoria-lasciata-nella-rotta.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 10429f67446d715591b3f43f0fa017dc47f27d78^ --file lib/products/aiPatch.ts,app/api/ai/catalog-apply/route.ts --prove tests/unit/riparazione-r02-categoria-lasciata-dove-sta.test.ts,tests/unit/riparazione-r02-categoria-lasciata-nella-rotta.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "La tenuta porta il campo restaDove con la frase «Categoria lasciata in «X»: il prodotto resta dov'è», esposto da resolveAiPatch fuori da changed e rifiutati; catalog-apply lo dice quando non c'è altro da scrivere e messaggioDellaChatDopoIlPatch lo dice in chat. Le richieste dell'AD, bulk e lotto si comportano come sulla base; la prova esistente la-sottocategoria-indovinata-male-non-porta-sulla-radice.test.ts è tornata identica alla base.",
+      "verificato_da": "collaudo A (sonnet) ha trovato che la prima versione rompeva le richieste dell AD; dopo 6de3f14 collaudo C (sonnet): le-richieste-dei-negozi-passano-da-nicola e la-sottocategoria-indovinata-male identiche alla base e verdi, restaDove fuori da changed e rifiutati, 887 test verdi"
+    },
+    {
+      "id": "R02-006",
+      "chiave": "api-backend|la regola del 3/12 per «gastronomia» non scatta mai sulle rotte dell'assistente: leggono le categorie senza la colonna dell'obbligo, e lo spostamento arriva al database che lo rifiuta",
+      "esito": "riparato",
+      "commit": "c7baba66b4d6551c04087382e34a1497237d77e3",
+      "commit_aggiuntivi": [
+        "db4496271dda7ab7ce3cca8a7078dde63b30a450"
+      ],
+      "insieme_a": [
+        "R02-007"
+      ],
+      "file_toccati": [
+        "app/api/ai/catalog-apply/route.ts",
+        "app/api/ai/catalog-apply-bulk/route.ts",
+        "app/api/ai/catalog-batch/apply/route.ts",
+        "app/api/ai/catalog-chat/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c7baba66b4d6551c04087382e34a1497237d77e3^ --file app/api/ai/catalog-apply/route.ts,app/api/ai/catalog-apply-bulk/route.ts,app/api/ai/catalog-batch/apply/route.ts,app/api/ai/catalog-chat/route.ts --prove tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Le quattro rotte leggono le categorie con select('*'), quindi arriva anche richiede_dichiarazioni_alimentari, e la chat passa il flag a getAttributesForCategory. Il barattolo spostato in Gastronomia/Sughi ora si ferma prima del database. Nel lotto il rifiuto per regola non arriva più alla scrittura, quindi non segna più «ripetibile».",
+      "verificato_da": "collaudo A (sonnet): git show c7baba6; select(\"*\") nelle quattro rotte; nessuna colonna in più nelle risposte al negozio o al modello; la regola scatta su catalog-apply, bulk, lotto e chat"
+    },
+    {
+      "id": "R02-007",
+      "chiave": "api-backend|le rotte dell assistente controllano le schede senza l obbligo della radice",
+      "esito": "parziale",
+      "commit": "7778fe1e3298be18a2e6d9066f895be47ee42034",
+      "commit_aggiuntivi": [
+        "c7baba66b4d6551c04087382e34a1497237d77e3",
+        "db4496271dda7ab7ce3cca8a7078dde63b30a450"
+      ],
+      "insieme_a": [
+        "R02-006"
+      ],
+      "file_toccati": [
+        "app/api/ai/catalog-apply/route.ts",
+        "app/api/ai/catalog-apply-bulk/route.ts",
+        "app/api/ai/catalog-batch/apply/route.ts",
+        "app/api/ai/catalog-chat/route.ts",
+        "app/api/ai/copilot/route.ts",
+        "app/api/ai/catalog-batch/start/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts",
+        "tests/unit/riparazione-r02-copilot-lotto-obbligo-radice.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts tests/unit/riparazione-r02-copilot-lotto-obbligo-radice.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c7baba66b4d6551c04087382e34a1497237d77e3^ --file app/api/ai/catalog-apply/route.ts,app/api/ai/catalog-apply-bulk/route.ts,app/api/ai/catalog-batch/apply/route.ts,app/api/ai/catalog-chat/route.ts,app/api/ai/copilot/route.ts,app/api/ai/catalog-batch/start/route.ts --prove tests/unit/riparazione-r02-regola-gastronomia-assistente.test.ts,tests/unit/riparazione-r02-copilot-lotto-obbligo-radice.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Tutte e sei le rotte dell'assistente leggono le categorie con select('*'), quindi arriva richiede_dichiarazioni_alimentari: nelle quattro rotte che controllano le schede la regola della radice scatta prima del database; nel copilota le categorie servono solo a elenco e filtri; nell'avvio del lotto arrivano con la colonna a buildCatalogBatchRequests.",
+      "cosa_resta": "Nel lotto l'elenco «Attributi validi per la categoria» per il modello si costruisce in lib/ai/catalogBatch.ts (~riga 209), che scarta il flag: va passato a getAttributesForCategory come fa catalog-chat.",
+      "serve_file_altrui": [
+        {
+          "file": "lib/ai/catalogBatch.ts",
+          "modifica": "In productText (~riga 208-211) passare il flag a getAttributesForCategory: `categories.map((c) => ({ id: c.id, slug: c.slug, parent_id: c.parent_id, richiede_dichiarazioni_alimentari: (c as { richiede_dichiarazioni_alimentari?: boolean | null }).richiede_dichiarazioni_alimentari ?? null }))`, come fa catalog-chat/route.ts; meglio aggiungere `richiede_dichiarazioni_alimentari?: boolean | null` al tipo CategoryRow di lib/products/aiPatch.ts e leggerlo senza cast."
+        }
+      ],
+      "verificato_da": "collaudo A (sonnet) sulle quattro rotte; collaudo K02 della regista ha trovato copilot e batch/start fuori, chiusi in 7778fe1 fin dove arrivano i file della scheda; rimessa sulla voce intera, sei rotte tolte una alla volta, a 0"
+    },
+    {
+      "id": "R02-008",
+      "chiave": "api-backend|se la lettura delle categorie cade, la modifica di un prodotto dalla chat salta il controllo dei campi obbligatori invece di fermarsi",
+      "esito": "riparato",
+      "commit": "e33d3e373c627c9d66edb4576a8598f06942cc2a",
+      "file_toccati": [
+        "app/api/ai/catalog-apply/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-chat-lettura-categorie-cade.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-chat-lettura-categorie-cade.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e33d3e373c627c9d66edb4576a8598f06942cc2a^ --file app/api/ai/catalog-apply/route.ts --prove tests/unit/riparazione-r02-chat-lettura-categorie-cade.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "catalog-apply legge l'errore delle due letture e, se cade una, risponde 503 «non ho cambiato niente» senza scrivere. Il PGRST116 del .single() resta «non trovato» (404). La rotta in blocco lo faceva già.",
+      "verificato_da": "collaudo A (sonnet): in catalog-apply l errore di prodotto o categorie dà 503 prima di ogni scrittura, PGRST116 resta 404; bulk e lotto avevano già il controllo",
+      "nota": "Collaudo: un productId non uuid (22P02 da .single()) ora risponde 503 invece di 404; il client manda sempre uuid, lasciato così."
+    },
+    {
+      "id": "R02-009",
+      "chiave": "api-backend|il copilota e la chat assistenza non hanno l'interruttore dell'ai in testa, e con l'ai spenta il copilota dice «servizio non configurato»",
+      "esito": "riparato",
+      "commit": "cd279f04ca0f2450498ced6b677cf495a43e41b1",
+      "file_toccati": [
+        "app/api/ai/copilot/route.ts",
+        "app/api/ai/catalog-chat/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-interruttore-ai.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-interruttore-ai.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base cd279f04ca0f2450498ced6b677cf495a43e41b1^ --file app/api/ai/copilot/route.ts,app/api/ai/catalog-chat/route.ts --prove tests/unit/riparazione-r02-interruttore-ai.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Nelle due rotte `if (!AI_NEGOZI_ACCESA) return ApiErrors.unavailable('Gli strumenti AI per i negozi non sono ancora attivi.')` sta subito dentro POST, prima di env.anthropicKey(), con lo stesso testo delle altre rotte AI; nel copilot il catch del filtro risponde con err.message invece del testo fisso. Prove comuni adattate col permesso della regista («tienile tu, tutte e 20»).",
+      "prove_comuni_adattate": {
+        "riga": "vi.mock('@/lib/funzioni-al-lancio', async (o) => ({ ...(await o<Record<string, unknown>>()), AI_NEGOZI_ACCESA: true }));",
+        "prove": [
+          "tests/unit/al-primo-messaggio-la-chat-non-propone-quello-che-non-ha-letto.test.ts",
+          "tests/unit/api-ai-copilot.test.ts",
+          "tests/unit/la-chat-mostra-la-proposta-che-il-server-applica.test.ts",
+          "tests/unit/le-foto-che-arrivano-al-modello-sono-le-nostre.test.ts",
+          "tests/unit/minori-s10-catalogo-chat.test.ts",
+          "tests/unit/riparazione-r02-chat-nome-unita.test.ts",
+          "tests/unit/riparazione-r02-chat-proposta.test.ts",
+          "tests/unit/riparazione-r02-chat-tag-virgola.test.ts",
+          "tests/unit/riparazione-r02-copilot-sottoinsieme.test.ts",
+          "tests/unit/riparazione-r03-catalog-chat.test.ts",
+          "tests/unit/riparazione-r03-chat-togli-solo-cio-che-ce.test.ts",
+          "tests/unit/riparazione-r03-copilot-tutto-il-catalogo.test.ts",
+          "tests/unit/riparazione-r03-filtro-col-suo-tempo.test.ts",
+          "tests/unit/riparazione-r04-chat-caratteristiche.test.ts",
+          "tests/unit/riparazione-r04-chat-non-inventa.test.ts",
+          "tests/unit/riparazione-r04-copilot-cronologia.test.ts",
+          "tests/unit/riparazione-r04-copilot-regola.test.ts",
+          "tests/unit/riparazione-r13-copilot-filtro-col-campo-vuoto.test.ts",
+          "tests/unit/riparazione-r20-chat-testo-intero.test.ts",
+          "tests/unit/riparazione-r29-copilot-lento.test.ts"
+        ]
+      },
+      "verificato_da": "collaudo C (sonnet): il diff di cd279f0 sulle prove ha solo le 20 righe vi.mock, nessun expect toccato; 21 file e 98 test verdi; con l AI spenta copilota e chat danno 503 col testo delle altre rotte senza chiamare modello né database"
+    },
+    {
+      "id": "R02-010",
+      "chiave": "api-backend|se la lettura del catalogo fallisce, il copilota e la chat assistenza dicono al negozio che non ha prodotti",
+      "esito": "riparato",
+      "commit": "e841549f833145bb930df87f322faab33a0fcf85",
+      "file_toccati": [
+        "app/api/ai/copilot/route.ts",
+        "app/api/ai/catalog-chat/route.ts",
+        "app/api/ai/catalog-batch/start/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-catalogo-non-letto.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-catalogo-non-letto.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e841549f833145bb930df87f322faab33a0fcf85^ --file app/api/ai/copilot/route.ts,app/api/ai/catalog-chat/route.ts,app/api/ai/catalog-batch/start/route.ts --prove tests/unit/riparazione-r02-catalogo-non-letto.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Le tre rotte leggono anche `error` di prodotti e categorie e, se una cade, rispondono 503 «Non riesco a leggere il catalogo in questo momento. Riprova fra poco.», con una riga nel registro; un catalogo letto bene ma vuoto dà i messaggi di prima.",
+      "verificato_da": "collaudo C (sonnet): una lettura caduta di prodotti o categorie dà 503 in tutte e tre le rotte; il catalogo letto ma vuoto dà i messaggi di prima; 54 file collegati, 284 test verdi"
+    },
+    {
+      "id": "R02-011",
+      "chiave": "api-backend|il suggerimento seo e la traduzione propongono tag doppi, uno con lo spazio in fondo, che il server poi non salva così",
+      "esito": "riparato",
+      "commit": "87f60f8768e98a55ba3621761a2933169b2bb5d2",
+      "file_toccati": [
+        "app/api/ai/seo/route.ts",
+        "app/api/ai/translate/route.ts",
+        "lib/products/aiPatch.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-tag-seo-e-traduzione-come-il-server.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-tag-seo-e-traduzione-come-il-server.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 87f60f8768e98a55ba3621761a2933169b2bb5d2^ --file lib/products/aiPatch.ts,app/api/ai/seo/route.ts,app/api/ai/translate/route.ts --prove tests/unit/riparazione-r02-tag-seo-e-traduzione-come-il-server.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "tagDelPatch ha l opzione {maxLunghezza} e le due rotte la usano al posto della copia vecchia, con il tetto di 30 per tag che avevano già (lo stesso di draftFromVision ed externalSync): «Dolci ,» e «dolci» sono un tag solo.",
+      "verificato_da": "collaudo B (sonnet): «Dolci ,», «dolci» e «  DOLCI,, » diventano un tag solo; 31 caratteri cadono; il tetto di 15 tag resta"
+    },
+    {
+      "id": "R02-012",
+      "chiave": "api-backend|il tempo massimo di 45 minuti per piano, sito e analisi dell'ordine riparte da capo ogni volta che un altro pezzo scrive sulla stessa riga",
+      "esito": "non_fatto",
+      "nota": "serve migrazione: ALTER TABLE public.ordini_sdg ADD COLUMN IF NOT EXISTS piano_chiesto_il timestamptz, ADD COLUMN IF NOT EXISTS sito_chiesto_il timestamptz, ADD COLUMN IF NOT EXISTS analisi_chiesto_il timestamptz; UPDATE public.ordini_sdg SET piano_chiesto_il = aggiornato_il WHERE piano_completo_stato = 'in_corso' AND piano_chiesto_il IS NULL; UPDATE public.ordini_sdg SET sito_chiesto_il = aggiornato_il WHERE sito_stato = 'in_corso' AND sito_chiesto_il IS NULL; UPDATE public.ordini_sdg SET analisi_chiesto_il = aggiornato_il WHERE analisi_stato = 'in_corso' AND analisi_chiesto_il IS NULL; (nomi da migrations/999c e 999h; nessun trigger tocca aggiornato_il). Poi nel codice: la presa di chiediIlPianoCompleto e di chiediIlPezzo scrive la sua colonna, e il confronto dei 45 minuti in aggiornaPianoCompleto (ordine-sdg.ts) e aggiornaIlPezzo (pezzi-dell-ordine.ts) usa quella colonna al posto di aggiornato_il; le colonne vanno in COLONNE_ORDINE e COLONNE_PEZZI."
+    },
+    {
+      "id": "R02-013",
+      "chiave": "api-backend|il caricamento da file accetta nomi e descrizioni più lunghi di quelli che il database tiene, e allora rifiuta il file intero senza dire quale riga",
+      "esito": "parziale",
+      "commit": "89801375c139068a39ced8fcf92e72eb7df658f1",
+      "commit_aggiuntivi": [
+        "5286b575164b20daa95521e7e53818ed14559689"
+      ],
+      "file_toccati": [
+        "lib/products/righe-dal-file.ts",
+        "lib/products/prontoPerLaVendita.ts",
+        "app/api/seller/products/import/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-file-righe-troppo-lunghe.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-file-righe-troppo-lunghe.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 89801375c139068a39ced8fcf92e72eb7df658f1^ --file lib/products/righe-dal-file.ts,app/api/seller/products/import/route.ts --prove tests/unit/riparazione-r02-file-righe-troppo-lunghe.test.ts --json (e per 5286b57: --base 5286b57^ --file lib/products/righe-dal-file.ts,lib/products/prontoPerLaVendita.ts,app/api/seller/products/import/route.ts, uscita 0)"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "La rotta ferma nomi oltre 120 e descrizioni oltre 4000 caratteri (NOME_PRODOTTO_MAX e DESCRIZIONE_PRODOTTO_MAX di schema.ts, come char_length) con «Riga N («nome, primi 40 caratteri»): …», senza scrivere. Gli attributi si tagliano a 500, e a 2000 ingredienti, valori nutrizionali e allergeni.",
+      "cosa_resta": "La pagina app/seller/products/import/page.tsx (non della scheda R02) lascia ancora passare nomi fino a 200 caratteri, non guarda la descrizione e manda solo le righe valide senza il loro numero nel file: il «Riga N» della rotta è la posizione nell'elenco inviato, non la riga del file.",
+      "serve_file_altrui": [
+        {
+          "file": "app/seller/products/import/page.tsx",
+          "modifica": "Importare NOME_PRODOTTO_MAX, DESCRIZIONE_PRODOTTO_MAX e lunghezzaNomeProdotto da '@/lib/products/schema'. Nei controlli per riga: `lunghezzaNomeProdotto(row.name) > NOME_PRODOTTO_MAX` con messaggio «Nome troppo lungo (max ${NOME_PRODOTTO_MAX} caratteri)» al posto di `row.name.length > 200`; stesso controllo sulla descrizione con DESCRIZIONE_PRODOTTO_MAX; aggiornare il testo «2-200 char» con il tetto vero. Nel payload mandare per ogni riga il suo numero nel file (indice in parsed + 2, con l'intestazione) e far scrivere alla rotta quel numero in «Riga N» al posto dell'indice nell'elenco inviato."
+        }
+      ],
+      "verificato_da": "collaudo B (sonnet) ha trovato il numero di riga che non è quello del file e il taglio degli allergeni; dopo 8980137 collaudo C (sonnet): la parte dichiarata regge (nome 120/121, descrizione 4000/4001 come char_length, errore prima dell insert, allergeni a 2000); 117 test verdi"
+    },
+    {
+      "id": "R02-014",
+      "chiave": "frontend-ux|nel lavoro massivo, su un alimento vecchio, gli attributi nuovi vengono scartati con la nota «categoria non cambiata» anche quando la categoria non si stava cambiando",
+      "esito": "riparato",
+      "commit": "f16be9af8b4fe78b86afbf1fe7255d51b3339071",
+      "file_toccati": [
+        "app/api/ai/catalog-batch/apply/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-lotto-nota-di-cosa-e-tolto.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-lotto-nota-di-cosa-e-tolto.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f16be9af8b4fe78b86afbf1fe7255d51b3339071^ --file app/api/ai/catalog-batch/apply/route.ts --prove tests/unit/riparazione-r02-lotto-nota-di-cosa-e-tolto.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "La nota del ripiego dice cosa è stato tolto davvero: «categoria non cambiata» solo se la proposta cambiava categoria, «caratteristiche non scritte (…)» con le etichette dei campi scartati, o tutte e due.",
+      "verificato_da": "collaudo A (sonnet): solo attributi → «caratteristiche non scritte (Peso…)», categoria più peso → tutte e due; prova verde"
+    },
+    {
+      "id": "R02-015",
+      "chiave": "frontend-ux|la pagina del lotto non mostra il motivo degli esiti «applicato»: la categoria proposta e non spostata, o «categoria non cambiata, mancano…», non si vedono",
+      "esito": "riparato",
+      "commit": "aca2f7c6bd1650c06a3cd6da0aea25428274d444",
+      "file_toccati": [
+        "app/seller/products/ai-batch/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r02-lotto-motivi-degli-applicati.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r02-lotto-motivi-degli-applicati.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base aca2f7c6bd1650c06a3cd6da0aea25428274d444^ --file app/seller/products/ai-batch/page.tsx --prove tests/unit/riparazione-r02-lotto-motivi-degli-applicati.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Dopo «Applicato a N prodotti» la pagina mostra un avviso con i motivi degli esiti «applicato». La parte riparata è solo logica del toast, senza classi né markup: nessun passo di armonia da fare lì.",
+      "verificato_da": "collaudo A (sonnet): la rotta mette motivo sugli applicati in entrambi i casi della voce, la pagina li mostra in un avviso dopo il successo"
+    },
+    {
+      "id": "R02-016",
+      "chiave": "frontend-ux|una proposta della chat con la sola categoria radice toglie la sottocategoria a un alimento, mentre la scheda tiene acceso «applica»",
+      "esito": "gia_riparato_prima",
+      "prova": "lib/products/aiPatch.ts categoriaDellaProposta: `if (attuale && figlie.some((c) => c.id === attuale)) return { id: attuale, tenuta: true }`, e resolveAiPatch non scrive category_id quando esito.tenuta. Sulla base 4234c20 resolveAiPatch({category_slug:'alimentari'}) su un prodotto in «Pane e forno» dà update {}.",
+      "verificato_da": "R02 (capo squadra): sulla base 4234c20 aiPatch.ts:576 restituisce {id: attuale, tenuta: true} e aiPatch.ts:1341 non scrive category_id quando esito.tenuta"
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "Il controllo delle righe nella pagina di caricamento da file dice ancora «max 200» per il nome",
+      "dimensione": "api-backend",
+      "severita": "minore",
+      "file": "app/seller/products/import/page.tsx:145",
+      "descrizione": "La pagina controlla row.name.length > 200, mentre il database tiene 120 (ora li ferma la rotta). Serve NOME_PRODOTTO_MAX di lib/products/schema.ts: file fuori dalla scheda R02."
+    },
+    {
+      "titolo": "Il controllo dei prezzi condiviso scambia per prezzo ogni numero con la virgola senza moneta, per esempio «a 1,5 km»",
+      "dimensione": "ai-endpoints",
+      "severita": "minore",
+      "file": "lib/agenzia/senza-prezzo.ts",
+      "descrizione": "senzaPrezzo scarta ogni «n,m» senza moneta; nella bozza del sito R02 toglie prima le distanze dentro bozza-sito-ad.ts, ma chi usa senzaPrezzo direttamente ha ancora lo stesso falso scarto."
+    },
+    {
+      "titolo": "Sulla fascia Base ogni frase che nomina «video» viene scartata, anche quando non promette video",
+      "dimensione": "ai-endpoints",
+      "severita": "minore",
+      "file": "lib/agenti/scheda.ts:307",
+      "descrizione": "La regola f.video === 0 && quanti !== 0 c era già sulla base: «Vi scriviamo 2 volte a settimana per i video del mese» è scartata nel Base."
+    },
+    {
+      "titolo": "Con una proposta mista la chat mette «Categoria lasciata in…» fra le cose non scritte",
+      "dimensione": "ai-endpoints",
+      "severita": "minore",
+      "file": "lib/products/aiPatch.ts:1029",
+      "descrizione": "pianoPatchPerIlModulo mette sempre restaDove fra gli avvisi: con radice più nome su un prodotto già nella sua sottocategoria la chat dice «Il resto della proposta NON è stato scritto» con la nota della categoria; sulla base quel caso era silenzioso. Il testo è vero ma fuorviante."
+    }
+  ],
+  "domande_per_nicola": [
+    "R02-002: nel Premium il filtro delle promesse oggi non scarta niente. Vuoi che scarti le schede che promettono più post o video del listino (20 post, 4 video al mese), con il motivo «più post o video del listino»? La correzione pronta è il commit b938dea, ritirato.",
+    "R02-012: per chiudere il tempo massimo di 45 minuti di piano, sito e analisi serve una migrazione (tre colonne «…_chiesto_il» in ordini_sdg): lo SQL è nella nota della voce."
+  ],
+  "conto": {
+    "agenti": 6,
+    "subagenti": 6,
+    "costo_usd": 16.63,
+    "nota": "2 lotti, 3 collaudi, 1 giro di correzione ripreso una volta per il secondo giro chiesto dopo il collaudo K02 (nessun lancio nuovo), tutti su sonnet; costo da get_session usage.cost_usd = 16,6341 $ alla consegna; annullamento di R02-001 fatto a mano, senza subagenti, su richiesta della regia"
+  },
+  "aggiornato": "2026-12-11 11:55",
+  "testa": "e3b1cfb1b793fa7b0126c67d73bef86dcb1fd14e",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "e3b1cfb1b793fa7b0126c67d73bef86dcb1fd14e",
+    "nota": "typecheck 0 errori; lint 0 errori e 57 avvisi; vitest 2939 file e 18740 prove passati, 1 file e 3 prove saltati"
+  },
+  "costo_usd": 16.63
+}

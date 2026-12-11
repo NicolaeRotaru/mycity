@@ -3,6 +3,7 @@ import { formatPrice } from '@/lib/format';
 import { NextResponse } from 'next/server';
 import type Anthropic from '@anthropic-ai/sdk';
 import { rateLimitAsync } from '@/lib/rate-limit';
+import { logger } from '@/lib/logger';
 import { withSellerAuth } from '@/lib/api/middleware';
 import { ApiErrors } from '@/lib/api/responses';
 import { env } from '@/lib/env';
@@ -16,6 +17,7 @@ import { REGOLA_PREZZO_AI, TEMPO_COPILOT_MS, tettoTokenCopilot } from '@/lib/ai/
 import { espandiRegolaCopilot, type RegolaCopilot } from '@/lib/ai/regolaCopilot';
 import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { REGOLA_TESTO_DI_TERZI, recinta } from '@/lib/ai/recinto';
+import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
 
 /**
  * Copilot del negozio — modifiche di massa in linguaggio naturale.
@@ -150,6 +152,7 @@ function idDelFiltro(filtro: unknown, products: ProductRow[], categories: Catego
 }
 
 export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> => {
+  if (!AI_NEGOZI_ACCESA) return ApiErrors.unavailable('Gli strumenti AI per i negozi non sono ancora attivi.');
   if (!env.anthropicKey()) return ApiErrors.unavailable('Servizio AI non configurato.');
   const rl = await rateLimitAsync({ key: `ai-copilot:${user.id}`, max: 25, windowMs: 60 * 60_000 });
   if (!rl.allowed) return ApiErrors.rateLimited(rl.retryAfterSec);
@@ -194,21 +197,26 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
     if (err instanceof UnsafeContentError) {
       return ApiErrors.invalidRequest(`Questo testo non si puo' usare: ${err.verdict.reason}`);
     }
-    if (err instanceof AiConfigError) return ApiErrors.unavailable('Servizio AI non configurato.');
+    if (err instanceof AiConfigError) return ApiErrors.unavailable(err.message);
     if (err instanceof AiCallError) return mapAiError(err, 'ai-copilot-policy');
     return ApiErrors.internal('Errore AI.');
   }
 
   const admin = getAdminSupabase();
-  const [{ data: productsData }, { data: categoriesData }] = await Promise.all([
+  const [{ data: productsData, error: erroreProdotti }, { data: categoriesData, error: erroreCategorie }] = await Promise.all([
     admin
       .from('products')
       .select(PRODUCT_SNAPSHOT_COLS)
       .eq('seller_id', user.id)
       .order('created_at', { ascending: false })
       .limit(MAX_CATALOG),
-    admin.from('categories').select('id, name, slug, parent_id').order('name'),
+    admin.from('categories').select('*').order('name'),
   ]);
+  // Una lettura fallita non è un catalogo vuoto: al negozio si dice di riprovare, non che non ha prodotti.
+  if (erroreProdotti || erroreCategorie) {
+    logger.error('[ai-copilot] catalogo non letto', { sellerId: user.id, message: (erroreProdotti ?? erroreCategorie)?.message });
+    return ApiErrors.unavailable('Non riesco a leggere il catalogo in questo momento. Riprova fra poco.');
+  }
   const products = (productsData ?? []) as ProductRow[];
   const categories = (categoriesData ?? []) as CategoryRow[];
   if (products.length === 0) {

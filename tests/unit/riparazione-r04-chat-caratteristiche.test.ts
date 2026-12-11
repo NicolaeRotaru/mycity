@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 
 const FAKE_USER = { id: 'forno-1', email: 'forno@x.it' };
+vi.mock('@/lib/funzioni-al-lancio', async (o) => ({ ...(await o<Record<string, unknown>>()), AI_NEGOZI_ACCESA: true }));
 vi.mock('@/lib/api/middleware', () => ({
   withSellerAuth:
     (h: (ctx: { user: typeof FAKE_USER; req: Request }) => unknown) => (req: Request) =>

@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
 import { adCollegato, avviaLavoro, leggiLavoro } from '@/lib/agenti/n8n';
-import { normalizza, pulisci, unisci, type Scheda } from '@/lib/agenti/scheda';
+import { leggiSuMisura, normalizza, promessaFuoriFascia, pulisci, unisci, type Scheda } from '@/lib/agenti/scheda';
 import { FLUSSO } from '@/lib/agenti/compito';
 import type { Abbonamento } from './preventivo';
 import type { DatiAttivita, StatoPianoCompleto } from './ordine-sdg';
@@ -69,7 +69,10 @@ export async function schedaDellAgente(lavoro: string | null): Promise<Scheda | 
   if (r.stato === 'sconosciuto') return null;
   const prima = normalizza(r.prima);
   if (!prima) return null;
-  return r.stato === 'pronta' ? unisci(prima, pulisci(r.risultato), r.avvisi ?? []) : prima;
+  const scheda = r.stato === 'pronta' ? unisci(prima, pulisci(r.risultato), r.avvisi ?? []) : prima;
+  // `normalizza` lascia passare ogni testo del «su misura» di una scheda già salvata: a SDG e all'AD non arriva una
+  // promessa oltre il listino della fascia (stesso controllo di `pulisci`).
+  return { ...scheda, su_misura: leggiSuMisura(scheda.su_misura, (t, _dove, id) => !promessaFuoriFascia(id, t)) };
 }
 
 export type EsitoRichiestaPezzo = { esito: 'chiesto' | 'non-serve' | 'non-partito' | 'guasto'; dettaglio?: string };

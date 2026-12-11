@@ -13,6 +13,7 @@ import type { CatalogJobResult, CatalogOperation } from '@/lib/ai/catalogBatch';
 import { senzaCampiEconomici, operazioneAccesa } from '@/lib/ai/catalogBatch';
 import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { classifyProductPolicy } from '@/lib/ai/moderation';
+import { findLabelForKey } from '@/lib/category-attributes';
 import { cosaMancaDopoLaModifica } from '@/lib/products/prontoPerLaVendita';
 import { tracciaDellaModifica } from '@/lib/products/salvataggio-tracciato';
 
@@ -140,7 +141,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
   const { data: categoriesData, error: erroreCategorie } = await admin
     .from('categories')
-    .select('id, name, slug, parent_id')
+    .select('*')
     .order('name');
   // Revisione S10 — Una lettura caduta non deve chiudere il lavoro: si rimette
   // «pronto» e si dice di riprovare (come in catalog-apply-bulk).
@@ -409,6 +410,17 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
         const mancanti = cosaMancaDopoLaModifica({ prima: row, update, categories });
         if (mancanti.length > 0) {
           const senzaCategoria = { ...update };
+          // Cosa si toglie davvero, per dirlo nella nota: la categoria solo se la proposta la
+          // cambiava, le caratteristiche solo se la proposta ne scriveva, e nominate.
+          const toltaLaCategoria = 'category_id' in update || 'subcategory_id' in update;
+          const caratteristicheTolte = (() => {
+            if (!('attributes' in update)) return [] as string[];
+            const nuove = (update.attributes ?? {}) as Record<string, unknown>;
+            const vecchie = (row.attributes ?? {}) as Record<string, unknown>;
+            return Array.from(new Set([...Object.keys(nuove), ...Object.keys(vecchie)]))
+              .filter((k) => JSON.stringify(nuove[k]) !== JSON.stringify(vecchie[k]))
+              .map((k) => findLabelForKey(k));
+          })();
           delete senzaCategoria.category_id;
           delete senzaCategoria.subcategory_id;
           delete senzaCategoria.attributes;
@@ -422,7 +434,11 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
           }
           for (const k of Object.keys(update)) delete update[k];
           Object.assign(update, senzaCategoria);
-          notaCategoria = `categoria non cambiata, mancano: ${mancanti.join(', ')}`;
+          const tolti = [
+            toltaLaCategoria ? 'categoria non cambiata' : null,
+            caratteristicheTolte.length > 0 ? `caratteristiche non scritte (${caratteristicheTolte.join(', ')})` : null,
+          ].filter(Boolean);
+          notaCategoria = `${tolti.length > 0 ? tolti.join(' e ') : 'categoria non cambiata'}, mancano: ${mancanti.join(', ')}`;
         }
         const { error } = await admin
           .from('products')

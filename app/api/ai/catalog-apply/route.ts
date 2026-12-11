@@ -64,11 +64,18 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
   const admin = getAdminSupabase();
 
-  const [{ data: row }, { data: categoriesData }] = await Promise.all([
+  const [{ data: row, error: erroreProdotto }, { data: categoriesData, error: erroreCategorie }] = await Promise.all([
     admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id`).eq('id', productId).single(),
-    admin.from('categories').select('id, name, slug, parent_id').order('name'),
+    admin.from('categories').select('*').order('name'),
   ]);
 
+  // Se una delle due letture cade non si scrive niente: prima le categorie diventavano []
+  // (e il controllo degli obbligatori di un alimento non scattava) e un prodotto vero
+  // risultava «non trovato». Come in catalog-apply-bulk. PGRST116 = `.single()` senza righe:
+  // quello sì è «non trovato».
+  if ((erroreProdotto && (erroreProdotto as { code?: string }).code !== 'PGRST116') || erroreCategorie) {
+    return ApiErrors.unavailable('Non riesco a leggere il catalogo in questo momento. Riprova fra poco: non ho cambiato niente.');
+  }
   if (!row) return ApiErrors.notFound('Prodotto non trovato.');
   if ((row as { seller_id?: string }).seller_id !== user.id) {
     return ApiErrors.forbidden('Non puoi modificare un prodotto che non è tuo.');
@@ -77,7 +84,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   const categories = (categoriesData ?? []) as CategoryRow[];
   const current = row as unknown as ProductRow;
 
-  const { update, changed, protetti, rifiutati } = resolveAiPatch({
+  const { update, changed, protetti, rifiutati, restaDove } = resolveAiPatch({
     patch,
     current: {
       attributes: current.attributes ?? null,
@@ -119,6 +126,8 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
     if (rifiutati.length > 0) {
       return ApiErrors.invalidRequest(rifiutati.map((r) => r.motivo).join('; '), { rifiutati });
     }
+    // R02-005 — La sola radice su un prodotto già nella sua sottocategoria: non c'è niente da scrivere, e si dice perché.
+    if (restaDove) return ApiErrors.invalidRequest(restaDove);
     return ApiErrors.invalidRequest('Nessuna modifica valida da applicare.');
   }
 
