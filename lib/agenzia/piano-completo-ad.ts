@@ -9,32 +9,6 @@ import { PILASTRI, pilastriPerIlTipo } from './social-standard';
 import type { TipoAttivita } from './tipi-attivita';
 
 /**
- * Il nome del locale si toglie solo come parola intera («Bar» non toglie «Barbara Rossi»). Un nome di una sola parola
- * che è anche un nome di persona resta dov'è se toglierlo nasconderebbe un nome e cognome («Mario Bianchi» col locale
- * «Mario»), salvo che segua un tipo di locale («Gino Pizzeria»): lì è il nome dell'attività.
- */
-const TIPI_DI_LOCALE = new Set(['pizzeria', 'ristorante', 'trattoria', 'osteria', 'bar', 'caffè', 'caffe', 'caffetteria', 'pasticceria', 'gelateria', 'panetteria', 'forneria', 'macelleria', 'salumeria', 'enoteca', 'hotel', 'locanda', 'bistrot', 'pub', 'birreria', 'rosticceria', 'tavola', 'cucina', 'locale']);
-/** Solo come parola intera, per i controlli su gioco e tabacco. */
-const togliNomeDelLocale = (testo: string, nome: string): string => (nome.length >= 2 ? testo.replace(new RegExp(`(?<![\\p{L}\\p{N}])${nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu'), ' ') : testo);
-function senzaNomeDelLocale(testo: string, nome: string): string {
-  const n = nome.trim();
-  if (n.length < 2) return testo;
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
-  if (/\s/.test(n) || !haUnNomeDiPersona(testo)) return testo.replace(re, ' il locale ');
-  let fuori = '';
-  let da = 0;
-  for (const m of testo.matchAll(re)) {
-    const i = m.index ?? 0;
-    const dopo = /^\s+(\p{L}+)/u.exec(testo.slice(i + m[0].length))?.[1]?.toLowerCase();
-    const tolto = `${testo.slice(0, i)} il locale ${testo.slice(i + m[0].length)}`;
-    const nascondeUnaPersona = !haUnNomeDiPersona(tolto) && !(dopo && TIPI_DI_LOCALE.has(dopo));
-    fuori += testo.slice(da, i) + (nascondeUnaPersona ? m[0] : ' il locale ');
-    da = i + m[0].length;
-  }
-  return fuori + testo.slice(da);
-}
-
-/**
  * IL PIANO COMPLETO, CHIESTO ALL'AD — 27/11/2026.
  *
  * Il piano che il sito mette subito nell'ordine di SDG (lib/agenzia/piano-del-primo-mese.ts) ha gli esempi per il
@@ -338,19 +312,20 @@ export function pianoDallaRisposta(grezza: unknown, partenza: PianoDelMese, fasc
   if (fascia !== 'premium' && r.contenuti.some((c) => c.tipo === 'Storia')) return { ok: false, motivo: `il piano dell’AD mette le storie nel ${f.nome}, che non le comprende` };
   if (new Set(feed.map((c) => c.data)).size !== feed.length) return { ok: false, motivo: 'il piano dell’AD mette due contenuti nello stesso giorno' };
   const nome = partenza.intestazione.cliente.split(',')[0].trim().toLowerCase();
-  const pulito = (t: string) => togliNomeDelLocale(t.replace(/#[\p{L}\p{N}_]+/gu, ' ').toLowerCase(), nome);
+  const pulito = (t: string) => { const x = t.replace(/#[\p{L}\p{N}_]+/gu, ' ').toLowerCase(); return nome.length >= 2 ? x.split(nome).join(' ') : x; };
   if (r.contenuti.some((c) => VIETATI.test(pulito(`${c.tema} ${c.didascalia}`)))) return { ok: false, motivo: 'il piano dell’AD nomina gioco o tabacco, che non si pubblicizzano' };
   if (/@[a-z0-9-]+\.[a-z]{2,}/i.test(JSON.stringify(r))) return { ok: false, motivo: 'il piano dell’AD contiene un indirizzo email' };
   // Collaudo 28/11/2026 — Il piano dell'AD ora lo vede il titolare nella sua pagina (lib/agenzia/lavoro-dell-ordine.ts)
   // senza che SDG lo abbia controllato prima: passa dalle stesse regole del sito e dell'analisi dell'ordine (niente
   // prezzi, telefoni, indirizzi web, «@profili», voti o recensioni di Google, nomi di persona). Gli orari no: un
   // evento in città («dalle 8 alle 13») si può scrivere. Hashtag e nome del locale si tolgono prima del controllo.
+  const nomeRe = nome.length >= 2 ? new RegExp(nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null;
   // Gli orari («alle 21.00») si tolgono prima: per la regola dei prezzi «21.00» sembra un prezzo. Nell'intestazione si
   // tolgono anche i profili del locale («@caffe_di_piacenza» in canali e tono): sono suoi, non persone citate.
   const mostrabile = (t: string | null, intestazione = false) => {
     let senza = (t ?? '').replace(/#[\p{L}\p{N}_]+/gu, ' ').replace(/\b\d{1,2}[.:]\d{2}\b/g, ' ');
     if (intestazione) senza = senza.replace(/[@＠][\p{L}\d_.]+/gu, ' ');
-    const x = senzaNomeDelLocale(senza, nome).replace(/\s+/g, ' ').trim();
+    const x = (nomeRe ? senza.split(nomeRe).join(' il locale ') : senza).replace(/\s+/g, ' ').trim();
     return !x || (!!fraseMostrabile(x, 1, 10_000) && !haUnNomeDiPersona(x));
   };
   const daControllare = [...r.note, ...r.contenuti.flatMap((c) => [c.tema, c.didascalia, c.cosa_riprendere, c.in_citta])];
