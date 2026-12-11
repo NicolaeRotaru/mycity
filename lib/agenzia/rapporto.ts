@@ -132,6 +132,15 @@ export function unVotoSenzaGoogle(t: string): boolean {
   }
   return false;
 }
+/**
+ * Un obiettivo del piano («Raccogliere 30 recensioni entro marzo») nomina un numero di recensioni da raggiungere, non
+ * uno letto su Google. Il pezzo «verbo + numero + recensioni» si toglie prima del controllo: se nel resto c'è ancora
+ * un voto o un conteggio («e avere 4,8 su Google», «oltre alle 120 già presenti») la frase si scarta lo stesso.
+ */
+const OBIETTIVO_DI_RECENSIONI = /\b(?:raccogliere|raccogliamo|raccoglieremo|ottenere|otteniamo|otterremo|arrivare|arriviamo|puntare|puntiamo|portare|portiamo|raggiungere|raggiungiamo|collezionare|ricevere|chiedere|chiediamo|obiettivo|traguardo)\b[^.\d]*?\d+\s*(?:nuove\s+)?recension\w*/gi;
+function numeroDiGoogleInUnaFrase(t: string): boolean {
+  return NUMERO_DI_GOOGLE.test(t.replace(OBIETTIVO_DI_RECENSIONI, ' '));
+}
 const PREZZO_SENZA_MONETA = /\d+\s*(a persona|a testa|cad\.?|al pezzo|al chilo|al kg)\b|\bcoperto\s*\d/i;
 
 /**
@@ -148,7 +157,7 @@ export function fraseMostrabile(v: unknown, min = 10, max = 300): string | null 
   const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
   if (t.length < min || t.length > max) return null;
   if (!senzaPrezzo(t.replace(VOTO, 'voto'))) return null;
-  if (CONTATTO.test(t) || INDIRIZZO_WEB.test(t) || MENZIONE.test(t) || EMAIL_A_PAROLE.test(t) || NUMERO_DI_GOOGLE.test(t) || UN_VOTO.test(t) || unVotoSenzaGoogle(t) || PREZZO_SENZA_MONETA.test(t)) return null;
+  if (CONTATTO.test(t) || INDIRIZZO_WEB.test(t) || MENZIONE.test(t) || EMAIL_A_PAROLE.test(t) || numeroDiGoogleInUnaFrase(t) || UN_VOTO.test(t) || unVotoSenzaGoogle(t) || PREZZO_SENZA_MONETA.test(t)) return null;
   return t;
 }
 
