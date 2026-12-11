@@ -233,14 +233,42 @@ const CERCARE = /^(?:cerca|cercano|cercate|cerchi|cercare|trova|trovano|trovate|
 
 // «Rispondiamo ai commenti su Instagram ogni giorno»: una frequenza che parla di risposte o di messaggi non è una promessa di post.
 const INTERAZIONE = new Set(['commenti', 'commento', 'messaggi', 'messaggio', 'dm', 'direct', 'risposte', 'risposta', 'recensioni', 'recensione', 'domande', 'richieste', 'notifiche', 'chat']);
-const DI_PUBBLICAZIONE = (x: string): boolean => (GENERI[x] !== undefined && x !== 'volta' && x !== 'volte') || /^pubblic/.test(x);
-/** Vero se, tornando indietro nella stessa parte di frase dalla parola `i`, la prima cosa che si incontra è una risposta o un messaggio. */
-function riguardaUnaRisposta(w: string[], i: number): boolean {
-  for (let j = i - 1; j >= 0 && w[j] !== ','; j--) {
-    if (INTERAZIONE.has(w[j])) return true;
+const RISPONDERE = /^(?:rispond\w*|controll\w*|moder\w*)$/;
+// Collaudo 11/12/2026: «rispondiamo ai commenti e postiamo ogni giorno» passava. Sono parole di pubblicazione anche i
+// verbi (postiamo, carichiamo, condividiamo, aggiorniamo) e le foto, non solo «post» e «pubblichiamo».
+const PUBBLICAZIONE = /^(?:posts?|post(?:iamo|are|ato|ati|ate|eremo|ando)|pubblic\w*|carich\w*|caric[aoi]\w*|condivi[ds]\w*|aggiorn\w*|foto\w*|contenut\w*|reels?|videos?|videoclip|stori[ae]|stories|story|caroselli?|novità)$/;
+const DI_PUBBLICAZIONE = (x: string): boolean => (GENERI[x] !== undefined && x !== 'volta' && x !== 'volte') || PUBBLICAZIONE.test(x);
+// Le parole che possono stare fra la frequenza e la risposta: «rispondiamo ai messaggi su Facebook due volte al giorno».
+const LEGAME = /^(?:a|ad|ai|agli|al|allo|alle|all|i|gli|il|lo|la|le|l|su|sul|sullo|sulla|sui|sugli|sulle|in|nel|nella|nei|nelle|di|del|della|dei|degli|delle|da|dal|dalla|dai|dalle|per|con|entro|anche|sempre|tutti|tutte|nostri|nostre|nostro|nostra|vostri|vostre|vostro|vostra|loro|clienti|instagram|facebook|tiktok|whatsapp|google|maps|social|scheda|profilo|pagina|account|volta|volte)$/;
+/**
+ * Vero se la frequenza dalla parola `da` alla parola `a` parla solo di risposte o di messaggi. Due condizioni:
+ * - la risposta le sta accanto: fra la frequenza e «rispondiamo», «commenti», «messaggi»… ci sono solo articoli,
+ *   preposizioni, canali e numeri («… e facciamo dirette ogni giorno» non è accanto ai commenti);
+ * - in tutta la sua parte di frase (fino alla virgola), indietro e avanti, non c'è una parola di pubblicazione
+ *   («postiamo», «foto», «Post e commenti», «… pubblichiamo su Instagram»). Ci si ferma solo a un'altra frequenza
+ *   («Pubblichiamo 8 post al mese e rispondiamo…»: i post hanno la loro) e, indietro, al verbo che regge la risposta
+ *   («… e rispondiamo ai commenti ogni giorno»).
+ */
+function soloDiRisposta(w: string[], da: number, a: number, altre: Array<{ da: number; a: number }>): boolean {
+  const accanto = (passo: number) => {
+    for (let j = passo < 0 ? da - 1 : a + 1; j >= 0 && j < w.length; j += passo) {
+      if (INTERAZIONE.has(w[j]) || RISPONDERE.test(w[j])) return true;
+      const fraDueCanali = w[j] === 'e' && [w[j - 1], w[j + 1]].every((x) => /^(?:instagram|facebook|tiktok|whatsapp|google)$/.test(x ?? '')); // «su Instagram e Facebook»
+      if (!LEGAME.test(w[j]) && quanti(w[j]) === undefined && !fraDueCanali) return false;
+    }
+    return false;
+  };
+  if (!accanto(-1) && !accanto(1)) return false;
+  let risposta = false;
+  for (let j = da - 1; j >= 0 && w[j] !== ',' && !altre.some((q) => q.a === j); j--) {
+    if (DI_PUBBLICAZIONE(w[j])) return false;
+    if (RISPONDERE.test(w[j]) && risposta) break;
+    if (INTERAZIONE.has(w[j])) risposta = true;
+  }
+  for (let j = a + 1; j < w.length && w[j] !== ',' && !altre.some((q) => q.da === j); j++) {
     if (DI_PUBBLICAZIONE(w[j])) return false;
   }
-  return false;
+  return true;
 }
 
 const AGGIORNAMENTO = /^(?:aggiorn\w*|pubblic\w*|novità|contenut\w*|post|foto|cura\w*|gestit\w*|gestiamo)$/;
@@ -276,7 +304,10 @@ function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
   const virgolaFra = (a: number, b: number) => w.slice(Math.min(a, b), Math.max(a, b) + 1).includes(',');
   type Frequenza = { volte: number; da: number; a: number; usata: boolean };
   const frequenze: Frequenza[] = [];
-  w.forEach((_, i) => { const q = frequenzaA(w, i); if (q && !riguardaUnaRisposta(w, q.da)) frequenze.push({ ...q, a: i, usata: false }); });
+  const tutte: Array<{ volte: number; da: number; a: number }> = [];
+  w.forEach((_, i) => { const q = frequenzaA(w, i); if (q) tutte.push({ ...q, a: i }); });
+  const diRisposta = (da: number, a: number) => soloDiRisposta(w, da, a, tutte.filter((q) => q.a < da || q.da > a));
+  tutte.forEach((q) => { if (!diRisposta(q.da, q.a)) frequenze.push({ ...q, usata: false }); });
   let senzaNumero = false; // «Instagram con reel» in un abbonamento che non ha i video
   const cose: Array<{ genere: GenereDelContenuto; i: number; n: number | undefined; q: Frequenza | null; soloConFrequenza: boolean }> = [];
   w.forEach((x, i) => {
@@ -286,7 +317,10 @@ function fraseFuoriListino(frase: string, fascia: Abbonamento): boolean {
     // «Post: 12 al mese»: il numero sta dopo i due punti.
     const n = quanti(w[i - 1]) ?? (w[i + 1] === ':' ? quanti(w[i + 2]) : undefined);
     if (n === undefined && x !== 'storia' && ['con', 'anche'].includes(w[i - 1] ?? '') && ((genere === 'video' && f.video === 0) || (genere === 'storie' && fascia !== 'premium'))) senzaNumero = true;
-    if ((x === 'volta' || x === 'volte') && riguardaUnaRisposta(w, i)) return; // «rispondiamo ai messaggi due volte al giorno»
+    if (x === 'volta' || x === 'volte') { // «rispondiamo ai messaggi due volte al giorno»: le volte sono della frequenza che segue
+      const sua = tutte.find((q) => q.da === i + 1);
+      if (sua ? diRisposta(sua.da, sua.a) : diRisposta(i, i)) return;
+    }
     if ((x === 'volta' || x === 'volte' || x === 'storia') && n === undefined) return; // «a volte», «la storia»
     cose.push({ genere, i, n, q: null, soloConFrequenza: x === 'storia' }); // «una storia» conta solo con «al giorno», «a settimana»…
   });
