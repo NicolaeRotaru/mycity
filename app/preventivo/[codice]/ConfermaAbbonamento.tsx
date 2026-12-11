@@ -383,7 +383,7 @@ export default function ConfermaAbbonamento({
 
       {!gratis && (<>
       <fieldset data-riquadro="servizi" className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5" aria-describedby="servizi-cosa">
-        <legend className="px-1 text-lg font-bold text-ink-900">Di quali servizi hai bisogno?</legend>
+        <legend className="px-1 text-lg font-bold text-ink-900">{puo.servizi ? 'Di quali servizi hai bisogno?' : 'I servizi che prepariamo'}</legend>
         <p id="servizi-cosa" className="text-sm text-ink-700">
           {puo.servizi ? 'Puoi sceglierne più di uno. ' : 'Li hai scelti col nostro venditore: qui li vedi, e non si cambiano. '}
           Prepariamo subito quelli {puo.servizi ? 'che scegli' : 'scelti'}. Il prezzo dell’abbonamento non cambia.
