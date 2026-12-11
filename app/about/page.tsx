@@ -8,7 +8,8 @@ import {
 import { loadPublishedCmsPage } from '@/lib/cms';
 import CmsPageView from '@/components/cms/CmsPageView';
 import { getServerSupabase } from '@/lib/supabase/server';
-import { ID_NEGOZI_DI_PROVA, eNegozioDiProva } from '@/lib/negozi-di-prova';
+import { eNegozioDiProva } from '@/lib/negozi-di-prova';
+import { logger } from '@/lib/logger';
 
 export const metadata = {
   title: 'Chi siamo · MyCity',
@@ -61,16 +62,24 @@ async function buildStats(): Promise<typeof STATS> {
     const { count: conteggio } = await supa
       .from('seller_public_profiles')
       .select('id', { count: 'exact', head: true });
-    // I negozi di prova, se la vista li elenca, si tolgono dal conto. Si leggono solo i candidati (id noti
-    // o «prova» nel nome), poi decide la regola unica: «Provola e Formaggi» resta un negozio vero.
+    // I negozi di prova, se la vista li elenca, si tolgono dal conto. Si leggono id e nome dei negozi
+    // pubblici (sono pochi) e decide la regola unica: «Provola e Formaggi» resta un negozio vero.
+    // 11/12/2026 — Se questa lettura cade, la cifra non si mostra: meglio tre statistiche che un conto
+    // che rimette dentro il negozio di prova senza dirlo.
     let storeCount = conteggio;
     if (typeof conteggio === 'number' && conteggio > 0) {
-      const { data: candidati } = await supa
+      const { data: negozi, error: erroreNegozi } = await supa
         .from('seller_public_profiles')
-        .select('id, store_name')
-        .or(`id.in.(${[...ID_NEGOZI_DI_PROVA].join(',')}),store_name.ilike.*prova*`);
-      const dellaProva = ((candidati ?? []) as Array<{ id: string; store_name: string | null }>).filter(eNegozioDiProva).length;
-      storeCount = conteggio - dellaProva;
+        .select('id, store_name');
+      if (erroreNegozi) {
+        logger.warn('[about] lettura dei negozi pubblici fallita: la cifra dei negozi attivi non si mostra', {
+          errore: erroreNegozi.message,
+        });
+        storeCount = null;
+      } else {
+        const dellaProva = ((negozi ?? []) as Array<{ id: string; store_name?: string | null }>).filter(eNegozioDiProva).length;
+        storeCount = conteggio - dellaProva;
+      }
     }
 
     const stats = [...STATS];

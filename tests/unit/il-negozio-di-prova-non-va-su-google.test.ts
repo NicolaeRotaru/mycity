@@ -5,7 +5,7 @@
  * «PROVA - Raquel Cafè». La mappa del sito escludeva solo un id che nel database non c'era più, quindi
  * il negozio di prova finiva fra gli indirizzi mandati a Google. Questa prova diventa rossa se torna.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const PANE_QUOTIDIANO = { id: 'c0b240c0-2a86-4218-9d0f-5154f08ff929', created_at: null, store_name: 'Pane Quotidiano' };
 const SDG_AGENZIA = { id: '11111111-1111-1111-1111-5d9000000001', created_at: null, store_name: 'SDG Agenzia' };
@@ -61,6 +61,7 @@ describe('la mappa del sito per Google', () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'chiave-finta');
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://esempio.mycity.test');
   });
+  afterEach(() => { vi.unstubAllEnvs(); });
 
   it('non elenca il negozio di prova, ma elenca Pane Quotidiano e SDG Agenzia', async () => {
     const indirizzi = (await sitemap()).map((r) => r.url);
