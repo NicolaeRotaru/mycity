@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * L'Admin poteva agire solo sulle richieste col lavoro dell'AD pronto («in_attesa»). Se il giro dell'AD non ne
  * mandava una, restava «da_fare» per sempre: occupava uno dei 5 posti del negozio e tornava in cima a ogni giro.
  * Adesso «scarta» vale anche su «da_fare»: cambia solo lo stato (nessuna riga si cancella), il negozio è avvisato.
+ * «approva» e «rimanda» su «da_fare» restano rifiutati, e così «scarta» su una richiesta già chiusa.
  * La guardia è quella vera della rotta (lib/api/middleware.ts): solo un amministratore entra.
  */
 
@@ -134,6 +135,28 @@ describe('R06 — l\'Admin scarta una richiesta «da fare»', () => {
     expect(res.status).toBe(409);
     expect(ferma().stato).toBe('da_fare');
     expect(mondo.rpc).toEqual([]);
+  });
+
+  it('«rimanda» su una richiesta ferma in «da_fare» non passa: 409, la riga resta com\'era, nessun avviso', async () => {
+    Object.assign(ferma(), { nota_nicola: 'Prima le foto delle focacce.' });
+    const prima = { ...ferma() };
+    const res = await decidi({ id: FERMA, azione: 'rimanda', nota: 'Cambia il testo della vetrina.' });
+    expect(res.status).toBe(409);
+    expect(ferma()).toEqual(prima);
+    expect(ferma()).toMatchObject({ stato: 'da_fare', nota_nicola: 'Prima le foto delle focacce.' });
+    expect(mondo.tabelle.notifications).toEqual([]);
+    expect(mondo.rpc).toEqual([]);
+  });
+
+  it('«scarta» su una richiesta già approvata non passa: 409, la riga resta com\'era, nessun avviso', async () => {
+    Object.assign(ferma(), { stato: 'approvata', decisa_da: ADMIN, decisa_il: '2026-12-05T08:00:00.000Z', nota_nicola: null });
+    const prima = { ...ferma() };
+    const res = await decidi({ id: FERMA, azione: 'scarta', nota: 'Ci ho ripensato.' });
+    expect(res.status).toBe(409);
+    expect(ferma()).toEqual(prima);
+    expect(ferma().stato).toBe('approvata');
+    expect(mondo.tabelle.notifications).toEqual([]);
+    expect(mondo.cancellazioni).toEqual([]);
   });
 
   it('utente non amministratore (il negozio): rifiutato, la richiesta non cambia', async () => {
