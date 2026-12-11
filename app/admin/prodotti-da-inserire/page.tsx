@@ -40,7 +40,13 @@ type Riga = {
 const CHIAVE = ['admin', 'prodotti-da-inserire'] as const;
 
 async function leggi(): Promise<Riga[]> {
-  const r = await fetch('/api/admin/prodotti-da-inserire', { cache: 'no-store' });
+  let r: Response;
+  try {
+    r = await fetch('/api/admin/prodotti-da-inserire', { cache: 'no-store' });
+  } catch {
+    // Senza rete il browser dice «Failed to fetch» (inglese, e non dice cosa fare).
+    throw new Error('Controlla la connessione e riprova.');
+  }
   const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: Riga[]; error?: { message?: string } } | null;
   if (!r.ok || !corpo?.ok) throw new Error(corpo?.error?.message ?? 'Lettura non riuscita');
   return corpo.data ?? [];
@@ -135,6 +141,9 @@ export default function ProdottiDaInserire() {
     queryFn: leggi,
     // Senza rete la lettura non resta in pausa muta: parte, cade e la pagina lo dice (ErrorState).
     networkMode: 'always',
+    // Con 'always' React Query spegne da solo la rilettura al ritorno della rete: la riaccendo,
+    // così dopo l'errore senza rete la lista torna da sola.
+    refetchOnReconnect: true,
   });
   const [aperto, setAperto] = useState<string | null>(null);
 

@@ -22,7 +22,8 @@ async function monta() {
   c = document.createElement('div');
   document.body.appendChild(c);
   root = createRoot(c);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Come QueryProvider del sito: un ritentativo (retry: 1), qui senza l'attesa (retryDelay breve).
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 1 } } });
   await act(async () => root.render(createElement(QueryClientProvider, { client: qc }, createElement(ProdottiDaInserire))));
   for (let i = 0; i < 6; i++) await pausa();
 }
@@ -48,7 +49,24 @@ describe('R01-010 — prodotti da inserire dice sempre in che stato è', () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
     await monta();
     expect(c.textContent).toContain('Non riesco a leggere i negozi');
+    expect(c.textContent).toContain('Controlla la connessione e riprova.');
+    expect(c.textContent).not.toContain('Failed to fetch');
     expect(c.textContent).not.toContain('Nessun negozio da riempire');
+  });
+
+  it('rete tornata dopo l\'errore: la pagina rilegge da sola e mostra la lista', async () => {
+    let rete = false;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      if (!rete) throw new TypeError('Failed to fetch');
+      return risposta({ ok: true, data: [{ sellerId: 's1', negozio: 'Forno Rosso', indirizzo: null, approvato: true, accettatoIl: null, visitaIl: null, disponibilita: null, prodottiInseriti: 0 }] });
+    }));
+    await monta();
+    expect(c.textContent).toContain('Non riesco a leggere i negozi');
+    rete = true;
+    await act(async () => { onlineManager.setOnline(true); });
+    for (let i = 0; i < 6; i++) await pausa();
+    expect(c.textContent).toContain('Forno Rosso');
+    expect(c.textContent).not.toContain('Non riesco a leggere');
   });
 
   it('lettura rifiutata dal server: errore con il suo messaggio', async () => {
