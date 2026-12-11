@@ -263,6 +263,18 @@ function testiDelContenuto(c: ContenutoSito): string[] {
   ].filter((t) => t && t.trim());
 }
 
+/**
+ * Il testo senza il nome del locale, che si toglie solo come parola intera: col locale «Bar», «Barbara Rossi» resta
+ * com'è e il controllo dei nomi di persona la vede. Senza lookbehind (il sito non li ammette): la lettera prima si
+ * guarda nel gruppo che precede il nome e si rimette.
+ */
+function senzaIlNomeDelLocale(testo: string, nome: string): string {
+  const n = nome.trim();
+  if (n.length < 2) return testo;
+  const re = new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
+  return testo.replace(re, (_m: string, prima: string) => `${prima} il locale `);
+}
+
 export function sitoDallaRisposta(grezza: unknown, fascia: Abbonamento, nomeLocale: string): EsitoSito {
   const letta = RispostaSito.safeParse(grezza);
   if (!letta.success) return { ok: false, motivo: `la bozza del sito dell’AD non ha la forma giusta (${letta.error.issues[0]?.path.join('.') || 'risposta'})` };
@@ -278,8 +290,7 @@ export function sitoDallaRisposta(grezza: unknown, fascia: Abbonamento, nomeLoca
 
   // Ogni frase che il titolare legge passa dalle regole del rapporto. Il nome del locale si toglie prima del
   // controllo: «Bar 2.0» o «Pizzeria Mario Rossi» possono chiamarsi così, la regola guarda il resto del testo.
-  const nome = nomeLocale.trim().toLowerCase();
-  const senzaNome = (t: string) => (nome.length >= 2 ? t.split(new RegExp(nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')).join(' il locale ') : t);
+  const senzaNome = (t: string) => senzaIlNomeDelLocale(t, nomeLocale);
   // Le lunghezze le ha già controllate lo schema: qui si guarda solo cosa dice il testo.
   const frasi: { dove: string; t: string }[] = [
     { dove: 'sottotitolo', t: r.sottotitolo },
