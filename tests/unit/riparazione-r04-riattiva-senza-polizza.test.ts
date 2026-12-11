@@ -65,6 +65,40 @@ describe('riattivare un fattorino sospeso: la polizza che manca vale come quella
     ).toMatch(/Non si riattiva: polizza RC scaduta il 10\/12\/2026/);
   });
 
+  it('in scooter con la polizza scaduta e senza patente non si riattiva', () => {
+    const motivo = riattiva({
+      rider_vehicle_type: 'SCOOTER',
+      ...DOCUMENTO,
+      rider_insurance_url: 'kyc/rc.pdf',
+      rider_insurance_expires_on: '2026-12-10',
+    });
+    expect(motivo, 'lo scooter con la polizza scaduta e un altro documento mancante torna a consegnare').not.toBeNull();
+    expect(motivo).toMatch(/^Non si riattiva: polizza RC scaduta il 10\/12\/2026/);
+  });
+
+  it('in scooter con la polizza senza data e senza selfie non si riattiva', () => {
+    const motivo = riattiva({
+      rider_vehicle_type: 'SCOOTER',
+      kyc_id_doc_front_url: 'kyc/fronte.jpg',
+      ...PATENTE,
+      rider_insurance_url: 'kyc/rc.pdf',
+      rider_insurance_expires_on: null,
+    });
+    expect(motivo, 'lo scooter con la polizza senza data e un altro documento mancante torna a consegnare').not.toBeNull();
+    expect(motivo).toMatch(/^Non si riattiva: polizza RC senza data di scadenza/);
+  });
+
+  it('controprova: in scooter con la polizza valida e senza patente resta com’era (la patente non è di questa regola)', () => {
+    expect(
+      riattiva({
+        rider_vehicle_type: 'SCOOTER',
+        ...DOCUMENTO,
+        rider_insurance_url: 'kyc/rc.pdf',
+        rider_insurance_expires_on: '2027-06-30',
+      }),
+    ).toBeNull();
+  });
+
   it('controprova: in bici, che la polizza non la chiede, si riattiva senza polizza come prima', () => {
     for (const mezzo of ['BIKE', 'EBIKE']) {
       expect(riattiva({ rider_vehicle_type: mezzo, ...DOCUMENTO, rider_insurance_url: null }), mezzo).toBeNull();
