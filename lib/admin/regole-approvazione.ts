@@ -267,7 +267,16 @@ export function motivoPerNonApprovare(
       return `${v}: ${scadenze.join(', ')}. Chiedi di caricare il documento aggiornato con la sua scadenza.`;
     }
   }
-  if (azione === 'reactivate' && p.approval_status === 'suspended' && presente(p.approved_by)) return null;
+  if (azione === 'reactivate' && p.approval_status === 'suspended' && presente(p.approved_by)) {
+    // R04-003 — Il mezzo dichiarato chiede la polizza (scooter, auto) e la polizza non c'è: non torna in
+    // servizio, come quando è scaduta. Prima la polizza scaduta lo fermava, quella mancante no. La bici e il
+    // mezzo non dichiarato restano come prima.
+    const polizzaChiesta = documentiDelMezzo.some((d) => d.colonna === 'rider_insurance_url');
+    if (presente(p.rider_vehicle_type) && polizzaChiesta && !presente(p.rider_insurance_url)) {
+      return 'Non si riattiva: manca la polizza RC, che il mezzo dichiarato richiede. Chiedi di caricarla con la sua scadenza.';
+    }
+    return null;
+  }
 
   const verbo = azione === 'reactivate' ? 'Non si riattiva' : 'Non si approva';
   const prima = azione === 'reactivate' ? 'prima di riattivare' : 'prima di approvare';
