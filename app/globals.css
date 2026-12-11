@@ -454,9 +454,9 @@ h3 { font-size: var(--text-lg); font-weight: var(--weight-bold); line-height: va
   border-radius: 9999px;
   background: currentColor;
   opacity: 0.4;
-  animation: pulseSoft 2.5s ease-in-out infinite;
+  animation: dotLivePulse 2.5s ease-in-out infinite;
 }
-@keyframes pulseSoft {
+@keyframes dotLivePulse {
   0%, 100% { transform: scale(1); opacity: 0.4; }
   50%      { transform: scale(1.6); opacity: 0; }
 }
