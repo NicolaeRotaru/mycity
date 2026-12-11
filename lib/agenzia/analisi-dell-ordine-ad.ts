@@ -16,9 +16,11 @@ const TIPI_DI_LOCALE = new Set(['pizzeria', 'ristorante', 'trattoria', 'osteria'
 function senzaNomeDelLocale(testo: string, nome: string): string {
   const n = nome.trim();
   if (n.length < 2) return testo;
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
-  if (/\s/.test(n) || !haUnNomeDiPersona(testo)) return testo.replace(re, ' il locale ');
-  const pezzi = [...testo.matchAll(re)];
+  // Parola intera senza lookbehind (Safari vecchi): la lettera prima si guarda a mano.
+  const daSolo = (i: number) => !/[\p{L}\p{N}]$/u.test(testo.slice(0, i));
+  const re = new RegExp(`${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
+  if (/\s/.test(n) || !haUnNomeDiPersona(testo)) return testo.replace(re, (m: string, i: number) => (daSolo(i) ? ' il locale ' : m));
+  const pezzi = [...testo.matchAll(re)].filter((m) => daSolo(m.index ?? 0));
   const togliendo = (resta: (k: number) => boolean) => {
     let fuori = '';
     let da = 0;
