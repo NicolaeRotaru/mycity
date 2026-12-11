@@ -920,13 +920,14 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   const sorveglianza = sorvegliaCancellazioni(inSospeso, cassa, Date.now());
   if (sorveglianza.riga) {
     alerts.push({
-      // La chiave porta il giorno e non il conto: cosi' l'avviso torna una volta
-      // al giorno finche' non e' risolto, invece di ogni quarto d'ora (e invece
-      // di ripartire da capo ogni volta che il numero cambia di uno).
-      key: `CANCELLAZIONE_NON_ESEGUITA|${new Date().toISOString().slice(0, 10)}`,
+      // R03-015 — Chiave stabile (senza il conto e senza la data UTC) e l'attesa di un giorno: l'avviso torna
+      // una volta al giorno finche' non e' risolto. Con la data nella chiave valeva l'attesa di sei ore:
+      // quattro avvisi al giorno, e per una cancellazione che e' un obbligo di legge.
+      key: 'CANCELLAZIONE_NON_ESEGUITA',
       type: 'CANCELLAZIONE_NON_ESEGUITA',
       detail: sorveglianza.riga,
       url: '/admin/users',
+      unaVoltaAlGiorno: true,
     });
   }
 
@@ -947,10 +948,12 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   const scollamentoMittente = mittenteFuoriDominio(env.resendFrom(), dominioDeiContatti());
   if (scollamentoMittente) {
     alerts.push({
-      key: `MITTENTE_FUORI_DOMINIO|${scollamentoMittente.mittente}|${new Date().toISOString().slice(0, 10)}`,
+      // R03-015 — Senza la data UTC e con l'attesa di un giorno: prima tornava ogni sei ore.
+      key: `MITTENTE_FUORI_DOMINIO|${scollamentoMittente.mittente}`,
       type: 'MITTENTE_FUORI_DOMINIO',
       detail: scollamentoMittente.riga,
       url: '/admin/today',
+      unaVoltaAlGiorno: true,
     });
   }
 
@@ -1071,10 +1074,12 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
       saltati: controlliSaltati,
     });
     alerts.push({
-      key: `SORVEGLIANTE_INCOMPLETO|${new Date().toISOString().slice(0, 10)}`,
+      // R03-015 — Senza la data UTC e con l'attesa di un giorno: prima tornava ogni sei ore.
+      key: 'SORVEGLIANTE_INCOMPLETO',
       type: 'SORVEGLIANTE_INCOMPLETO',
       detail: `Il sorvegliante non ha potuto guardare: ${controlliSaltati.join(', ')}.`,
       url: '/admin/today',
+      unaVoltaAlGiorno: true,
     });
   }
   /** Quello che non è andato nei canali (campanella, memoria dell'attesa): si dice nella risposta. */
