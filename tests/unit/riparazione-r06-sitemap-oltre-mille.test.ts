@@ -46,7 +46,9 @@ describe('R06-006 · la sitemap oltre le mille righe', () => {
 
   it('1200 negozi: tutti e 1200 nella mappa', async () => {
     const negozi = Array.from({ length: 1200 }, (_, i) => ({ id: `n-${String(i).padStart(4, '0')}`, created_at: '2026-01-01T00:00:00Z' }));
-    stato.client = creaPostgrestColTetto({ seller_public_profiles: negozi, categories: [], products: [] }).client;
+    // 11/12/2026 — Un prodotto per negozio: un negozio senza prodotti disponibili ora resta fuori dalla mappa.
+    const prodotti = negozi.map((n) => ({ id: `p-${n.id}`, seller_id: n.id, status: 'available', category_id: null, created_at: '2026-01-01T00:00:00Z' }));
+    stato.client = creaPostgrestColTetto({ seller_public_profiles: negozi, categories: [], products: prodotti }).client;
     const { default: sitemap } = await import('@/app/sitemap');
     const voci = await sitemap();
     expect(voci.filter((v) => v.url.includes('/store/')).length, 'I negozi oltre il millesimo mancavano dalla mappa').toBe(1200);
