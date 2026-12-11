@@ -173,7 +173,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
       .in('status', ['available', 'draft'])
       .order('created_at', { ascending: false })
       .limit(MAX_PRODUCTS),
-    admin.from('categories').select('id, name, slug, parent_id').order('name'),
+    admin.from('categories').select('*').order('name'),
   ]);
 
   // Una lettura fallita non è un catalogo vuoto: al negozio si dice di riprovare, non che non ha prodotti.
