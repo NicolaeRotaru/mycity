@@ -1,5 +1,6 @@
 import { type NextResponse } from 'next/server';
-import { withSellerAuth, withSellerAuthRateLimit } from '@/lib/api/middleware';
+import { withSellerAuth } from '@/lib/api/middleware';
+import { rateLimitAsync } from '@/lib/rate-limit';
 import { ApiErrors, apiSuccess } from '@/lib/api/responses';
 import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { logger } from '@/lib/logger';
@@ -70,8 +71,11 @@ export const GET = withSellerAuth(async ({ user }): Promise<NextResponse> => {
   return apiSuccess({ attiva: true, aperteMax: APERTE_MAX, richieste });
 });
 
-export const POST = withSellerAuthRateLimit(
-  { name: 'seller-scrivi-all-ad', max: 8, windowMs: 24 * 60 * 60_000 },
+// Il freno (8 invii in 24 ore) conta solo gli invii che passano la validazione e il tetto delle richieste aperte:
+// un testo troppo corto o il «hai già 5 richieste aperte» non consumano un invio del negozio.
+const FRENO = { name: 'seller-scrivi-all-ad', max: 8, windowMs: 24 * 60 * 60_000 };
+
+export const POST = withSellerAuth(
   async ({ req, user }): Promise<NextResponse> => {
     let corpo: unknown;
     try {
@@ -100,6 +104,9 @@ export const POST = withSellerAuthRateLimit(
     if ((aperte ?? []).length >= APERTE_MAX) {
       return ApiErrors.conflict(`Hai già ${APERTE_MAX} richieste aperte: aspetta che l'AD le finisca, poi scrivi la prossima.`);
     }
+
+    const freno = await rateLimitAsync({ key: `${FRENO.name}:${user.id}`, max: FRENO.max, windowMs: FRENO.windowMs });
+    if (!freno.allowed) return ApiErrors.rateLimited(freno.retryAfterSec);
 
     const { data: nata, error } = await admin
       .from('richieste_negozi')

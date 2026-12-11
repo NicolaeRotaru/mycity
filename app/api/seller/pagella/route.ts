@@ -2,6 +2,7 @@ import { withSellerAnchePendingRateLimit } from '@/lib/api/middleware';
 import { ApiErrors, apiSuccess } from '@/lib/api/responses';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
+import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
 import { pagella, type Lettura } from '@/lib/agenzia/pagella';
 import { leggiSchedaEPagellaAperte } from '@/lib/agenzia/scheda-dopo-abbonamento';
 
@@ -25,6 +26,16 @@ const TETTO_CONFRONTO = 5000;
 const PREFISSO_DI_SISTEMA = '11111111-1111-1111-1111-';
 
 type Esito<T> = { data: T[] | null; error: { message: string } | null; count?: number | null };
+/**
+ * R03-012 — Il client di servizio salta la regola di lettura che toglie le recensioni nascoste dallo staff:
+ * il filtro (nascosta_il, migrazione 999zo) va messo qui. Senza la colonna si legge come prima.
+ */
+async function recensioniVisibili(admin: ReturnType<typeof getAdminSupabase>, negozio: string) {
+  const prima = await admin.from('store_reviews').select('rating', { count: 'exact' }).eq('store_id', negozio).is('nascosta_il', null).limit(TETTO);
+  if (!prima.error || !colonnaNonTrovata(prima.error, ['nascosta_il'])) return prima;
+  return admin.from('store_reviews').select('rating', { count: 'exact' }).eq('store_id', negozio).limit(TETTO);
+}
+
 const lettura = <T,>(r: Esito<T>): Lettura<T> => (r.error ? null : { righe: r.data ?? [], ...(typeof r.count === 'number' ? { totale: r.count } : {}) });
 
 export const GET = withSellerAnchePendingRateLimit({ name: 'seller-pagella', max: 20, windowMs: 60_000 }, async ({ user }) => {
@@ -44,7 +55,7 @@ export const GET = withSellerAnchePendingRateLimit({ name: 'seller-pagella', max
       .limit(TETTO),
     admin.from('products').select('seller_id', { count: 'exact' }).eq('status', 'available').neq('seller_id', user.id).limit(TETTO_CONFRONTO),
     // Le recensioni del negozio (store_reviews): quelle che il titolare vede e a cui risponde, come nel flusso 18.
-    admin.from('store_reviews').select('rating', { count: 'exact' }).eq('store_id', user.id).limit(TETTO),
+    recensioniVisibili(admin, user.id),
   ]);
   if (profilo.error) {
     logger.error('[pagella] profilo non letto', { userId: user.id, message: profilo.error.message });

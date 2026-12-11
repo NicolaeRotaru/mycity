@@ -1,0 +1,427 @@
+{
+  "sessione": "R03",
+  "aggiornato": "2026-12-11 11:50",
+  "finita": true,
+  "testa": "8dba2b70cafff3af961c62388584210d04ba3d7a",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "8dba2b70cafff3af961c62388584210d04ba3d7a",
+    "nota": "Dopo il giro chiesto dalla regia (revert di 002 e di 001): tsc verde; eslint 0 errori e 57 avvisi, nessuno nei file del ramo; vitest 2938 file passati e 1 saltato (18710 prove passate, 3 saltate)."
+  },
+  "voci": [
+    {
+      "id": "R03-001",
+      "chiave": "api-backend|la decisione sulla segnalazione e lo stato vero della recensione possono dire due cose diverse",
+      "esito": "non_fatto",
+      "nota": "Tolta dall'onda con due revert, uno per commit: 082622e (di da5f48a) e 8dba2b7 (di 9e9d1a0), su decisione della regia dopo il collaudo K03 (verdetto rompe_altro). Cosa rompeva: una segnalazione accolta su una recensione poi cancellata (dall'autore, components/store-sections/ReviewsSection.tsx:132, o con la cancellazione dell'account, lib/account/cancellazione.ts:203-207) non si portava più a «Respinta» o «In esame»: la pagina chiamava prima «rimetti», la rotta rispondeva 404 «La recensione non c'è più» e la decisione non si scriveva mai, mentre alla base sì. La strada per rifarla: (1) se «rimetti» non trova più la recensione, è «niente da rimettere» e la decisione si scrive lo stesso; (2) «Rimetti visibile» riporta a «in esame» tutte le segnalazioni accolte sulla stessa recensione, non solo quella della scheda; (3) se la recensione è rimessa ma la segnalazione non si aggiorna, niente 500 muto: il pulsante in errore rilegge la lista; (4) nel caso «accolta → Respinta» con salvataggio fallito, la rilettura non deve cambiare la chiave della scheda e perdere la motivazione scritta; (5) la cura piena è una funzione unica del database che scrive recensione e decisione insieme, e serve una migrazione. Ogni punto con la sua prova riprodotta dal collaudo."
+    },
+    {
+      "id": "R03-002",
+      "chiave": "api-backend|lo staff accoglie un messaggio segnalato senza poterne leggere il testo nel pannello",
+      "esito": "non_fatto",
+      "nota": "tolta dall'onda: la correzione apre una falla riservata (dettagli solo in chat alla regia); torna con ultracode o con la scelta di Nicola. Tolta con tre revert, uno per commit: abebc8f (di 588fa16), c6b9f1b (di 3d48031), df61ca2 (di 4c01d20)."
+    },
+    {
+      "id": "R03-003",
+      "chiave": "api-backend|un messaggio segnalato non si può accogliere né togliere dal pannello",
+      "esito": "non_fatto",
+      "nota": "serve migrazione: ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS nascosto_il timestamptz, ADD COLUMN IF NOT EXISTS nascosto_da uuid REFERENCES public.profiles(id), ADD COLUMN IF NOT EXISTS motivo_nascosto text; e la regola messages_select_participants rifatta con «AND messages.nascosto_il IS NULL». Dopo: puoTogliere con 'messaggio' e il ramo per messages in nascondiORimetti (app/api/admin/segnalazioni/accogli/route.ts), la lettura in contenutoAncoraOnline e il PATCH (app/api/segnalazioni/route.ts:390). Tocca permessi e dati personali: da fare sul modello grande.",
+      "verificato_da": "qa collaudo-2 (subagente generico, modello piccolo): cercato in migrations/ tutto ciò che tocca messages (026, 119 e le regole): nessun campo per nascondere un messaggio; senza colonna nuova resterebbero la cancellazione o il riuso di body_original. Il «serve migrazione» è onesto."
+    },
+    {
+      "id": "R03-004",
+      "chiave": "api-backend|se l'avviso all'autore della recensione nascosta non parte, lo staff legge solo «decisione registrata»",
+      "esito": "parziale",
+      "commit": "8d33b844f229df34744fec78e5015c3e67dc530c",
+      "file_toccati": [
+        "app/admin/segnalazioni/page.tsx",
+        "app/api/admin/segnalazioni/accogli/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-autore-non-avvisato.test.tsx",
+        "tests/unit/riparazione-r03-autore-non-avvisato-rotta.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-autore-non-avvisato.test.tsx tests/unit/riparazione-r03-autore-non-avvisato-rotta.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8d33b844f229df34744fec78e5015c3e67dc530c^ --file app/admin/segnalazioni/page.tsx,app/api/admin/segnalazioni/accogli/route.ts --prove tests/unit/riparazione-r03-autore-non-avvisato.test.tsx,tests/unit/riparazione-r03-autore-non-avvisato-rotta.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "La pagina legge autoreAvvisato dalla rotta e, se è false, mostra «La recensione è nascosta ma l'autore non è stato avvisato» (anche per Rimetti visibile); la rotta risponde null quando non c'è un autore da avvisare, così non scatta un errore falso.",
+      "verificato_da": "qa collaudo-2 (subagente generico, modello piccolo): letta la diff; la pagina legge autoreAvvisato da accogli e da rimetti, la rotta dà null senza autore e l'avviso non scatta; prove rilanciate verdi. Collaudo K03 (regia): parziale, riprodotto il percorso con notifica e salvataggio caduti.",
+      "cosa_resta": "Il percorso principale regge (nascondere e rimettere; null quando non c'è un autore da avvisare). Resta, riprodotto dal collaudo K03: la recensione si nasconde, la notifica all'autore cade e poi il salvataggio della decisione fallisce. L'errore dice solo «già nascosta, ma la decisione non è stata registrata» e l'avviso sull'autore si perde (app/admin/segnalazioni/page.tsx, ramo di errore della decisione); al secondo tentativo la rotta risponde «già nascosta» senza il campo sull'autore (app/api/admin/segnalazioni/accogli/route.ts, ramo «già nascosta») e lo staff legge solo «Decisione registrata»: l'autore non viene mai avvisato. Lo stesso nel caso «accolta → Respinta» col testo «di nuovo visibile». Cura possibile: la pagina ricorda per quella segnalazione che l'autore non è stato avvisato e lo ridice al tentativo riuscito, oppure la rotta, sul ramo «già nascosta», dice che lo stato dell'avviso non è noto; mai un doppio avviso.",
+      "rimessa_dopo_i_revert": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8d33b84^ --file app/admin/segnalazioni/page.tsx,app/api/admin/segnalazioni/accogli/route.ts --prove tests/unit/riparazione-r03-autore-non-avvisato.test.tsx,tests/unit/riparazione-r03-autore-non-avvisato-rotta.test.ts --json"
+      }
+    },
+    {
+      "id": "R03-005",
+      "chiave": "api-backend|se n8n è giù per un momento, la pagina dell'agente smette di seguire la scheda come se non esistesse",
+      "esito": "parziale",
+      "commit": "83ac503e127d329dd3d27dc521603563cd1b3914",
+      "file_toccati": [
+        "app/api/agente/stato/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-agente-stato-guasto.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-agente-stato-guasto.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 83ac503e127d329dd3d27dc521603563cd1b3914^ --file app/api/agente/stato/route.ts --prove tests/unit/riparazione-r03-agente-stato-guasto.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "stato risponde 503 «riprova fra poco» quando n8n non risponde, è spento o dà 5xx, come già fa aggiungi; la pagina conta solo i 404 veri. Una scheda sconosciuta resta 404.",
+      "cosa_resta": "Il riconoscimento del guasto in stato e in aggiungi resta una regex sul testo dell'errore: il campo strutturato `guasto` va messo in leggiLavoro (lib/agenti/n8n.ts, non di R03).",
+      "serve_file_altrui": [
+        {
+          "file": "lib/agenti/n8n.ts",
+          "modifica": "in leggiLavoro aggiungere `guasto: true` allo StatoLavoro 'sconosciuto' per collegamento spento (riga 89), risposta non ok con status >= 500 (riga 95) e catch di rete (riga 107); poi in app/api/agente/stato/route.ts e app/api/agente/aggiungi/route.ts sostituire la regex con `r.guasto`; il guasto va segnato anche per un 429 di n8n e per un 200 con corpo illeggibile (lib/agenti/n8n.ts:95), che oggi danno ancora 404 e dopo tre fermano la pagina"
+        }
+      ],
+      "verificato_da": "qa collaudo-1 (subagente generico, modello grande): rotta fatta girare col vero leggiLavoro e un fetch finto: rete caduta, tempo scaduto, 502, 503 e collegamento spento danno 503, un 404 di n8n resta 404; con la rotta di base la prova cade in 3 casi su 4. «Cosa resta» onesto: il campo guasto deve coprire anche un 429 di n8n e un 200 illeggibile, che oggi danno ancora 404."
+    },
+    {
+      "id": "R03-006",
+      "chiave": "api-backend|il riassunto delle recensioni prende le ultime n righe prima di togliere le nascoste: ne usa meno del previsto",
+      "esito": "riparato",
+      "commit": "5d873302da1920c8b078eebe5af53e85d9d015d1",
+      "file_toccati": [
+        "app/api/ai/reviews-summary/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-riassunto-nascoste-sul-database.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-riassunto-nascoste-sul-database.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 5d873302da1920c8b078eebe5af53e85d9d015d1^ --file app/api/ai/reviews-summary/route.ts --prove tests/unit/riparazione-r03-riassunto-nascoste-sul-database.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il filtro .is('nascosta_il', null) sta sul database prima di order e limit, con ripiego senza filtro se la colonna manca.",
+      "prove_comuni_adattate": [
+        {
+          "file": "tests/unit/riparazione-r14-codice-storto.test.ts",
+          "commit": "73c5b89fa803fc227df82fb0801c7aeb46f5327e",
+          "riga": "aggiunta al mock di getAdminSupabase: is: () => ({ order: () => ({ limit: async () => ({ data: [{ rating: 5, comment: Ottimo }], error: null }) }) }),",
+          "permesso": "regista, 11/12"
+        },
+        {
+          "file": "tests/unit/api-ai-reviews-summary.test.ts",
+          "commit": "5d873302da1920c8b078eebe5af53e85d9d015d1",
+          "riga": "il mock di select() diventa una catena che conosce eq/is/order/limit; nessun controllo tolto",
+          "permesso": "regista, 11/12"
+        }
+      ],
+      "verificato_da": "qa collaudo-2 (subagente generico, modello piccolo): in una copia propria fatti tornare 57014, 42501 e «fetch failed» sulla lettura filtrata: 500, una sola lettura, modello non chiamato; il ripiego senza filtro scatta solo per colonna mancante (42703, 42883, 42P01). Prova della voce e tre prove comuni verdi."
+    },
+    {
+      "id": "R03-007",
+      "chiave": "api-backend|il riassunto ia delle recensioni (oggi spento) scarta le recensioni con le sole stelle: «nessuna recensione» su un prodotto che ne ha venti",
+      "esito": "riparato",
+      "commit": "518fabbc9c138a982ba10ad832ef468e5ec6cccd",
+      "file_toccati": [
+        "app/api/ai/reviews-summary/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-riassunto-solo-stelle.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-riassunto-solo-stelle.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 518fabbc9c138a982ba10ad832ef468e5ec6cccd^ --file app/api/ai/reviews-summary/route.ts --prove tests/unit/riparazione-r03-riassunto-solo-stelle.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Al modello arrivano numero dei voti e media anche per le recensioni senza commento; count = recensioni visibili, più conCommento e votoMedio; senza recensioni 200 con riassunto vuoto senza chiamare il modello.",
+      "prove_comuni_adattate": [
+        {
+          "file": "tests/unit/api-ai-reviews-summary.test.ts",
+          "commit": "518fabbc9c138a982ba10ad832ef468e5ec6cccd",
+          "riga": "il caso «400 se il prodotto non ha recensioni» diventa «200 con riassunto vuoto»: expect status 200, count 0, modello non chiamato. È il comportamento chiesto dalla voce (nessuna recensione non è un errore del cliente), non un controllo tolto: il caso controlla anche che il modello non venga pagato.",
+          "permesso": "regista, 11/12"
+        }
+      ],
+      "verificato_da": "qa collaudo-2 (subagente generico, modello piccolo): due recensioni con sole stelle: 200, count 2, conCommento 0, votoMedio 4.5 nel prompt; tutte nascoste: 200 vuoto, modello non chiamato. Nelle tre prove comuni solo righe aggiunte più il caso 400→200 chiesto dalla voce; i controlli 400 senza productId, 403 e 503 sono al loro posto."
+    },
+    {
+      "id": "R03-008",
+      "chiave": "api-backend|nei suggerimenti di varianti ogni voce dell'elenco entra intera nel prompt, e un elenco scritto male fa cadere la rotta",
+      "esito": "riparato",
+      "commit": "7044f57cf5c39dd8e59a63047969d89a54fc2048",
+      "file_toccati": [
+        "app/api/ai/variants/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-varianti-voci-corte.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-varianti-voci-corte.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 7044f57cf5c39dd8e59a63047969d89a54fc2048^ --file app/api/ai/variants/route.ts --prove tests/unit/riparazione-r03-varianti-voci-corte.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Chiave, etichetta e opzioni entrano nel prompt tagliate (80 caratteri, 30 opzioni); un options che non è una lista dà 400 invece di 500.",
+      "correzione": {
+        "commit": "0bd02d90159714163949a3e8124560fd387fa35e",
+        "cosa": "options deve essere una lista di soli testi, altrimenti 400 prima di chiamare il modello",
+        "prova": "tests/unit/riparazione-r03-varianti-voci-corte.test.ts, caso «una lista di opzioni con elementi che non sono testo: 400, e il modello non si chiama»",
+        "rimessa": {
+          "esito": "regge",
+          "uscita": 0,
+          "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 0bd02d90159714163949a3e8124560fd387fa35e^ --file app/api/ai/variants/route.ts --prove tests/unit/riparazione-r03-varianti-voci-corte.test.ts --json"
+        }
+      },
+      "verificato_da": "qa collaudo-2 (subagente generico, modello piccolo): voci lunghe tagliate a 80 caratteri e options stringa → 400 confermati; trovato che options [1, null, 'rosso'] finiva in 500 dopo la chiamata al modello. Corretto dal subagente del giro di correzione (modello grande) in 0bd02d9; nessun secondo collaudo indipendente sulla correzione: il tetto di 6 subagenti era raggiunto. R03 ha ricontrollato la correzione con la prova rimessa sul nuovo commit (uscita 0) e le prove verdi; il verify di fine ramo la comprende."
+    },
+    {
+      "id": "R03-009",
+      "chiave": "api-backend|aprendo una conversazione col primo messaggio si aggira il limite dei messaggi della chat",
+      "esito": "parziale",
+      "commit": "225d4c771a980fd1817100cd97730c790d2ae2bd",
+      "file_toccati": [
+        "app/api/chat/conversations/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-primo-messaggio-nel-limite.test.ts",
+        "tests/unit/riparazione-r01-primo-messaggio-avvisa-senza-perdersi.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r03-primo-messaggio-nel-limite.test.ts tests/unit/riparazione-r01-primo-messaggio-avvisa-senza-perdersi.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 225d4c771a980fd1817100cd97730c790d2ae2bd^ --file app/api/chat/conversations/route.ts --prove tests/unit/riparazione-r03-primo-messaggio-nel-limite.test.ts,tests/unit/riparazione-r01-primo-messaggio-avvisa-senza-perdersi.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Aprendo una conversazione col primo messaggio, un 429 della rotta messages (stesso freno, chiave chat:msg:<persona>, nessuna soglia nuova) diventa la risposta, con Retry-After, invece dell'inserimento diretto. Restano tre ripieghi che salvano direttamente (seconda autenticazione 401/503 o eccezione), che il cliente non può provocare.",
+      "prove_comuni_adattate": [
+        {
+          "file": "tests/unit/riparazione-r01-primo-messaggio-avvisa-senza-perdersi.test.ts",
+          "commit": "225d4c771a980fd1817100cd97730c790d2ae2bd",
+          "riga": "tolto dal ciclo «il primo messaggio non si perde» il caso «il freno dei messaggi risponde 429»; aggiunto il caso «il freno dei messaggi pieno (429) vale anche per il primo messaggio»: status 429, nessun messaggio salvato, nessun avviso. È il comportamento chiesto dalla voce (il 429 prima si salvava, cioè il difetto), non un controllo tolto: le chiamate expect( passano da 20 a 23.",
+          "permesso": "regista, 11/12"
+        }
+      ],
+      "verificato_da": "qa collaudo-1 (subagente generico, modello grande): togliendo il ramo 429 cadono le 2 prove nuove e la comune; nella comune è sparita solo la riga 429 del ciclo (restano 401, 503, eccezione e 403); cercate strade che salvano senza freno (intestazioni, 400/413 interni, 401/503/eccezione): nessuna provocabile dal cliente. Collaudo K03 (regia): parziale, riprodotta l'altra rotta della stessa classe.",
+      "cosa_resta": "Il collaudo K03 ha trovato un'altra rotta della stessa classe: POST /api/support/conversation salva il messaggio contando solo il suo freno support:start (20 al minuto), mai chat:msg; su una conversazione già aperta con l'Assistenza sono 20 messaggi al minuto oltre il limite della chat. Il file non è di R03. C'è poi una seconda strada, riservata, già segnalata alla regia.",
+      "serve_file_altrui": [
+        {
+          "file": "app/api/support/conversation/route.ts",
+          "modifica": "Righe 162-163: prima di `const { error: msgErr } = await admin.from('messages').insert({`, subito dopo `const idMessaggio = chiaveInvio ? await idDelMessaggio(user.id, chiaveInvio) : null;`, aggiungere lo stesso freno di app/api/chat/messages/route.ts:35-36 (stessa chiave, stessa soglia). Il freno support:start alle righe 104-105 resta com'è. Diff:\n@@ -162,2 +162,5 @@\n   const idMessaggio = chiaveInvio ? await idDelMessaggio(user.id, chiaveInvio) : null;\n+  // Il messaggio conta anche nel limite della chat, come in app/api/chat/messages (stessa chiave e soglia).\n+  const frenoChat = await rateLimitAsync({ key: `chat:msg:${user.id}`, max: 30, windowMs: 60_000 });\n+  if (!frenoChat.allowed) return ApiErrors.rateLimited(frenoChat.retryAfterSec);\n   const { error: msgErr } = await admin.from('messages').insert({\nrateLimitAsync e ApiErrors sono già importati (righe 4 e 6). Con il freno pieno la conversazione eventualmente creata resta e si riusa al tentativo dopo."
+        }
+      ]
+    },
+    {
+      "id": "R03-010",
+      "chiave": "api-backend|il controllo di salute del sito resta appeso se il database risponde alla prima domanda e si blocca sulla seconda",
+      "esito": "riparato",
+      "commit": "127eb19a37cb66e08b639efd810ebe5ee74c2fdf",
+      "file_toccati": [
+        "app/api/health/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-health-tetto-letture.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-health-tetto-letture.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 127eb19a37cb66e08b639efd810ebe5ee74c2fdf^ --file app/api/health/route.ts --prove tests/unit/riparazione-r03-health-tetto-letture.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "La lettura dei battiti e il campione foto dei prodotti hanno il tetto di 3 secondi (aiutante conTetto nella rotta): allo scadere i battiti risultano non leggibili e il controllo foto si salta. /ready aveva già il tetto.",
+      "verificato_da": "qa collaudo-1 (subagente generico, modello grande): senza tetto la prova non riceve mai risposta; variante con le vitali impostate e battiti, foto o tutti e due appesi: sempre 200 degraded, battiti non_letti entro 3000 ms, controllo foto saltato.",
+      "prova_rafforzata": {
+        "commit": "300541fc8267a017f77f6992a99bc6335c9c8efe",
+        "cosa": "la prova imposta le quattro variabili vitali e pretende 200 con cron.stato «non_letti» (prima accettava anche 503), su indicazione del collaudo",
+        "rimessa": {
+          "esito": "regge",
+          "uscita": 0,
+          "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 127eb19a37cb66e08b639efd810ebe5ee74c2fdf^ --file app/api/health/route.ts --prove tests/unit/riparazione-r03-health-tetto-letture.test.ts --json"
+        }
+      }
+    },
+    {
+      "id": "R03-011",
+      "chiave": "api-backend|un caricamento di documento interrotto a metà fa cadere la rotta con un errore del server invece di dire riprova",
+      "esito": "riparato",
+      "commit": "679b336108be95f2e6125ea14329df4031a16db3",
+      "file_toccati": [
+        "app/api/kyc/upload-document/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-kyc-caricamento-interrotto.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r03-kyc-caricamento-interrotto.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 679b336108be95f2e6125ea14329df4031a16db3^ --file app/api/kyc/upload-document/route.ts --prove tests/unit/riparazione-r03-kyc-caricamento-interrotto.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "La lettura a pezzi del corpo e formData stanno in un try: una connessione che cade dà 400 «Il file non è arrivato intero: riprova.» con logger.warn, senza scrivere nel secchio né nel profilo. lib/api/middleware.ts non toccato.",
+      "verificato_da": "qa collaudo-1 (subagente generico, modello grande): togliendo il catch cadono i 2 casi; prima della lettura del corpo c'è solo la lettura del profilo, nessuna scrittura nel secchio o nel profilo; il 413 resta dentro il try."
+    },
+    {
+      "id": "R03-012",
+      "chiave": "api-backend|la pagella del negozio conta le recensioni nascoste: legge col client di servizio senza filtro",
+      "esito": "riparato",
+      "commit": "ebecbdbdb77712159fcabfa696a90122dc658454",
+      "file_toccati": [
+        "app/api/seller/pagella/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-pagella-recensioni-nascoste.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-pagella-recensioni-nascoste.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ebecbdbdb77712159fcabfa696a90122dc658454^ --file app/api/seller/pagella/route.ts --prove tests/unit/riparazione-r03-pagella-recensioni-nascoste.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "La lettura di store_reviews ha .is('nascosta_il', null), con ripiego senza filtro se la colonna manca: conteggio e media escludono le nascoste.",
+      "prove_comuni_adattate": [
+        {
+          "file": "tests/unit/la-pagella-del-negozio-nell-analisi.test.ts",
+          "commit": "ebecbdbdb77712159fcabfa696a90122dc658454",
+          "riga": "aggiunta al mock: is: (k) => { l.filtri.push(`${k} is null`); return q; },",
+          "permesso": "regista, 11/12"
+        }
+      ],
+      "verificato_da": "qa collaudo-2 (subagente generico, modello piccolo): in una copia propria provati 57014, 42501 e «fetch failed» sulla lettura filtrata: una sola lettura, nessun ripiego, il conteggio non torna a includere le nascoste; prova e due prove comuni verdi."
+    },
+    {
+      "id": "R03-013",
+      "chiave": "api-backend|il freno di «scrivi all'ad» conta anche gli invii rifiutati (aperto)",
+      "esito": "riparato",
+      "commit": "21f34c9b50fa1a8303afa54a5f0225c58518832b",
+      "file_toccati": [
+        "app/api/seller/scrivi-all-ad/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-scrivi-all-ad-freno.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-scrivi-all-ad-freno.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 21f34c9b50fa1a8303afa54a5f0225c58518832b^ --file app/api/seller/scrivi-all-ad/route.ts --prove tests/unit/riparazione-r03-scrivi-all-ad-freno.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il freno (8 in 24 ore, stessa chiave) si consuma solo dopo la validazione del testo e il controllo delle richieste aperte, subito prima dell'inserimento: testo troppo corto e «richieste aperte» non consumano più un invio.",
+      "verificato_da": "qa collaudo-1 (subagente generico, modello grande): withSellerAuth ha lo stesso cancello di withSellerAuthRateLimit (lib/api/middleware.ts:499-546); chiave seller-scrivi-all-ad:<user.id> e soglia 8/24h identiche, provato col freno vero in memoria (7 invii con la chiave vecchia, l'ottavo 201, il nono 429); con la rotta di base la prova cade 3 su 3."
+    },
+    {
+      "id": "R03-014",
+      "chiave": "api-backend|se la lettura delle categorie cade, la lettura di più prodotti da foto le lascia tutte vuote senza lasciare traccia",
+      "esito": "parziale",
+      "commit": "6792df6ca1e425ace48c4b3aae884c6befc3cda7",
+      "file_toccati": [
+        "app/api/vision/extract-products/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r03-extract-products-categorie.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r03-extract-products-categorie.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6792df6ca1e425ace48c4b3aae884c6befc3cda7^ --file app/api/vision/extract-products/route.ts --prove tests/unit/riparazione-r03-extract-products-categorie.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "La lettura delle categorie sta prima della chiamata al modello; se cade: logger.warn e 503 «Non riesco a leggere le categorie, riprova.» senza pagare il modello.",
+      "cosa_resta": "Leggere le categorie col client dell'utente invece della chiave di servizio (la tabella ha la lettura pubblica): le prove esistenti della rotta mockano solo il client di servizio e andrebbero adattate.",
+      "verificato_da": "qa collaudo-1 (subagente generico, modello grande): con la rotta di base la prova cade; categorie lette prima del modello, se cadono logger.warn e 503 senza chiamare runMessage. «Cosa resta» vero: la tabella ha la lettura pubblica (migrations/002:15 e 425:58)."
+    },
+    {
+      "id": "R03-015",
+      "chiave": "api-backend|sotto una radice con l'obbligo diversa da alimentari il modulo non vede l'obbligo: niente allergeni/ingredienti, la 363 rifiuta",
+      "esito": "gia_riparato_prima",
+      "prova": "app/seller/products/[id]/edit/page.tsx:203 e app/seller/products/new/page.tsx:87 leggono già categories con select('*'); lib/products/salvataggio-tracciato.ts:421 e :460 idem; lib/products/prontoPerLaVendita.ts:218 legge richiede_dichiarazioni_alimentari",
+      "verificato_da": "qa collaudo-2 (subagente generico, modello piccolo): le righe citate reggono sulla base 4234c20 (select('*') nelle due pagine prodotto del negozio e in salvataggio-tracciato, prontoPerLaVendita legge richiede_dichiarazioni_alimentari). Le due pagine prodotto dell'amministrazione hanno ancora la lettura stretta: fuori dai file della voce, in nuovi_difetti_visti."
+    },
+    {
+      "id": "R03-016",
+      "chiave": "api-backend|il freno delle iscrizioni dentro app/sign-up/azioni.ts non lo chiama più nessuno",
+      "esito": "gia_riparato_prima",
+      "prova": "app/sign-up/page.tsx:191 `const permesso = await chiediPermessoDiIscrizione().catch(() => null);` (import alla riga 22), uguale alla base 4234c20: il freno è vivo e la pagina lo chiama prima di supabase.auth.signUp. La voce nasce dal ramo della riparazione del 4/12, dove la registrazione era passata al server; quel cambio non è su questa base.",
+      "verificato_da": "qa collaudo-1 (subagente generico, modello grande): git show 4234c20:app/sign-up/page.tsx: import alla riga 22 e chiamata alla riga 191 prima di signUp (riga 211), uguale su HEAD."
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "Nella chat manca il pulsante «Segnala» per un messaggio: la rotta accetta il tipo messaggio ma nessuna pagina lo manda",
+      "dimensione": "api-backend",
+      "severita": "minore",
+      "file": "app/messages/[id]/page.tsx",
+      "descrizione": "Segnala esiste per prodotto, negozio, recensione e domanda; per i messaggi della chat no. Una segnalazione su un messaggio arriva solo chiamando la rotta a mano."
+    },
+    {
+      "titolo": "Lo staff vede il messaggio segnalato com'è adesso: se l'autore lo modifica dopo la segnalazione, l'originale non si vede",
+      "dimensione": "api-backend",
+      "severita": "minore",
+      "file": "app/api/segnalazioni/route.ts (leggiMessaggioSegnalato)",
+      "descrizione": "Il database tiene body_original ed edited_at (migrazione 119), ma la lettura per lo staff prende solo body. Mostrare anche l'originale quando edited_at è pieno sarebbe una piccola aggiunta."
+    },
+    {
+      "titolo": "Nelle pagine prodotto dell'amministrazione il modulo non vede l'obbligo di allergeni e ingredienti sotto una radice diversa da alimentari",
+      "dimensione": "api-backend",
+      "severita": "minore",
+      "file": "app/admin/products/new/page.tsx:47 · app/admin/products/[id]/edit/page.tsx:80",
+      "descrizione": "Le due pagine leggono categories con select('id, name, slug, parent_id') e passano le categorie allo stesso ProductForm del negozio, che quindi non vede richiede_dichiarazioni_alimentari quando lo apre l'amministratore. Le pagine del negozio leggono già select('*')."
+    },
+    {
+      "titolo": "Nello scrivi all'AD un inserimento fallito consuma comunque un invio del freno",
+      "dimensione": "api-backend",
+      "severita": "minore",
+      "file": "app/api/seller/scrivi-all-ad/route.ts",
+      "descrizione": "Il freno si consuma subito prima dell'inserimento: se l'inserimento fallisce (503) l'invio è perso. Minore: è un errore del server, non un invio rifiutato."
+    },
+    {
+      "riservato": true,
+      "titolo": "Falla di sicurezza da chiudere (accessi): i dettagli restano fuori dal deposito pubblico finché non è chiusa",
+      "dimensione": "sicurezza",
+      "severita": "minore",
+      "file": "(nel referto privato)"
+    }
+  ],
+  "domande_per_nicola": [
+    "R03-003: per accogliere o togliere un messaggio segnalato serve una migrazione su messages (colonne nascosto_il, nascosto_da, motivo_nascosto e la regola di lettura). La mettiamo in un'onda che può fare migrazioni? Lo SQL esatto è nella nota della voce."
+  ],
+  "conto": {
+    "agenti": 6,
+    "nota": "6 subagenti su 6: 3 che riparano (lotto A e lotto B col modello piccolo, lotto C col modello grande), 2 collaudi (uno grande, uno piccolo), 1 giro di correzione (modello grande). Il giro di correzione aveva riscritto 4 commit, uno già spinto: R03 li ha ricostruiti sopra la testa remota senza --force e ha rifatto le prove rimesse sui nuovi sha. Dopo il collaudo K03 la regia ha chiesto un altro giro su 001, 004 e 009: il freno sugli agenti ha fermato il settimo lancio (tetto 6), e la regia terzo ha scelto di togliere 001 con due revert invece di correggerla.",
+    "subagenti": 6
+  },
+  "costo_usd": 25.37
+}
