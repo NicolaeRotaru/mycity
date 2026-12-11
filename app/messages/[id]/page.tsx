@@ -99,7 +99,7 @@ function RegistroDelFilo({ caricato, children }: { caricato: boolean; children: 
       aria-live={caricato && acceso ? 'polite' : 'off'}
       aria-relevant="additions"
       aria-label="Messaggi della conversazione"
-      className="flex-1 overflow-y-auto p-4 space-y-2 bg-cream-50"
+      className="relative flex-1 overflow-y-auto p-4 space-y-2 bg-cream-50"
     >
       {children}
     </div>
