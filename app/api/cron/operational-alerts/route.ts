@@ -151,17 +151,25 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   let err_stuckNew: unknown = null;
   const stuckNew: Array<{ id: string; created_at: string; seller?: { store_name?: string } | null }> = [];
   let dopoQuesto: string | null = null;
+  // Il cursore è `lte`, non `lt`: più ordini possono avere lo stesso created_at a cavallo della pagina,
+  // e uno stretto scarterebbe quelli rimasti. Gli ordini già letti si scartano qui, per id.
+  const giaLetti = new Set<string>();
   for (let pagina = 0; pagina < PAGINE_ORDINI_FERMI && stuckNew.length < 20; pagina++) {
     let lettura = admin
       .from('orders')
       .select('id, created_at, delivery_slot, total_price, seller_id, profiles!orders_seller_id_fkey(store_name, store_hours)')
       .eq('delivery_status', 'NEW')
       .lt('created_at', oneHourAgo);
-    if (dopoQuesto) lettura = lettura.lt('created_at', dopoQuesto);
+    if (dopoQuesto) lettura = lettura.lte('created_at', dopoQuesto);
     const { data: righe, error } = await lettura.order('created_at', { ascending: false }).limit(20);
     if (error) { err_stuckNew = error; break; }
+    let nuovi = 0;
     for (const o of righe ?? []) {
       if (stuckNew.length >= 20) break;
+      const idRiga = (o as { id: string }).id;
+      if (giaLetti.has(idRiga)) continue;
+      giaLetti.add(idRiga);
+      nuovi++;
       const seller = (o as { profiles?: { store_name?: string; store_hours?: unknown } | null }).profiles;
       // 5/11/2026 — L'ordine della sera per la mattina dopo resta nuovo, in regola, fino all'apertura:
       // si segnala solo quando mancano meno di 30 minuti alla scadenza vera per accettarlo (la stessa
@@ -174,7 +182,7 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
       if (scadenza && scadenza.getTime() - Date.now() > 30 * 60_000) continue;
       stuckNew.push({ id: (o as { id: string }).id, created_at: (o as { created_at: string }).created_at, seller });
     }
-    if ((righe ?? []).length < 20) break;
+    if ((righe ?? []).length < 20 || nuovi === 0) break;
     dopoQuesto = (righe as Array<{ created_at: string }>)[(righe ?? []).length - 1].created_at;
   }
   if (err_stuckNew) controlliSaltati.push('ordini fermi in NEW');

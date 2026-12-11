@@ -81,4 +81,29 @@ describe('R03-014 — oltre le prime venti anomalie', () => {
     riempi({ profiles: [{ id: 'admin-1', role: 'admin' }, negozio], orders: [...perDomani, vero] });
     expect(chiavi(await giro(), 'ORDER_STUCK_NEW')).toEqual(['ORDER_STUCK_NEW|vero']);
   });
+  const ordineFermo = (id: string, minuti: number, slot: string | null) => ({
+    id, delivery_status: 'NEW', delivery_slot: slot, created_at: minutiFa(minuti),
+    total_price: 10, seller_id: 'neg-1', profiles: { store_name: 'Forno di prova', store_hours: null },
+  });
+
+  it('ordini fermi in NEW: venti con lo stesso created_at a cavallo della pagina, l ultimo non si perde', async () => {
+    // Diciannove «per domani» e poi `domani-19` e `vero`, gli ultimi due entrambi a 170 minuti fa:
+    // la prima pagina si chiude su `domani-19`, e `vero` ha lo stesso created_at del cursore.
+    const perDomani = Array.from({ length: 19 }, (_, i) => ordineFermo(`domani-${i}`, 100 + i, 'Domani · 9:00–12:00'));
+    riempi({
+      profiles: [{ id: 'admin-1', role: 'admin' }, negozio],
+      orders: [...perDomani, ordineFermo('domani-19', 170, 'Domani · 9:00–12:00'), ordineFermo('vero', 170, null)],
+    });
+    expect(chiavi(await giro(), 'ORDER_STUCK_NEW')).toEqual(['ORDER_STUCK_NEW|vero']);
+  });
+
+  it('ordini fermi in NEW: si leggono al massimo dieci pagine', async () => {
+    // 250 «per domani» e, più vecchio di tutti, l ordine vero: dopo dieci pagine da venti (200 righe) non si arriva a lui.
+    const perDomani = Array.from({ length: 250 }, (_, i) => ordineFermo(`domani-${i}`, 100 + i, 'Domani · 9:00–12:00'));
+    riempi({
+      profiles: [{ id: 'admin-1', role: 'admin' }, negozio],
+      orders: [...perDomani, ordineFermo('vero', 1000, null)],
+    });
+    expect(chiavi(await giro(), 'ORDER_STUCK_NEW')).toEqual([]);
+  });
 });
