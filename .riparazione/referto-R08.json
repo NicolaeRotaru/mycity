@@ -1,13 +1,13 @@
 {
   "sessione": "R08",
-  "aggiornato": "2026-12-11 10:28",
+  "aggiornato": "2026-12-11 11:09",
   "finita": true,
-  "testa": "35417c6b8f0ab3b7e43d1116960c8b4ad5cd27b3",
+  "testa": "72052fb8d1f3390f7f6f1d404fc84fb1a7329ad9",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "35417c6b8f0ab3b7e43d1116960c8b4ad5cd27b3",
-    "nota": "npm run verify uscita 0 su 35417c6: tsc 0 errori, eslint 0 errori (57 avvisi già presenti), vitest 2939 file passati (1 saltato), 18719 prove passate (3 saltate). guardia-ramo verde."
+    "testa": "72052fb8d1f3390f7f6f1d404fc84fb1a7329ad9",
+    "nota": "npm run verify uscita 0 su 72052fb: tsc 0 errori, eslint 0 errori (57 avvisi già presenti), vitest 2939 file passati (1 saltato), 18725 prove passate (3 saltate)."
   },
   "voci": [
     {
@@ -31,7 +31,7 @@
       },
       "copre_tutta_la_voce": true,
       "cosa_ho_fatto": "Le due definizioni si chiamavano pulseSoft. In globals.css l'anello che cresce e svanisce (usato solo da .dot-live::after) ora si chiama dotLivePulse, keyframes e uso. In tailwind.config.ts pulseSoft resta il battito di opacità 1→0.6, così animate-pulse-soft (pallino «aperto ora», icona SOS, LiveActivityFeed) fa l'effetto voluto. tailwind.config.ts non cambia.",
-      "verificato_da": "rev3 (sonnet): prova verde, grep di pulseSoft/pulse-soft/dotLivePulse in tutto il deposito: un solo pulseSoft rimasto (tailwind), usi giusti; regge"
+      "verificato_da": "rev3 (sonnet): prova verde, grep di pulseSoft/pulse-soft/dotLivePulse in tutto il deposito: un solo pulseSoft rimasto (tailwind), usi giusti; regge · collaudo K02: regge"
     },
     {
       "id": "R08-002",
@@ -54,7 +54,7 @@
       },
       "copre_tutta_la_voce": true,
       "cosa_ho_fatto": "L'unico mittente di ?categoria= è il pulsante «categoria» dei banner (lib/store-site.ts, ctaHref), che scrive lo slug. Il componente legge useSearchParams, chiede anche categories(slug) e, se la categoria dell'URL è tra quelle del negozio, il filtro parte da quella; altrimenti resta «Tutte». Giro di correzione chiesto dal revisore: commit 35417c6b8f0ab3b7e43d1116960c8b4ad5cd27b3, il filtro segue ?categoria anche a pagina aperta (slug del negozio → quella categoria; slug sconosciuto o tolto → «Tutte»; la scelta a mano vale finché l'indirizzo non cambia). La rimessa sotto toglie tutti e due i commit.",
-      "verificato_da": "rev2 (sonnet): prova e 5 prove che importano il componente verdi, ctaHref letto; cambio di URL a pagina aperta non coperto → parziale; corretto in 35417c6, R08 ha riletto la diff e rilanciato la rimessa sull'intera voce (uscita 0)"
+      "verificato_da": "rev2 (sonnet): prova e 5 prove che importano il componente verdi, ctaHref letto; cambio di URL a pagina aperta non coperto → parziale; corretto in 35417c6, R08 ha riletto la diff e rilanciato la rimessa sull'intera voce (uscita 0) · collaudo K02: regge"
     },
     {
       "id": "R08-003",
@@ -77,7 +77,7 @@
       },
       "copre_tutta_la_voce": true,
       "cosa_ho_fatto": "Se la lettura delle note cade, accanto a «Scarica per Excel» compare un avviso role=alert: il file esce con la colonna Note vuota, che non vuol dire che non ci siano note, e c'è «Riprova a leggerle». Se la tabella delle note non esiste ancora (disponibili:false) niente avviso, come prima. esporta-clienti.ts (non di R08) non è toccato.",
-      "verificato_da": "rev2 (sonnet): prova e prove che citano la pagina verdi; avviso solo se la lettura cade, niente con disponibili:false; regge"
+      "verificato_da": "rev2 (sonnet): prova e prove che citano la pagina verdi; avviso solo se la lettura cade, niente con disponibili:false; regge · collaudo K02: regge"
     },
     {
       "id": "R08-004",
@@ -100,7 +100,7 @@
       },
       "copre_tutta_la_voce": true,
       "cosa_ho_fatto": "Prima di caricare, le foto già sulla scheda senza impronta in memoria (bozza riaperta) si rileggono dall'indirizzo pubblico (tempo massimo 8 s), se ne calcola lo SHA-256 e si confronta; se la lettura fallisce la foto entra come prima. Niente database. Limite: una foto ricompressa al caricamento (sopra il tetto di peso) non coincide e passa.",
-      "verificato_da": "rev1 (sonnet): prova e 6 file di prove vicine verdi (108); letture in parallelo con tempo massimo 8 s, un errore lascia entrare la foto; regge (lettura lenta/fallita verificata solo leggendo il codice)"
+      "verificato_da": "rev1 (sonnet): prova e 6 file di prove vicine verdi (108); letture in parallelo con tempo massimo 8 s, un errore lascia entrare la foto; regge (lettura lenta/fallita verificata solo leggendo il codice) · collaudo K02: regge"
     },
     {
       "id": "R08-005",
@@ -120,11 +120,11 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 768efef6457dcea26a3f406f10b000cf2129479c^ --file components/SupportProductAssistant.tsx,components/seller/ProductChatAssistant.tsx --prove tests/unit/riparazione-r08-chat-ia-spenta.test.ts --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 768efef6457dcea26a3f406f10b000cf2129479c^ --file components/SupportProductAssistant.tsx,components/seller/ProductChatAssistant.tsx --prove tests/unit/riparazione-r08-chat-ia-spenta.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Le rotte rispondono già 503 SERVICE_UNAVAILABLE senza chiave o con l'IA spenta. Con quel segnale i fumetti di chat e foto, in tutti e due i componenti, dicono «L'assistente non è disponibile al momento, riprova più tardi.» e non mandano a rifare le foto; un 500 vero tiene il messaggio di prima. Nota: il 503 copre anche budget esaurito e modello giù, che le rotte non distinguono.",
-      "verificato_da": "rev1 (sonnet): prova verde, rotte controllate (ApiErrors.unavailable → 503 SERVICE_UNAVAILABLE in catalog-chat, product-chat, extract-product); un 500 tiene il messaggio di prima; regge"
+      "cosa_ho_fatto": "Le rotte rispondono già 503 SERVICE_UNAVAILABLE senza chiave o con l'IA spenta. Con quel segnale i fumetti di chat e foto, in tutti e due i componenti, dicono «L'assistente non è disponibile al momento, riprova più tardi.» e non mandano a rifare le foto; un 500 vero tiene il messaggio di prima. Nota: il 503 copre anche budget esaurito e modello giù, che le rotte non distinguono. Giro di correzione chiesto dal collaudo K02: commit 0c23dca8e9f328c4ba9ca26cc2800bc3bfdad130, se il 503 porta un messaggio (es. «Budget AI giornaliero esaurito. Riprova domani.» di lib/ai/run.ts, difetto chiuso il 6/9), toast e fumetto mostrano quel messaggio, in tutti e due i componenti, per chat e foto; la frase generica solo se il server non dice niente. La prova fissa: 503 «Budget AI esaurito, riprova domani» → quel testo e non «riprova più tardi»; 503 col solo codice → frase generica; 500 → «Ops».",
+      "verificato_da": "rev1 (sonnet): prova verde, rotte controllate (ApiErrors.unavailable → 503 SERVICE_UNAVAILABLE in catalog-chat, product-chat, extract-product); un 500 tiene il messaggio di prima; regge · collaudo K02: rompeva una cosa accanto, il messaggio fisso copriva «Budget AI esaurito, riprova domani»; dopo il giro R08 ha rilanciato la rimessa sulla voce intera (uscita 0)"
     },
     {
       "id": "R08-006",
@@ -147,7 +147,7 @@
       },
       "copre_tutta_la_voce": true,
       "cosa_ho_fatto": "Nel riquadro «Richiesta in valutazione», quando manca qualcosa il testo dice «Completa quello che manca e ti rispondiamo entro 48 ore lavorative, via email e con una notifica in piattaforma»; quando non manca nulla resta «Ti contatteremo entro 48 ore lavorative…». La prova monta /sell nei due casi.",
-      "verificato_da": "rev3 (sonnet): prova e altre 3 prove su /sell verdi (18); i due rami del testo controllati; regge"
+      "verificato_da": "rev3 (sonnet): prova e altre 3 prove su /sell verdi (18); i due rami del testo controllati; regge · collaudo K02: regge"
     },
     {
       "id": "R08-007",
@@ -170,7 +170,7 @@
       },
       "copre_tutta_la_voce": true,
       "cosa_ho_fatto": "Al dizionario OGGETTI mancava 'domanda', che app/api/segnalazioni/route.ts usa: aggiunto «una domanda». Ricevuta: «Cosa hai segnalato: una domanda»; avviso: «Segnalato una domanda per…». Il participio «Segnalato» (route.ts:286, non di R08) resta maschile anche davanti a «una domanda»: è scritto in nuovi_difetti_visti.",
-      "verificato_da": "rev3 (sonnet): prova e 21 prove sulle segnalazioni verdi (96); i 5 tipi dell'enum della route hanno tutti l'articolo; regge"
+      "verificato_da": "rev3 (sonnet): prova e 21 prove sulle segnalazioni verdi (96); i 5 tipi dell'enum della route hanno tutti l'articolo; regge · collaudo K02: regge"
     },
     {
       "id": "R08-008",
@@ -195,7 +195,7 @@
       "copre_tutta_la_voce": true,
       "prova_comune_adattata": true,
       "cosa_ho_fatto": "Il titolo dipende da quanti carrelli da avvisare hanno un ordine nato davvero (sessione in conOrdini): con 0 «Carrello scaduto senza ordini creati» e testo «hanno un pagamento arrivato e l'ordine non e' ancora nato»; con almeno 1 titolo e testo di prima («con ordini gia creati», senza accento perché altre prove lo leggono per nome). Due commit: ce82dea e 49e51afbe952540b2fa7715197302576d559fce0 (giro di correzione: testo coerente col titolo, titolo esatto nella prova comune). Prova comune adattata, lasciata a R08 dalla regista: tests/unit/riparazione-r14-riserva-scaduta-pagamento-in-arrivo.test.ts; il caso con 0 ordini nati aspetta esattamente ['Carrello scaduto senza ordini creati'] (prima controllava solo il destinatario), il toHaveLength(0) conta gli avvisi con l'uno o l'altro titolo, nessun controllo tolto. La rimessa toglie tutti e due i commit.",
-      "verificato_da": "rev3 (sonnet): prova e 12 prove su expire-checkouts verdi (154); prova comune r14 più debole (filtro a due titoli) → parziale; corretto in 49e51af con titolo esatto e testo coerente, R08 ha riletto la diff e rilanciato la rimessa (uscita 0)"
+      "verificato_da": "rev3 (sonnet): prova e 12 prove su expire-checkouts verdi (154); prova comune r14 più debole (filtro a due titoli) → parziale; corretto in 49e51af con titolo esatto e testo coerente, R08 ha riletto la diff e rilanciato la rimessa (uscita 0) · collaudo K02: regge"
     },
     {
       "id": "R08-009",
@@ -260,12 +260,12 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base db1f9a04d0267c7f0a6539a96d6f3b526aaeeee4^ --file app/near/page.tsx --prove tests/unit/riparazione-r08-vicino-a-te-riquadro.test.ts --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base db1f9a04d0267c7f0a6539a96d6f3b526aaeeee4^ --file app/near/page.tsx --prove tests/unit/riparazione-r08-vicino-a-te-riquadro.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Con la posizione data, la lettura usa un riquadro lat/lng attorno al punto largo quanto il massimo del cursore (gte/lte su store_lat/store_lng, senza migrazione), legge fino a 1000 negozi del riquadro, li ordina per distanza e taglia a 200; senza posizione tutto come prima. Gli errori di store_review_stats e del ripiego sui prodotti danno un avviso role=note con «Riprova», sul modello di /stores. Prova esistente modificata (legge app/near/page.tsx per nome, prova comune: legge anche pagine di altri): tests/unit/onda3-r19-001-le-frasi-pubbliche-tenute-ferme.test.tsx, aggiunta alla lista esatta la frase nuova dell'avviso, nessun controllo tolto. La regista ha lasciato a R08 questa prova comune («tienila tu», 11/12).",
+      "cosa_ho_fatto": "Con la posizione data, la lettura usa un riquadro lat/lng attorno al punto largo quanto il massimo del cursore (gte/lte su store_lat/store_lng, senza migrazione), legge fino a 1000 negozi del riquadro, li ordina per distanza e taglia a 200; senza posizione tutto come prima. Gli errori di store_review_stats e del ripiego sui prodotti danno un avviso role=note con «Riprova», sul modello di /stores. Prova esistente modificata (legge app/near/page.tsx per nome, prova comune: legge anche pagine di altri): tests/unit/onda3-r19-001-le-frasi-pubbliche-tenute-ferme.test.tsx, aggiunta alla lista esatta la frase nuova dell'avviso, nessun controllo tolto. La regista ha lasciato a R08 questa prova comune («tienila tu», 11/12). Giro di correzione chiesto dal collaudo K02: commit 72052fb8d1f3390f7f6f1d404fc84fb1a7329ad9, il riquadro è un .or(and(store_lat.gte…,store_lat.lte…,store_lng.gte…,store_lng.lte…),store_lat.is.null,store_lng.is.null): i negozi senza coordinate arrivano ancora, restano in coda e tornano nell'avviso «N negozi non hanno ancora la posizione». Il finto della prova ora applica davvero gte/lte/or/is; con un negozio vicino, uno lontano e uno senza coordinate l'avviso dice «1 negozio…».",
       "prova_comune_adattata": true,
-      "verificato_da": "rev2 (sonnet): prova, prova comune adattata e 20 prove su near verdi (163); riquadro con longitudine scalata sulla latitudine, raggio = massimo del cursore; regge"
+      "verificato_da": "rev2 (sonnet): prova, prova comune adattata e 20 prove su near verdi (163); riquadro con longitudine scalata sulla latitudine, raggio = massimo del cursore; regge · collaudo K02: rompeva una cosa accanto, l'avviso dei negozi senza posizione spariva col filtro; dopo il giro R08 ha rilanciato la rimessa sulla voce intera (uscita 0)"
     },
     {
       "id": "R08-012",
@@ -284,11 +284,11 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 17aaedcccc1aa4bad8fa7182a03e4794d1cc3035^ --file components/seller/site/SiteEditor.tsx --prove tests/unit/riparazione-r08-sito-scrittura-durante-salvataggio.test.tsx --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 17aaedcccc1aa4bad8fa7182a03e4794d1cc3035^ --file components/seller/site/SiteEditor.tsx --prove tests/unit/riparazione-r08-sito-scrittura-durante-salvataggio.test.tsx --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Un ref bozzaCorrente tiene la bozza di adesso: al ritorno del salvataggio, se è cambiata, si tiene la nuova e si resta «Modifiche non salvate» senza tornare alla panoramica. La prova monta SiteEditor con react-query: salva, scrive ancora, il salvataggio risolve, il testo nuovo resta. Un secondo commit della stessa voce (117d4f4c6312c7e794222a71880a96ce5e3757f5) corregge solo un tipo nella prova per tsc.",
-      "verificato_da": "rev1 (sonnet): prova e 6 prove che importano SiteEditor verdi (24); bozzaCorrente non può restare vecchio, pulsante disabilitato durante il salvataggio; regge"
+      "cosa_ho_fatto": "Un ref bozzaCorrente tiene la bozza di adesso: al ritorno del salvataggio, se è cambiata, si tiene la nuova e si resta «Modifiche non salvate» senza tornare alla panoramica. La prova monta SiteEditor con react-query: salva, scrive ancora, il salvataggio risolve, il testo nuovo resta. Un secondo commit della stessa voce (117d4f4c6312c7e794222a71880a96ce5e3757f5) corregge solo un tipo nella prova per tsc. Giro di correzione chiesto dal collaudo K02: commit fcf1fea138e36325af723f29199523c204582f52, tempo massimo di 20 s sulla richiesta di salvataggio (AbortController + setTimeout, che segue l'orologio finto): allo scadere «Il salvataggio non ha risposto in tempo…» e la bozza resta «Modifiche non salvate». La prova: nessun errore a 10 s, errore a 21 s, testo conservato.",
+      "verificato_da": "rev1 (sonnet): prova e 6 prove che importano SiteEditor verdi (24); bozzaCorrente non può restare vecchio, pulsante disabilitato durante il salvataggio; regge · collaudo K02: a metà, mancava il tempo massimo chiesto dalla correzione; dopo il giro R08 ha rilanciato la rimessa sulla voce intera (uscita 0)"
     },
     {
       "id": "R08-013",
@@ -307,16 +307,16 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6a29537602bbdb0b102201576adc7c7aa40e6410^ --file components/SupportProductAssistant.tsx --prove tests/unit/riparazione-r08-chat-tempo-e-risposta.test.ts --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6a29537602bbdb0b102201576adc7c7aa40e6410^ --file components/SupportProductAssistant.tsx --prove tests/unit/riparazione-r08-chat-tempo-e-risposta.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Aiutante chiamaIlServer nel componente per le 4 chiamate (chat, applica, estrazione dalle foto, crea): AbortController con tempo massimo di 100 s e lettura protetta della risposta (HTML o JSON non valido danno una frase chiara, tempo scaduto dà 'Il server non risponde'). La prova monta il componente: 502 text/html mostra l'errore e la chat riparte; fetch muta con orologio finto dà l'errore e la chat torna usabile.",
-      "verificato_da": "rev1 (sonnet): prova verde, tutte e 4 le chiamate passano da chiamaIlServer, timer pulito nel finally; regge"
+      "cosa_ho_fatto": "Aiutante chiamaIlServer nel componente per le 4 chiamate (chat, applica, estrazione dalle foto, crea): AbortController con tempo massimo di 100 s e lettura protetta della risposta (HTML o JSON non valido danno una frase chiara, tempo scaduto dà 'Il server non risponde'). La prova monta il componente: 502 text/html mostra l'errore e la chat riparte; fetch muta con orologio finto dà l'errore e la chat torna usabile. Giro di correzione chiesto dal collaudo K02: commit dbc297e3e9072cd73e538d15e747ff3ab7571d43, i controller in volo stanno in un ref e si interrompono quando la chat si smonta; dopo lo smontaggio i catch di rete escono prima del toast. La prova: richiesta avviata, componente smontato, 200 s di orologio finto, nessun toast.",
+      "verificato_da": "rev1 (sonnet): prova verde, tutte e 4 le chiamate passano da chiamaIlServer, timer pulito nel finally; regge · collaudo K02: a metà, mancava l'abort alla chiusura della chat (toast 100 s dopo su chat chiusa); dopo il giro R08 ha rilanciato la rimessa sulla voce intera (uscita 0)"
     },
     {
       "id": "R08-014",
       "chiave": "stati-ui|nella chat dell'assistente prodotti un doppio tocco veloce può mandare due volte lo stesso messaggio, o applicare o creare due volte la stessa modifica",
-      "esito": "riparato",
+      "esito": "parziale",
       "commit": "9fcb48fa7142c1fd725311dfd108abf11499b879",
       "file_toccati": [
         "components/SupportProductAssistant.tsx"
@@ -330,11 +330,18 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9fcb48fa7142c1fd725311dfd108abf11499b879^ --file components/SupportProductAssistant.tsx --prove tests/unit/riparazione-r08-chat-doppio-tocco.test.ts --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9fcb48fa7142c1fd725311dfd108abf11499b879^ --file components/SupportProductAssistant.tsx --prove tests/unit/riparazione-r08-chat-doppio-tocco.test.ts --json"
       },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Tre blocchi sincroni (useRef) 'richiesta in corso' su invio, applica e crea, azzerati nel finally. La prova monta il componente e preme due volte di fila nello stesso istante: una sola fetch per ciascuno dei tre. Giro di correzione chiesto dal revisore: «Crea da foto» (createFromPhotos) non aveva il blocco; commit 33c5f16be33ec80130925e088057381e41e3c723 aggiunge daFotoInCorso (useRef) e la prova preme due volte «Crea nuovo prodotto da queste foto»: una sola richiesta a /api/vision/extract-product e un solo messaggio. Rimessa del secondo commit: --base 33c5f16be33ec80130925e088057381e41e3c723^, uscita 0.",
-      "verificato_da": "rev1 (sonnet): prova rilanciata, 7 prove vicine verdi; ha trovato «Crea da foto» senza blocco → parziale; corretto in 33c5f16, R08 ha riletto la diff e rilanciato la rimessa (uscita 0)"
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Tre blocchi sincroni (useRef) 'richiesta in corso' su invio, applica e crea, azzerati nel finally. La prova monta il componente e preme due volte di fila nello stesso istante: una sola fetch per ciascuno dei tre. Giro di correzione chiesto dal revisore: «Crea da foto» (createFromPhotos) non aveva il blocco; commit 33c5f16be33ec80130925e088057381e41e3c723 aggiunge daFotoInCorso (useRef) e la prova preme due volte «Crea nuovo prodotto da queste foto»: una sola richiesta a /api/vision/extract-product e un solo messaggio. Rimessa del secondo commit: --base 33c5f16be33ec80130925e088057381e41e3c723^, uscita 0. Giro di correzione chiesto dal collaudo K02: commit 11319bed7b6cdc6f258a7beae9639d743c8a8e15, confirmCreate manda una chiave di idempotenza come SupportChatModal (header idempotency-key e idempotency_key nel body, crypto.randomUUID con ripiego): stessa chiave per la stessa proposta anche dopo un errore, nuova per una proposta diversa o dopo una creazione riuscita. La prova controlla le chiavi.",
+      "verificato_da": "rev1 (sonnet): prova rilanciata, 7 prove vicine verdi; ha trovato «Crea da foto» senza blocco → parziale; corretto in 33c5f16, R08 ha riletto la diff e rilanciato la rimessa (uscita 0) · collaudo K02: a metà, mancava la chiave di idempotenza per catalog-create; dopo il giro R08 ha rilanciato la rimessa sulla voce intera (uscita 0)",
+      "cosa_resta": "La parte del server della chiave di idempotenza: app/api/ai/catalog-create/route.ts (non di R08) non legge la chiave, e lib/api non ha un aiutante comune; il BodySchema Zod scarta il campo, quindi oggi è innocuo ma non protegge. Il blocco sincrono sul client (4 guardie useRef) e l'invio della chiave sono fatti.",
+      "serve_file_altrui": [
+        {
+          "file": "app/api/ai/catalog-create/route.ts",
+          "modifica": "leggere req.headers.get('idempotency-key') (o idempotency_key nel body) e, prima di admin.from('products').insert(payload), restituire il prodotto già creato con la stessa chiave per lo stesso user.id, come fa la rotta usata da SupportChatModal. Serve un posto dove ricordare la chiave: se è una colonna o tabella nuova, serve migrazione (fuori da quest'onda)."
+        }
+      ]
     },
     {
       "id": "R08-015",
@@ -359,7 +366,7 @@
       },
       "copre_tutta_la_voce": true,
       "cosa_ho_fatto": "Solo commenti. globals.css:573 ora dice «una misura a mano come 13px», Badge.tsx «una misura a mano da 10px, che è text-2xs scritto a mano», ProductCard.tsx:251 «Era una misura a mano da 11px». Due commit della stessa voce: dadc1ec e 1708303f16f1c47a8323910a1d8e10bad2c1ec38. Il secondo scrive le misure a parole, perché la prova comune riparazione-r16-scala-testo cerca text-[11px] e simili anche nei commenti. La rimessa toglie tutti e due.",
-      "verificato_da": "rev3 (sonnet): prova, riparazione-r16-scala-testo (74) e il-campo-che-fa-zoomare-il-telefono verdi; i tre commenti dicono il vero rispetto al codice; regge"
+      "verificato_da": "rev3 (sonnet): prova, riparazione-r16-scala-testo (74) e il-campo-che-fa-zoomare-il-telefono verdi; i tre commenti dicono il vero rispetto al codice; regge · collaudo K02: regge"
     }
   ],
   "nuovi_difetti_visti": [
@@ -397,6 +404,13 @@
       "severita": "minore",
       "file": "components/SupportProductAssistant.tsx (send)",
       "descrizione": "send controlla loading ma non creating."
+    },
+    {
+      "titolo": "«vicino a te» con la posizione legge anche tutti i negozi senza coordinate dentro le stesse 1000 righe, e per loro scarica schede e recensioni che non si vedono",
+      "dimensione": "stati-ui",
+      "severita": "minore",
+      "file": "app/near/page.tsx",
+      "descrizione": "Con molti negozi senza coordinate la lettura limitata a 1000 righe può lasciare fuori negozi vicini; i negozi senza posizione servono solo al conteggio dell'avviso, che si potrebbe fare con una lettura count a parte."
     }
   ],
   "domande_per_nicola": [
@@ -404,8 +418,8 @@
   ],
   "conto": {
     "agenti": 6,
-    "costo_usd": 10.27,
-    "nota": "3 lotti (sonnet) + 3 revisori (sonnet). Il giro di correzione l'ha fatto il subagente del lotto C, ripreso con SendMessage, approvato dalla regista. R08-009 senza commit per decisione della regista (package-lock.json è di R07).",
+    "costo_usd": 13.87,
+    "nota": "3 lotti (sonnet) + 3 revisori (sonnet). Due giri di correzione, fatti riprendendo con SendMessage subagenti già aperti, approvati dalla regista: il primo (revisori) dal subagente del lotto C, il secondo (collaudo K02) da quello del lotto A. R08-009 senza commit per decisione della regista (package-lock.json è di R07).",
     "subagenti": 6
   }
 }
