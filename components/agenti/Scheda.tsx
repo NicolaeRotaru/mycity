@@ -32,8 +32,14 @@ import st from './scheda.module.css';
 const c = (nomi: string) => nomi.split(/\s+/).filter(Boolean).map((n) => st[n] ?? n).join(' ');
 const dominio = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 
+/** R10-008 — Un indirizzo diventa un link solo se è https: javascript:, data:, http: e indirizzi malformati restano testo. */
+const eHttps = (u: string | null | undefined): u is string => {
+  if (!u) return false;
+  try { return new URL(u).protocol === 'https:'; } catch { return false; }
+};
+
 function Fonte({ url }: { url: string | null }) {
-  if (url && /^https?:\/\//.test(url)) return <a className={c('fonte')} href={url} target="_blank" rel="noopener noreferrer">{dominio(url)}</a>;
+  if (eHttps(url)) return <a className={c('fonte')} href={url} target="_blank" rel="noopener noreferrer">{dominio(url)}</a>;
   return <span className={c('fonte nessuna')}>nessuna fonte</span>;
 }
 
@@ -255,7 +261,7 @@ export default function Scheda({ s }: { s: TScheda }) {
 
       {(s.fonti.length > 0 || s.avvisi.length > 0) && (
         <section className={c('sezione')}><h2>Fonti e avvisi</h2>
-          {s.fonti.length > 0 && <div className={c('riquadro')}><ul>{s.fonti.map((x, i) => <li key={i}><a href={x.url} target="_blank" rel="noopener noreferrer">{x.titolo}</a> <span className={c('fonte')}>{dominio(x.url)}</span></li>)}</ul></div>}
+          {s.fonti.length > 0 && <div className={c('riquadro')}><ul>{s.fonti.map((x, i) => <li key={i}>{eHttps(x.url) ? <><a href={x.url} target="_blank" rel="noopener noreferrer">{x.titolo}</a> <span className={c('fonte')}>{dominio(x.url)}</span></> : x.titolo}</li>)}</ul></div>}
           {s.avvisi.length > 0 && <div className={c('riquadro')}><ul className={c('nota')}>{s.avvisi.map((a, i) => <li key={i}>{a}</li>)}</ul></div>}
         </section>
       )}
