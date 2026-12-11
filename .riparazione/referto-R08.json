@@ -1,0 +1,249 @@
+{
+  "sessione": "R08",
+  "aggiornato": "2026-12-11 09:49",
+  "finita": false,
+  "testa": "38e8df5c56c415416dca3c01f190aebd0e9535c5",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "",
+    "testa": "",
+    "nota": "non ancora lanciato"
+  },
+  "voci": [
+    {
+      "id": "R08-014",
+      "chiave": "stati-ui|nella chat dell'assistente prodotti un doppio tocco veloce può mandare due volte lo stesso messaggio, o applicare o creare due volte la stessa modifica",
+      "esito": "riparato",
+      "commit": "9fcb48fa7142c1fd725311dfd108abf11499b879",
+      "file_toccati": [
+        "components/SupportProductAssistant.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r08-chat-doppio-tocco.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-chat-doppio-tocco.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9fcb48fa7142c1fd725311dfd108abf11499b879^ --file components/SupportProductAssistant.tsx --prove tests/unit/riparazione-r08-chat-doppio-tocco.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Tre blocchi sincroni (useRef) 'richiesta in corso' su invio, applica e crea, azzerati nel finally. La prova monta il componente e preme due volte di fila nello stesso istante: una sola fetch per ciascuno dei tre."
+    },
+    {
+      "id": "R08-013",
+      "chiave": "stati-ui|le chiamate della chat prodotti non hanno tempo massimo e si rompono se il server risponde con una pagina d'errore invece di dati",
+      "esito": "riparato",
+      "commit": "6a29537602bbdb0b102201576adc7c7aa40e6410",
+      "file_toccati": [
+        "components/SupportProductAssistant.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r08-chat-tempo-e-risposta.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-chat-tempo-e-risposta.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6a29537602bbdb0b102201576adc7c7aa40e6410^ --file components/SupportProductAssistant.tsx --prove tests/unit/riparazione-r08-chat-tempo-e-risposta.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Aiutante chiamaIlServer nel componente per le 4 chiamate (chat, applica, estrazione dalle foto, crea): AbortController con tempo massimo di 100 s e lettura protetta della risposta (HTML o JSON non valido danno una frase chiara, tempo scaduto dà 'Il server non risponde'). La prova monta il componente: 502 text/html mostra l'errore e la chat riparte; fetch muta con orologio finto dà l'errore e la chat torna usabile."
+    },
+    {
+      "id": "R08-005",
+      "chiave": "frontend-ux|senza la chiave dell'ia, il fumetto delle foto dice «riprova con scatti più nitidi» e quello della chat «ops, qualcosa è andato storto»: il negoziante rifà le foto per niente",
+      "esito": "riparato",
+      "commit": "768efef6457dcea26a3f406f10b000cf2129479c",
+      "file_toccati": [
+        "components/SupportProductAssistant.tsx",
+        "components/seller/ProductChatAssistant.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r08-chat-ia-spenta.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-chat-ia-spenta.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 768efef6457dcea26a3f406f10b000cf2129479c^ --file components/SupportProductAssistant.tsx,components/seller/ProductChatAssistant.tsx --prove tests/unit/riparazione-r08-chat-ia-spenta.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Le rotte rispondono già 503 SERVICE_UNAVAILABLE senza chiave o con l'IA spenta. Con quel segnale i fumetti di chat e foto, in tutti e due i componenti, dicono «L'assistente non è disponibile al momento, riprova più tardi.» e non mandano a rifare le foto; un 500 vero tiene il messaggio di prima. Nota: il 503 copre anche budget esaurito e modello giù, che le rotte non distinguono."
+    },
+    {
+      "id": "R08-012",
+      "chiave": "stati-ui|se il negoziante continua a scrivere mentre il sito si salva, quello che ha aggiunto sparisce senza avviso",
+      "esito": "riparato",
+      "commit": "17aaedcccc1aa4bad8fa7182a03e4794d1cc3035",
+      "file_toccati": [
+        "components/seller/site/SiteEditor.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r08-sito-scrittura-durante-salvataggio.test.tsx"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-sito-scrittura-durante-salvataggio.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 17aaedcccc1aa4bad8fa7182a03e4794d1cc3035^ --file components/seller/site/SiteEditor.tsx --prove tests/unit/riparazione-r08-sito-scrittura-durante-salvataggio.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Un ref bozzaCorrente tiene la bozza di adesso: al ritorno del salvataggio, se è cambiata, si tiene la nuova e si resta «Modifiche non salvate» senza tornare alla panoramica. La prova monta SiteEditor con react-query: salva, scrive ancora, il salvataggio risolve, il testo nuovo resta. Un secondo commit della stessa voce (117d4f4c6312c7e794222a71880a96ce5e3757f5) corregge solo un tipo nella prova per tsc."
+    },
+    {
+      "id": "R08-004",
+      "chiave": "frontend-ux|le foto doppie si fermano solo nella stessa sessione del modulo: chi riapre la bozza più tardi può ricaricare la stessa foto (aperto)",
+      "esito": "riparato",
+      "commit": "ac4d0cbe72ca0a280a3563309ceab80fb67895f1",
+      "file_toccati": [
+        "components/seller/ProductImagesField.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r08-foto-doppie-bozza-riaperta.test.tsx"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-foto-doppie-bozza-riaperta.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ac4d0cbe72ca0a280a3563309ceab80fb67895f1^ --file components/seller/ProductImagesField.tsx --prove tests/unit/riparazione-r08-foto-doppie-bozza-riaperta.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Prima di caricare, le foto già sulla scheda senza impronta in memoria (bozza riaperta) si rileggono dall'indirizzo pubblico (tempo massimo 8 s), se ne calcola lo SHA-256 e si confronta; se la lettura fallisce la foto entra come prima. Niente database. Limite: una foto ricompressa al caricamento (sopra il tetto di peso) non coincide e passa."
+    },
+    {
+      "id": "R08-002",
+      "chiave": "flussi-conversione|il filtro per categoria della vetrina del negozio non legge ?categoria",
+      "esito": "riparato",
+      "commit": "796071f68b27f8c2183c77a8d124795942e54d5c",
+      "file_toccati": [
+        "components/StoreProductExplorer.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r08-categoria-vetrina.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-categoria-vetrina.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 796071f68b27f8c2183c77a8d124795942e54d5c^ --file components/StoreProductExplorer.tsx --prove tests/unit/riparazione-r08-categoria-vetrina.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "L'unico mittente di ?categoria= è il pulsante «categoria» dei banner (lib/store-site.ts, ctaHref), che scrive lo slug. Il componente legge useSearchParams, chiede anche categories(slug) e, se la categoria dell'URL è tra quelle del negozio, il filtro parte da quella; altrimenti resta «Tutte»."
+    },
+    {
+      "id": "R08-003",
+      "chiave": "frontend-ux|se le note sui clienti non si leggono, il file per excel esce senza note e non lo dice",
+      "esito": "riparato",
+      "commit": "a62978a9e76feba3b2792029dba214b363fa1419",
+      "file_toccati": [
+        "app/seller/customers/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r08-note-clienti-avviso.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-note-clienti-avviso.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base a62978a9e76feba3b2792029dba214b363fa1419^ --file app/seller/customers/page.tsx --prove tests/unit/riparazione-r08-note-clienti-avviso.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Se la lettura delle note cade, accanto a «Scarica per Excel» compare un avviso role=alert: il file esce con la colonna Note vuota, che non vuol dire che non ci siano note, e c'è «Riprova a leggerle». Se la tabella delle note non esiste ancora (disponibili:false) niente avviso, come prima. esporta-clienti.ts (non di R08) non è toccato."
+    },
+    {
+      "id": "R08-011",
+      "chiave": "stati-ui|«vicino a te» prende 200 negozi qualsiasi prima di ordinarli per distanza, e ignora gli errori di recensioni e schede",
+      "esito": "riparato",
+      "commit": "db1f9a04d0267c7f0a6539a96d6f3b526aaeeee4",
+      "file_toccati": [
+        "app/near/page.tsx",
+        "tests/unit/onda3-r19-001-le-frasi-pubbliche-tenute-ferme.test.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r08-vicino-a-te-riquadro.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-vicino-a-te-riquadro.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base db1f9a04d0267c7f0a6539a96d6f3b526aaeeee4^ --file app/near/page.tsx --prove tests/unit/riparazione-r08-vicino-a-te-riquadro.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Con la posizione data, la lettura usa un riquadro lat/lng attorno al punto largo quanto il massimo del cursore (gte/lte su store_lat/store_lng, senza migrazione), legge fino a 1000 negozi del riquadro, li ordina per distanza e taglia a 200; senza posizione tutto come prima. Gli errori di store_review_stats e del ripiego sui prodotti danno un avviso role=note con «Riprova», sul modello di /stores. Prova esistente modificata (legge app/near/page.tsx per nome, prova comune: legge anche pagine di altri): tests/unit/onda3-r19-001-le-frasi-pubbliche-tenute-ferme.test.tsx, aggiunta alla lista esatta la frase nuova dell'avviso, nessun controllo tolto."
+    },
+    {
+      "id": "R08-009",
+      "chiave": "qa-flussi|i tipi di react nelle prove sono ancora alla 18 mentre il sito gira col 19",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "package.json",
+          "modifica": "devDependencies: \"@types/react\": \"^18.2.0\" -> \"^19.0.0\" e \"@types/react-dom\": \"^18.2.0\" -> \"^19.0.0\" (righe 73-74). Nessun overrides/resolutions su React."
+        },
+        {
+          "file": "package-lock.json",
+          "modifica": "rigenerare con npm 11 dopo il cambio di package.json: npm install --package-lock-only --ignore-scripts (con npm 10.9.9 fallisce: «Cannot read properties of null (reading edgesOut)», per il peer ^18 di @types/react-dom@18 sotto storybook). Diff di 1360 righe, che npm 11 allarga anche a pacchetti non legati ai tipi."
+        },
+        {
+          "file": "components/account/CampanellaConTendina.tsx",
+          "modifica": "riga 329, TS2322 con @types/react 19: RefObject<HTMLButtonElement|null> non assegnabile a RefObject<HTMLButtonElement>; allargare il tipo del ref atteso a RefObject<HTMLButtonElement | null>"
+        },
+        {
+          "file": "lib/hooks/index.ts",
+          "modifica": "riga 133, TS2554 con @types/react 19: useRef senza argomento; scrivere useRef<…>(undefined) (o null col tipo che lo ammette)"
+        },
+        {
+          "file": "tests/unit/entro-quando-accettare-si-rilegge-quando-il-telefono-si-riapre.test.tsx, tests/unit/le-pagine-ordini-del-negozio-leggono-gli-orari.test.tsx, tests/unit/minori-s05-consegne-admin.test.tsx, tests/unit/minori-s10-accessi-alternativi.test.tsx",
+          "modifica": "TS2503 «Cannot find namespace JSX» (righe 68, 103, 16, 27): usare React.JSX.Element (import type React) al posto di JSX.Element"
+        }
+      ],
+      "nota": "Salto MAGGIORE dei tipi di React (18 -> 19), deciso dalla regista: nessun commit, neanche su package.json, perché package-lock.json è della sessione che fa npm audit fix. Misurato in un worktree a parte (npm ci + tsc --noEmit): @types/react 19.3.3 dà 6 errori di tipo, il sito oggi 0; i sei ritocchi sono elencati sopra, e due sono su file di sito non di R08. Il bump va fatto insieme ai sei ritocchi, non da solo."
+    },
+    {
+      "id": "R08-010",
+      "chiave": "qa-flussi|la prova «ogni stato non finale ha un allarme» legge il vincolo solo nella forma in (...)",
+      "esito": "riparato",
+      "commit": "38e8df5c56c415416dca3c01f190aebd0e9535c5",
+      "file_toccati": [
+        "tests/unit/ondata2-accettato-mai-pronto-passa-a-nicola.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r08-vincolo-stati.test.ts"
+      ],
+      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-vincolo-stati.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 38e8df5c56c415416dca3c01f190aebd0e9535c5^ --file tests/unit/ondata2-accettato-mai-pronto-passa-a-nicola.test.ts --prove tests/unit/riparazione-r08-vincolo-stati.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "prova_comune_adattata": true,
+      "cosa_ho_fatto": "Prova comune adattata con la firma «prove comuni» di Nicola dell'11/12, concessa dalla regista: nessun controllo tolto, niente .skip. statiDiConsegnaDelDatabase legge il corpo del CHECK con parentesi bilanciate (IN (...) e = ANY (ARRAY['a'::text, ...])), prende l'ULTIMA migrazione che lo definisce e fallisce se non ne trova nessuno. La cartella si sposta con MIGRAZIONI_DI_PROVA (default migrations/). La prova nuova lancia vitest sul file adattato con tre cartelle finte: ANY con uno stato senza allarme (deve fallire), ANY con gli stati veri (passa), nessun vincolo (deve fallire). Limite: il lettore cerca il vincolo per nome (orders_delivery_status_check); oggi c'è solo la 011, con IN (...)."
+    }
+  ],
+  "nuovi_difetti_visti": [],
+  "domande_per_nicola": [],
+  "conto": {
+    "agenti": 2,
+    "nota": "lotto A e lotto B, sonnet"
+  }
+}
