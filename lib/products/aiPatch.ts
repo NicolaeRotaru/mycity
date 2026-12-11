@@ -549,6 +549,9 @@ function campiDopoLaProposta(
  *   scheda della proposta lo dice con le stesse parole del server.
  * `null`: la radice proposta non esiste, non si scrive niente (come prima).
  */
+/** L'inizio della nota «il prodotto resta dov'è» (sola radice proposta su un prodotto gia' nella sua sottocategoria). */
+export const INIZIO_CATEGORIA_LASCIATA = 'Categoria lasciata in «';
+
 export type CategoriaDellaProposta = { id: string; tenuta?: true; nota?: string } | { motivo: string } | null;
 
 export function categoriaDellaProposta(
@@ -573,7 +576,14 @@ export function categoriaDellaProposta(
       motivo: `Categoria NON cambiata: in «${top.name}» non c'è la sottocategoria «${nomeSotto}». Se va spostato, scegli tu la sottocategoria nel campo «Categoria»`,
     };
   }
-  if (attuale && figlie.some((c) => c.id === attuale)) return { id: attuale, tenuta: true };
+  const dentro = attuale ? figlie.find((c) => c.id === attuale) : undefined;
+  if (dentro) {
+    return {
+      id: dentro.id,
+      tenuta: true,
+      nota: `${INIZIO_CATEGORIA_LASCIATA}${dentro.name}»: il prodotto resta dov'è, la sola «${top.name}» non lo sposta`,
+    };
+  }
   return { id: top.id };
 }
 
@@ -1228,6 +1238,11 @@ export function messaggioDellaChatDopoIlPatch(
     };
   }
   if (esito.daControllare.length === 0) return { testo: risposta, nonScritto: [], aggiornato };
+  // La sola radice proposta su un prodotto che sta gia' nella sua sottocategoria: non c'e' niente
+  // da scrivere ne' da confermare, il prodotto resta dov'e' e la chat lo dice.
+  if (!aggiornato && esito.daControllare.every((v) => v.motivo.startsWith(INIZIO_CATEGORIA_LASCIATA))) {
+    return { testo: `${esito.daControllare.map((v) => v.motivo).join('. ')}.`, nonScritto: [], aggiornato: false };
+  }
   return {
     testo: aggiornato
       ? `Campi cambiati nella scheda: ${esito.cambiati.join(', ')}. Il resto della proposta NON è stato scritto.`
@@ -1338,6 +1353,13 @@ export function resolveAiPatch(opts: {
     if (esito && 'motivo' in esito) {
       changed.push(esito.motivo);
       rifiutati.push({ campo: 'category_id', motivo: esito.motivo });
+    } else if (esito && esito.tenuta) {
+      // Il prodotto resta dov'e': non si scrive, ma si dice (prima la rotta rispondeva
+      // «nessuna modifica valida» e la chat invitava a scriverla a mano).
+      if (esito.nota) {
+        changed.push(esito.nota);
+        rifiutati.push({ campo: 'category_id', motivo: esito.nota });
+      }
     } else if (esito && !esito.tenuta) {
       // Anche se e' la categoria di adesso («lasciala in Panificio»): si scrive come
       // prima, cosi' la rotta risponde «salvato» e non «nessuna modifica valida».
