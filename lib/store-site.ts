@@ -403,6 +403,13 @@ export function leggiSito(raw: unknown): { site: StoreSite; scartate: ParteScart
       return;
     }
     const dove = `pagina «${guscio.data.title}»`;
+    // R09-015 — La home valida non la taglia mai il limite: se le pagine sono già al massimo, si toglie
+    // l'ultima pagina letta (che non è la home, perché la home non c'è ancora) e la home prende il suo posto.
+    if (guscio.data.slug === '' && !slugs.has('') && pages.length >= MAX_PAGES) {
+      const fuori = pages.pop() as SitePage;
+      slugs.delete(fuori.slug);
+      scartate.push({ dove: `pagina «${fuori.title}»`, motivo: `oltre il massimo di ${MAX_PAGES} pagine: tolta per tenere la home` });
+    }
     if (slugs.has(guscio.data.slug) || pages.length >= MAX_PAGES) {
       scartate.push({ dove, motivo: pages.length >= MAX_PAGES ? `oltre il massimo di ${MAX_PAGES} pagine` : 'indirizzo doppio' });
       return;
