@@ -1,13 +1,13 @@
 {
  "sessione": "R09",
- "aggiornato": "2026-12-11 10:40",
+ "aggiornato": "2026-12-11 11:00",
  "finita": true,
- "testa": "60ee7027c4c2270aa18e6f8164ffe01bd9791eb6",
+ "testa": "eaa48f166985ab6174b3fd98c40b8e8a658cc360",
  "verifica": {
   "comando": "npm run verify",
   "esito": "verde",
-  "testa": "60ee7027c4c2270aa18e6f8164ffe01bd9791eb6",
-  "nota": "typecheck ok, lint 0 errori (57 avvisi), 2937 file di prova passati, 18710 prove; SHA preso con git rev-parse HEAD nello stesso comando"
+  "testa": "eaa48f166985ab6174b3fd98c40b8e8a658cc360",
+  "nota": "typecheck ok, lint 0 errori (57 avvisi), 2937 file di prova passati, 18720 prove; SHA preso con git rev-parse HEAD nello stesso comando"
  },
  "voci": [
   {
@@ -133,7 +133,11 @@
    "id": "R09-011",
    "chiave": "stati-ui|la pagina aiuto del fattorino promette il whatsapp rider dalle 7 alle 23 tutti i giorni, un presidio che nessuna fonte registra",
    "esito": "riparato",
-   "commit": "ffbcd2b119d4ce052b1d9c4815a8ebba93e5ebbb",
+   "commit": "f3287f6651fb571f116243f50e1c9b92dd753f57",
+   "commit_tutti": [
+    "ffbcd2b119d4ce052b1d9c4815a8ebba93e5ebbb",
+    "f3287f6651fb571f116243f50e1c9b92dd753f57"
+   ],
    "file_toccati": [
     "app/rider/help/page.tsx"
    ],
@@ -146,11 +150,11 @@
    "rimessa": {
     "esito": "regge",
     "uscita": 0,
-    "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ffbcd2b119d4ce052b1d9c4815a8ebba93e5ebbb^ --file app/rider/help/page.tsx --prove tests/unit/riparazione-r09-aiuto-rider-senza-orari-inventati.test.ts --json"
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ffbcd2b^ --file app/rider/help/page.tsx --prove tests/unit/riparazione-r09-aiuto-rider-senza-orari-inventati.test.ts --json"
    },
    "copre_tutta_la_voce": true,
-   "cosa_ho_fatto": "La riga «Lun-Dom 7-23» sotto «WhatsApp rider» diventa «Scrivi al gruppo dei rider», senza nessun orario.",
-   "verificato_da": "collaudo v1 (sonnet): prova rilanciata, rossa togliendo la correzione; nella pagina non resta nessun altro orario («7-23», «Lun-Dom», «tutti i giorni»)"
+   "cosa_ho_fatto": "Tolto l'orario «Lun-Dom 7-23» del WhatsApp rider, che nessuna fonte registra. La riga ora dice quello che fa il tasto: etichetta «Scrivici su WhatsApp», frase «Apre una chat WhatsApp con MyCity» (il link è linkWhatsApp di NEXT_PUBLIC_WHATSAPP_NUMBER). La prova è rossa se tornano un orario, un gruppo o una linea dedicata ai rider.",
+   "verificato_da": "collaudo v1 (sonnet), tre giri; il collaudo finale K01 ha trovato la promessa del «gruppo», corretta in f3287f6. Ultimo giro: prova verde 4/4, rossa togliendo f3287f6 (2 su 4) e alla base ffbcd2b^ (3 su 4); rimesse a mano un orario «dalle 7 alle 23», «Gruppo rider» nell'etichetta e «Scrivi al gruppo dei rider» nella frase, e la prova cade ogni volta; il link è linkWhatsApp del numero di MyCity (page.tsx:100, :167)"
   },
   {
    "id": "R09-010",
@@ -316,24 +320,56 @@
    "id": "R09-005",
    "chiave": "frontend-ux|il riquadro della dashboard promette la vetrina a chi ha scelto solo i servizi",
    "esito": "riparato",
-   "commit": "40efeb5462b4ef9b0b238901358e2201808c6c51",
+   "commit": "eaa48f166985ab6174b3fd98c40b8e8a658cc360",
+   "commit_tutti": [
+    "40efeb5462b4ef9b0b238901358e2201808c6c51",
+    "eaa48f166985ab6174b3fd98c40b8e8a658cc360"
+   ],
    "file_toccati": [
-    "lib/agenzia/riquadro-abbonamento.ts"
+    "lib/agenzia/riquadro-abbonamento.ts",
+    "tests/unit/i-servizi-sono-tre-e-l-abbonamento-sta-in-dashboard.test.tsx",
+    "tests/unit/riparazione-r07-demo-vetrina-gratis.test.ts"
    ],
    "prova_file": [
-    "tests/unit/riparazione-r09-riquadro-solo-servizi.test.ts"
+    "tests/unit/riparazione-r09-riquadro-solo-servizi.test.ts",
+    "tests/unit/i-servizi-sono-tre-e-l-abbonamento-sta-in-dashboard.test.tsx",
+    "tests/unit/riparazione-r07-demo-vetrina-gratis.test.ts"
    ],
-   "prova_comando": "npx vitest run tests/unit/riparazione-r09-riquadro-solo-servizi.test.ts",
+   "prova_comando": "npx vitest run tests/unit/riparazione-r09-riquadro-solo-servizi.test.ts tests/unit/i-servizi-sono-tre-e-l-abbonamento-sta-in-dashboard.test.tsx tests/unit/riparazione-r07-demo-vetrina-gratis.test.ts",
    "prova_tipo": "comando",
    "prova_eseguita": true,
    "rimessa": {
     "esito": "regge",
     "uscita": 0,
-    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8799e41 --file lib/agenzia/riquadro-abbonamento.ts --prove tests/unit/riparazione-r09-riquadro-solo-servizi.test.ts --json"
+    "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8799e41 --file lib/agenzia/riquadro-abbonamento.ts --prove tests/unit/riparazione-r09-riquadro-solo-servizi.test.ts,tests/unit/i-servizi-sono-tre-e-l-abbonamento-sta-in-dashboard.test.tsx,tests/unit/riparazione-r07-demo-vetrina-gratis.test.ts --json"
    },
    "copre_tutta_la_voce": true,
-   "cosa_ho_fatto": "Il testo sotto il riquadro e quello della pillola del cruscotto non promettono più di mettere online la vetrina: la offrono a chi la vuole («Stare su MyCity è gratis, anche senza abbonamento: se vuoi la vetrina sul marketplace, scrivici dall'Aiuto e la mettiamo online…»), quindi sono veri anche per chi ha scelto solo i servizi. I titoli restano; le prove comuni sul riquadro restano verdi senza essere toccate.",
-   "verificato_da": "collaudo v3 (sonnet): ha dimostrato che la voce si chiudeva col solo file di R09 (prima era serve_file_altrui); poi, su 40efeb5, ha visto la prova rossa togliendo il commit (4 su 7) e 53 su 53 verdi nelle prove comuni. Resta solo il «non ancora visibile» dei titoli, che bloccano prove comuni (i-servizi…:280/326, r07:82)"
+   "prove_comuni_adattate": [
+    {
+     "file": "tests/unit/i-servizi-sono-tre-e-l-abbonamento-sta-in-dashboard.test.tsx",
+     "righe": [
+      280,
+      295,
+      326
+     ],
+     "expect_prima": 93,
+     "expect_dopo": 93,
+     "firma": "prove_comuni onda 1, Nicola 2026-12-11 10:40; assegnata dalla regista"
+    },
+    {
+     "file": "tests/unit/riparazione-r07-demo-vetrina-gratis.test.ts",
+     "righe": [
+      45,
+      81
+     ],
+     "expect_prima": 12,
+     "expect_dopo": 12,
+     "firma": "prove_comuni onda 1, Nicola 2026-12-11 10:40; assegnata dalla regista"
+    }
+   ],
+   "cosa_ho_fatto": "Il riquadro e la pillola del cruscotto non promettono più la vetrina. Il testo sotto la offre «se vuoi»; i titoli non dicono più «ancora» («La tua vetrina non è sul marketplace», «Approvato, non visibile sul marketplace»). statoRiquadro(attivo, inVetrina, suMyCity?) e statoDelNegozio(approvato, inVetrina, suMyCity?) hanno uno stato proprio per chi ha scelto solo i servizi (vetrina 'fuori' e tipo 'solo_servizi'), con testi veri e l'offerta «se cambi idea, scrivici dall'Aiuto». Senza l'argomento il comportamento resta quello di prima. Nelle due prove comuni è cambiata solo la stringa attesa, con lo stesso numero di asserzioni.",
+   "nota": "Perché lo stato «solo servizi» si veda a schermo, i chiamanti (non di R09) devono passare l'argomento: (1) components/seller/RiquadroAbbonamento.tsx: statoRiquadro(p.attivo, approvato ? inVetrina : null, p.suMyCity) a riga ~69; nel ramo !p (~55-65), con suMyCity === false, TESTI_RIQUADRO.fuori/fuoriSotto; nel ramo normale (~109) fuori = stato.vetrina === 'fuori', con tono giallo, LinkAiuto e i testi fuori/fuoriSotto. (2) app/seller/dashboard/page.tsx: statoDelNegozio(approvato, useNegozioInVetrina(...), suMyCity) a riga 287, ed EyeOff anche per tipo === 'solo_servizi' (~355). (3) app/api/seller/preventivo/route.ts e components/seller/preventivo-agenzia.ts: la rotta restituisce suMyCity (boolean | null) letto con leggiSceltaMyCity, e il tipo ha suMyCity?: boolean | null. Anche senza questi passaggi la voce è chiusa: nessun testo promette più la vetrina.",
+   "verificato_da": "collaudo v3 (sonnet), tre giri; il collaudo finale K01 ha trovato i titoli con «ancora», corretti in eaa48f1. Ultimo giro: nelle prove comuni cambiano solo 5 stringhe attese, con lo stesso numero di expect, e la riga 295 controlla ancora qualcosa di vero; togliendo la correzione dal solo lib le prove comuni sono rosse (4 casi), con la correzione 60 su 60 verdi; tsc esce 0 e i chiamanti non si rompono; nelle stringhe non resta nessun «ancora» né promessa senza condizione. I rami 'fuori' e 'solo_servizi' non si vedono a schermo finché i chiamanti non passano suMyCity (vedi nota): la voce è chiusa dai testi comuni."
   }
  ],
  "nuovi_difetti_visti": [
@@ -362,8 +398,8 @@
  "domande_per_nicola": [],
  "conto": {
   "agenti": 6,
-  "costo_usd": 9.87,
-  "nota": "2 lotti, 3 collaudi (ripresi con un messaggio per ricontrollare le correzioni), 1 giro di correzione; tutti sonnet. Costo da usage.cost_usd di get_session alle 10:07",
-  "subagenti": 6
+  "subagenti": 6,
+  "costo_usd": 12.85,
+  "nota": "2 lotti, 3 collaudi, 1 giro di correzione, tutti sonnet; il secondo giro di correzione (dopo il collaudo finale K01) e i ricontrolli li hanno fatti gli stessi subagenti, ripresi con un messaggio. Costo da usage.cost_usd di get_session alle 10:35"
  }
 }
