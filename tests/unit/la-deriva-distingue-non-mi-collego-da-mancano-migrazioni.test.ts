@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
+import { NAME_RE } from '@/scripts/check-migration-drift.mjs';
 
 // Come in _condizioni-github.ts: js-yaml c'e' (dipendenza di altri pacchetti)
 // ma senza i suoi tipi.
@@ -30,8 +31,9 @@ const yaml = createRequire(import.meta.url)('js-yaml') as { load: (testo: string
 
 const RADICE = process.cwd();
 const SCRIPT = join(RADICE, 'scripts/check-migration-drift.mjs');
-// Come scripts/check-migration-drift.mjs: dopo 999z si prosegue con 999za, 999zb…
-const NOME_RE = /^(\d{3}(?:z?[a-z])?)_([a-z0-9_]+)\.sql$/;
+// La regola dei nomi la legge dallo script stesso (dopo 999z: 999za…; dopo 999zz: 999zza…): una copia
+// qui restava indietro quando la regola cambiava.
+const NOME_RE = NAME_RE;
 
 /** Le righe che il registro di Supabase avrebbe se tutte le migrazioni del repo fossero applicate. */
 const tutteApplicate = readdirSync(join(RADICE, 'migrations'))
@@ -83,9 +85,9 @@ afterAll(() => {
   if (scena) rmSync(scena, { recursive: true, force: true });
 });
 
-function lancia(env: Record<string, string>) {
+function lancia(env: Record<string, string>, cwd = RADICE) {
   const esito = spawnSync(process.execPath, ['--import', registra, SCRIPT], {
-    cwd: RADICE,
+    cwd,
     encoding: 'utf8',
     timeout: 20_000,
     // Ambiente pulito: un SUPABASE_DB_URL vero nella shell non deve arrivare qui.
@@ -128,6 +130,24 @@ describe('il controllo della deriva separa i tre esiti', () => {
     expect(testo).toContain('2 migration NON applicate');
     for (const m of mancanti) expect(testo).toContain(`- ${m.file}`);
     expect(testo).not.toContain('non riesco a collegarmi');
+  });
+
+  it('le migrazioni dopo 999zz (999zza, 999zzz, 999zzza) non applicate escono come deriva, non spariscono', () => {
+    // Una cartella finta con i nomi che vengono dopo l'ultima lettera di oggi: il registro ha solo la 999zz.
+    // Con la regola vecchia (z? invece di z*) lo script non li vedeva e usciva 0: «tutto applicato».
+    const cartella = mkdtempSync(join(tmpdir(), 'deriva-dopo-zz-'));
+    try {
+      mkdirSync(join(cartella, 'migrations'));
+      const file = ['999zz_ultima_di_oggi.sql', '999zza_la_prima_dopo.sql', '999zzz_tre_zeta.sql', '999zzza_dopo_la_zzz.sql'];
+      for (const f of file) writeFileSync(join(cartella, 'migrations', f), `-- ${f}\nselect 1;\n`);
+      const righe = [{ version: '999zz', name: 'ultima_di_oggi' }];
+      const { uscita, testo } = lancia({ SUPABASE_DB_URL: POOLER, FINTE_RIGHE: JSON.stringify(righe) }, cartella);
+      expect(uscita, testo).toBe(2);
+      expect(testo).toContain('3 migration NON applicate');
+      for (const f of file.slice(1)) expect(testo).toContain(`- ${f}`);
+    } finally {
+      rmSync(cartella, { recursive: true, force: true });
+    }
   });
 
   it('con tutto applicato esce 0', () => {

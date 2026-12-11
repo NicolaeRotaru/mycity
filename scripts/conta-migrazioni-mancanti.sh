@@ -35,13 +35,13 @@ case "$QUANTE" in
     exit 1
     ;;
 esac
-case "$ULTIMA" in
-  [0-9][0-9][0-9]|[0-9][0-9][0-9][a-z]|[0-9][0-9][0-9]z[a-z]) ;;
-  *)
-    echo "::error::In «ultima» va il numero dell'ultima migrazione attesa, tre cifre (il 19/10: 163). Non ho contato niente."
-    exit 1
-    ;;
-esac
+# Il nome davanti a «_», con la regola dei file (tests/unit/migrations-integrity.test.ts): tre cifre, poi
+# facoltativa una fila di «z» e una lettera (163, 999b, 999zt, 999zza, 999zzza…). Fino all'11/12 qui si
+# fermava a una «z» sola: dopo 999zz il conto rifiutava proprio il numero che la CI chiede di scrivere.
+if ! [[ "$ULTIMA" =~ ^[0-9]{3}(z*[a-z])?$ ]]; then
+  echo "::error::In «ultima» va il numero dell'ultima migrazione attesa, quello davanti a «_» nel nome del file (il 19/10: 163; dopo 999zz: 999zza). Non ho contato niente."
+  exit 1
+fi
 
 ELENCO="$(mktemp)"
 USCITA=0
