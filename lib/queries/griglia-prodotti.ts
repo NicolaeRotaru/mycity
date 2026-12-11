@@ -654,7 +654,7 @@ export async function contaProdottiDellaGriglia(
   let senzaAggancio = false;
   /** Un 57014 su `prezzo_pagato`: si spegne per cinque minuti solo se il conto sul prezzo pieno riesce. */
   let tempoScaduto = false;
-  const conta = (blocco?: string[]) => {
+  const conta = (blocco?: string[], conNome = true) => {
     const colonne = senzaAggancio ? 'id' : 'id, negozio:seller_public_profiles!products_seller_id_fkey!inner(id)';
     // R21-003 — Guardando `prezzo_pagato` si conta con una GET senza righe (limit 0) invece che con una HEAD:
     // così l'errore porta il suo codice e il conteggio ripiega solo dove ripiega la lista.
@@ -663,16 +663,16 @@ export async function contaProdottiDellaGriglia(
       : supabase.from('products').select(colonne, { count: 'exact', head: true })
     ).eq('status', 'available');
     q = applicaFiltriComuni(q, d, categorie, pagato, scontatiSotto);
-    if (termine) q = q.ilike('name', `%${termine}%`);
+    if (termine && conNome) q = q.ilike('name', `%${termine}%`);
     if (blocco) q = q.in('id', blocco);
     return q;
   };
   // R02-010 — Il taglio sugli id col voto a blocchi anche qui: i blocchi non si sovrappongono
   // (id unici), quindi i conti si sommano.
-  const blocchi = d.idsColVoto !== undefined ? inBlocchi([...new Set(d.idsColVoto)]) : [undefined];
+  const somma = async (blocchi: Array<string[] | undefined>, conNome: boolean): Promise<number | null> => {
   let totale = 0;
   for (const blocco of blocchi) {
-    let { count, error } = await conta(blocco);
+    let { count, error } = await conta(blocco, conNome);
     for (;;) {
       if (!error) break;
       // R21-003 — La stessa strada della lista: si conta sul prezzo pieno solo se `prezzo_pagato` manca o
@@ -688,10 +688,29 @@ export async function contaProdottiDellaGriglia(
         // dell'aggancio scatta su QUALSIASI altro errore della lettura agganciata, mai sul codice.
         senzaAggancio = true;
       } else break;
-      ({ count, error } = await conta(blocco));
+      ({ count, error } = await conta(blocco, conNome));
     }
     if (error || count == null) return null;
     totale += count;
+  }
+  return totale;
+  };
+  const blocchi = d.idsColVoto !== undefined ? inBlocchi([...new Set(d.idsColVoto)]) : [undefined];
+  let totale = await somma(blocchi, true);
+  if (totale === null) return null;
+  // R05-005 — Nessun nome contiene la parola: la griglia mostra i simili della ricerca del database,
+  // e il numero sopra non può dire 0. Si contano loro, con gli stessi filtri.
+  if (totale === 0 && termine && d.search) {
+    let simili = await idsPiuPertinenti(supabase, d.search.slice(0, 100), TETTO_PERTINENZA);
+    if (d.idsColVoto !== undefined) {
+      const colVoto = new Set(d.idsColVoto);
+      simili = simili.filter((id) => colVoto.has(id));
+    }
+    if (simili.length > 0) {
+      const dei = await somma(inBlocchi(simili), false);
+      if (dei === null) return null;
+      totale = dei;
+    }
   }
   if (tempoScaduto) segnaSenzaPrezzoPagato(supabase);
   return totale;
