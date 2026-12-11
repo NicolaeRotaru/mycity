@@ -365,7 +365,12 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
     const email = venditore?.user?.email;
     if (email) {
       const t = resoRichiestoAlNegozioTemplate({ orderId: order.id, motivo: body.reason });
-      const res = await sendEmail({ to: email, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale' });
+      // R04 — Con la chiave e `rimandaA`, come reso approvato e reso chiuso: se Resend ha un intoppo
+      // l'email torna in coda (lib/email/client.ts) invece di restare solo nel log.
+      const res = await sendEmail({
+        to: email, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale',
+        idempotencyKey: `reso-richiesto:${ret.id}`, rimandaA: order.seller_id,
+      });
       if (!res.ok) logger.warn('[returns] email della richiesta di reso al negozio non partita', { orderId: order.id });
     }
   } catch (e) {
