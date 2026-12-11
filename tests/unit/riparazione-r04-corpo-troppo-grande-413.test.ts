@@ -5,8 +5,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
  * prodotto da foto dice quale controllo e' fallito, non sempre «formato sbagliato».
  */
 
-const FAKE_USER = { id: 'seller-1', email: 's@x.com' };
-type Ctx = { user: typeof FAKE_USER; req: Request; params: Record<string, string>; profile: { role: string } };
+type Ctx = { user: { id: string; email: string }; req: Request; params: Record<string, string>; profile: { role: string } };
 const conCtx = vi.hoisted(() => (h: (ctx: Ctx) => unknown) => (req: Request) =>
   h({ user: { id: 'seller-1', email: 's@x.com' }, req, params: { id: 'r1' }, profile: { role: 'seller' } }));
 vi.mock('@/lib/api/middleware', () => ({
