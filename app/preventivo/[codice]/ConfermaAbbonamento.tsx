@@ -265,7 +265,7 @@ export default function ConfermaAbbonamento({
             ? <>Hai scelto <strong className="text-ink-900">il tuo negozio su MyCity</strong> · gratis</>
             : <>Hai scelto il <strong className="text-ink-900">{scelta.nome}</strong> · {scelta.canone}{mycity && <> + <strong className="text-ink-900">il tuo negozio su MyCity</strong> (gratis)</>}</>}
           {quando && <> · {gratis ? 'appuntamento' : 'visita'} <strong className="text-ink-900">{quando.charAt(0).toLowerCase()}{quando.slice(1)}</strong></>}{' '}
-          <button type="button" onClick={() => { setFase('scelta'); setErrore(null); }} className="font-semibold text-primary-700 underline">{puoCambiareScelte ? 'Cambia' : 'Cambia email o appuntamento'}</button>
+          <button type="button" onClick={() => { setFase('scelta'); setErrore(null); }} className="font-semibold text-primary-700 underline">{puoCambiareScelte ? 'Cambia' : cePosto ? 'Cambia email o appuntamento' : 'Cambia email'}</button>
         </p>
         <h2 className="mt-3 text-lg font-bold text-ink-900">{rimandato ? 'Ti abbiamo mandato un codice nuovo' : 'Ti abbiamo mandato un codice'}</h2>
         <p className="mt-1 text-sm text-ink-700">

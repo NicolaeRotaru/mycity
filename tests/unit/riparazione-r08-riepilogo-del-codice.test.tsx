@@ -13,6 +13,7 @@ import { createRoot, type Root } from 'react-dom/client';
 vi.mock('next/link', () => ({ default: ({ href, children, ...resto }: { href: string; children: React.ReactNode }) => <a href={href} {...resto}>{children}</a> }));
 
 import ConfermaAbbonamento, { type FasciaDaConfermare } from '@/app/preventivo/[codice]/ConfermaAbbonamento';
+import type { GiornoVisita } from '@/lib/agenzia/visita-sdg';
 import type { ScelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 
 const fasce: FasciaDaConfermare[] = (['base', 'business', 'premium'] as const).map((id) => ({
@@ -29,13 +30,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function monta(venditore: ScelteDelVenditore) {
+const unGiorno: GiornoVisita[] = [{ giorno: '2030-01-08', breve: 'mar 8', lungo: 'martedì 8 gennaio', orari: [{ id: '2030-01-08T09:00:00.000Z', ora: '10:00', libero: true }] }];
+
+async function monta(venditore: ScelteDelVenditore, giorni: GiornoVisita[] = []) {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   contenitore = document.createElement('div');
   document.body.appendChild(contenitore);
   radice = createRoot(contenitore);
   await act(async () => {
-    radice!.render(<ConfermaAbbonamento codice={'c'.repeat(64)} fasce={fasce} venditore={venditore} consigliata="business" giorni={[]} />);
+    radice!.render(<ConfermaAbbonamento codice={'c'.repeat(64)} fasce={fasce} venditore={venditore} consigliata="business" giorni={giorni} />);
   });
   return contenitore;
 }
@@ -47,9 +50,9 @@ const scrivi = async (campo: HTMLInputElement, valore: string) => {
 };
 
 /** Compila il primo passo e manda: il codice (finto) parte e si arriva al passo del codice. */
-async function finoAlCodice(venditore: ScelteDelVenditore) {
+async function finoAlCodice(venditore: ScelteDelVenditore, giorni: GiornoVisita[] = []) {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true, data: { gettone: 'g'.repeat(20) } }))));
-  const c = await monta(venditore);
+  const c = await monta(venditore, giorni);
   await scrivi(c.querySelector('#email-titolare') as HTMLInputElement, 'titolare@esempio.it');
   await scrivi(c.querySelector('#password-titolare') as HTMLInputElement, 'una-password-lunga');
   const accetto = [...c.querySelectorAll('input[type="checkbox"]')].find((x) => x.closest('label')?.textContent?.includes('Accetto'));
@@ -57,6 +60,9 @@ async function finoAlCodice(venditore: ScelteDelVenditore) {
   // dove i servizi li sceglie il titolare ne serve almeno uno
   const servizio = c.querySelector('input[name="servizi"]') as HTMLElement | null;
   if (servizio) await act(async () => { servizio.click(); });
+  // dove c'è un appuntamento da scegliere, senza l'ora non si va avanti
+  const ora = c.querySelector('input[name="ora-visita"]') as HTMLElement | null;
+  if (ora) await act(async () => { ora.click(); });
   await act(async () => { c.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   expect(c.querySelector('#codice-email'), 'non si è arrivati al passo del codice').not.toBeNull();
   return c;
@@ -78,8 +84,14 @@ describe('il riepilogo del passo del codice', () => {
   });
 
   it('scelte fissate dal venditore: il link dice cosa si può cambiare davvero', async () => {
-    const c = await finoAlCodice({ mycity: true, fascia: 'business', servizi: ['sito_web'] });
+    const c = await finoAlCodice({ mycity: true, fascia: 'business', servizi: ['sito_web'] }, unGiorno);
     expect(linkCambia(c)).toBe('Cambia email o appuntamento');
+  });
+
+  it('tutto fisso e nessun giorno di appuntamento: il link dice solo «Cambia email»', async () => {
+    const c = await finoAlCodice({ mycity: true, fascia: 'business', servizi: ['sito_web'] }, []);
+    expect(linkCambia(c)).toBe('Cambia email');
+    expect(linkCambia(c)).not.toContain('appuntamento');
   });
 
   it('scelte lasciate al titolare: il link resta «Cambia»', async () => {
