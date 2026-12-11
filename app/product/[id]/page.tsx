@@ -1546,7 +1546,9 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
             </>
             )}
 
-            {!eUnServizio && (sellerProfile?.id ?? product.seller_id) && (
+            {/* 11/12/2026 — Il venditore di un abbonamento è l'utente fittizio di SDG: non entra mai, un messaggio
+                non lo leggerebbe nessuno. Niente pulsante. */}
+            {!eUnServizio && !eAbbonamentoSdg && (sellerProfile?.id ?? product.seller_id) && (
               <ContactSellerButton
                 sellerId={sellerProfile?.id ?? product.seller_id}
                 className="w-full"
