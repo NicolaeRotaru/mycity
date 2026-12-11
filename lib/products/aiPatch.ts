@@ -1375,6 +1375,10 @@ export function resolveAiPatch(opts: {
       // prima, cosi' la rotta risponde «salvato» e non «nessuna modifica valida».
       update.category_id = esito.id;
       changed.push('categoria');
+      // R02-003 — Prodotto senza categoria e sottocategoria che non c'è: si scrive la sola radice, ma lo si dice,
+      // con le parole che il modulo mostra. Va in `rifiutati` (non in `changed`) perché è lì che la chat, il lavoro
+      // in blocco e il lotto leggono «cosa è rimasto fuori», e non dicono «salvate» senza questo avviso.
+      if (esito.nota) rifiutati.push({ campo: 'subcategory_name', motivo: esito.nota });
     }
   }
 
