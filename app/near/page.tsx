@@ -18,6 +18,7 @@ import { frasePosizione, motivoPosizione, siAspetta, type MotivoPosizione } from
 import { queryKeys } from '@/lib/queries/keys';
 import { leggiInBlocchi } from '@/lib/supabase/blocchi';
 import { conRipiegoSchema, senzaColonne, stessaFormaDi, COLONNE_124_VISTA } from '@/lib/db/migrazione-124';
+import { togliNegoziDiProva } from '@/lib/negozi-di-prova';
 
 type Store = StoreCardData & {
   store_phone: string | null;
@@ -61,7 +62,8 @@ const fetchNearData = async () => {
   // Cioe' il sito rispondeva a una domanda che nessuno aveva potuto porre.
   if (erroreNegozi) throw erroreNegozi;
 
-  const stores = (storesRaw ?? []) as Store[];
+  // 11/12/2026 — I negozi di prova non compaiono in «Vicino a te» (regola in lib/negozi-di-prova.ts).
+  const stores = togliNegoziDiProva((storesRaw ?? []) as Store[]);
   const storeIds = stores.map((s) => s.id);
   if (storeIds.length === 0) return { stores: [], productsByStore: {}, reviewsByStore: {} };
 

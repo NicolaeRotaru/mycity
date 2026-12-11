@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase/client';
 import { caricatoreLogoNegozio } from '@/components/StoreAvatar';
 import { queryKeys } from '@/lib/queries/keys';
 import { conNegozioApprovato } from '@/lib/queries/seller-public-profiles';
+import { eNegozioDiProva } from '@/lib/negozi-di-prova';
 import { logger } from '@/lib/logger';
 import StoryViewer from '@/components/StoryViewer';
 
@@ -191,7 +192,10 @@ export default function StoriesCarousel() {
       const storie = aTurnoFraINegozi(
         (righe ?? []).map(({ negozio: _negozio, created_at: _creata, ...storia }) => storia),
       );
-      const conNegozio = (await conNegozioApprovato(supabase, storie, 'id, store_name, store_logo', leggiNegozi)).slice(0, STORIE_MOSTRATE);
+      // 11/12/2026 — Le storie dei negozi di prova non si mostrano (regola in lib/negozi-di-prova.ts).
+      const conNegozio = (await conNegozioApprovato(supabase, storie, 'id, store_name, store_logo', leggiNegozi))
+        .filter((s) => !eNegozioDiProva(s.profiles))
+        .slice(0, STORIE_MOSTRATE);
       return conNegozio.map(({ profiles, ...storia }) => ({
         ...storia,
         seller: { id: profiles.id, store_name: profiles.store_name, store_logo: profiles.store_logo ?? null },

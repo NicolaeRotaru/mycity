@@ -1,5 +1,6 @@
 import { conNegozioApprovato, COLONNE_NEGOZIO_IN_VETRINA } from '@/lib/queries/seller-public-profiles';
 import type { LettoreConFunzioni } from '@/lib/queries/fasce-prodotti';
+import { togliNegoziDiProva } from '@/lib/negozi-di-prova';
 
 /**
  * I SUGGERIMENTI DELLA BARRA DI RICERCA: prodotti, negozi, categorie.
@@ -93,7 +94,8 @@ export async function leggiSuggerimentiRicerca(supa: LettoreConFunzioni, term: s
     image: Array.isArray(p.images) && p.images[0] ? p.images[0] : null,
     store: p.store_name ?? null,
   }));
-  const stores: Suggerimento[] = (((storesRes as { data: unknown }).data ?? []) as StoreSuggest[]).map((s) => ({
+  // 11/12/2026 — I negozi di prova non si suggeriscono (regola in lib/negozi-di-prova.ts).
+  const stores: Suggerimento[] = togliNegoziDiProva(((storesRes as { data: unknown }).data ?? []) as StoreSuggest[]).map((s) => ({
     kind: 'store' as const,
     id: s.id,
     name: s.store_name ?? 'Negozio',

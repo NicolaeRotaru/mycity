@@ -210,9 +210,16 @@ export default async function ProductLayout(
       price: (sconto > 0 ? discountedUnitCents(product.price, sconto) / 100 : Number(product.price)).toFixed(2),
       priceCurrency: 'EUR',
       availability: disponibilitaPerGoogle(product),
+      // 11/12/2026 — Si vendono solo prodotti nuovi: l'usato e' fuori dal perimetro di MyCity.
+      itemCondition: 'https://schema.org/NewCondition',
       url: `${env.appUrl()}/product/${product.id}`,
       seller: product.profiles?.store_name
-        ? { '@type': 'LocalBusiness', name: product.profiles.store_name }
+        ? {
+            '@type': 'LocalBusiness',
+            name: product.profiles.store_name,
+            // 11/12/2026 — La vetrina del negozio: seller_id arriva sia dal precarico sia da leggiProdottoPerMetadati.
+            ...(product.seller_id ? { url: `${env.appUrl()}/store/${product.seller_id}` } : {}),
+          }
         : undefined,
     },
   };
