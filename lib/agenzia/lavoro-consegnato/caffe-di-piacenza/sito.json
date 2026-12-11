@@ -58,10 +58,6 @@
     {
       "voce": "Recensioni",
       "perche": "sono le quattro che pubblicate già sul vostro sito"
-    },
-    {
-      "voce": "Dominio",
-      "perche": "il sito di oggi è su sites.google.com; il dominio col nome del bar si sceglie insieme"
     }
   ],
   "prossimi_passi": [
@@ -72,11 +68,6 @@
     },
     {
       "cosa": "Controllare testi, orari e menu con SDG, poi il sito si apre a Google",
-      "chi": "Tu, con SDG",
-      "colore": "giallo"
-    },
-    {
-      "cosa": "Scegliere un dominio col nome del bar",
       "chi": "Tu, con SDG",
       "colore": "giallo"
     }
