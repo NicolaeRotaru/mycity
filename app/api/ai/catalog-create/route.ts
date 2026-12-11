@@ -155,7 +155,8 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   // descrizione uscivano sbagliati, non c'era modo di risalire — ne' di
   // annullare. Qui si registra chi, cosa, e il valore precedente dei soli
   // campi cambiati. Best-effort: non blocca la risposta.
-  void writeAudit({
+  // R03-010 — La riga si aspetta prima di rispondere: su Vercel una in volo puo' perdersi.
+  await writeAudit({
     actorId: user.id,
     action: 'product.create',
     targetTable: 'products',

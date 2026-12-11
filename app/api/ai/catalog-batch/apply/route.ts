@@ -228,18 +228,20 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
       }
       // #196 — Anche la de-pubblicazione automatica lascia traccia: e' la
       // modifica piu' brusca che l'AI possa fare a un catalogo.
-      for (const riga of (updated ?? []) as Array<{ id: string }>) {
-        void writeAudit({
+      // R03-010 — Le righe del registro si aspettano prima di rispondere: su Vercel la funzione puo'
+      // essere spenta appena risponde e quelle ancora in volo andrebbero perse.
+      await Promise.all(((updated ?? []) as Array<{ id: string }>).map((riga) =>
+        writeAudit({
           actorId: user.id,
           action: 'product.hide',
           targetTable: 'products',
           targetId: riga.id,
           metadata: { origine: 'ai-batch:moderate', dopo: { status: 'draft' } },
-        });
-      }
+        })));
     }
   } else {
     // Patch: carica i prodotti correnti del venditore e applica uno per uno.
+    const tracce: Array<Promise<void>> = []; // R03-010: righe del registro, aspettate alla fine
     const ids = results.filter((r) => r.patch && Object.keys(r.patch).length > 0).map((r) => r.product_id);
     if (ids.length > 0) {
       const { data: rows, error: erroreProdotti } = await admin
@@ -465,10 +467,11 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
             dopo: update,
             campiDallAi: Object.keys(update),
           });
-          if (voce) void writeAudit(voce);
+          if (voce) tracce.push(writeAudit(voce));
         }
       }
     }
+    await Promise.all(tracce);
   }
 
   // Il lavoro e' gia' segnato «applicato» dalla prenotazione. Se qualcosa e'
