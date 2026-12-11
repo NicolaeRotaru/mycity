@@ -1,369 +1,331 @@
 {
   "sessione": "R11",
-  "aggiornato": "2026-12-11 18:22",
+  "aggiornato": "2026-12-12 00:20",
   "finita": true,
-  "testa": "6384d877d865591f8650b948dd114f839596528e",
+  "testa": "996569b38ff39b23acefb19c11e2b2142f2986a7",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "6384d877d865591f8650b948dd114f839596528e",
-    "nota": "typecheck, lint e vitest: 3035 file di prova passati (1 saltato già nel base), 19130 casi passati, uscita 0; SHA preso con git rev-parse HEAD nello stesso comando"
+    "testa": "996569b38ff39b23acefb19c11e2b2142f2986a7",
+    "nota": "typecheck 0, lint 0 errori (57 avvisi già presenti), vitest 3054 file passati e 1 saltato, 19232 prove passate. Lanciato con git rev-parse HEAD nello stesso comando."
   },
   "voci": [
     {
-      "id": "R11-001",
-      "chiave": "api-backend|la decisione sulla segnalazione e lo stato vero della recensione possono dire due cose diverse",
-      "esito": "riparato",
-      "commit": "41119e5",
-      "file_toccati": [
-        "app/admin/segnalazioni/page.tsx",
-        "app/api/admin/segnalazioni/accogli/route.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r11-rimetti-riapre-la-segnalazione.test.ts",
-        "tests/unit/riparazione-r11-decisione-e-recensione-allineate.test.tsx"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r11-rimetti-riapre-la-segnalazione.test.ts tests/unit/riparazione-r11-decisione-e-recensione-allineate.test.tsx",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 41119e5^ --file app/admin/segnalazioni/page.tsx,app/api/admin/segnalazioni/accogli/route.ts --prove tests/unit/riparazione-r11-rimetti-riapre-la-segnalazione.test.ts,tests/unit/riparazione-r11-decisione-e-recensione-allineate.test.tsx --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Caso a: da «accolta» a «respinta» o «in esame» la pagina chiama prima «rimetti» (se non sa già che la recensione è visibile o cancellata) e non registra la decisione se «rimetti» cade. Caso b: dopo «rimetti» la rotta riporta a «in esame» le segnalazioni accolte di quella recensione e dice segnalazioniRiaperte:false se quella scrittura cade. Caso c: se la decisione non si scrive dopo aver nascosto o rimesso, la pagina dice cosa è già successo e rilegge; riprovare non riavvisa l'autore.",
-      "nota": "Una funzione unica del database che scriva le due cose insieme richiederebbe una migrazione (vietata in quest'onda): resta una finestra non atomica fra le due scritture, che la pagina dichiara.",
-      "verificato_da": "revisore A (modello grande): regge. Diff letto, 2 prove della voce e 19 prove che importano pagina o rotta verdi; i casi a, b, c reggono; la riapertura tocca solo le segnalazioni accolte di quella recensione; permesso invariato (withAdminAuth). Nota minore: nel caso a la pagina guarda solo autoreAvvisato e non segnalazioniRiaperte:false (page.tsx:216): se la riapertura cade, le altre segnalazioni accolte restano «accolta» e lo staff lo legge solo nel log della rotta (accogli/route.ts:98); il bottone «Rimetti visibile» invece lo dice."
-    },
-    {
       "id": "R11-002",
-      "chiave": "api-backend|se n8n è giù per un momento, la pagina dell'agente smette di seguire la scheda come se non esistesse",
-      "esito": "parziale",
-      "cosa_resta": "Il riconoscimento del guasto in app/api/agente/stato/route.ts e app/api/agente/aggiungi/route.ts resta una regex sul testo dell'errore, perché leggiLavoro (lib/agenti/n8n.ts, non di R11) restituisce solo una stringa: un 404 e un 5xx di n8n non si distinguono senza leggerla. La pagina conta già solo i 404 (riparazione dell'onda 1).",
-      "serve_file_altrui": [
-        {
-          "file": "lib/agenti/n8n.ts",
-          "modifica": "In StatoLavoro aggiungere `guasto?: true` (vero se la lettura è fallita per collegamento spento, rete o 5xx). In leggiLavoro: `if (!adCollegato()) return { stato: 'sconosciuto', errore: 'collegamento con l’AD non acceso', guasto: true };` · `if (!r.ok || !corpo || typeof corpo.stato !== 'string') return { stato: 'sconosciuto', errore: `n8n ha risposto ${r.status}`, ...(r.status >= 500 ? { guasto: true as const } : {}) };` · `return { stato: 'sconosciuto', errore: 'n8n non risponde', guasto: true };`. Poi, nello stesso passo, nelle due rotte di R11 (stato/route.ts:26, aggiungi/route.ts:135) `if (r.errore && /non risponde|non acceso|ha risposto 5\\d\\d/.test(r.errore))` diventa `if (r.guasto)`."
-        }
-      ]
-    },
-    {
-      "id": "R11-003",
-      "chiave": "api-backend|se la lettura delle categorie cade, la lettura di più prodotti da foto le lascia tutte vuote senza lasciare traccia",
-      "esito": "riparato",
-      "commit": "a9cfbf6",
-      "file_toccati": [
-        "app/api/vision/extract-products/route.ts",
-        "tests/unit/riparazione-r03-foto-solo-si-vero.test.ts",
-        "tests/unit/riparazione-r03-extract-products-categorie.test.ts",
-        "tests/unit/api-vision-extract-products.test.ts",
-        "tests/unit/onda3-r09-002-tempo-della-lettura-multipla.test.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r11-categorie-con-il-client-dell-utente.test.ts",
-        "tests/unit/riparazione-r03-foto-solo-si-vero.test.ts",
-        "tests/unit/riparazione-r03-extract-products-categorie.test.ts",
-        "tests/unit/api-vision-extract-products.test.ts",
-        "tests/unit/onda3-r09-002-tempo-della-lettura-multipla.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r11-categorie-con-il-client-dell-utente.test.ts tests/unit/riparazione-r03-foto-solo-si-vero.test.ts tests/unit/riparazione-r03-extract-products-categorie.test.ts tests/unit/api-vision-extract-products.test.ts tests/unit/onda3-r09-002-tempo-della-lettura-multipla.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base a9cfbf6^ --file app/api/vision/extract-products/route.ts --prove tests/unit/riparazione-r11-categorie-con-il-client-dell-utente.test.ts,tests/unit/riparazione-r03-foto-solo-si-vero.test.ts,tests/unit/riparazione-r03-extract-products-categorie.test.ts,tests/unit/api-vision-extract-products.test.ts,tests/unit/onda3-r09-002-tempo-della-lettura-multipla.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Il cuore della voce (errore letto, registrato, 503 prima del modello) era già nel base dall'onda 1; resta chiuso il pezzo aperto: la rotta legge le categorie con supaUtente, il client di chi chiama, invece della chiave di servizio (tolto l'import di getAdminSupabase, l'unico uso). Prova nuova: se la rotta torna alla chiave di servizio la lettura cade e la prova è rossa.",
-      "nota": "Prove esistenti adattate (supaUtente nel finto del middleware con la stessa catena from→select→order; nessun controllo tolto, nessun .skip): riparazione-r03-foto-solo-si-vero (comune, data a R11 dalla regia sesto alle 16:36), riparazione-r03-extract-products-categorie, api-vision-extract-products, onda3-r09-002-tempo-della-lettura-multipla (queste tre importano solo la rotta di R11 e moduli senza padrone in quest'onda). app/api/vision/extract-product/route.ts non cambiato.",
-      "verificato_da": "revisore A (modello grande): regge. 8 prove della rotta verdi; le 4 prove adattate hanno spostato solo il finto (nessun expect tolto, nessun .skip) e diventano rosse se la rotta torna alla chiave di servizio; withSellerAuth passa supaUtente (lib/api/middleware.ts:513); le categorie hanno la lettura pubblica (migrations/002_categories_and_extras.sql:15, GRANT SELECT in migrations/425:58)."
-    },
-    {
-      "id": "R11-004",
-      "chiave": "api-backend|«riattiva» rimette in servizio un fattorino in scooter senza polizza, mentre con la polizza scaduta lo ferma",
-      "esito": "scelta_di_nicola",
-      "domanda": "Un fattorino sospeso che non ha dichiarato il mezzo: per riattivarlo serve la polizza RC valida, come per scooter e auto, o no?",
-      "prova": "Prima prova sul codice di oggi: motivoPerNonApprovare(rider senza mezzo dichiarato, sospeso, 'reactivate'): con la polizza scaduta dà «polizza RC scaduta», senza polizza dà null (si riattiva). Con la cura le prove nuove diventano verdi ma cade tests/unit/riattivare-un-sospeso-non-e-una-nuova-approvazione.test.ts:77 («il fattorino sospeso si riattiva anche se i documenti non sono sul profilo», mezzo non dichiarato): la regola di business è scritta in una prova comune (importa app/api/admin/users/[id]/moderate/route.ts).",
-      "nota": "Se Nicola dice sì: in lib/admin/regole-approvazione.ts (271-275) `if (presente(p.rider_vehicle_type) && polizzaChiesta) {` diventa `if (polizzaChiesta) {` e il commento «La bici e il mezzo non dichiarato restano come prima.» diventa «La bici resta come prima; il mezzo non dichiarato chiede la polizza come scooter e auto (riga 56).»; in tests/unit/riattivare-un-sospeso-non-e-una-nuova-approvazione.test.ts:77-80 il caso diventa «il fattorino sospeso senza mezzo dichiarato e senza polizza non si riattiva» con status 400, nessun aggiornamento e /polizza RC/ nel corpo. Se dice no non cambia niente."
-    },
-    {
-      "id": "R11-005",
-      "chiave": "api-backend|il controllo «sembra un alimento» perde ancora parte del cibo: «x alla y» (11 su 12), «barrette proteiche cioccolato», «pastiera»; 20 alimenti su 80 non riconosciuti (aperto)",
-      "esito": "non_fatto",
-      "nota": "Tentata (1939bf5: più piatti con la ricetta, «Penne», «Wafer», «Sfoglia», «Ciambella», «Babà», «Cappelletti» da soli o col gusto; prova rimessa uscita 0) e annullata da 9006967 dopo la revisione (revisore C): i piatti nuovi valevano cibo da soli, senza guardare il seguito, e facevano sembrare cibo degli oggetti: «Spaghetti di LED», «Lasagne di legno», «Gnocchi portachiavi», «Polpetta antistress», «Cotolette di peluche», «Cannolo di plastica», «Parmigiana in feltro»; anche «Wafer», «Ciambella», «Sfoglia» da sole e «Penne con clip», «Penne al neon». Per chiudere servono due cose: l'elenco dei 20 alimenti non riconosciuti sugli 80 del collaudo (non è in nessun file leggibile: né nel registro, né in K03.json, né nel referto R04, né nei test dell'onda 1), e per ogni parola nuova un controllo sul seguito (materiali e oggetti: di/in legno, feltro, lana, plastica, LED, portachiavi, peluche…) con le prove sugli oggetti accanto a quelle sul cibo. Seconda caduta: per la regola 10 la voce va a Nicola."
-    },
-    {
-      "id": "R11-006",
-      "chiave": "api-backend|un consiglio d'uso con dentro «ripieni», «fatti», «contiene» o «ingredienti» fa scattare un allergene falso: ricotta «ideale per ripieni di tortelli» → glutine (aperto)",
-      "esito": "non_fatto",
-      "nota": "Tentata (c2c44b4: «fatti» non ferma il taglio se segue «in casa»/«in famiglia», «contiene» se segue una quantità, «ingredienti» se segue «per»/«da»/«che»; prova rimessa uscita 0) e annullata da 66281fa dopo la revisione (revisore C): spegneva allergeni veri: «contiene 2 uova», «contiene 30% di nocciole», «contiene 100 g di mandorle», «contiene un po' di latte», «contiene una crema di nocciole», «fatti in casa con farina di frumento e uova», «fatti in famiglia con burro e uova». Una regola sulla parola che segue non basta: il consiglio d'uso e la dichiarazione vera si distinguono solo guardando cosa viene dopo la quantità o dopo «in casa» (un allergene nominato deve fermare il taglio). «ripieni» è chiuso dall'onda 1. Seconda caduta: per la regola 10 la voce va a Nicola."
+      "chiave": "frontend-ux|un amministratore collegato vede le recensioni nascoste nella pagina del prodotto, e anche nella media",
+      "esito": "gia_riparato_prima",
+      "prova": "app/product/[id]/page.tsx:92-100 senzaLeNascoste() (ripiego solo se colonnaNonTrovata(error,['nascosta_il'])), usata dal riepilogo (:292-296) e dall'elenco (:305-315) con .is('nascosta_il', null); presente nella base 1ec81c9b",
+      "verificato_da": "revisore A: confermato sulla base 1ec81c9b, senzaLeNascoste e colonnaNonTrovata usate da riepilogo ed elenco; nessun'altra lettura di reviews senza filtro nella pagina"
     },
     {
       "id": "R11-007",
-      "chiave": "api-backend|il caricamento da file accetta nomi e descrizioni più lunghi di quelli che il database tiene, e allora rifiuta il file intero senza dire quale riga",
-      "esito": "parziale",
-      "commit": "afadb12",
-      "file_toccati": [
-        "app/api/seller/products/import/route.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r11-import-riga-nel-file.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r11-import-riga-nel-file.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base afadb12^ --file app/api/seller/products/import/route.ts --prove tests/unit/riparazione-r11-import-riga-nel-file.test.ts --json"
-      },
-      "copre_tutta_la_voce": false,
-      "cosa_ho_fatto": "La rotta, se la riga del payload porta `riga` (intero positivo, il numero nel file con l'intestazione), scrive «Riga N» con quel numero; senza il campo resta la posizione nell'elenco, come oggi. Il campo non arriva al database.",
-      "cosa_resta": "La pagina app/seller/products/import/page.tsx (non di R11) lascia ancora passare nomi fino a 200 caratteri, non guarda la descrizione e non manda il numero di riga del file. Nella diff proposta il numero è quello del record (parsed.indexOf(r) + 2): parseCsv (app/seller/products/import/csv.ts:62-63) scarta le righe vuote e conta i record, quindi con righe vuote o campi su più righe il numero detto può essere più basso della riga fisica; per il numero esatto parseCsv dovrebbe restituire anche la riga fisica di partenza di ogni record.",
-      "serve_file_altrui": [
-        {
-          "file": "app/seller/products/import/page.tsx",
-          "modifica": "--- app/seller/products/import/page.tsx\t2026-12-11 16:07:33.479266994 +0000\n+++ app/seller/products/import/page.tsx\t2026-12-11 16:41:19.059928797 +0000\n@@ -11,6 +11,7 @@\n import { LoadingState } from '@/components/ui/LoadingState';\n import { Button } from '@/components/ui/Button';\n import { statoDellaRiga, type CategoriaDelFile } from '@/lib/products/righe-dal-file';\n+import { DESCRIZIONE_PRODOTTO_MAX, NOME_PRODOTTO_MAX, lunghezzaNomeProdotto } from '@/lib/products/schema';\n import { CARICAMENTO_DA_FILE_ACCESO } from '@/lib/funzioni-al-lancio';\n import { colonneDiTroppo, leggiFile, leggiPrezzo, normalizzaIntestazioni, parseCsv } from './csv';\n \n@@ -149,7 +150,8 @@\n       const troppe = colonneDiTroppo(cols, headers, separatore);\n       if (troppe) row.errors.push(troppe);\n       if (!row.name || row.name.length < 2) row.errors.push('Nome troppo corto');\n-      if (row.name.length > 200) row.errors.push('Nome troppo lungo (max 200)');\n+      if (lunghezzaNomeProdotto(row.name) > NOME_PRODOTTO_MAX) row.errors.push(`Nome troppo lungo (max ${NOME_PRODOTTO_MAX} caratteri)`);\n+      if (lunghezzaNomeProdotto(row.description) > DESCRIZIONE_PRODOTTO_MAX) row.errors.push(`Descrizione troppo lunga (max ${DESCRIZIONE_PRODOTTO_MAX} caratteri)`);\n       if (!Number.isFinite(row.price) || row.price <= 0) row.errors.push('Prezzo non valido');\n       if (row.price > 10000) row.errors.push('Prezzo eccessivo (max 10.000 €)');\n       if (quantita === null) {\n@@ -196,7 +198,8 @@\n           bozze++;\n           for (const m of mancanti) perMotivo.set(m, (perMotivo.get(m) ?? 0) + 1);\n         }\n-        return { ...riga, status };\n+        // Il numero della riga nel file (con l'intestazione): la rotta lo usa nell'errore «Riga N».\n+        return { ...riga, status, riga: parsed.indexOf(r) + 2 };\n       });\n       // 12/11/2026 (R09-006) — Prima l'inserimento nel catalogo partiva dal browser, senza una\n       // rotta in cui mettere il freno. Adesso passa da POST /api/seller/products/import, che ha\n@@ -260,7 +263,7 @@\n         <div className=\"bg-cream-50 border border-cream-300 rounded-lg p-3 mt-4 text-xs text-ink-600\">\n           <p className=\"font-semibold mb-1\">Colonne richieste:</p>\n           <ul className=\"space-y-0.5\">\n-            <li>• <code className=\"bg-white px-1\">name</code> · nome prodotto (2-200 char)</li>\n+            <li>• <code className=\"bg-white px-1\">name</code> · nome prodotto (2-120 char)</li>\n             <li>• <code className=\"bg-white px-1\">description</code> · descrizione</li>\n             <li>• <code className=\"bg-white px-1\">price</code> · prezzo in € (decimali con punto o virgola)</li>\n             <li>• <code className=\"bg-white px-1\">stock</code> · quantità disponibile</li>\n"
-        }
-      ],
-      "verificato_da": "revisore C: parziale. Il campo riga è usato solo per il messaggio e solo se è un intero positivo, non arriva al database (rigaPulita fa una lista bianca); senza il campo il messaggio è identico; la diff della pagina si applica (git apply --check su una copia). Un intero enorme esce tale e quale nel messaggio (solo estetica)."
-    },
-    {
-      "id": "R11-008",
-      "chiave": "api-backend|se la lettura dei servizi cade su un blocco di prodotti, quei servizi compaiono nelle griglie come prodotti da mettere nel carrello",
-      "esito": "serve_file_altrui",
-      "nota": "Il tampone in lib/products/servizio.ts (05a6d6b: un blocco caduto messo nella mappa come «servizio senza dettagli»; prova da una ProductGrid vera, rimessa uscita 0) è stato annullato da 6384d87 dopo la revisione (revisore B): con un blocco caduto app/shared-cart/page.tsx:229 scartava in silenzio i prodotti veri del carrello condiviso, app/seller/products/page.tsx:487-612 mostrava al negoziante «Servizio» al posto della scorta, e CartUpsell/FrequentlyBoughtTogether perdevano l'intera fascia. Peggio di prima, per 5 minuti di cache. La cura vera è un segno esplicito letto dai chiamanti.",
-      "verificato_da": "revisore B: tampone smentito (vedi nota); le diff per i chiamanti controllate sul codice, con due chiamanti in più e il percorso giusto della scheda.",
-      "serve_file_altrui": [
-        {
-          "file": "lib/products/servizio.ts (R11, insieme alle modifiche sotto)",
-          "modifica": "leggiServizi: per un blocco la cui lettura cade (non per lo schema indietro) registrare l'errore e mettere gli id del blocco in `mappa.serviziNonLetti = new Set(...)`, senza segnarli come servizi; leggere i blocchi in parallelo (Promise.all), come chiede la voce."
-        },
-        {
-          "file": "components/hooks/useServizi.ts",
-          "modifica": "Non tenere in cache 5 minuti una mappa con serviziNonLetti: `staleTime: (q) => (q.state.data?.serviziNonLetti?.size ? 0 : 5 * 60_000)`; restituire anche il segno, non solo la Map."
-        },
-        {
-          "file": "components/ProductGrid.tsx:747 e le altre griglie (CollectionSection, PromoDeals, StoreFeaturedStrip, app/promozioni/page.tsx, app/favorites/page.tsx)",
-          "modifica": "Passare alla card `servizioNonLetto={servizi.serviziNonLetti?.has(p.id)}`."
-        },
-        {
-          "file": "components/ProductCard.tsx (righe 100, 142, 180, 262, 304)",
-          "modifica": "Nuova prop servizioNonLetto: niente «+» del carrello se è vera (si apre la scheda); il badge «Servizio» (riga 180) solo se servizio è vero."
-        },
-        {
-          "file": "app/shared-cart/page.tsx:229",
-          "modifica": "addAll: un id in serviziNonLetti non si aggiunge alla cieca né si scarta in silenzio: si lascia al carrello (che ferma il servizio) o si conta e si dice «N articoli da controllare»."
-        },
-        {
-          "file": "app/seller/products/page.tsx:487,489,592,612",
-          "modifica": "Un id in serviziNonLetti mostra la scorta come un prodotto (non «Servizio»)."
-        },
-        {
-          "file": "components/cart/CartUpsell.tsx:54 e components/products/FrequentlyBoughtTogether.tsx:54",
-          "modifica": "Togliere `.catch(() => new Map())`: `const servizi = await leggiServizi(...)` e `tutte.filter(p => !servizi.has(p.id) && !servizi.serviziNonLetti?.has(p.id))`."
-        }
-      ]
-    },
-    {
-      "id": "R11-009",
-      "chiave": "api-backend|le fasce di prodotti spariscono in silenzio quando la lettura dal database non riesce",
-      "esito": "parziale",
-      "commit": "bbf6e2f",
-      "file_toccati": [
-        "lib/queries/fasce-prodotti.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r11-fasce-lettura-caduta.test.tsx"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r11-fasce-lettura-caduta.test.tsx",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base bbf6e2f^ --file lib/queries/fasce-prodotti.ts --prove tests/unit/riparazione-r11-fasce-lettura-caduta.test.tsx --json"
-      },
-      "copre_tutta_la_voce": false,
-      "cosa_ho_fatto": "Le 5 letture delle fasce registrano l'errore con logger.warn e poi lo lanciano (aiutante lanciaSeCaduta): la query non salva un vuoto come riuscita e riprova, e una fascia che sparisce lascia una riga nei log. La prova rende un chiamante vero con la lettura caduta. Nessuna modifica ai 5 chiamanti.",
-      "nota": "Per il cliente la fascia sparisce ancora dopo il secondo tentativo (i chiamanti, non di R11, rendono null): ora però non in silenzio. Una sostituzione visibile richiederebbe i 5 chiamanti.",
-      "verificato_da": "revisore B: parziale. Prova e prove delle fasce verdi; i 6 chiamanti sono componenti client con useQuery, nessuna pagina server: lanciare non rompe niente. Ma il logger.warn gira nel browser del visitatore e arriva a MyCity solo con NEXT_PUBLIC_SENTRY_DSN (vuoto, spento per scelta: lib/logger.ts:324), e i 5 componenti non guardano isError.",
-      "cosa_resta": "Il pezzo fatto: la lettura caduta non vale più «nessun prodotto» (si lancia, la query non salva il vuoto come riuscito e riprova una volta). Resta: (1) i 5 componenti non decidono niente sull'errore (data = [] e return null) e (2) la traccia resta nella console del visitatore, non arriva a MyCity. Effetto nuovo minore: un secondo tentativo dopo 2 s, e in SimilarProducts lo scheletro resta visibile per quel tempo.",
-      "serve_file_altrui": [
-        {
-          "file": "components/TrendingNow.tsx:59-62, components/SimilarProducts.tsx:69, components/SponsoredCarousel.tsx:108, components/RecentlyViewed.tsx:83, components/products/FrequentlyBoughtTogether.tsx:63 (percorsi da confermare con grep)",
-          "modifica": "Leggere `isError`/`error` di useQuery invece di ridurre tutto a `data = []`: con isError la fascia decide in modo esplicito (nasconderla, come oggi, ma registrando l'errore in un posto che arriva a MyCity: una rotta server di log, o Sentry se acceso). Senza errore resta tutto com'è."
-        }
-      ]
-    },
-    {
-      "id": "R11-010",
-      "chiave": "api-backend|con un esito skipped senza incoda (niente tentato: email non transazionale o fuori dal sito vero) segnalacodaselapostaespenta scrive lo stesso incoda:true, e la…",
+      "chiave": "frontend-ux|nella pagina del prodotto la scheda del venditore legge store_reviews dal browser senza filtro su nascosta_il, e la regola della 999zo lascia passare is_admin().",
       "esito": "riparato",
-      "commit": "b2c3bd4",
+      "commit": "adfd0fc52e0ea1b6240ab19bab331da41d3e5cb9",
       "file_toccati": [
-        "lib/stripe/webhook/posta-non-partita.ts"
+        "components/products/SellerCard.tsx"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r11-skipped-senza-coda.test.ts"
+        "tests/unit/riparazione-r11-recensioni-nascoste-venditore.test.tsx"
       ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r11-skipped-senza-coda.test.ts",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r11-recensioni-nascoste-venditore.test.tsx",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base b2c3bd4^ --file lib/stripe/webhook/posta-non-partita.ts --prove tests/unit/riparazione-r11-skipped-senza-coda.test.ts --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base adfd0fc5^ --file \"components/products/SellerCard.tsx\" --prove tests/unit/riparazione-r11-recensioni-nascoste-venditore.test.tsx --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "segnaLaCodaSeLaPostaESpenta non inventa più inCoda:true su uno skipped senza inCoda: l'esito resta com'è. inCoda lo scrive solo lib/email/client.ts, vero o falso, quando ha tentato la coda.",
-      "verificato_da": "revisore B: regge. Prova e prove di posta-non-partita verdi; inCoda vero/falso invariati; l'unico altro effetto è il testo giusto dell'avviso («non può andare in coda»). Nit: segnaLaCodaSeLaPostaESpenta ora restituisce sempre l'esito com'è, e il suo commento d'intestazione è in parte vecchio."
-    },
-    {
-      "id": "R11-011",
-      "chiave": "deploy-sre|il commento di sendemail dice di sorvegliare una frase che sul sito vero non esce più",
-      "esito": "parziale",
-      "commit": "72efa1e",
-      "file_toccati": [
-        "lib/email/client.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r11-commento-posta-spenta.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r11-commento-posta-spenta.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 72efa1e^ --file lib/email/client.ts --prove tests/unit/riparazione-r11-commento-posta-spenta.test.ts --json"
-      },
-      "copre_tutta_la_voce": false,
-      "cosa_ho_fatto": "Il commento di sendEmail nomina «[email] posta spenta» e «[email] mittente non configurato», le righe che escono sul sito vero, e dice che «[email] skipped» esce solo in anteprima e in locale. La prova legge il file e controlla che ogni frase nominata sia l'inizio di un logger.error.",
-      "verificato_da": "revisore B: parziale. Il contenuto del commento è esatto («[email] posta spenta» e «[email] mittente non configurato» escono sul sito vero, «[email] skipped» solo fuori produzione), ma la prova è debole: per «mittente non configurato» la finestra di 80 caratteri contiene «solo in anteprima» e salta il controllo logger.error.",
-      "cosa_resta": "La prova tests/unit/riparazione-r11-commento-posta-spenta.test.ts:30 va stretta: per «[email] mittente non configurato» oggi non controlla che resti un logger.error (se la riga venisse rinominata o ridotta a warn la prova resterebbe verde). Il commento corretto è nel commit."
-    },
-    {
-      "id": "R11-012",
-      "chiave": "frontend-ux|su un alimento vecchio senza allergeni, la scheda della chat spegne applica su proposte che il server accetterebbe, e tace su una che il server poi rifiuta",
-      "esito": "riparato",
-      "commit": "d8e6b52",
-      "file_toccati": [
-        "lib/products/prontoPerLaVendita.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r11-scheda-chat-attributi-come-il-server.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r11-scheda-chat-attributi-come-il-server.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d8e6b52^ --file lib/products/prontoPerLaVendita.ts --prove tests/unit/riparazione-r11-scheda-chat-attributi-come-il-server.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "schedaDopoLaProposta scrive gli attributi della proposta con caratteristicheDaScrivere del server, sui campi della categoria di dopo: chiave fuori elenco, scelta non ammessa e peso con spazio non spengono più «applica», un peso numerico che il server rifiuta fa scattare l'avviso. La prova confronta scheda e server (resolveAiPatch + cosaMancaDopoLaModifica) su 5 casi.",
-      "verificato_da": "revisore A (modello grande): regge. Prova della voce e 28 prove vicine verdi; una prova sua (poi cancellata) su 11 varianti confronta la scheda della chat col server: stesso risultato su tutte. aiPatch.ts e SupportProductAssistant.tsx non vanno cambiati (Applica si spegne solo su avvisoSullaPubblicazione)."
+      "cosa_ho_fatto": "La lettura di store_reviews in SellerCard chiede solo le righe con nascosta_il vuoto; il ripiego senza filtro scatta solo se manca la colonna (colonnaNonTrovata su nascosta_il). La regola della 999zo non è toccata (is_admin() serve allo staff per moderare, cambiarla vorrebbe una migrazione): la voce si chiude dal lato pagina. La prova monta la scheda con un database finto da amministratore.",
+      "verificato_da": "revisore A (sonnet, sola lettura, copia a parte): prova-rimessa --base adfd0fc5^ rifatta, uscita 0; ripiego colonnaNonTrovata: un errore che nomina un'altra colonna non ripiega, uno senza colonna rilegge e ritorna lo stesso errore, quindi non lascia passare nascoste; 66 file vicini verdi"
     },
     {
       "id": "R11-013",
-      "chiave": "qa-flussi|una prova sql sul salvataggio dei prodotti è rossa su un database appena ricostruito",
-      "esito": "serve_file_altrui",
-      "serve_file_altrui": [
-        {
-          "file": "tests/sql/rls/onda3-r10-salva-prodotto-colonne-nuove.test.sql",
-          "modifica": "La riga 37 (UPDATE products SET tolto_dallo_staff_at …) usa una colonna aggiunta solo dalla 999k, mentre la prova controlla la funzione della 999z: con apply.sh e SALTA_MIGRAZIONI che salta la 999k, come fa .github/workflows/deriva-migrazioni-produzione.yml, la prova è rossa a riga 37. Cura: una tabella temporanea segno(presente) letta da information_schema.columns; l'UPDATE della riga 37 e quello di ④ vanno in DO $$ … IF presente THEN EXECUTE …; le patch di ① e ② aggiungono tolto_dallo_staff_at:null solo se la colonna c'è; si saltano solo i controlli sul segno (i due di ② e «④ e il segno è ancora lì»). Tutti gli altri controlli sulla funzione della 999z restano uguali. Va lanciata come utente postgres (il trigger della 999k lascia passare solo postgres, service_role e supabase_admin). Verificato su Postgres 16 locale: verde con tutte le migrazioni (9 ok); saltando la 999k verde con la modifica (6 ok) e rossa senza (riga 37); saltando la 999z la prova modificata è rossa (6 controlli rossi), quindi non è indebolita. Diff esatta:\ndiff --git a/tests/sql/rls/onda3-r10-salva-prodotto-colonne-nuove.test.sql b/tests/sql/rls/onda3-r10-salva-prodotto-colonne-nuove.test.sql\nindex a1f65da..5e3eeb2 100644\n--- a/tests/sql/rls/onda3-r10-salva-prodotto-colonne-nuove.test.sql\n+++ b/tests/sql/rls/onda3-r10-salva-prodotto-colonne-nuove.test.sql\n@@ -13,6 +13,14 @@\n --   ⑤ il negozio non cambia il proprietario del prodotto, come prima.\n -- Senza la sezione R10-009 di migrations/999z_minori_r10_database.sql\n -- ①, ② e ③ sono rossi. Tutto in transazione, ROLLBACK.\n+--\n+-- COLONNA DELLA 999k ASSENTE (database ricostruito come la produzione, con\n+-- SALTA_MIGRAZIONI: .github/workflows/deriva-migrazioni-produzione.yml): la colonna\n+-- tolto_dallo_staff_at esiste solo se c'è la 999k, mentre la funzione provata sta nella 999z. Dove\n+-- la colonna non c'è, le sole righe che la nominano si saltano: il «tolto dallo staff» di\n+-- partenza, il suo svuotamento in ① e ④, e i due controlli ② e ④-«ancora lì», che parlano\n+-- proprio di quel segno. Tutti gli altri controlli (① il salvataggio con le varianti, ③ le\n+-- colonne del servizio, ④ il rifiuto al negozio, ⑤ il proprietario) girano uguali in tutti e due i casi.\n -- =============================================================================\n \n BEGIN;\n@@ -22,6 +30,13 @@ SET LOCAL mycity.allow_profile_write = '1';\n CREATE TEMP TABLE esiti (nome text, ok boolean, dettaglio text) ON COMMIT DROP;\n GRANT ALL ON esiti TO anon, authenticated, service_role;\n \n+-- La colonna della 999k c'è? (vedi l'intestazione.)\n+CREATE TEMP TABLE segno (presente boolean) ON COMMIT DROP;\n+INSERT INTO segno SELECT EXISTS (\n+  SELECT 1 FROM information_schema.columns\n+   WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'tolto_dallo_staff_at');\n+GRANT ALL ON segno TO anon, authenticated, service_role;\n+\n INSERT INTO auth.users (id, email, raw_user_meta_data, email_confirmed_at) VALUES\n   ('e1090000-0000-0000-0000-000000000001', 'negozio-salva@test.it', '{\"role\":\"seller\"}', now());\n UPDATE public.profiles\n@@ -33,8 +48,13 @@ INSERT INTO public.products (id, seller_id, name, price, stock, status) VALUES\n   ('e1090000-0000-0000-0000-0000000000a2', 'e1090000-0000-0000-0000-000000000001', 'Sciarpa', 15, 5, 'draft'),\n   ('e1090000-0000-0000-0000-0000000000a3', 'e1090000-0000-0000-0000-000000000001', 'Taglio', 20, 5, 'available');\n -- La sciarpa è stata tolta dallo staff dopo una segnalazione accolta.\n-UPDATE public.products SET tolto_dallo_staff_at = now() - interval '1 day'\n- WHERE id = 'e1090000-0000-0000-0000-0000000000a2';\n+DO $$\n+BEGIN\n+  IF (SELECT presente FROM segno) THEN\n+    EXECUTE $q$UPDATE public.products SET tolto_dallo_staff_at = now() - interval '1 day'\n+                 WHERE id = 'e1090000-0000-0000-0000-0000000000a2'$q$;\n+  END IF;\n+END $$;\n \n CREATE FUNCTION pg_temp.salva(p_ruolo text, p_id uuid, p_patch jsonb) RETURNS text\n LANGUAGE plpgsql AS $$\n@@ -60,10 +80,12 @@ END $$;\n \n CREATE TEMP TABLE risposte ON COMMIT DROP AS\n SELECT 1 AS n, pg_temp.salva('servizio', 'e1090000-0000-0000-0000-0000000000a1',\n-         '{\"name\":\"Felpa blu\",\"status\":\"available\",\"tolto_dallo_staff_at\":null}') AS r\n+         ('{\"name\":\"Felpa blu\",\"status\":\"available\"}'::jsonb\n+          || CASE WHEN (SELECT presente FROM segno) THEN '{\"tolto_dallo_staff_at\":null}'::jsonb ELSE '{}'::jsonb END)) AS r\n UNION ALL\n SELECT 2, pg_temp.salva('servizio', 'e1090000-0000-0000-0000-0000000000a2',\n-         '{\"status\":\"available\",\"tolto_dallo_staff_at\":null}')\n+         ('{\"status\":\"available\"}'::jsonb\n+          || CASE WHEN (SELECT presente FROM segno) THEN '{\"tolto_dallo_staff_at\":null}'::jsonb ELSE '{}'::jsonb END))\n UNION ALL\n SELECT 3, pg_temp.salva('negozio', 'e1090000-0000-0000-0000-0000000000a3',\n          '{\"tipo\":\"servizio\",\"durata_minuti\":45,\"dove_servizio\":\"in_negozio\"}');\n@@ -75,11 +97,12 @@ INSERT INTO esiti SELECT '① e il nome nuovo è scritto, con la variante', p.na\n        p.name || ' · varianti ' || (SELECT count(*) FROM public.product_variants v WHERE v.product_id = p.id)\n   FROM public.products p WHERE p.id = 'e1090000-0000-0000-0000-0000000000a1';\n \n-INSERT INTO esiti SELECT '② lo staff rimette in vendita il prodotto tolto', r = 'salvato', r FROM risposte WHERE n = 2;\n+INSERT INTO esiti SELECT '② lo staff rimette in vendita il prodotto tolto', r = 'salvato', r\n+  FROM risposte WHERE n = 2 AND (SELECT presente FROM segno);\n INSERT INTO esiti SELECT '② il segno è svuotato e il prodotto è in vendita',\n-       p.status = 'available' AND p.tolto_dallo_staff_at IS NULL,\n-       p.status || ' · segno ' || coalesce(p.tolto_dallo_staff_at::text, 'vuoto')\n-  FROM public.products p WHERE p.id = 'e1090000-0000-0000-0000-0000000000a2';\n+       p.status = 'available' AND to_jsonb(p) ->> 'tolto_dallo_staff_at' IS NULL,\n+       p.status || ' · segno ' || coalesce(to_jsonb(p) ->> 'tolto_dallo_staff_at', 'vuoto')\n+  FROM public.products p WHERE p.id = 'e1090000-0000-0000-0000-0000000000a2' AND (SELECT presente FROM segno);\n \n INSERT INTO esiti SELECT '③ il negozio salva un servizio con le varianti', r = 'salvato', r FROM risposte WHERE n = 3;\n INSERT INTO esiti SELECT '③ tipo, durata e luogo sono scritti',\n@@ -88,15 +111,22 @@ INSERT INTO esiti SELECT '③ tipo, durata e luogo sono scritti',\n   FROM public.products p WHERE p.id = 'e1090000-0000-0000-0000-0000000000a3';\n \n -- ④ ⑤ dopo: il negozio prova a fare quello che non può.\n-UPDATE public.products SET tolto_dallo_staff_at = now(), status = 'draft'\n- WHERE id = 'e1090000-0000-0000-0000-0000000000a2';\n+DO $$\n+BEGIN\n+  IF (SELECT presente FROM segno) THEN\n+    EXECUTE $q$UPDATE public.products SET tolto_dallo_staff_at = now(), status = 'draft'\n+                 WHERE id = 'e1090000-0000-0000-0000-0000000000a2'$q$;\n+  ELSE\n+    UPDATE public.products SET status = 'draft' WHERE id = 'e1090000-0000-0000-0000-0000000000a2';\n+  END IF;\n+END $$;\n INSERT INTO esiti\n SELECT '④ il negozio non svuota il segno dello staff', r LIKE 'colonna_non_ammessa%', r\n   FROM (SELECT pg_temp.salva('negozio', 'e1090000-0000-0000-0000-0000000000a2',\n                              '{\"tolto_dallo_staff_at\":null}') AS r) t;\n INSERT INTO esiti\n-SELECT '④ e il segno è ancora lì', tolto_dallo_staff_at IS NOT NULL, coalesce(tolto_dallo_staff_at::text, 'vuoto')\n-  FROM public.products WHERE id = 'e1090000-0000-0000-0000-0000000000a2';\n+SELECT '④ e il segno è ancora lì', to_jsonb(p) ->> 'tolto_dallo_staff_at' IS NOT NULL, coalesce(to_jsonb(p) ->> 'tolto_dallo_staff_at', 'vuoto')\n+  FROM public.products p WHERE p.id = 'e1090000-0000-0000-0000-0000000000a2' AND (SELECT presente FROM segno);\n INSERT INTO esiti\n SELECT '⑤ il negozio non cambia il proprietario del prodotto', r LIKE 'colonna_non_ammessa%', r\n   FROM (SELECT pg_temp.salva('negozio', 'e1090000-0000-0000-0000-0000000000a3',\n"
-        }
-      ],
-      "nota": "Prova esistente che non importa nessun file di R11: per la regia (16:11) non la tengo, regola «prova_esistente_altrui». La diff è quella della scheda, già verificata su Postgres 16 locale nell'onda 1 (verde con tutte le migrazioni; saltando la 999k verde con la modifica e rossa senza; saltando la 999z rossa: non indebolita). Se arriva la firma per le voci di sola prova esistente, la applico."
-    },
-    {
-      "id": "R11-014",
-      "chiave": "qa-flussi|la prova del carrello «il conto solo sulle righe ordinabili» è instabile quando la macchina è carica: aspetta 12 giri del ciclo degli eventi (aperto)",
-      "esito": "serve_file_altrui",
-      "serve_file_altrui": [
-        {
-          "file": "tests/unit/onda3-r18-006-il-conto-solo-sulle-righe-ordinabili.test.ts",
-          "modifica": "diff --git a/tests/unit/onda3-r18-006-il-conto-solo-sulle-righe-ordinabili.test.ts b/tests/unit/onda3-r18-006-il-conto-solo-sulle-righe-ordinabili.test.ts\nindex 9fbf4c1..9c173df 100644\n--- a/tests/unit/onda3-r18-006-il-conto-solo-sulle-righe-ordinabili.test.ts\n+++ b/tests/unit/onda3-r18-006-il-conto-solo-sulle-righe-ordinabili.test.ts\n@@ -61,8 +61,18 @@ async function carrelloDellaPalestra() {\n     { id: 'tazza', name: 'Tazza', price: 5, quantity: 1, sellerId: 'q6m-forno', storeName: 'Forno' },\n   ]));\n   schermo = accendi(CartPage);\n-  for (let i = 0; i < 12; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });\n   const s = schermo;\n+  // Si aspetta la condizione (le righe non ordinabili segnate e escluse dal conto), non un numero\n+  // fisso di giri del ciclo degli eventi: con la macchina carica i giri non bastavano. Un giro alla\n+  // volta dentro `act`, perché gli aggiornamenti si applicano solo all'uscita da `act`.\n+  const scadenza = Date.now() + 10_000;\n+  const pronto = () => {\n+    const testo = s.radice.textContent ?? '';\n+    return testo.includes('Non più disponibile') && testo.includes('Esclusi 2 articoli non disponibili');\n+  };\n+  while (!pronto() && Date.now() < scadenza) {\n+    await act(async () => { await new Promise((r) => setTimeout(r, 5)); });\n+  }\n   const cifreAccantoA = (etichetta: string) =>\n     [...s.radice.querySelectorAll('span, div')]\n       .filter((el) => (el.textContent ?? '').trim() === etichetta)\n"
-        }
-      ],
-      "nota": "Prova esistente che non importa nessun file di R11: per la regia (16:11) non la tengo. Diff della scheda applicata solo in locale, senza commit: verde da sola e verde 5 volte di fila con 10 processi di carico su 4 core. La versione di oggi, nelle stesse condizioni, è rimasta verde (5 volte in serie e 18 vitest in parallelo): non sono riuscito a mostrarla rossa qui. La diff toglie l'attesa fissa di 12 giri e aspetta la condizione, con una scadenza di 10 s. File rimesso com'era."
-    },
-    {
-      "id": "R11-015",
-      "chiave": "qa-flussi|due prove diventano rosse quando il computer è carico, perché sforano il tempo massimo, e da sole passano",
-      "esito": "serve_file_altrui",
-      "serve_file_altrui": [
-        {
-          "file": "vitest.config.ts (R11) + tests/unit/riparazione-r11-tempo-massimo-per-file.test.ts (nuova, R11)",
-          "modifica": "Da applicare SOLO insieme alle due modifiche sotto. Il tetto globale torna 15 s per tutte:\ndiff --git a/vitest.config.ts b/vitest.config.ts\nindex 1463f32..eb9132a 100644\n--- a/vitest.config.ts\n+++ b/vitest.config.ts\n@@ -53,14 +53,11 @@ export default defineConfig({\n     // paga la prima compilazione di react, react-dom e delle icone: sotto carico (la suite\n     // intera, ~1600 file in parallelo) passava i 5 s e cadeva a caso, in un file diverso\n     // ogni volta. Un caso davvero bloccato si ferma lo stesso, dopo 15 s.\n-    // 11/12/2026 (R10-010) — 30 s, non 15. Le prove che leggono tutto il progetto ci stavano\n-    // per poco: quella delle chiavi della cache (le-chiavi-della-cache-si-usano-tutte) da sola\n-    // impiega 3-5 s, ma con due lotti insieme (699 file, 4 processori, carico 17) ne ha\n-    // impiegati 16,1 ed e' caduta senza nessun difetto. Un rosso per lentezza insegna a\n-    // rilanciare invece di leggere. 30 s e' il tetto che riparazione-r30-il-primo-caso-ha-tempo\n-    // tiene: un caso davvero bloccato si ferma comunque. Non arriva alle prove che si danno un\n-    // tempo loro (per esempio { timeout: 30_000 } su un describe): quelle lo cambiano da sole.\n-    testTimeout: 30000,\n+    // 11/12/2026 — Il tetto resta 15 s per tutte le prove. Le due che crescono con le migrazioni e i\n+    // file del progetto (il rilascio, le chiavi della cache) si danno un tempo loro sul describe\n+    // (`const LENTA = { timeout: ... }`): il lavoro lento ha il suo margine, e un caso davvero\n+    // bloccato in tutte le altre si ferma comunque dopo 15 s.\n+    testTimeout: 15000,\n     // Vale per OGNI prova unitaria: niente rete, e le variabili d'ambiente tornano\n     // come le ha trovate. Il perché sta in testa al file.\n     setupFiles: ['tests/unit/_setup.ts'],\n\ntests/unit/riparazione-r11-tempo-massimo-per-file.test.ts (nuova, di R11):\nimport { describe, expect, it } from 'vitest';\nimport config from '../../vitest.config';\ndescribe('il tempo massimo globale delle prove non è raddoppiato', () => {\n  it('resta 15 secondi per le prove che non si danno un tempo loro', () => {\n    const test = (config as { test?: { testTimeout?: number } }).test;\n    expect(test?.testTimeout).toBe(15000);\n  });\n});\n"
-        },
-        {
-          "file": "tests/unit/le-chiavi-della-cache-si-usano-tutte.test.ts",
-          "modifica": "--- a/tests/unit/le-chiavi-della-cache-si-usano-tutte.test.ts\n+++ b/tests/unit/le-chiavi-della-cache-si-usano-tutte.test.ts\n@@ (prima di `describe('le chiavi della cache', () => {`, riga 83)\n+// Legge tutto il progetto: sotto carico supera i 15 s del tetto globale. Il tempo è suo, non di tutte le prove.\n+const LENTA = { timeout: 90_000 };\n+\n-describe('le chiavi della cache', () => {\n+describe('le chiavi della cache', LENTA, () => {\n"
-        },
-        {
-          "file": "tests/unit/riparazione-r10-tempo-massimo.test.ts",
-          "modifica": "--- a/tests/unit/riparazione-r10-tempo-massimo.test.ts\n+++ b/tests/unit/riparazione-r10-tempo-massimo.test.ts\n@@ primo caso (righe 15-18)\n-  it('il tempo di ogni prova unitaria e\\' di almeno 30 secondi', () => {\n-    const test = (config as { test?: { testTimeout?: number } }).test;\n-    expect(test?.testTimeout ?? 5000, 'sotto carico la prova delle chiavi della cache ha impiegato 16,1 s').toBeGreaterThanOrEqual(30_000);\n-  });\n+  it('il tempo di ogni prova unitaria resta 15 secondi: le prove lente si danno un tempo loro', () => {\n+    const test = (config as { test?: { testTimeout?: number } }).test;\n+    expect(test?.testTimeout).toBeLessThanOrEqual(15_000);\n+  });\n+\n+  it('la prova delle chiavi della cache ha un tempo suo di almeno 60 secondi', () => {\n+    const file = readFileSync(join(process.cwd(), 'tests/unit/le-chiavi-della-cache-si-usano-tutte.test.ts'), 'utf8');\n+    const m = /const LENTA = \\{ timeout: ([\\d_]+) \\}/.exec(file);\n+    expect(m, 'la costante LENTA non si trova più').not.toBeNull();\n+    expect(Number((m as RegExpExecArray)[1].replace(/_/g, ''))).toBeGreaterThanOrEqual(60_000);\n+  });\n(il secondo caso, il rilascio con LENTA >= 90000, resta com'è)\n"
-        }
-      ],
-      "nota": "La cura (tetto globale di nuovo a 15 s, un tempo suo solo alle prove lente) è stata scritta e provata nel commit 6d79026 (prova rimessa uscita 0), poi annullata da 3c0a8fb: da sola lasciava rossa tests/unit/riparazione-r10-tempo-massimo.test.ts (prova comune: legge vitest.config.ts e la prova del rilascio, vuole un tetto globale di almeno 30 s) e rimetteva la prova delle chiavi della cache sotto i 15 s senza tempo suo, cioè il difetto della voce. La prova del rilascio ha già la sua LENTA a 90 s dall'onda 1. Le tre modifiche vanno insieme; finché le due prove non cambiano resta il tetto di 30 s dell'onda 1."
-    },
-    {
-      "id": "R11-016",
-      "chiave": "stati-ui|dopo «rimetti visibile» la segnalazione resta «accolta», e il bottone parte senza conferma pur avvisando l'autore",
+      "chiave": "stati-ui|se la lettura del tipo di annuncio cade, un servizio da prenotare si può mettere nel carrello come un prodotto",
       "esito": "riparato",
-      "commit": "a22bfc9",
+      "commit": "dda177bafb262daa681052eb078f72b9333f4254",
       "file_toccati": [
-        "app/admin/segnalazioni/page.tsx",
-        "tests/unit/ondata3-recensione-nascosta-dal-pannello.test.tsx"
+        "app/product/[id]/page.tsx"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r11-rimetti-visibile-con-conferma.test.tsx"
+        "tests/unit/riparazione-r11-tipo-annuncio-non-letto.test.ts"
       ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r11-rimetti-visibile-con-conferma.test.tsx",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r11-tipo-annuncio-non-letto.test.ts",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base a22bfc9^ --file app/admin/segnalazioni/page.tsx --prove tests/unit/riparazione-r11-rimetti-visibile-con-conferma.test.tsx --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base dda177ba^ --file \"app/product/[id]/page.tsx\" --prove tests/unit/riparazione-r11-tipo-annuncio-non-letto.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "«Rimetti visibile» chiede conferma prima di avvisare l'autore; dopo, la pagina rilegge l'elenco e la decisione passa a «In esame» (la rotta di R11-001 la riapre), e se la rotta dice che è rimasta accolta lo segnala. Il link è diventato un bottone vero, alto 44 px.",
-      "nota": "Prova esistente adattata e dichiarata: tests/unit/ondata3-recensione-nascosta-dal-pannello.test.tsx importa solo app/admin/segnalazioni/page.tsx (gli altri moduli sono finti dentro la prova): un finto di window.confirm e un controllo in più che la conferma sia chiesta.",
-      "verificato_da": "revisore A (modello grande): regge. Conferma con window.confirm prima di mutate(); dopo, la scheda passa su «In esame»; bottone di 44 px separato dal link; la prova adattata ha solo righe aggiunte (un finto di confirm e un controllo in più). Nota minore di testo: il bottone compare su ogni segnalazione di una recensione nascosta, e su una segnalazione non accolta la conferma dice lo stesso «La decisione «Accolta» torna «In esame»» (page.tsx:85)."
+      "cosa_ho_fatto": "La lettura del tipo non ingoia più l'errore: se cade (dopo il nuovo tentativo) la scheda non tratta l'annuncio da prodotto, nasconde «Aggiungi al carrello», «Compra ora» e la barra in fondo, e mostra un avviso con «Riprova» nello stile dell'avviso delle opzioni non caricate; handleAdd e handleBuyNow non agiscono. Nota: la prova monta la scheda con useQuery finto (impalcatura delle prove esistenti), quindi il throw nella queryFn è coperto dalla rimessa solo insieme al resto del file.",
+      "verificato_da": "revisore A: prova-rimessa --base dda177ba^ uscita 0; con la lettura caduta canAdd, handleAdd, handleBuyNow e la barra in fondo sono tutti chiusi, gli unici due addToCart della pagina stanno dietro quei controlli; il ramo SDG viene prima e non cambia"
+    },
+    {
+      "id": "R11-012",
+      "chiave": "stati-ui|con aggiungi al carrello ripetuto, la scheda porta nel carrello più pezzi di quelli disponibili e dice sempre aggiunto",
+      "esito": "riparato",
+      "commit": "325776e8f2026bf84bc51f3750960be7687ce805",
+      "file_toccati": [
+        "app/product/[id]/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r11-carrello-non-oltre-lo-stock.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r11-carrello-non-oltre-lo-stock.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f8dc6970^ --file app/product/[id]/page.tsx --prove tests/unit/riparazione-r11-carrello-non-oltre-lo-stock.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Prima di aggiungere, handleAdd conta i pezzi già nel carrello per la stessa riga (getCart) e li toglie dallo stock: la quantità aggiunta non lo supera; a carrello pieno dice «Ne hai già N nel carrello, sono tutti quelli disponibili», se ne entrano meno del richiesto dice quanti ne ha ora. Prezzi, cassa e store del carrello (lib/cart) non toccati. Giro di correzione: Con carrello oltre lo stock il messaggio dice «Nel carrello hai già tutti i pezzi disponibili (N)» con N lo stock.",
+      "verificato_da": "revisore A: prova-rimessa --base f8dc6970^ uscita 0; varianti (conto per riga e stock della variante), quantità >1, stock sconosciuto, prodotto già nel carrello e «Compra ora» letti sul codice e giusti; messaggio impreciso con carrello già oltre lo stock, corretto nel giro di correzione"
+    },
+    {
+      "id": "R11-009",
+      "chiave": "microcopy|la scheda di un abbonamento di sdg promette il primo mese a metà anche a chi non ne ha diritto",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "lib/agenzia/preventivo.ts",
+          "modifica": "riga ~552, costante FRASE_CONDIZIONI: «Il primo mese costa la metà.» → «Il primo mese costa la metà, una volta sola per negozio: non vale per chi ha già avuto un abbonamento dei servizi.» (la regola vera di lib/…/cassa-servizi.ts:135 e abbonamento-contanti.ts:243). Il calcolo del canone non cambia. La leggono sia app/product/[id]/page.tsx (riquadro condizioni-abbonamento-sdg) sia components/products/AttivaAbbonamento.tsx:17, così la cura arriva a tutti e due i punti della stessa scheda."
+        },
+        {
+          "file": "tests/unit/il-preventivo-dell-agenzia-e-gia-pronto.test.ts",
+          "modifica": "riga ~193: la stringa attesa segue la nuova FRASE_CONDIZIONI"
+        }
+      ],
+      "nota": "Il diritto al primo mese a metà non si sa nella pagina, quindi si sceglie la frase onesta; ma la frase vive nella costante di lib/agenzia/preventivo.ts e nel componente AttivaAbbonamento, entrambi non miei.",
+      "verificato_da": "revisore A: la frase è la costante FRASE_CONDIZIONI di lib/agenzia/preventivo.ts:552, letta dalla scheda e da AttivaAbbonamento.tsx:17. Il revisore notava che nella sola pagina si poteva aggiungere una riga con la regola vera, ma il riquadro d'acquisto della stessa scheda (AttivaAbbonamento, non mio) avrebbe continuato a promettere: la cura è la costante comune, quindi serve_file_altrui."
+    },
+    {
+      "id": "R11-006",
+      "chiave": "frontend-ux|un commento dice che lo scheletro del negozio è tolto, ma il file c'è ancora",
+      "esito": "gia_riparato_prima",
+      "prova": "app/store/[id]/layout.tsx:144 dice «ci sono tutte e due, app/store/loading.tsx (lo scheletro del negozio) e app/loading.tsx»; la prova tests/unit/riparazione-r06-guscio-negozio-commento.test.ts (già nella base) legge layout.tsx, passa, e il file app/store/loading.tsx esiste",
+      "verificato_da": "revisore B: confermato sulla base 1ec81c9b, il commento dice già che app/store/loading.tsx c'è e tests/unit/riparazione-r06-guscio-negozio-commento.test.ts lo fissa (2/2 verde)"
+    },
+    {
+      "id": "R11-011",
+      "chiave": "performance|le pagine che vendono si disegnano solo nel browser, e il preload della prima foto non serve a niente",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "components/ProductCard.tsx",
+          "modifica": "alla riga ~197, al posto di priority={priority} e loading={priority ? undefined : 'lazy'}: loading={priority ? 'eager' : 'lazy'} e fetchPriority={priority ? 'high' : undefined}, senza la prop priority di next/image. Le prime foto restano caricate subito e con priorità alta, ma senza il <link rel=preload>, che in una pagina disegnata nel browser arriva insieme alla foto e non anticipa niente."
+        },
+        {
+          "file": "app/promozioni/page.tsx",
+          "modifica": "riga ~142 passa priority={i < 4} a ProductCard in una pagina «use client»: con la modifica a ProductCard vale anche qui, nessun cambio nel file se ProductCard cambia come sopra."
+        }
+      ],
+      "nota": "Dentro i miei file non c'è una cura giusta: togliere priority dalla griglia (tentato e scartato prima della spinta) rendeva lazy anche le prime quattro foto, peggio di prima per la prima foto visibile, e rovesciava il senso di tests/unit/riparazione-r15-foto-urgenti-solo-sopra-la-piega.test.ts. Resta anche, per decisione della regia, la parte grossa: le sei pagine che vendono restano disegnate nel browser, e passarle al server è una riscrittura da cantiere.",
+      "verificato_da": "revisore B: letto next 15.5 in node_modules (get-img-props.js:259,536; image-component.js:218-221,295): priority toglie il lazy e aggiunge ReactDOM.preload, senza fetchPriority; le schede compaiono solo dopo useInfiniteQuery, quindi il preload parte insieme all'<img>. La modifica proposta in ProductCard è corretta (FotoConRipiego inoltra le proprietà a <Image>); in ProductGrid non c'è una cura piccola che non peggiori le prime foto. In sviluppo next/image avviserà che la foto LCP non ha priority: è solo un avviso."
+    },
+    {
+      "id": "R11-014",
+      "chiave": "stati-ui|se /sell non riesce a leggere il profilo, mostra il modulo vuoto come a chi non ha mai chiesto niente",
+      "esito": "riparato",
+      "commit": "3158e320ac3481cf427d3019b259a2ffc7fcbfd2",
+      "file_toccati": [
+        "app/sell/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r11-sell-profilo-non-letto.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r11-sell-profilo-non-letto.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3158e320ac3481cf427d3019b259a2ffc7fcbfd2^ --file app/sell/page.tsx --prove tests/unit/riparazione-r11-sell-profilo-non-letto.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Se la lettura del profilo cade /sell mostra l'ErrorState del sito («Non riesco a leggere il tuo profilo») con «Riprova» che rilegge, e non il modulo vuoto. Prova jsdom con QueryClient vero e supabase finto che risponde con errore.",
+      "verificato_da": "revisore B (sonnet, sola lettura, copia a parte): prova-rimessa --base 3158e320^ uscita 0; l'errore scatta solo se fetchProfile lancia, e una rilettura caduta col profilo già in cache non cambia la pagina; 12 prove vicine verdi"
+    },
+    {
+      "id": "R11-003",
+      "chiave": "frontend-ux|dopo l'invio, /sell dice al negozio di «continuare a comprare» e non che può già preparare vetrina e prodotti (modalità demo)",
+      "esito": "riparato",
+      "commit": "73ae48e692a5b294c8c7d6bbde887de8fb3737eb",
+      "file_toccati": [
+        "app/sell/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r11-sell-dopo-l-invio-prepara-il-negozio.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r11-sell-dopo-l-invio-prepara-il-negozio.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 57219092^ --file app/sell/page.tsx --prove tests/unit/riparazione-r11-sell-dopo-l-invio-prepara-il-negozio.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Nel riquadro «Richiesta in valutazione» (si mostra solo a chi ha già inviato: pending con approval_requested_at, nessun flag nuovo) la frase dice che può già preparare vetrina e prodotti dal pannello, e il bottone principale è «Vai al pannello del negozio» (/seller/dashboard, lo stesso del dopo-invio); «Continua a comprare» resta come bottone secondario (una prova esistente di minori-s06 ne richiede il href). Chi non ha inviato vede il modulo come prima. In SellerApplicationForm.tsx non c'era più niente da cambiare. Nota: non ho adattato prove esistenti. Giro di correzione: Testo senza vetrina («dati del negozio e prodotti»), commento ?shop=1 spostato, prova che controlla primario/secondario e assenza di «vetrina»; ho cambiato l'asserzione vecchia sul testo promesso (era la promessa sbagliata).",
+      "verificato_da": "revisore B: prova-rimessa --base 57219092^ uscita 0; il pannello è raggiungibile dal negozio in verifica (decisione-portiere.ts:305, seller/layout.tsx:320-357); testo che prometteva la vetrina e commento fuori posto corretti nel giro di correzione"
+    },
+    {
+      "id": "R11-010",
+      "chiave": "microcopy|il fattorino che apre «vendi su mycity» legge un consiglio da collaudatore: «per una prova… finestra in incognito»",
+      "esito": "riparato",
+      "commit": "da71a2793125c7fd50be880e690e22c99490b636",
+      "file_toccati": [
+        "app/sell/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r11-sell-niente-consiglio-da-collaudatore.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r11-sell-niente-consiglio-da-collaudatore.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base da71a2793125c7fd50be880e690e22c99490b636^ --file app/sell/page.tsx --prove tests/unit/riparazione-r11-sell-niente-consiglio-da-collaudatore.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il consiglio dell'incognito si vede solo con NODE_ENV diverso da production; in produzione sparisce. Prova con NODE_ENV finto production/development.",
+      "verificato_da": "revisore B: prova-rimessa --base da71a279^ uscita 0; «incognito» resta in un solo punto, sotto NODE_ENV !== 'production'"
+    },
+    {
+      "id": "R11-004",
+      "chiave": "frontend-ux|anche la pagina abbonamento dice al negozio in verifica di scrivere dall'aiuto, che per lui è chiuso",
+      "esito": "riparato",
+      "commit": "8a2cb768cc7a17e9780911babb1921b37a18053f",
+      "file_toccati": [
+        "app/seller/abbonamento/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r11-abbonamento-pagamento-in-verifica.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r11-abbonamento-pagamento-in-verifica.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8a2cb768cc7a17e9780911babb1921b37a18053f^ --file app/seller/abbonamento/page.tsx --prove tests/unit/riparazione-r11-abbonamento-pagamento-in-verifica.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Col pagamento non riuscito la pagina legge approvazione da useProfile e usa decidiAccessoArea come PianoNelProfilo: in verifica «Scrivici» verso /contact, approvato «dall'Aiuto» verso /seller/help (ora con collegamento), profilo non ancora letto nessun canale. ADATTATA una prova esistente: tests/unit/riparazione-r07-abbonamento-pagina-del-negozio.test.ts, aggiunta solo la riga vi.mock di useProfile (la pagina ora lo usa e il finto supabase non ha auth.getUser); asserzioni invariate, non più debole, ma non torna rossa togliendo la correzione (non guarda quel testo).",
+      "verificato_da": "revisore C (sonnet, sola lettura, copia a parte): prova-rimessa --base 8a2cb768^ uscita 0; la prova r07 adattata importa ancora la pagina e ha solo il vi.mock in più, asserzioni invariate; /contact è aperto a tutti e la scelta passa da decidiAccessoArea come in PianoNelProfilo",
+      "prova_esistente_adattata": "tests/unit/riparazione-r07-abbonamento-pagina-del-negozio.test.ts (prova comune, eccezione firmata «prove comuni»): importa app/seller/abbonamento/page.tsx; aggiunto solo vi.mock di useProfile, perché la pagina ora lo usa e il supabase finto non ha auth.getUser. Le asserzioni sono invariate, quindi non è più debole. Da sola non torna rossa togliendo la correzione, perché non guarda quel testo: la rimessa della voce la lancia insieme alla prova nuova, che cade."
+    },
+    {
+      "id": "R11-008",
+      "chiave": "frontend-ux|un negozio approvato col pagamento fallito vede per un attimo «scrivici» verso il modulo contatti invece dell'aiuto",
+      "esito": "riparato",
+      "commit": "fa68bcaaac898db5bf40e5c20c05d6680e6c394c",
+      "file_toccati": [
+        "components/seller/PianoNelProfilo.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r11-piano-nel-profilo-primo-disegno.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r11-piano-nel-profilo-primo-disegno.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 705bf0e8^ --file components/seller/PianoNelProfilo.tsx --prove tests/unit/riparazione-r11-piano-nel-profilo-primo-disegno.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Finché il profilo non è arrivato (statoNoto falso) il riquadro non nomina nessun canale e non mostra il link «Scrivici»/contatti: testo «Il pagamento non è riuscito.»; a profilo letto approvato va all'Aiuto, in verifica ai contatti. Prova che fotografa il primo disegno. Giro di correzione: Con la lettura del profilo caduta il riquadro torna a «Scrivici» verso /contact.",
+      "verificato_da": "revisore C: prova-rimessa --base 705bf0e8^ uscita 0; primo disegno senza canale, approvato e in verifica giusti; il caso lettura caduta senza canale corretto nel giro di correzione"
+    },
+    {
+      "id": "R11-005",
+      "chiave": "frontend-ux|in «dati del negozio» la partita iva si chiede due volte quando manca e il modulo dei bonifici non vede quella appena salvata",
+      "esito": "riparato",
+      "commit": "c73dd320299b0f27646e691f865aeb3d68456cb7",
+      "file_toccati": [
+        "components/seller/DatiPerIBonifici.tsx",
+        "app/seller/profile/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r11-bonifici-partita-iva-una-volta.test.tsx",
+        "tests/unit/riparazione-r11-profilo-partita-iva-ai-bonifici.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r11-bonifici-partita-iva-una-volta.test.tsx tests/unit/riparazione-r11-profilo-partita-iva-ai-bonifici.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3191bf42^ --file components/seller/DatiPerIBonifici.tsx,app/seller/profile/page.tsx --prove tests/unit/riparazione-r11-bonifici-partita-iva-una-volta.test.tsx,tests/unit/riparazione-r11-profilo-partita-iva-ai-bonifici.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Nel modulo dei bonifici la partita IVA è un campo in sola lettura derivato dalle props (non più dallo stato iniziale): mostra quella della pagina, anche appena salvata (la pagina passa il valore ricevuto dal riquadro senza aspettare la rilettura); se manca rimanda al riquadro «Partita IVA» e il salvataggio è spento. Stessa rotta (PATCH /api/seller/apply) e gli stessi otto campi: non delicata. Un primo tentativo di rimessa (uscita 1) era perché la prova non copriva la pagina: aggiunta la prova della pagina, amend, rimessa rifatta sul nuovo sha: 0. Giro di correzione: Ho riscritto la frase del modulo (non il profilo): il server rifiuta il cambio dal modulo bonifici ma accetta la correzione da «Modifica la richiesta» finché il negozio non è approvato, quindi il testo ora dice entrambe.",
+      "verificato_da": "revisore C: prova-rimessa --base 3191bf42^ uscita 0; salvataggio invariato (PATCH /api/seller/apply, stessi otto campi, e la rotta rifiuta già il cambio di una partita IVA esistente, route.ts:562-564); il riquadro per scriverla c'è anche per l'approvato; testi contraddittori sulla partita IVA non valida corretti nel giro di correzione"
+    },
+    {
+      "id": "R11-001",
+      "chiave": "frontend-ux|la pagina di admin delle schede e il riquadro «hai solo le foto?» non hanno una prova automatica della pagina (aperto)",
+      "esito": "parziale",
+      "commit": "996569b38ff39b23acefb19c11e2b2142f2986a7",
+      "file_toccati": [],
+      "prova_file": [
+        "tests/unit/riparazione-r11-nuovo-prodotto-hai-solo-le-foto.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r11-nuovo-prodotto-hai-solo-le-foto.test.tsx",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Due prove jsdom montano le pagine: admin schede (tabella non accesa, vuota, scheda con frasi, resta bozza, controllo che ferma, fuori dalla bozza, lettura caduta con Riprova, Approva/Scarta con conferma) e «Nuovo prodotto» (riquadro con accesa/spenta/errore/rete caduta/duplica). Codice delle pagine invariato. Giro di correzione: Caso ?from= con la rotta già «accesa» in cache; mutante (tolto !fromId dal render) verificato rosso, pagina rimessa.",
+      "cosa_resta": "voce di sole prove: la rimessa non si applica",
+      "verificato_da": "revisore B: le due prove montano le pagine vere e controllano comportamenti; 8 mutanti a mano, 7 rossi, 1 equivalente; il vuoto trovato (riquadro anche con ?from=) chiuso nel giro di correzione"
     }
   ],
   "nuovi_difetti_visti": [
     {
-      "titolo": "Da «accolta» a «respinta» un prodotto, un negozio o una domanda restano tolti mentre l'esito dice «resta online»; e se la decisione non si scrive dopo averli tolti, la pagina dice solo «decisione non registrata»",
-      "dimensione": "api-backend",
+      "titolo": "il riquadro del piano in «Dati del negozio» legge il profilo da una copia in cache che non parte mai da sola (enabled:false)",
+      "dimensione": "frontend-ux",
       "severita": "minore",
-      "file": "app/admin/segnalazioni/page.tsx:229-324",
-      "descrizione": "Stesso schema della recensione, per gli altri tipi: «accolta» toglie il contenuto prima di registrare (prodotto in bozza con tolto_dallo_staff_at, negozio sospeso, domanda non pubblica), ma passare poi a «respinta» non lo rimette, e se l'aggiornamento della segnalazione cade dopo il messaggio non lo dice."
+      "file": "components/seller/PianoNelProfilo.tsx:34",
+      "descrizione": "Se il riquadro si monta senza che la pagina «Dati del negozio» abbia già letto il profilo, il canale per il pagamento fallito non si nomina mai. Va bene nella pagina di oggi, ma è fragile: meglio che passi il profilo la pagina."
     },
     {
-      "titolo": "«Rimetti» su una recensione già visibile rimanda all'autore «La tua recensione è di nuovo visibile»",
-      "dimensione": "api-backend",
+      "titolo": "la pagina pubblica del negozio conta anche le recensioni nascoste se chi guarda è un amministratore",
+      "dimensione": "frontend-ux",
       "severita": "minore",
-      "file": "app/api/admin/segnalazioni/accogli/route.ts:56-63",
-      "descrizione": "«togli» scrive solo dove nascosta_il è vuoto, «rimetti» non ha filtro e inserisce ogni volta una notifica nuova. La pagina ora evita di chiamarlo quando sa che la recensione è visibile, ma la rotta in sé non è idempotente."
+      "file": "components/store-sections/useStorePageData.ts:53-58 · components/store-sections/ReviewsSection.tsx:45-50",
+      "descrizione": "Leggono store_reviews dal browser senza il filtro su nascosta_il, e la regola della 999zo lascia passare is_admin(): è lo stesso buco chiuso nella scheda del venditore, ma su file non miei."
+    },
+    {
+      "titolo": "la scheda del venditore nella pagina prodotto mostra «0 recensioni» quando la lettura cade",
+      "dimensione": "stati-ui",
+      "severita": "minore",
+      "file": "components/products/SellerCard.tsx:~95",
+      "descrizione": "reviewsRes.error non si guarda: un errore vero diventa nessuna recensione. C'era già prima della riparazione."
+    },
+    {
+      "titolo": "due testi promettono cose diverse sul primo mese dell'abbonamento: metà prezzo o gratis",
+      "dimensione": "microcopy",
+      "severita": "minore",
+      "file": "lib/agenzia/abbonamento-unico.ts:19 · lib/agenzia/abbonamento-unico.ts:93 · lib/agenzia/preventivo.ts:552",
+      "descrizione": "abbonamento-unico.ts dice «100 € al mese, il primo mese gratis», FRASE_CONDIZIONI dice «il primo mese costa la metà»."
+    },
+    {
+      "titolo": "il commento sul guscio del negozio elenca due scheletri di caricamento ma ce n'è un terzo",
+      "dimensione": "frontend-ux",
+      "severita": "minore",
+      "file": "app/store/[id]/layout.tsx:144",
+      "descrizione": "Dice «ci sono tutte e due, app/store/loading.tsx e app/loading.tsx», ma esiste anche app/store/[id]/loading.tsx, che fa partire la risposta prima del guscio."
     }
   ],
-  "domande_per_nicola": [
-    "R11-004: un fattorino sospeso che non ha dichiarato il mezzo, per riattivarlo serve la polizza RC valida come per scooter e auto, o no?",
-    "R11-005 (seconda caduta): dove si trova l'elenco dei 20 alimenti, sugli 80 del collaudo, che il controllo «sembra un alimento» non riconosceva? Senza quell'elenco la voce non si chiude.",
-    "R11-006 (seconda caduta): la voce resta aperta; serve una regola che distingua il consiglio d'uso dalla dichiarazione vera guardando l'allergene nominato dopo «contiene N», «fatti in casa», «ingredienti per»."
-  ],
+  "domande_per_nicola": [],
   "conto": {
     "agenti": 6,
-    "subagenti": 6,
-    "costo_usd": 18.01,
-    "nota": "3 lotti di riparazione (1 modello grande, 2 sonnet) e 3 revisori (1 modello grande, 2 sonnet): tetto di 6 raggiunto, nessun giro di correzione interno. Costo letto con get_session senza id alle 18:21: 18,01 $ (usage.cost_usd)."
-  },
-  "costo_usd": 18.01
+    "nota": "2 lotti di riparazione, 3 revisori in sola lettura e 1 giro di correzione, tutti su sonnet: tetto di 6 raggiunto"
+  }
 }
