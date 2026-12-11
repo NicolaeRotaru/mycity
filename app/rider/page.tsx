@@ -608,7 +608,7 @@ export default function RiderDashboardPage() {
               <AlertTriangle size={16} className="shrink-0 text-secondary-600" aria-hidden />
               Non riesco a controllare gli incassi da confermare
             </p>
-            <p className="mb-2.5 mt-1 text-[12.5px] leading-relaxed text-ink-600">
+            <p className="mb-2.5 mt-1 text-xs leading-relaxed text-ink-600">
               Non so se hai consegne in contanti ancora da confermare. Riprova fra un momento.
             </p>
             <Button
@@ -627,7 +627,7 @@ export default function RiderDashboardPage() {
       {incassiDaDichiarare.length > 0 && (
         <div className="mb-[18px] px-4">
           <SectionLabel>Incassi da confermare ({incassiDaDichiarare.length})</SectionLabel>
-          <p className="mb-2.5 text-[12.5px] leading-relaxed text-ink-600">
+          <p className="mb-2.5 text-xs leading-relaxed text-ink-600">
             Consegne chiuse senza la conferma dei contanti. Finché non le confermi, il negozio non viene pagato.
           </p>
           <div className="flex flex-col gap-2.5">
@@ -638,7 +638,7 @@ export default function RiderDashboardPage() {
                   <span className="font-mono text-xs text-ink-400">#{x.id.slice(0, 6).toUpperCase()}</span>
                 </div>
                 <p className="text-sm font-semibold text-ink-900">{x.storeName ?? 'Negozio'}</p>
-                <p className="mb-2.5 text-[12.5px] text-ink-600">
+                <p className="mb-2.5 text-xs text-ink-600">
                   {x.deliveredAt ? <>Consegnato il {formatDate(x.deliveredAt)} · </> : null}
                   da rimettere <strong>{formatPriceFromCents(x.expectedCents)}</strong>
                 </p>
@@ -699,7 +699,7 @@ export default function RiderDashboardPage() {
                 <AlertTriangle size={16} className="shrink-0 text-secondary-600" aria-hidden />
                 Non riesco a leggere gli ordini disponibili
               </p>
-              <p className="mb-2.5 mt-1 text-[12.5px] leading-relaxed text-ink-600">
+              <p className="mb-2.5 mt-1 text-xs leading-relaxed text-ink-600">
                 Potrebbero esserci ordini pronti che non vedi. Riprova fra un momento.
               </p>
               <Button

@@ -232,7 +232,7 @@ export function SellerRiderRecruit() {
             <Store size={18} className="text-primary-700" aria-hidden />
           </span>
           <span className="min-w-0">
-            <span className="block text-[13.5px] font-bold text-ink-900">Diventa venditore</span>
+            <span className="block text-sm font-bold text-ink-900">Diventa venditore</span>
             <span className="block text-xs text-ink-500">Apri il tuo negozio</span>
           </span>
         </Link>
@@ -244,7 +244,7 @@ export function SellerRiderRecruit() {
             <Bike size={18} className="text-primary-700" aria-hidden />
           </span>
           <span className="min-w-0">
-            <span className="block text-[13.5px] font-bold text-ink-900">Consegnare con noi</span>
+            <span className="block text-sm font-bold text-ink-900">Consegnare con noi</span>
             <span className="block text-xs text-ink-500">Per ora di persona: scrivici</span>
           </span>
         </Link>

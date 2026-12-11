@@ -107,7 +107,7 @@ describe('R16-005 scala del testo', () => {
   it.each(FILE)('%s: solo le misure a mano dell\'elenco delle eccezioni', (f) => {
     const src = readFileSync(join(ROOT, f), 'utf8');
     const trovate: Record<string, number> = {};
-    for (const m of src.match(/text-\[\d+px\]/g) ?? []) trovate[m] = (trovate[m] ?? 0) + 1;
+    for (const m of src.match(/text-\[\d+(?:\.\d+)?px\]/g) ?? []) trovate[m] = (trovate[m] ?? 0) + 1;
     expect(trovate).toEqual(ECCEZIONI[f] ?? {});
   });
 
