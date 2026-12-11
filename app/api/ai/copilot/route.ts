@@ -17,6 +17,7 @@ import { REGOLA_PREZZO_AI, TEMPO_COPILOT_MS, tettoTokenCopilot } from '@/lib/ai/
 import { espandiRegolaCopilot, type RegolaCopilot } from '@/lib/ai/regolaCopilot';
 import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { REGOLA_TESTO_DI_TERZI, recinta } from '@/lib/ai/recinto';
+import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
 
 /**
  * Copilot del negozio — modifiche di massa in linguaggio naturale.
@@ -151,6 +152,7 @@ function idDelFiltro(filtro: unknown, products: ProductRow[], categories: Catego
 }
 
 export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> => {
+  if (!AI_NEGOZI_ACCESA) return ApiErrors.unavailable('Gli strumenti AI per i negozi non sono ancora attivi.');
   if (!env.anthropicKey()) return ApiErrors.unavailable('Servizio AI non configurato.');
   const rl = await rateLimitAsync({ key: `ai-copilot:${user.id}`, max: 25, windowMs: 60 * 60_000 });
   if (!rl.allowed) return ApiErrors.rateLimited(rl.retryAfterSec);
@@ -195,7 +197,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
     if (err instanceof UnsafeContentError) {
       return ApiErrors.invalidRequest(`Questo testo non si puo' usare: ${err.verdict.reason}`);
     }
-    if (err instanceof AiConfigError) return ApiErrors.unavailable('Servizio AI non configurato.');
+    if (err instanceof AiConfigError) return ApiErrors.unavailable(err.message);
     if (err instanceof AiCallError) return mapAiError(err, 'ai-copilot-policy');
     return ApiErrors.internal('Errore AI.');
   }

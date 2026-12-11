@@ -27,6 +27,7 @@ import {
   type CategoryRow,
 } from '@/lib/products/aiPatch';
 import { PRODUCT_UNITS } from '@/lib/products/schema';
+import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
 import {
   productSnapshot as snapshot,
   PRODUCT_SNAPSHOT_COLS,
@@ -245,6 +246,7 @@ function comeLaSalvaIlServer(proposta: AiProductPatch): AiProductPatch {
 }
 
 export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> => {
+  if (!AI_NEGOZI_ACCESA) return ApiErrors.unavailable('Gli strumenti AI per i negozi non sono ancora attivi.');
   if (!env.anthropicKey()) return ApiErrors.unavailable('Servizio AI non configurato.');
 
   const rl = await rateLimitAsync({ key: `ai-catalog-chat:${user.id}`, max: 25, windowMs: 60 * 60_000 });
