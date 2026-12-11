@@ -78,6 +78,7 @@ describe('la scheda «Orari di apertura» della vetrina', () => {
     expect(html).toContain('Chiuso oggi');
     expect(html).not.toContain('Aperto ora');
     expect(html).toContain('Chiuso dal 25/12 al 26/12');
+    expect(html, 'i giorni di fila non si scrivono più uno per uno').not.toContain('Chiuso il 25/12');
     expect(html).toContain('Chiuso il 06/01/2027');
     expect(html, 'un giorno già passato non si mostra').not.toContain('01/11');
   });
