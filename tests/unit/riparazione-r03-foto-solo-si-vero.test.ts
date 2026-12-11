@@ -12,18 +12,22 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const FAKE_USER = { id: 'seller-1', email: 's@x.com' };
 vi.mock('@/lib/api/middleware', () => ({
-  withSellerAuth: (handler: (ctx: { user: typeof FAKE_USER; req: Request }) => unknown) =>
-    (req: Request) => handler({ user: FAKE_USER, req }),
+  withSellerAuth: (handler: (ctx: { user: typeof FAKE_USER; req: Request; supaUtente: unknown }) => unknown) =>
+    (req: Request) => handler({ user: FAKE_USER, req, supaUtente: supaUtenteFinto() }),
 }));
 vi.mock('@/lib/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), spesa: vi.fn(), debug: vi.fn() },
 }));
 
 const CATEGORIES = [{ id: 'casa-top', name: 'Casa', slug: 'casa', parent_id: null }];
+// extract-products: le categorie in una lettura sola, col client di chi chiama.
+const supaUtenteFinto = () => ({
+  from: () => ({ select: () => ({ order: () => Promise.resolve({ data: CATEGORIES, error: null }) }) }),
+});
 vi.mock('@/lib/supabase/server', () => ({
-  // extract-products: le categorie in una lettura sola.
+  // Con la chiave di servizio la lettura cade: la rotta deve usare il client di chi chiama.
   getAdminSupabase: () => ({
-    from: () => ({ select: () => ({ order: () => Promise.resolve({ data: CATEGORIES, error: null }) }) }),
+    from: () => ({ select: () => ({ order: () => Promise.resolve({ data: null, error: { message: 'le categorie si leggono col client di chi chiama, non con la chiave di servizio' } }) }) }),
   }),
   // extract-product: la categoria di primo livello per slug.
   getServerSupabase: vi.fn(() => ({
