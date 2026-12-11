@@ -809,7 +809,13 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
     const giaNelCarrelloQui = getCart().filter(stessaRiga).reduce((t, c) => t + (Number(c.quantity) || 0), 0);
     const spazio = stock === undefined ? Infinity : Math.max(0, stock - giaNelCarrelloQui);
     if (spazio <= 0) {
-      toast.info(`Ne hai già ${giaNelCarrelloQui} nel carrello, sono tutti quelli disponibili.`, { id: 'gia-aggiunto', duration: 3000 });
+      // Col carrello già oltre lo stock (5 dentro, 3 disponibili) il numero del carrello sarebbe sbagliato: si dice lo stock.
+      toast.info(
+        stock !== undefined && giaNelCarrelloQui > stock
+          ? `Nel carrello hai già tutti i pezzi disponibili (${stock}).`
+          : `Ne hai già ${giaNelCarrelloQui} nel carrello, sono tutti quelli disponibili.`,
+        { id: 'gia-aggiunto', duration: 3000 },
+      );
       return;
     }
     const pezziDaAggiungere = Math.min(qty, spazio);

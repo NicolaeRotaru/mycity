@@ -155,4 +155,16 @@ describe('il carrello non supera i pezzi disponibili', () => {
     expect(pezzi()).toBe(3);
     expect(mondo.avvisi[mondo.avvisi.length - 1].testo).toContain('ne hai ora 3 nel carrello, sono tutti quelli disponibili');
   });
+
+  it('carrello 5 con stock 3: il messaggio non dice 5, dice i pezzi disponibili e non aggiunge nulla', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    localStorage.setItem('cart', JSON.stringify([{ id: 'p-1', name: 'Filone', price: 4, quantity: 5, sellerId: 'neg-1' }]));
+    const radice = await apri();
+    vi.setSystemTime(new Date(Date.UTC(2026, 11, 11, 10, 0, 0)));
+    await act(async () => { clicca(radice.querySelector('#acquisto-principale')!); });
+    expect(pezzi()).toBe(5);
+    const ultimo = mondo.avvisi[mondo.avvisi.length - 1].testo;
+    expect(ultimo).toContain('tutti i pezzi disponibili (3)');
+    expect(ultimo).not.toContain('Ne hai già 5');
+  });
 });
