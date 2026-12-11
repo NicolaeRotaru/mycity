@@ -174,7 +174,7 @@ export default function RiderHelpPage() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold text-ink-900">WhatsApp rider</p>
-                <p className="text-xs text-ink-500">Lun-Dom 7-23</p>
+                <p className="text-xs text-ink-500">Scrivi al gruppo dei rider</p>
               </div>
             </a>
           )}
