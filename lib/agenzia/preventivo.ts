@@ -326,6 +326,15 @@ export const FRASE_INDIRIZZO_NOSTRO: Record<IndirizzoNostroDelNegozio, string> =
   pagina: 'L’indirizzo che hai scritto in «I tuoi canali» è una pagina di MyCity, non un sito tuo: non conta come sito.',
 };
 
+/** La frase della voce «sito web» quando il sito non c'è proprio. */
+const FRASE_SENZA_SITO = 'La tua attività non ha ancora un sito web suo.';
+
+/**
+ * R04-007 — La voce «sito web» c'è anche per chi il sito ce l'ha (si dice com'è e cosa ci aggiungiamo): solo con la frase
+ * «non ha ancora un sito» il sito manca davvero. Le frasi che dicono «manca il sito» usano questa, non l'id.
+ */
+export const sitoMancante = (r: VoceMancante): boolean => r.id === 'sito_web' && r.perche[0] === FRASE_SENZA_SITO;
+
 /** Quello che manca all'attività, nell'ordine del listino. */
 export function cosaManca(d: DatiAttivita): VoceMancante[] {
   const voci: VoceMancante[] = [];
@@ -349,7 +358,7 @@ export function cosaManca(d: DatiAttivita): VoceMancante[] {
   if (fotoVideo.length > 0) voci.push({ id: 'foto_video', perche: fotoVideo });
 
   if (!campoPieno(d.socials, 'website') && !d.sitoTrovato && !d.sitoDelPulsante) {
-    voci.push({ id: 'sito_web', perche: ['La tua attività non ha ancora un sito web suo.', ...(d.indirizzoNostroScritto ? [FRASE_INDIRIZZO_NOSTRO[d.indirizzoNostroScritto]] : [])] });
+    voci.push({ id: 'sito_web', perche: [FRASE_SENZA_SITO, ...(d.indirizzoNostroScritto ? [FRASE_INDIRIZZO_NOSTRO[d.indirizzoNostroScritto]] : [])] });
   } else if (d.sitoOggi?.length) {
     // 25/11/2026 — Il sito c'è e Google l'ha misurato: si dice com'è, e l'offerta dice cosa ci aggiungiamo.
     voci.push({ id: 'sito_web', perche: d.sitoOggi });
@@ -490,9 +499,19 @@ export function fasciaConsigliata(d: DatiAttivita, righe: VoceMancante[]): { id:
   if (d.prodotti.length >= PRODOTTI_PER_IL_PREMIUM) {
     return { id: 'premium', perche: `Hai ${d.prodotti.length} prodotti in catalogo: con foto e video ogni mese li teniamo tutti in ordine.` };
   }
-  const daRifare = righe.filter((r) => r.id === 'foto_video' || r.id === 'sito_web').map((r) => LISTINO[r.id].titolo.toLowerCase());
+  const daRifare = righe.filter((r) => r.id === 'foto_video' || sitoMancante(r)).map((r) => LISTINO[r.id].titolo.toLowerCase());
+  // R04-007 — Chi il sito ce l'ha non «manca del sito»: se va rifatto, si dice «si può rifare».
+  const sitoDaMigliorare = righe.some((r) => r.id === 'sito_web' && !sitoMancante(r));
   if (daRifare.length > 0) {
-    return { id: 'business', perche: `Alla tua vetrina mancano ${daRifare.join(' e ')}: il Business li fa e li tiene aggiornati.` };
+    return {
+      id: 'business',
+      perche: sitoDaMigliorare
+        ? `Alla tua vetrina mancano ${daRifare.join(' e ')}, e il tuo sito si può rifare: il Business li fa e li tiene aggiornati.`
+        : `Alla tua vetrina mancano ${daRifare.join(' e ')}: il Business li fa e li tiene aggiornati.`,
+    };
+  }
+  if (sitoDaMigliorare) {
+    return { id: 'business', perche: 'Il tuo sito si può rifare: il Business lo fa e lo tiene aggiornato.' };
   }
   return { id: 'base', perche: 'La tua vetrina è già in ordine: il Base basta per tenerla viva.' };
 }
@@ -617,7 +636,7 @@ export function cosaCiGuadagni(righe: readonly VoceMancante[], tipo: TipoAttivit
   if (foto) oggi.push(`Chi apre la tua vetrina su MyCity oggi trova questo: ${foto.perche[0].charAt(0).toLowerCase()}${foto.perche[0].slice(1)}`);
   // Solo il fatto letto dai dati: manca l'indirizzo di un sito suo. Non «non trova una pagina tua»:
   // la vetrina MyCity è già nella mappa del sito per Google, e spesso ci sono i social (collaudo, 24/11).
-  if (righe.some((r) => r.id === 'sito_web')) oggi.push('Non hai ancora un sito tutto tuo, con il tuo nome.');
+  if (righe.some(sitoMancante)) oggi.push('Non hai ancora un sito tutto tuo, con il tuo nome.');
   if (righe.some((r) => r.id === 'social')) {
     oggi.push(`Chi cerca «${CERCA_VICINO[tipo]}» vede prima le schede Google complete di orari e foto: se la tua non lo è, vede gli altri.`);
   }
