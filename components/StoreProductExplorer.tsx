@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Filter, RotateCcw, Star, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
@@ -14,7 +15,7 @@ type Props = {
   onCount?: (count: number | null) => void;
 };
 
-type StoreCategory = { id: string; name: string };
+type StoreCategory = { id: string; name: string; slug?: string };
 
 /**
  * Ricerca + filtri (set completo) ristretti ai prodotti di un singolo negozio.
@@ -51,18 +52,34 @@ export default function StoreProductExplorer({ sellerId, onCount }: Props) {
     queryFn: async (): Promise<StoreCategory[]> => {
       const { data } = await supabase
         .from('products')
-        .select('category_id, categories(name)')
+        .select('category_id, categories(name, slug)')
         .eq('seller_id', sellerId)
         .eq('status', 'available')
         .not('category_id', 'is', null);
-      type Row = { category_id: string | null; categories: { name: string | null } | null };
-      const map = new Map<string, string>();
+      type Row = { category_id: string | null; categories: { name: string | null; slug: string | null } | null };
+      const map = new Map<string, { name: string; slug?: string }>();
       for (const r of (data ?? []) as unknown as Row[]) {
-        if (r.category_id && r.categories?.name) map.set(r.category_id, r.categories.name);
+        if (r.category_id && r.categories?.name) map.set(r.category_id, { name: r.categories.name, slug: r.categories.slug ?? undefined });
       }
-      return Array.from(map, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+      return Array.from(map, ([id, v]) => ({ id, name: v.name, slug: v.slug })).sort((a, b) => a.name.localeCompare(b.name));
     },
   });
+
+  // I link verso la vetrina (es. il pulsante «categoria» dei banner) scrivono `?categoria=<slug>`.
+  // Il filtro segue l'indirizzo: slug del negozio = quella categoria; slug assente, sconosciuto o
+  // parametro tolto = «Tutte». Si applica una volta per valore dell'indirizzo, quindi la scelta fatta
+  // a mano vale finché l'indirizzo non cambia di nuovo. Se Next non rimonta e il valore è identico a
+  // quello già applicato, il filtro non cambia (lo stesso slug riclicato non si riapplica da solo).
+  const categoriaDaUrl = useSearchParams()?.get('categoria') ?? '';
+  const giaApplicata = useRef('');
+  useEffect(() => {
+    if (giaApplicata.current === categoriaDaUrl) return;
+    const trovata = categoriaDaUrl ? categories.find((c) => c.slug === categoriaDaUrl) : undefined;
+    // Categorie ancora in arrivo: si aspetta, senza segnare l'indirizzo come applicato.
+    if (categoriaDaUrl && !trovata && categories.length === 0) return;
+    giaApplicata.current = categoriaDaUrl;
+    setCategoryId(trovata ? trovata.id : '');
+  }, [categoriaDaUrl, categories]);
 
   const reset = () => {
     setSort('relevance');

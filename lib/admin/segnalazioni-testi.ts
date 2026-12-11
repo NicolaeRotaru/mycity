@@ -23,6 +23,7 @@ const OGGETTI: Record<string, string> = {
   negozio: 'un negozio',
   recensione: 'una recensione',
   messaggio: 'un messaggio',
+  domanda: 'una domanda',
 };
 
 export function motivoLeggibile(motivo: string): string {

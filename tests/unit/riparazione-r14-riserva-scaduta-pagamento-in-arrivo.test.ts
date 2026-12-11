@@ -76,7 +76,7 @@ const carrello = () => stato.db.tabelle.pending_checkouts![0];
 const pezziNegliOrdini = () =>
   (stato.db.tabelle.order_items ?? []).filter((r) => r.product_id === 'torta').reduce((s, r) => s + Number(r.quantity ?? 0), 0);
 const pezziAScaffale = () => Number(stato.db.tabelle.products!.find((p) => p.id === 'torta')!.stock);
-const avvisiDelGiro = () => (stato.db.tabelle.notifications ?? []).filter((n) => n.title === 'Carrello scaduto con ordini gia creati');
+const avvisiDelGiro = () => (stato.db.tabelle.notifications ?? []).filter((n) => ['Carrello scaduto con ordini gia creati', 'Carrello scaduto senza ordini creati'].includes(String(n.title)));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -195,6 +195,7 @@ describe('R14-008 — il giro dei carrelli scaduti e il pagamento che arriva all
     expect(pezziAScaffale()).toBe(0);
     expect(esito.saltati).toBe(1);
     expect(avvisiDelGiro().map((n: Riga) => n.user_id)).toEqual(['admin1']);
+    expect(avvisiDelGiro().map((n: Riga) => n.title), 'nessun ordine è nato: il titolo non dice «con ordini»').toEqual(['Carrello scaduto senza ordini creati']);
   });
 
   it('controprova: un carrello scaduto che nessun pagamento ha preso torna a scaffale come sempre', async () => {

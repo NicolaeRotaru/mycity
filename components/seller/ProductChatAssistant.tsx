@@ -21,6 +21,28 @@ import { messaggioDellaChatDopoIlPatch, type EsitoPatchModulo } from '@/lib/prod
  * - Trust & Safety: "Token via Bearer, rate limit server-side."
  */
 
+/**
+ * Con l'IA spenta o senza chiave le rotte rispondono 503 con codice SERVICE_UNAVAILABLE
+ * (`ApiErrors.unavailable`): non e' un errore del negoziante ne' delle sue foto, e il fumetto lo dice.
+ */
+const FRASE_ASSISTENTE_NON_DISPONIBILE =
+  "L'assistente non è disponibile al momento, riprova più tardi.";
+
+class AssistenteNonDisponibile extends Error {
+  // Se il server dice qualcosa di suo («Budget AI giornaliero esaurito. Riprova domani.») si mostra
+  // quello; la frase generica solo quando il server non dice niente di utile.
+  constructor(messaggioDelServer?: string) {
+    super(messaggioDelServer?.trim() || FRASE_ASSISTENTE_NON_DISPONIBILE);
+    this.name = 'AssistenteNonDisponibile';
+  }
+}
+
+function eServizioNonDisponibile(status: number, json: unknown): boolean {
+  if (status === 503) return true;
+  const e = json && typeof json === 'object' ? (json as { error?: unknown }).error : undefined;
+  return !!e && typeof e === 'object' && (e as { code?: unknown }).code === 'SERVICE_UNAVAILABLE';
+}
+
 /** Snapshot dei campi prodotto inviato al modello (DATO, non istruzioni). */
 export type ProductChatSnapshot = {
   name: string;
@@ -124,7 +146,10 @@ export default function ProductChatAssistant({
         body: JSON.stringify({ history, product, attributeSchema, topCategories, imageUrls }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(apiErrorMessage(json, 'Errore'));
+      if (!res.ok) {
+        if (eServizioNonDisponibile(res.status, json)) throw new AssistenteNonDisponibile(apiErrorMessage(json, ''));
+        throw new Error(apiErrorMessage(json, 'Errore'));
+      }
 
       const patch: ProductEditPatch = json.patch ?? {};
       const esito = Object.keys(patch).length > 0 ? onApplyPatch(patch) : NIENTE;
@@ -137,10 +162,16 @@ export default function ProductChatAssistant({
       ]);
       if (msg.aggiornato) toast.success('Campi aggiornati nel form');
     } catch (err) {
-      toast.error(friendlyError(err));
+      toast.error(err instanceof AssistenteNonDisponibile ? err.message : friendlyError(err));
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: 'Ops, qualcosa è andato storto. Riprova.' },
+        {
+          role: 'assistant',
+          content:
+            err instanceof AssistenteNonDisponibile
+              ? err.message
+              : 'Ops, qualcosa è andato storto. Riprova.',
+        },
       ]);
     } finally {
       setLoading(false);

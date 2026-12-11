@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -50,6 +50,9 @@ function comeLoPulisceIlServer(site: StoreSite): StoreSite {
  * panoramica; un guard `beforeunload` avvisa se si lascia l'editor con modifiche
  * non salvate.
  */
+/** Tempo massimo del salvataggio del sito. */
+const TEMPO_SALVATAGGIO_MS = 20_000;
+
 export default function SiteEditor() {
   const qc = useQueryClient();
   const router = useRouter();
@@ -77,9 +80,13 @@ export default function SiteEditor() {
   // dirty = bozza modificata ma non ancora salvata (guida l'avviso "uscire senza salvare?").
   const [dirty, setDirty] = useState(false);
   const site = draft ?? initial;
+  // La bozza di adesso, letta anche quando il salvataggio torna: se non e' piu' quella che e' partita,
+  // il negoziante ha scritto ancora nel frattempo (le bozze sono immutabili: un oggetto nuovo per modifica).
+  const bozzaCorrente = useRef<StoreSite | null>(null);
 
   // Ogni modifica dei sub-editor passa di qui: aggiorna la bozza e segna "non salvato".
   const commit = (next: StoreSite) => {
+    bozzaCorrente.current = next;
     setDraft(next);
     setDirty(true);
   };
@@ -122,23 +129,46 @@ export default function SiteEditor() {
         throw new Error(`${dove ? `${dove}: ` : ''}${problema?.message ?? 'Sito non valido'}`);
       }
       const { data: { session } } = await supabase.auth.getSession();
-      const res = await fetch('/api/seller/site', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
-        },
-        body: JSON.stringify({ site: parsed.data }),
-      });
-      const json = await res.json().catch(() => null);
+      // Tempo massimo: un salvataggio che non risponde non tiene il pulsante in attesa per sempre.
+      // La bozza resta com'e' (e «da salvare»): onSuccess non parte.
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TEMPO_SALVATAGGIO_MS);
+      let res: Response;
+      let json: { ok?: boolean; data?: { site: StoreSite }; error?: { message?: string } } | null;
+      try {
+        res = await fetch('/api/seller/site', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+          },
+          body: JSON.stringify({ site: parsed.data }),
+          signal: ctrl.signal,
+        });
+        json = await res.json().catch(() => null);
+      } catch (e) {
+        if (ctrl.signal.aborted) {
+          throw new Error('Il salvataggio non ha risposto in tempo. Le tue modifiche sono ancora qui: riprova a salvare.');
+        }
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
       if (!res.ok || !json?.ok) throw new Error(json?.error?.message ?? 'Errore di salvataggio');
-      return json.data.site as StoreSite;
+      return json.data!.site as StoreSite;
     },
-    onSuccess: (saved) => {
-      setDraft(saved);
-      setDirty(false);
+    onSuccess: (saved, partito) => {
       qc.invalidateQueries({ queryKey: queryKeys.seller.profile });
       if (profile?.id) qc.invalidateQueries({ queryKey: queryKeys.stores.detail(profile.id) });
+      // Se nel frattempo e' cambiato qualcosa, la bozza di adesso e' piu' nuova di quella salvata:
+      // si tiene (e si resta «da salvare»), invece di sovrascriverla con la risposta del server.
+      if (bozzaCorrente.current !== null && bozzaCorrente.current !== partito) {
+        toast.success('Sito salvato! Quello che hai scritto dopo resta da salvare.');
+        return;
+      }
+      bozzaCorrente.current = saved;
+      setDraft(saved);
+      setDirty(false);
       toast.success('Sito salvato!');
       router.push(pathname); // torna alla panoramica
       if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
