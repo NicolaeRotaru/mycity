@@ -67,6 +67,10 @@ export const MOTIVI = {
   codiceInterno: `Il sito nuovo conteneva un nostro codice interno, che online non deve andare, e non l’abbiamo pubblicato. Non dipende dai dati della tua vetrina. ${NON_CONTATO}`,
   nonFinito: `Il sito nuovo non è arrivato. ${NON_CONTATO}`,
   fuoriTempo: `Il sito nuovo non è arrivato in tempo. ${NON_CONTATO}`,
+  // 11/12/2026 — «Rifai» su un pezzo solo (lib/agenzia/ritocco-del-sito.ts, migrazione 999zu): l'AD ha detto che la
+  // richiesta non riguarda il pezzo, o ha fatto una seconda domanda. Il pezzo resta com'era e la pressione torna.
+  ritoccoNonFatto: `Il pezzo del sito non è cambiato: resta online com’era. ${NON_CONTATO}`,
+  ritoccoSenzaRisposta: `La domanda sul sito è rimasta senza risposta: il sito resta com’era. ${NON_CONTATO}`,
 } as const;
 
 /**

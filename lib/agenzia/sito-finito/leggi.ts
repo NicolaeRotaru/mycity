@@ -9,7 +9,7 @@ import type { PianoDelMese } from '@/lib/agenzia/piano-del-primo-mese';
 import { STANDARD } from './standard';
 import { leggiServiziScelti, servizioScelto } from '@/lib/agenzia/servizi-scelti';
 import type { BozzaSitoOrdine } from '@/lib/agenzia/sito-dell-ordine-ad';
-import { fotoDalNegozio, type DatiSitoFinito } from './costruisci';
+import { FOTO_MASSIME, fotoDalNegozio, fotoDelSito, type DatiSitoFinito } from './costruisci';
 import { intervalloDelPrefisso, leggiIndirizzo, percorsoDelSito } from './indirizzo';
 import { eUnHostDiUnSitoCliente, pulisciHost } from './dominio';
 import { haLePagine } from '@/lib/agenzia/sito-del-pulsante-conta';
@@ -58,6 +58,20 @@ function dalNostroArchivio(u: string | null): string | null {
     return sua.protocol === 'https:' && nostro && sua.host === nostro ? sua.toString() : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * 11/12/2026 — Le foto dei prodotti IN VENDITA del negozio (stato `available`), per il sito del pulsante. Se la
+ * lettura non riesce, nessuna foto in più: il sito si apre lo stesso con quelle del negozio.
+ */
+async function fotoDeiProdotti(admin: ReturnType<typeof getAdminSupabase>, sellerId: string): Promise<{ images?: unknown }[]> {
+  try {
+    const r = await admin.from('products').select('images').eq('seller_id', sellerId).eq('status', 'available').order('created_at', { ascending: false }).limit(FOTO_MASSIME * 2);
+    if (r.error || !Array.isArray(r.data)) return [];
+    return r.data as { images?: unknown }[];
+  } catch {
+    return [];
   }
 }
 
@@ -203,6 +217,11 @@ async function sitoDalProfilo(admin: ReturnType<typeof getAdminSupabase>, o: Rig
   // 2/12/2026 (collaudo) — Chi ha scelto solo i servizi (su_mycity falso, 999zm) non è sul marketplace: il suo sito non
   // porta a una vetrina nascosta con «Ordina su MyCity». Letto a parte: senza la 999zm il sito si apre lo stesso.
   const fuoriDaMyCity = prof.is_approved === true && (await leggiSceltaMyCity(admin, o.seller_id)).suMyCity === false;
+  // 11/12/2026 — Il sito del pulsante prende anche le foto dei prodotti in vendita (`fotoDelSito`); quello dell'ordine
+  // di SDG resta con le sole foto del negozio, com'era (il perché sta in costruisci.ts).
+  const foto = o.pulsante
+    ? fotoDelSito(prof.store_media, await fotoDeiProdotti(admin, o.seller_id), dalNostroArchivio)
+    : fotoDalNegozio(prof.store_media).filter((f) => dalNostroArchivio(f) !== null);
 
   return {
     stato: 'online',
@@ -219,7 +238,7 @@ async function sitoDalProfilo(admin: ReturnType<typeof getAdminSupabase>, o: Rig
       social: socialLinks(pers).map((s) => ({ label: s.label, href: s.href })),
       // Solo immagini dal nostro Supabase: è l'unica casa di immagini che la politica di sicurezza del sito lascia passare.
       logo: dalNostroArchivio(prof.store_logo),
-      foto: fotoDalNegozio(prof.store_media).filter((f) => dalNostroArchivio(f) !== null),
+      foto,
       // Il colore del marchio solo se il negozio l'ha scelto: altrimenti comanda la tavolozza del sito.
       colore: pers.theme?.accent ? accentHex(pers) : null,
       // La firma nasce dal giorno d'iscrizione a MyCity, che non cambia (skill «armonia», regola 8).
@@ -231,6 +250,7 @@ async function sitoDalProfilo(admin: ReturnType<typeof getAdminSupabase>, o: Rig
       base,
       dominio,
       indicizza: dominio !== null,
+      ...(o.pulsante ? { senzaRiquadriVuoti: true } : {}),
     },
   };
 }

@@ -58,7 +58,15 @@ export const paginePerFascia = (fascia: Abbonamento) => STANDARD[fascia].length;
 /** Il compito di sempre, più quello che cambia quando a chiedere è il negozio e non un ordine di SDG. */
 export const COMPITO_SITO_DAL_PULSANTE = `${COMPITO_SITO}
 
-QUESTA VOLTA il lavoro non arriva da un abbonamento confermato con SDG: il negozio ha premuto «Genera il mio sito» nella sua pagina di MyCity, e il sito va online appena lo scrivi. Non c'è un agente, quindi «nota_dell_agente» e «dalla_scheda_del_venditore» sono vuote. Quello che sai del negozio sta in «dati.dalla_vetrina»: la descrizione che il negozio ha scritto, i nomi dei suoi prodotti (senza prezzi), i prodotti tipici, i campi della scheda di MyCity con stato e fonte, i punti di forza. Sono dati che il negozio mostra già in pubblico: usali come fonte, con le stesse regole di sopra. Se una descrizione contiene «[telefono]» o «[email]», lì c'era un contatto che non ti diamo: non nominarlo. In «da_confermare» metti le cose da chiedere al negozio. «dati.lavoro_id» è solo il codice di questa richiesta: non scriverlo nel sito.`;
+QUESTA VOLTA il lavoro non arriva da un abbonamento confermato con SDG: il negozio ha premuto «Genera il mio sito» nella sua pagina di MyCity, e il sito va online appena lo scrivi. Non c'è un agente, quindi «nota_dell_agente» e «dalla_scheda_del_venditore» sono vuote. Quello che sai del negozio sta in «dati.dalla_vetrina»: la descrizione che il negozio ha scritto, i nomi dei suoi prodotti (senza prezzi), i prodotti tipici, i campi della scheda di MyCity con stato e fonte, i punti di forza. Sono dati che il negozio mostra già in pubblico: usali come fonte, con le stesse regole di sopra. Se una descrizione contiene «[telefono]» o «[email]», lì c'era un contatto che non ti diamo: non nominarlo. In «da_confermare» metti le cose da chiedere al negozio. «dati.lavoro_id» è solo il codice di questa richiesta: non scriverlo nel sito.
+
+IL SITO È FINITO, MAI UNA BOZZA: chi lo apre domani deve trovare un sito vero, non un modello da completare.
+
+PRIMA DI SCRIVERE, RAGIONA su questo negozio e solo su questo: chi entra (il quartiere, chi passa, chi viene apposta), cosa compra di solito (guarda i suoi prodotti) e perché dovrebbe scegliere lui e non un altro. Scrivi il ragionamento in «note», al massimo 4 righe brevi, con le stesse regole di sopra: è per il team, il sito non lo mostra mai.
+
+OGNI SEZIONE PARLA DI QUESTO NEGOZIO: momenti, perché venire, il locale, cosa offriamo e in città nascono dal ragionamento e dai suoi dati. Una frase che andrebbe bene per qualunque negozio dello stesso tipo («qualità e cortesia», «un ambiente accogliente») va riscritta con una cosa sua: un prodotto, la via, il tipo di cliente.
+
+I NOMI DEI PRODOTTI, nelle «voci» e nei testi, si scrivono come li direbbe un cliente al banco: niente grammi, litri, formati, codici, percentuali, marche ripetute o parole da etichetta. Per esempio «Berchtesgadener Land kefir biologico 400g parzialmente scremato» diventa «Kefir biologico». Solo prodotti che sono nei dati: non inventarne, non aggiungerne di simili.`;
 
 export type StatoSito = StatoDellaRichiesta;
 export type { StatoPerIlNegozio };
@@ -147,13 +155,13 @@ async function sitoDallOrdine(admin: SupabaseClient, sellerId: string): Promise<
   return servizioScelto(servizi, 'sito_web') ? 'si' : 'no';
 }
 
-type Permesso = { esito: 'ok'; nome: string; abbonato: boolean } | { esito: 'escluso' | 'guasto'; messaggio: string };
+export type Permesso = { esito: 'ok'; nome: string; abbonato: boolean } | { esito: 'escluso' | 'guasto'; messaggio: string };
 
 /**
  * Chi può premere: un negozio vero, non sospeso, non respinto, non archiviato, col nome, senza il sito dall'ordine.
  * Se una domanda non riesce si risponde «non adesso»: far partire un sito che non si doveva costa una corsa dell'AD.
  */
-async function puoPremere(admin: SupabaseClient, sellerId: string): Promise<Permesso> {
+export async function puoPremere(admin: SupabaseClient, sellerId: string): Promise<Permesso> {
   const p = await admin.from('profiles').select('id, role, store_name, approval_status').eq('id', sellerId).maybeSingle();
   if (p.error) return { esito: 'guasto', messaggio: MESSAGGI.guasto };
   const prof = p.data as { id: string; role: string | null; store_name: string | null; approval_status: string | null } | null;
@@ -201,6 +209,18 @@ async function puoPremere(admin: SupabaseClient, sellerId: string): Promise<Perm
 export async function aggiornaIlSitoDelPulsante(admin: SupabaseClient, riga: RigaSitoDalPulsante, adesso = Date.now()): Promise<RigaSitoDalPulsante> {
   const lavoro = riga.lavoro_sito;
   if (riga.sito_stato !== 'in_corso' || !lavoro) return riga;
+  // 11/12/2026 — La corsa può essere un ritocco di un pezzo solo (migrazione 999zu): lo chiude la sua strada, con gli
+  // stessi controlli e lo stesso archivio. L'import è pigro perché il ritocco usa questo file (niente giro fra i due).
+  try {
+    const { ritoccoDellaCorsa, aggiornaIlRitocco } = await import('./ritocco-del-sito');
+    const ritocco = await ritoccoDellaCorsa(admin, lavoro);
+    if (ritocco) return await aggiornaIlRitocco(admin, riga, ritocco, adesso);
+  } catch (e) {
+    // Non si sa se è un ritocco: si riprova al controllo dopo. Dopo 45 minuti la corsa si chiude come sempre, senza
+    // sito e con la pressione restituita (una risposta di un ritocco non regge i controlli di un sito intero).
+    logger.warn('[sito-dal-pulsante] ritocco non letto: si riprova al prossimo controllo', { sellerId: riga.seller_id, errore: String(e) });
+    if (adesso - Date.parse(riga.aggiornato_il) <= ATTESA_MASSIMA_PEZZO_MS) return riga;
+  }
   /** La riga com'è nel database; se non si legge, `seNonSiLegge`. Non lancia. */
   const rileggi = async (seNonSiLegge: RigaSitoDalPulsante = riga) => {
     try {
@@ -288,7 +308,7 @@ export async function aggiornaIlSitoDelPulsante(admin: SupabaseClient, riga: Rig
 }
 
 /** La riga del negozio, già aggiornata con l'esito dell'AD. `spenta` prima della 999zt. */
-async function rigaAggiornata(admin: SupabaseClient, sellerId: string, adesso: number): Promise<{ spenta: true } | { spenta: false; riga: RigaSitoDalPulsante | null } | { guasto: true }> {
+export async function rigaAggiornata(admin: SupabaseClient, sellerId: string, adesso: number): Promise<{ spenta: true } | { spenta: false; riga: RigaSitoDalPulsante | null } | { guasto: true }> {
   const r = await admin.from('siti_dal_pulsante').select(COLONNE_SITO_DAL_PULSANTE).eq('seller_id', sellerId).maybeSingle();
   if (r.error) return tabellaNonAncoraCreata(r.error) ? { spenta: true } : { guasto: true };
   const riga = r.data as unknown as RigaSitoDalPulsante | null;
@@ -547,7 +567,7 @@ export async function generaIlSito(sellerIdGrezzo: string, adesso = Date.now()):
  * La pressione rimessa non conta da nessuna parte: né nel mese, né nei 3 al giorno del negozio, né nei 10 di tutti.
  * Lo ha deciso Nicola il 10/12/2026 alle 22:10: una pressione che n8n non ha preso non è una prova del negozio.
  */
-async function rimettiLaCorsa(admin: SupabaseClient, sellerId: string, lavoro: string, motivo: string): Promise<boolean> {
+export async function rimettiLaCorsa(admin: SupabaseClient, sellerId: string, lavoro: string, motivo: string): Promise<boolean> {
   for (let tentativo = 1; tentativo <= 2; tentativo += 1) {
     try {
       const r = await admin.rpc('sito_dal_pulsante_non_partito', { p_lavoro: lavoro, p_motivo: motivo });
