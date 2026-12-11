@@ -416,6 +416,12 @@ jobs:
     # («Playwright does not support chromium on ubuntu26.04-x64»).
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # 11/12/2026 — Senza i segreti di prova questo lavoro salta build e prove ed
+    # esce verde, e il cancello «Main» lo contava ✅ come se avesse aperto le
+    # pagine. Come la cassa vera, dichiara `viste` (vedi il passo «Conta le prove
+    # girate»): con zero il cancello lo scrive «verde ma nessuna prova girata».
+    outputs:
+      viste: ${{ steps.viste.outputs.viste }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -493,6 +499,7 @@ jobs:
           NEXT_PUBLIC_APP_URL: "http://localhost:3000"
           E2E_BASE_URL: "http://localhost:3000"
           CRON_SECRET: "ci-e2e-cron-secret"
+          PLAYWRIGHT_JSON_OUTPUT_NAME: risultati-e2e.json
         run: |
           # #244 — `npm start` lancia un figlio (il server Next): chiudendo solo
           # npm, il server restava vivo e il lavoro finiva in timeout. Si chiude
@@ -505,10 +512,31 @@ jobs:
             sleep 1
           done
           set +e
-          npm run test:e2e -- --project=chromium
+          npm run test:e2e -- --project=chromium --reporter=github,json
           STATUS=$?
           kill -- -"$APP_PID" 2>/dev/null || kill "$APP_PID" 2>/dev/null || true
           exit $STATUS
+
+      # 11/12/2026 — `viste` per il cancello «Main»: 0 quando le prove non sono
+      # partite (segreti mancanti) o Playwright non ha scritto il suo JSON;
+      # altrimenti le prove davvero girate (passate, cadute o instabili), come la
+      # cassa vera. Gira sempre, anche col rosso.
+      - name: Conta le prove girate
+        id: viste
+        if: always()
+        env:
+          ABILITATE: ${{ steps.e2e.outputs.enabled }}
+        run: |
+          viste=0
+          if [ "$ABILITATE" = "true" ] && [ -f risultati-e2e.json ]; then
+            viste="$(node -e '
+              const r = JSON.parse(require("fs").readFileSync("risultati-e2e.json", "utf8"));
+              const visita = (s) => [...(s.specs ?? []), ...(s.suites ?? []).flatMap(visita)];
+              const girate = new Set(["expected", "unexpected", "flaky"]);
+              process.stdout.write(String((r.suites ?? []).flatMap(visita).flatMap((sp) => sp.tests ?? []).filter((t) => girate.has(t.status)).length));
+            ' 2>/dev/null)" || viste=0
+          fi
+          echo "viste=${viste:-0}" >> "$GITHUB_OUTPUT"
 
       # #229 — Vedi il gemello nel job dei test d'integrazione: un verde che
       # non vuol dire «tutto provato» va detto dove si guarda, non nel log.
