@@ -65,4 +65,10 @@ describe('R03-006 — l\'appuntamento in corso resta in cima', () => {
     const o = await ordine();
     expect(o).toEqual(['futuro', 'senza', 'forno', 'passato']);
   });
+
+  it('a tre ore esatte l\'appuntamento non è più in corso: scende in fondo (meno di tre ore, non tre ore)', async () => {
+    vi.setSystemTime(new Date('2026-12-07T12:00:00.000Z')); // 13:00 a Roma: «forno» (10:00) è iniziato da 3 ore esatte
+    const o = await ordine();
+    expect(o).toEqual(['futuro', 'senza', 'forno', 'passato']);
+  });
 });

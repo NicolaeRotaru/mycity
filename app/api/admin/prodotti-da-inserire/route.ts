@@ -85,7 +85,7 @@ export const GET = withAdminAuth(async () => {
    * R03-006 — Un appuntamento iniziato da meno di `FINESTRA_IN_CORSO_MS` è «in corso»: Nicola è ancora lì, e il
    * negozio resta in cima invece di scendere sotto quelli senza appuntamento.
    */
-  const gruppo = (v: string | null) => (!v ? 1 : new Date(v).getTime() >= adesso - FINESTRA_IN_CORSO_MS ? 0 : 2);
+  const gruppo = (v: string | null) => (!v ? 1 : new Date(v).getTime() > adesso - FINESTRA_IN_CORSO_MS ? 0 : 2);
 
   const dati = righe
     .map((r) => {
