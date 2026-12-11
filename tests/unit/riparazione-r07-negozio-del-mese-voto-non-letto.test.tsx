@@ -15,9 +15,14 @@ vi.mock('sonner', () => ({ toast: { success: () => {}, error: () => {} } }));
 const g = globalThis as Record<string, unknown>;
 const CLASSIFICA = [{ seller_id: 'n-pane', store_name: 'Pane Quotidiano', store_logo: null, vote_count: 3 }];
 
+function datiDellaQuery(o: { queryKey: unknown[] }) {
+  if (o.queryKey.includes('leaderboard')) return CLASSIFICA;
+  return null;
+}
+
 async function pagina(votiLetti: { data: unknown; error: unknown }) {
   g.__UTENTE__ = { id: 'u1' };
-  g.__DATI_QUERY__ = (o: { queryKey: unknown[] }) => (o.queryKey.includes('leaderboard') ? CLASSIFICA : null);
+  g.__DATI_QUERY__ = datiDellaQuery;
   g.__RISPOSTA_SUPABASE__ = (r: { tavola: string }) => (r.tavola === 'shop_of_month_votes' ? votiLetti : { data: [], error: null });
   const mod = await monta('app/shop-of-month/page.tsx');
   const s = accendi(mod.default);
