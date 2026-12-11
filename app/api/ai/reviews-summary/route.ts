@@ -153,11 +153,22 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
     if (!toolInput) return ApiErrors.badGateway('Sintesi non riuscita. Riprova.');
 
+    const summary = typeof toolInput.summary === 'string' ? toolInput.summary : '';
+    const pros = cleanList(toolInput.pros);
+    const cons = cleanList(toolInput.cons);
+    const suggestions = cleanList(toolInput.suggestions, 5);
+    // R02-002 — Se il modello risponde vuoto (nessun testo e nessun elenco) non è un riassunto riuscito: lo stesso
+    // errore di quando non risponde proprio, invece di un 200 con una scheda vuota. Con le recensioni c'erano:
+    // «nessuna recensione» è il ramo qui sopra.
+    if (!summary.trim() && pros.length === 0 && cons.length === 0 && suggestions.length === 0) {
+      return ApiErrors.badGateway('Sintesi non riuscita. Riprova.');
+    }
+
     return NextResponse.json({
-      summary: typeof toolInput.summary === 'string' ? toolInput.summary : '',
-      pros: cleanList(toolInput.pros),
-      cons: cleanList(toolInput.cons),
-      suggestions: cleanList(toolInput.suggestions, 5),
+      summary,
+      pros,
+      cons,
+      suggestions,
       count: visibili.length,
       conCommento: reviews.length,
       votoMedio,
