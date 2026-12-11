@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { logger } from '@/lib/logger';
+import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
 
 /**
  * I PRODOTTI DA INSERIRE NELLA VETRINA — 3/12/2026.
@@ -66,8 +67,28 @@ export function leggiDisponibilita(riga: { prodotti_stimati?: unknown; giorni_di
   return esito.success ? esito.data : null;
 }
 
-/** Salva le risposte sul preventivo del negozio. Vero se scritte; non lancia mai (senza la 999zn torna falso). */
-export async function salvaDisponibilita(admin: SupabaseClient, sellerId: string, d: Disponibilita): Promise<boolean> {
+/** Perché il salvataggio delle risposte è riuscito o no. */
+export type EsitoSalvataggio = 'ok' | 'migrazione' | 'nessun-preventivo' | 'guasto';
+
+/**
+ * Salva le risposte sul preventivo del negozio. Vero se scritte; non lancia mai.
+ * Chi vuole il perché di un fallimento passa `perche`: riceve 'migrazione' solo se le colonne della 999zn mancano,
+ * 'nessun-preventivo' se il negozio non ha un preventivo da aggiornare (zero righe), 'guasto' per ogni altro errore
+ * (database o eccezione). Migrazione e guasto vanno nel logger come errori (arrivano a Sentry); «nessun preventivo»
+ * come avviso.
+ */
+export async function salvaDisponibilita(
+  admin: SupabaseClient,
+  sellerId: string,
+  d: Disponibilita,
+  perche?: (esito: EsitoSalvataggio) => void,
+): Promise<boolean> {
+  const esito = await scrivi(admin, sellerId, d);
+  perche?.(esito);
+  return esito === 'ok';
+}
+
+async function scrivi(admin: SupabaseClient, sellerId: string, d: Disponibilita): Promise<EsitoSalvataggio> {
   try {
     const { data, error } = await admin
       .from('preventivi_con_codice')
@@ -75,12 +96,20 @@ export async function salvaDisponibilita(admin: SupabaseClient, sellerId: string
       .eq('seller_id', sellerId)
       .select('seller_id');
     if (error) {
-      logger.warn('[prodotti-da-inserire] risposte non salvate: controlla la migrazione 999zn', { sellerId, message: error.message });
-      return false;
+      if (colonnaNonTrovata(error, ['prodotti_stimati', 'giorni_disponibili', 'momenti_disponibili'])) {
+        logger.error('[prodotti-da-inserire] risposte non salvate: manca la migrazione 999zn', { sellerId, message: error.message });
+        return 'migrazione';
+      }
+      logger.error('[prodotti-da-inserire] risposte non salvate: guasto del database', { sellerId, message: error.message });
+      return 'guasto';
     }
-    return (data ?? []).length > 0;
+    if ((data ?? []).length === 0) {
+      logger.warn('[prodotti-da-inserire] risposte non salvate: il negozio non ha un preventivo', { sellerId });
+      return 'nessun-preventivo';
+    }
+    return 'ok';
   } catch (e) {
-    logger.warn('[prodotti-da-inserire] scrittura non riuscita', { sellerId, errore: String(e) });
-    return false;
+    logger.error('[prodotti-da-inserire] scrittura non riuscita', { sellerId, errore: String(e) });
+    return 'guasto';
   }
 }

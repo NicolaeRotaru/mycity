@@ -5,7 +5,7 @@ import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { ApiErrors } from '@/lib/api/responses';
 import { logger } from '@/lib/logger';
-import { Disponibilita, leggiDisponibilita, salvaDisponibilita } from '@/lib/agenzia/prodotti-da-inserire';
+import { Disponibilita, leggiDisponibilita, salvaDisponibilita, type EsitoSalvataggio } from '@/lib/agenzia/prodotti-da-inserire';
 
 export const runtime = 'nodejs';
 
@@ -126,8 +126,13 @@ export const POST = withAdminAuth(async ({ req, user }) => {
   } catch {
     return ApiErrors.invalidRequest('Richiesta non leggibile');
   }
-  const salvate = await salvaDisponibilita(getAdminSupabase(), corpo.sellerId, corpo.disponibilita);
-  if (!salvate) return ApiErrors.unavailable('Non sono riuscito a salvare. Se si ripete, manca la migrazione 999zn nel database.');
+  // R03-007 — Il messaggio dà la colpa alla 999zn solo se manca davvero; il guasto è annotato da salvaDisponibilita.
+  const visto: { esito: EsitoSalvataggio } = { esito: 'guasto' };
+  await salvaDisponibilita(getAdminSupabase(), corpo.sellerId, corpo.disponibilita, (e) => { visto.esito = e; });
+  const esito = visto.esito;
+  if (esito === 'migrazione') return ApiErrors.unavailable('Non sono riuscito a salvare: manca la migrazione 999zn nel database.');
+  if (esito === 'nessun-preventivo') return ApiErrors.notFound('Questo negozio non ha un preventivo a cui salvare le risposte.');
+  if (esito === 'guasto') return ApiErrors.unavailable('Non sono riuscito a salvare: il database non ha risposto. Riprova fra poco.');
   logger.info('[admin] risposte sui prodotti scritte', { sellerId: corpo.sellerId, da: user.id });
   return NextResponse.json({ ok: true, data: corpo.disponibilita }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
 });
