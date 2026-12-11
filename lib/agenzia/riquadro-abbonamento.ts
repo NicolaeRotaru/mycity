@@ -36,7 +36,9 @@ export const TESTI_RIQUADRO = {
   nascosta: 'La tua vetrina non è ancora visibile sul marketplace',
   // 4/12/2026 — Era «Scegli un abbonamento: appena è attivo, la tua vetrina va online»: un pedaggio, mentre stare su
   // MyCity è gratis (Nicola, 1/12, lib/agenzia/solo-mycity.ts). L'abbonamento si offre come servizio in più.
-  nascostaSotto: 'Stare su MyCity è gratis, anche senza abbonamento: scrivici dall’Aiuto e mettiamo online la tua vetrina. L’abbonamento è un servizio in più: foto e video, sito, social e analisi li facciamo noi.',
+  // R09-005 — Chi ha scelto solo i servizi sta fuori dal marketplace per sua scelta: il testo non gli promette la
+  // vetrina online, la offre «se vuoi» (stessa offerta per tutti, anche in `nascostoDettaglio`).
+  nascostaSotto: 'Stare su MyCity è gratis, anche senza abbonamento: se vuoi la vetrina sul marketplace, scrivici dall’Aiuto e la mettiamo online. L’abbonamento è un servizio in più: foto e video, sito, social e analisi li facciamo noi.',
   aiuto: 'Scrivici dall’Aiuto',
   visibile: 'Scegli il tuo abbonamento ai servizi',
   visibileSotto: 'Foto e video, sito web, gestione dei social con Google Maps e analisi del business: li facciamo noi, tu resti al bancone.',
@@ -89,7 +91,7 @@ export const TESTI_NEGOZIO = {
   visibile: 'Negozio attivo',
   visibileDettaglio: 'I tuoi prodotti sono visibili nel marketplace',
   nascosto: 'Approvato, non ancora visibile sul marketplace',
-  nascostoDettaglio: 'I clienti non vedono ancora la tua vetrina né i tuoi prodotti. Stare su MyCity è gratis: scrivici dall’Aiuto e la mettiamo online.',
+  nascostoDettaglio: 'I clienti non vedono ancora la tua vetrina né i tuoi prodotti. Stare su MyCity è gratis, anche senza abbonamento: se vuoi la vetrina sul marketplace, scrivici dall’Aiuto e la mettiamo online.',
   approvato: 'Negozio approvato',
   inVerifica: 'Negozio in verifica',
 } as const;
