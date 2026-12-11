@@ -1,171 +1,72 @@
 {
   "sessione": "R06",
-  "aggiornato": "2026-12-11 11:05",
+  "aggiornato": "2026-12-11 12:10",
   "finita": true,
-  "testa": "dfdc072fbd60bfc57574a85e518f34eb1ad8ecb3",
+  "testa": "f44f73f343b01e45c677d3aed89025135e5700b3",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "dfdc072fbd60bfc57574a85e518f34eb1ad8ecb3",
-    "nota": "typecheck 0, lint 0 errori (57 avvisi), vitest 2940 file e 18866 prove verdi. Il primo verify su d14eae6 era rosso solo per la guardia s02-controllo-07 (lookbehind): corretto nei cinque commit dopo."
+    "testa": "f44f73f343b01e45c677d3aed89025135e5700b3",
+    "nota": "Dopo i revert chiesti dalla regia (collaudo K04): typecheck 0, lint 0 errori (57 avvisi), vitest 2933 file e 18700 prove verdi. guardia-ramo verde."
   },
   "voci": [
     {
       "id": "R06-011",
       "chiave": "architettura|i voti detti senza stelle né conteggio passano ancora il controllo comune delle frasi",
-      "esito": "riparato",
-      "commit": "dfdc072fbd60bfc57574a85e518f34eb1ad8ecb3",
-      "file_toccati": [
-        "lib/agenzia/rapporto.ts"
+      "esito": "non_fatto",
+      "nota": "rompe_altro al collaudo K04: cadevano frasi lecite come «In media 4/5 post a settimana su Instagram.», «Giovedì 2/10 un post sui social media per la castagnata.», «Albergo 3 stelle a due passi dal Duomo.», «Ristorante con 1 stella Michelin.», «Minestrina con le stelline per i bambini.»; e passavano ancora «Voto: 9 per la pizza.», «Nove clienti su dieci ci consigliano.». Tutti i commit della voce sono stati annullati (f44f73f, c929c02): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
+      "commit_annullati": [
+        "19de4aaa743ae896c8770eaeb1a01487ef4f5b02",
+        "dfdc072fbd60bfc57574a85e518f34eb1ad8ecb3"
       ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-frasi-voti-senza-google.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-frasi-voti-senza-google.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 19de4aaa743ae896c8770eaeb1a01487ef4f5b02^ --file lib/agenzia/rapporto.ts --prove tests/unit/riparazione-r06-frasi-voti-senza-google.test.ts --json",
-        "nota": "rilanciata da R06 sul codice finale, dalla base della prima riparazione della voce"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Nuova funzione unVotoSenzaGoogle in rapporto.ts, chiamata da fraseMostrabile, con uno schema stretto e una parola-spia per ogni forma della voce. La prova ha le 11 frasi della voce, due voti con Google ancora scartati e 8 frasi lecite vicine che restano. Poi (R06, dfdc072) il voto in frazione si riconosce senza lookbehind, che la guardia tests/unit/s02-controllo-07.test.ts vieta in app, components e lib: stesso comportamento, prove della voce e vicine verdi.",
-      "verificato_da": "collaudo A (sonnet): rilanciata la prova; le 11 frasi della voce scartate, più «8 e mezzo», «Valutazione 4,8 dai clienti», «Punteggio 9/10»; 17 frasi lecite vicine restano; prove vicine verdi",
-      "commit_precedenti": [
-        "19de4aaa743ae896c8770eaeb1a01487ef4f5b02"
-      ]
+      "verificato_da": "collaudo K04 (regia): rompe_altro"
     },
     {
       "id": "R06-012",
       "chiave": "architettura|un obiettivo del piano come «raccogliere 30 recensioni entro marzo» viene scartato dal controllo comune delle frasi",
-      "esito": "riparato",
-      "commit": "5b94ca590d3e8c94cea7c59da6271bc2bca0631c",
-      "file_toccati": [
-        "lib/agenzia/rapporto.ts"
+      "esito": "non_fatto",
+      "nota": "rompe_altro al collaudo K04: conteggi di Google che sulla base erano scartati passavano, come «Raccogliamo 87 recensioni su Google.», «Arriviamo a 120 recensioni su Google.», «Raccogliere 30 recensioni: siamo a 120 su Maps.». Tutti i commit della voce sono stati annullati (617e289, db8152b): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
+      "commit_annullati": [
+        "3b31d6ee7fdf8774d8b53a425cb68747ec4831cd",
+        "5b94ca590d3e8c94cea7c59da6271bc2bca0631c"
       ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-frasi-obiettivo-recensioni.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-frasi-obiettivo-recensioni.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 5b94ca590d3e8c94cea7c59da6271bc2bca0631c^ --file lib/agenzia/rapporto.ts --prove tests/unit/riparazione-r06-frasi-obiettivo-recensioni.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Il pezzo «verbo di obiettivo + numero + recensioni» si toglie prima del controllo del numero di Google (3b31d6e). Dopo il collaudo (5b94ca5) fra il verbo e il numero passano solo i due punti o parole brevi, e con Google prima dell obiettivo l esenzione non vale: i 4 conteggi di Google del collaudo sono scartati, gli obiettivi leciti passano, e il commento dice quello che fa il codice.",
-      "verificato_da": "collaudo A (sonnet): PARZIALE, un conteggio di Google dopo un verbo di obiettivo passa (rapporto.ts:140). Correzione non ricollaudata da un altro agente (tetto di 6 raggiunto): R06 ha rilanciato la prova, che contiene tutti i casi del collaudo, e la rimessa.",
-      "rimessa_prima": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3b31d6ee7fdf8774d8b53a425cb68747ec4831cd^ --file lib/agenzia/rapporto.ts --prove tests/unit/riparazione-r06-frasi-obiettivo-recensioni.test.ts --json"
-      },
-      "commit_precedenti": [
-        "3b31d6ee7fdf8774d8b53a425cb68747ec4831cd"
-      ]
+      "verificato_da": "collaudo K04 (regia): rompe_altro"
     },
     {
       "id": "R06-005",
       "chiave": "architettura|il nome del locale si toglie anche dentro altre parole prima del controllo dei nomi di persona",
-      "esito": "riparato",
-      "commit": "c5bbe108eb5bef16b9d425e4240b3d65fc533b17",
-      "file_toccati": [
-        "lib/agenzia/analisi-dell-ordine-ad.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-nome-del-locale-analisi.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-nome-del-locale-analisi.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d1bf64400e5a9434bccaab05838c2711a5b58e7c^ --file lib/agenzia/analisi-dell-ordine-ad.ts --prove tests/unit/riparazione-r06-nome-del-locale-analisi.test.ts --json",
-        "nota": "rilanciata da R06 sul codice finale, dalla base della prima riparazione della voce"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Il nome del locale si toglie solo a parola intera, e non si toglie se nasconderebbe un nome e cognome (d1bf644). Dopo il collaudo (b07a91a) ogni comparsa del nome si guarda con le altre già tolte, così col locale «Gino» «Gino Pizzeria apre alle sette, poi Gino Bianchi chiude.» è scartata. Effetto per eccesso di prudenza: col locale «Gino», «Gino Sushi apre alle sette.» è scartata (lista chiusa dei tipi di locale), vedi nuovi_difetti_visti. Poi (R06, c5bbe10) la parola intera si controlla senza lookbehind, che la guardia tests/unit/s02-controllo-07.test.ts vieta in app, components e lib: stesso comportamento, prove della voce e vicine verdi.",
-      "verificato_da": "collaudo A (sonnet): rilanciata la prova, varianti Bar/Barbara Rossi, Mario Bianchi, Da Mario, L Osteria; residuo con due occorrenze del nome. Correzione non ricollaudata da un altro agente (tetto di 6 raggiunto): R06 ha rilanciato la prova, che contiene tutti i casi del collaudo, e la rimessa.",
-      "rimessa_prima": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d1bf64400e5a9434bccaab05838c2711a5b58e7c^ --file lib/agenzia/analisi-dell-ordine-ad.ts --prove tests/unit/riparazione-r06-nome-del-locale-analisi.test.ts --json"
-      },
-      "commit_precedenti": [
+      "esito": "non_fatto",
+      "nota": "rompe_altro al collaudo K04: col locale di un nome solo cadevano frasi lecite come «Gino Srl è in centro dal 1998.», «Benvenuti da Gino Piacenza, in centro.», «Aurora Café è in centro, vicino alla piazza.». Tutti i commit della voce sono stati annullati (9ec6cd2, fdc2b9f, 7c52744): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
+      "commit_annullati": [
         "d1bf64400e5a9434bccaab05838c2711a5b58e7c",
-        "b07a91a2cf8bd7b53be7e5c1b00200c08c379ff6"
-      ]
+        "b07a91a2cf8bd7b53be7e5c1b00200c08c379ff6",
+        "c5bbe108eb5bef16b9d425e4240b3d65fc533b17"
+      ],
+      "verificato_da": "collaudo K04 (regia): rompe_altro"
     },
     {
       "id": "R06-009",
       "chiave": "architettura|il nome del locale si toglie anche dentro altre parole nel piano dell'ad",
-      "esito": "riparato",
-      "commit": "15ff777d6f78ba59b0707f5c7251a82e5afafb84",
-      "file_toccati": [
-        "lib/agenzia/piano-completo-ad.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-nome-del-locale-piano.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-nome-del-locale-piano.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 16db78764af5c4c49afbd96de58e14d3a650454f^ --file lib/agenzia/piano-completo-ad.ts --prove tests/unit/riparazione-r06-nome-del-locale-piano.test.ts --json",
-        "nota": "rilanciata da R06 sul codice finale, dalla base della prima riparazione della voce"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Stessa cura nel piano dell AD (16db787), con la correzione dopo il collaudo (d1f1590) per il nome che compare due volte; nel controllo su gioco e tabacco il nome si toglie a parola intera, così un locale «Tab» non nasconde i «tabacchi». Poi (R06, 15ff777) la parola intera si controlla senza lookbehind, che la guardia tests/unit/s02-controllo-07.test.ts vieta in app, components e lib: stesso comportamento, prove della voce e vicine verdi.",
-      "verificato_da": "collaudo A (sonnet): rilanciata la prova, Tab/tabacchi, Bar/Barbara Rossi; residuo come R06-005. Correzione non ricollaudata da un altro agente (tetto di 6 raggiunto): R06 ha rilanciato la prova, che contiene tutti i casi del collaudo, e la rimessa.",
-      "rimessa_prima": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 16db78764af5c4c49afbd96de58e14d3a650454f^ --file lib/agenzia/piano-completo-ad.ts --prove tests/unit/riparazione-r06-nome-del-locale-piano.test.ts --json"
-      },
-      "commit_precedenti": [
+      "esito": "non_fatto",
+      "nota": "rompe_altro al collaudo K04: come nell analisi, cadevano «Gino Srl è in centro dal 1998.» e «Aurora Café è in centro…»; nel controllo su gioco e tabacco cadevano «In vetrina i tabacchi di una volta.» e «TABACCHI in vetrina.». Tutti i commit della voce sono stati annullati (372ab68, 0886225, ba15393): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
+      "commit_annullati": [
         "16db78764af5c4c49afbd96de58e14d3a650454f",
-        "d1f159042dfa292e87588b0a258334ea45962b45"
-      ]
+        "d1f159042dfa292e87588b0a258334ea45962b45",
+        "15ff777d6f78ba59b0707f5c7251a82e5afafb84"
+      ],
+      "verificato_da": "collaudo K04 (regia): rompe_altro"
     },
     {
       "id": "R06-014",
       "chiave": "architettura|il nome del locale si toglie anche dentro altre parole nella bozza del sito dell'ad",
-      "esito": "riparato",
-      "commit": "45bb0a9213547bc417fe3c45d2955c144f7c75aa",
-      "file_toccati": [
-        "lib/agenzia/sito-dell-ordine-ad.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-nome-del-locale-sito.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-nome-del-locale-sito.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 1735a29f11806fb4724c3bd1884875244881360a^ --file lib/agenzia/sito-dell-ordine-ad.ts --prove tests/unit/riparazione-r06-nome-del-locale-sito.test.ts --json",
-        "nota": "rilanciata da R06 sul codice finale, dalla base della prima riparazione della voce"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Stessa cura nella bozza del sito (1735a29), con la correzione dopo il collaudo (56e889e) per il nome che compare due volte. La prova chiede che la frase cada per il nome di persona, non per l orario. Poi (R06, 45bb0a9) la parola intera si controlla senza lookbehind, che la guardia tests/unit/s02-controllo-07.test.ts vieta in app, components e lib: stesso comportamento, prove della voce e vicine verdi.",
-      "verificato_da": "collaudo A (sonnet): rilanciata la prova e le stesse varianti; residuo come R06-005 da provare anche qui. Correzione non ricollaudata da un altro agente (tetto di 6 raggiunto): R06 ha rilanciato la prova, che contiene tutti i casi del collaudo, e la rimessa.",
-      "rimessa_prima": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 1735a29f11806fb4724c3bd1884875244881360a^ --file lib/agenzia/sito-dell-ordine-ad.ts --prove tests/unit/riparazione-r06-nome-del-locale-sito.test.ts --json"
-      },
-      "commit_precedenti": [
+      "esito": "non_fatto",
+      "nota": "rompe_altro al collaudo K04: nella bozza del sito cadevano «Gino Srl è in centro dal 1998.», «Benvenuti da Gino Piacenza, in centro.», «Aurora Café è in centro…». Tutti i commit della voce sono stati annullati (fc64e48, 16e7f71, a73d12d): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
+      "commit_annullati": [
         "1735a29f11806fb4724c3bd1884875244881360a",
-        "56e889eec01eeddbb8ef4c392f09afd2f74c2d26"
-      ]
+        "56e889eec01eeddbb8ef4c392f09afd2f74c2d26",
+        "45bb0a9213547bc417fe3c45d2955c144f7c75aa"
+      ],
+      "verificato_da": "collaudo K04 (regia): rompe_altro"
     },
     {
       "id": "R06-006",
@@ -177,54 +78,25 @@
     {
       "id": "R06-008",
       "chiave": "architettura|il campo «canali e tono» scritto dall'ad non è confrontato col listino",
-      "esito": "parziale",
-      "file_toccati": [
-        "lib/agenzia/piano-completo-ad.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-canali-e-tono-listino.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-canali-e-tono-listino.test.ts",
-      "prova_tipo": "comando",
-      "cosa_ho_fatto": "fraseFuoriListino toglie le varianti della storia (c07484a) e, dopo il collaudo (c55f6cc), tutte le 25 varianti nuove del collaudo: «;», frequenze abbreviate, numero dopo il contenuto, reel e storie senza numero, frequenza dopo la scheda Google oltre la virgola. Le 19 lecite restano, e «Chi vi cerca su Google ogni giorno» ora resta. Poi (R06, 7dc8c59) la divisione in frasi non usa più il lookbehind vietato dalla guardia s02-controllo-07.",
-      "verificato_da": "collaudo B (opus): PARZIALE, 55 frasi su tre versioni; passano ancora varianti nuove dello stesso tipo (scheda Google staccata da «;», frequenze abbreviate, numero non subito prima, reel e storie senza numero). Correzione c55f6cc non ricollaudata (tetto di 6 agenti): la variante che resta l ha dichiarata chi ha corretto.",
-      "commit_precedenti": [
+      "esito": "non_fatto",
+      "nota": "rompe_altro al collaudo K04: cadevano frasi lecite come «Su Instagram raccontiamo la colazione di tutti i giorni.» e «Su Instagram raccontiamo storie vere di Piacenza.», e passavano ancora promesse fuori listino come «Ogni settimana, sulla scheda Google, offerte nuove.», «Aggiorniamo ogni settimana la scheda Google.», «Tutti i giorni, un post su Instagram.», «Ventiquattro post al mese.». Tutti i commit della voce sono stati annullati (9c08559, 6e1c652, 94d255c): i file tornano come sulla base. Passa all onda dopo, con gli esempi di K04 come prove.",
+      "commit_annullati": [
         "c07484a1ba786ab68c7c47142ebef9ce635791c4",
         "c55f6cc17bd7329738da1008754a288095145a1e",
         "7dc8c59e0ed6b86726eb860af01f857fdc30be03"
       ],
-      "cosa_resta": "lib/agenzia/piano-completo-ad.ts:401 (legata): una frequenza PRIMA della scheda Google, staccata da una virgola, passa ancora: «Ogni settimana, sulla scheda Google, offerte nuove.» nel Base. Chiuderla così com è toglierebbe la lecita «Instagram e Facebook, 12 post al mese, e sulla scheda Google rispondiamo alle recensioni.». Il confronto parola per parola col listino resta fragile: serve una regola per frase più generale."
+      "verificato_da": "collaudo K04 (regia): rompe_altro"
     },
     {
       "id": "R06-010",
       "chiave": "architettura|il piano dell'ad toglie in silenzio frasi lecite come «rispondiamo ai commenti su instagram ogni giorno» da «canali e tono»",
-      "esito": "riparato",
-      "commit": "ba995bbd385211ba15cb73b3eb99b7f10631f5e7",
-      "file_toccati": [
-        "lib/agenzia/piano-completo-ad.ts"
+      "esito": "non_fatto",
+      "nota": "non_regge al collaudo K04: frasi lecite come «Rispondiamo ai commenti dei post ogni giorno.» sparivano ancora, e promesse come «Ogni giorno commenti, foto e post su Instagram.» o «Tutti i giorni: messaggi, post e reel su Instagram.» passavano. I suoi due commit poggiavano su quello del confronto col listino di «canali e tono», che il collaudo fa annullare (il revert andava in conflitto): annullati anche loro (981f469, 37b8613). piano-completo-ad.ts torna come sulla base.",
+      "commit_annullati": [
+        "e2b8a9f262cfbf7821662f9ef2c1e2557f17e38a",
+        "ba995bbd385211ba15cb73b3eb99b7f10631f5e7"
       ],
-      "prova_file": [
-        "tests/unit/riparazione-r06-canali-e-tono-risposte.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r06-canali-e-tono-risposte.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ba995bbd385211ba15cb73b3eb99b7f10631f5e7^ --file lib/agenzia/piano-completo-ad.ts --prove tests/unit/riparazione-r06-canali-e-tono-risposte.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Una frequenza riferita a commenti, messaggi o recensioni non conta come promessa di post, così «Rispondiamo ai commenti su Instagram ogni giorno» resta (e2b8a9f). Dopo il collaudo (ba995bb) vale come risposta solo se sta accanto alla risposta e se in tutta la sua parte di frase non c è una parola di pubblicazione: le 10 promesse travestite del collaudo si tolgono di nuovo, e le lecite restano.",
-      "verificato_da": "collaudo B (opus): NON REGGE, fa passare promesse di post travestite da risposta («Rispondiamo ai commenti e postiamo ogni giorno su Instagram.»). Correzione non ricollaudata da un altro agente (tetto di 6 raggiunto): R06 ha rilanciato la prova, che contiene tutti i casi del collaudo, e la rimessa.",
-      "rimessa_prima": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e2b8a9f262cfbf7821662f9ef2c1e2557f17e38a^ --file lib/agenzia/piano-completo-ad.ts --prove tests/unit/riparazione-r06-canali-e-tono-risposte.test.ts --json"
-      },
-      "commit_precedenti": [
-        "e2b8a9f262cfbf7821662f9ef2c1e2557f17e38a"
-      ]
+      "verificato_da": "collaudo K04 (regia): non_regge"
     },
     {
       "id": "R06-001",
@@ -463,8 +335,8 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "6 subagenti: lotto 1 (sonnet), lotto 2 (opus), collaudi A (sonnet), B (opus), C (sonnet), giro di correzione (opus). Dopo il tetto R06 ha fatto da sé due ritocchi senza agenti: l etichetta di una prova (R06-016, la rimessa la leggeva come errore di struttura) e i sei lookbehind vietati dalla guardia s02-controllo-07 (cinque commit). Le correzioni dopo i collaudi non sono state ricollaudate da un altro agente. Costo letto con get_session prima della consegna: 25,25 $ (oltre il 70% del tetto di 35 $ per il verify e i ritocchi finali).",
+    "nota": "6 subagenti: lotto 1 (sonnet), lotto 2 (opus), collaudi A (sonnet), B (opus), C (sonnet), giro di correzione (opus). Dopo il tetto R06 ha fatto da sé due ritocchi senza agenti: l etichetta di una prova (R06-016, la rimessa la leggeva come errore di struttura) e i sei lookbehind vietati dalla guardia s02-controllo-07 (cinque commit). Le correzioni dopo i collaudi non sono state ricollaudate da un altro agente. Costo letto con get_session prima della consegna: 25,25 $ (oltre il 70% del tetto di 35 $ per il verify e i ritocchi finali). Dopo il collaudo K04 la regia ha fatto annullare con git revert, senza subagenti, tutti i commit di 005, 008, 009, 011, 012, 014, e anche quelli di 010, che poggiavano su un commit di 008. Costo finale letto con get_session: 26,92 $.",
     "subagenti": 6
   },
-  "costo_usd": 25.25
+  "costo_usd": 26.92
 }
