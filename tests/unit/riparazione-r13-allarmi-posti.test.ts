@@ -105,3 +105,47 @@ describe('PRONTO_SENZA_FATTORINO: i pronti dimenticati da giorni non tengono il 
     expect(chiavi, 'venticinque pronti vecchi riempiono il tetto e il nuovo non suona').toContain(`PRONTO_SENZA_FATTORINO|${nuovo}`);
   });
 });
+
+describe('più giri: il caso più vecchio mai avvisato non resta fuori per sempre', () => {
+  // Undici consegne ritirate da 46 a 56 minuti fa: tutte oltre la soglia dei 45 minuti, una più del tetto di dieci.
+  // Al primo giro il tetto lascia fuori la più vecchia (56 minuti). Le altre dieci, avvisate, restano ferme per
+  // sei ore: al giro dopo il tetto non deve più riempirsi con loro, e la più vecchia deve avere il suo avviso.
+  const undici = () => Array.from({ length: 11 }, (_, i) => inConsegna(id('f', i), 46 + i));
+  const piuVecchia = id('f', 10);
+
+  it('cinque minuti dopo il primo giro la consegna lasciata fuori suona', async () => {
+    riempi({ profiles: [{ id: 'admin-1', role: 'admin' }], orders: undici() });
+
+    const primo = ((await giro()).details ?? []).map((d) => d.key);
+    expect(primo.filter((k) => k.startsWith('RIDER_STUCK|'))).toHaveLength(10);
+    expect(primo, 'al primo giro il tetto lascia fuori la piu vecchia').not.toContain(`RIDER_STUCK|${piuVecchia}`);
+
+    vi.setSystemTime(new Date(ADESSO.getTime() + 5 * 60_000));
+    const secondo = ((await giro()).details ?? []).map((d) => d.key);
+    expect(secondo, 'le dieci gia avvisate non tengono il posto alla piu vecchia').toEqual([`RIDER_STUCK|${piuVecchia}`]);
+  });
+
+  it('anche un\'ora dopo il primo giro la consegna lasciata fuori suona, e poi niente si ripete', async () => {
+    riempi({ profiles: [{ id: 'admin-1', role: 'admin' }], orders: undici() });
+    await giro();
+
+    vi.setSystemTime(new Date(ADESSO.getTime() + 60 * 60_000));
+    const dopoUnOra = ((await giro()).details ?? []).map((d) => d.key);
+    expect(dopoUnOra).toEqual([`RIDER_STUCK|${piuVecchia}`]);
+
+    vi.setSystemTime(new Date(ADESSO.getTime() + 65 * 60_000));
+    expect(((await giro()).details ?? []).map((d) => d.key)).toEqual([]);
+  });
+
+  it('lo stesso per i pronti senza fattorino: ventuno pronti da 130 a 150 minuti, al secondo giro suona il piu vecchio', async () => {
+    const ventuno = Array.from({ length: 21 }, (_, i) => prontoSenzaFattorino(id('p', i), 130 + i));
+    riempi({ profiles: [{ id: 'admin-1', role: 'admin' }], orders: ventuno });
+
+    const primo = ((await giro()).details ?? []).map((d) => d.key).filter((k) => k.startsWith('PRONTO_SENZA_FATTORINO|'));
+    expect(primo).toHaveLength(20);
+
+    vi.setSystemTime(new Date(ADESSO.getTime() + 5 * 60_000));
+    const secondo = ((await giro()).details ?? []).map((d) => d.key);
+    expect(secondo).toEqual([`PRONTO_SENZA_FATTORINO|${id('p', 20)}`]);
+  });
+});
