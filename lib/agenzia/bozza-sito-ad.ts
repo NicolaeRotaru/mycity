@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { senzaPrezzo } from './scheda-cliente';
+import { pareDatoDiGoogle } from './rapporto';
 import type { SezioneSito } from './contenuti-servizi';
 
 /**
@@ -33,7 +34,11 @@ export const TITOLI_SEZIONI: Record<SezioneBozza, string> = {
 const SENZA_PREZZI = 'non deve contenere prezzi (li scrive il titolare)';
 /** Gli orari («dalle 8.30 alle 19.30») non sono prezzi: si tolgono prima del controllo (collaudo, 24/11). */
 export const senzaPrezzoTranneOrari = (t: string) => senzaPrezzo(t.replace(/\b\d{1,2}[.:]\d{2}\b/g, ' '));
-const testoBozza = (min: number, max: number) => z.string().trim().min(min).max(max).refine(senzaPrezzoTranneOrari, SENZA_PREZZI);
+const SENZA_VOTI = 'non deve contenere voti o recensioni di Google o TripAdvisor (non sono un nostro dato)';
+/** Un voto in stelle («4,6 su 5», «4.5 stelle») o un conto di recensioni di Google: non va nel sito del negozio. */
+const UN_VOTO = /\d\s*([.,]\s*\d)?\s*su\s*(5|cinque)\b|\d[.,]\d\s*(\/\s*5\b|stell[ae])|[★⭐]/i;
+export const senzaVoti = (t: string) => !UN_VOTO.test(t) && !pareDatoDiGoogle(t);
+const testoBozza = (min: number, max: number) => z.string().trim().min(min).max(max).refine(senzaPrezzoTranneOrari, SENZA_PREZZI).refine(senzaVoti, SENZA_VOTI);
 
 const Sezione = z.object({
   testo: testoBozza(20, 1200),
