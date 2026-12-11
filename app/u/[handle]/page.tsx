@@ -111,6 +111,9 @@ export async function generateMetadata(props: { params: Promise<{ handle: string
   // della home, e noindex più canonical alla home sono due segnali in contraddizione.
   if (!profile) return { title: 'Profilo non trovato · MyCity', robots: { index: false }, alternates: { canonical: null } };
   const name = profile.full_name?.split(' ')[0] ?? profile.public_handle;
+  // 11/12/2026 — Il profilo si legge senza maiuscole: /u/MarioRossi e /u/mariorossi aprivano la stessa
+  // pagina senza dire quale fosse quella vera. L'indirizzo ufficiale usa l'handle come è salvato.
+  const indirizzo = `/u/${profile.public_handle ?? params.handle}`;
   return {
     title: `@${profile.public_handle} · ${name} · MyCity`,
     description: profile.public_bio?.slice(0, 160) ?? `Il profilo pubblico di ${name} su MyCity Piacenza.`,
@@ -118,7 +121,9 @@ export async function generateMetadata(props: { params: Promise<{ handle: string
       title: `${name} su MyCity`,
       description: profile.public_bio ?? undefined,
       images: profile.public_avatar_url ? [profile.public_avatar_url] : undefined,
+      url: indirizzo,
     },
+    alternates: { canonical: indirizzo },
   };
 }
 
