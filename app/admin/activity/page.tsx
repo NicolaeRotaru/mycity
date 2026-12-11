@@ -406,10 +406,19 @@ export default function AdminActivityPage() {
             <p className="text-ink-600 font-medium">Non sono riuscito a leggere gli eventi</p>
           </div>
         ) : filteredRows.length === 0 ? (
-          <div className="bg-white border border-cream-300 rounded-2xl p-12 text-center">
+          <div className="bg-white border border-cream-300 rounded-2xl p-f5 text-center">
             <Clock size={36} className="mx-auto text-ink-300 mb-3" />
-            <p className="text-ink-600 font-medium">Nessun evento</p>
-            <p className="text-sm text-ink-400 mt-1">Gli eventi compariranno qui in tempo reale.</p>
+            {search.trim() ? (
+              <>
+                <p className="text-ink-600 font-medium">Nessun evento trovato</p>
+                <p className="text-sm text-ink-400 mt-1">La ricerca ha guardato solo gli ultimi 300 eventi: un evento più vecchio non compare qui.</p>
+              </>
+            ) : (
+              <>
+                <p className="text-ink-600 font-medium">Nessun evento</p>
+                <p className="text-sm text-ink-400 mt-1">Gli eventi compariranno qui in tempo reale.</p>
+              </>
+            )}
           </div>
         ) : (
           <div className="bg-white border border-cream-300 rounded-2xl divide-y divide-cream-200 overflow-hidden">
