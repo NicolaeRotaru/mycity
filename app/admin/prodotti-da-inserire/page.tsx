@@ -47,7 +47,7 @@ async function leggi(): Promise<Riga[]> {
 }
 
 const chip = (attivo: boolean) =>
-  `block rounded-lg border-2 px-3 py-1.5 text-xs font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 ${attivo ? 'border-primary-700 bg-primary-50 text-ink-900' : 'border-cream-200 text-ink-700 hover:border-primary-300'}`;
+  `block rounded-lg border-2 px-3 py-1.5 text-xs font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 ${attivo ? 'border-primary-700 bg-primary-50 text-ink-900' : 'border-ink-400 text-ink-700 hover:border-primary-600'}`;
 
 /** Le tre risposte, da scrivere o correggere (per esempio dette al telefono). */
 function ModificaRisposte({ riga, chiudi }: { riga: Riga; chiudi: () => void }) {
