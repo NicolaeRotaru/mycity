@@ -112,7 +112,7 @@ describe('il banner che invita a installare si chiude al primo tocco', () => {
  * secondo la cascata (importante > non importante, poi specificità, poi ordine di scrittura).
  * Per un selettore semplice: `*` e i pseudo-elementi pesano 0, ogni classe pesa 1.
  */
-function durataCheVince(classe: string): { valore: string; importante: boolean } | null {
+function proprietaCheVince(classe: string, proprieta: string): { valore: string; importante: boolean } | null {
   const radice = postcss.parse(GLOBALS);
   // I blocchi «meno movimento» valgono tutti insieme, nell'ordine in cui sono scritti nel foglio.
   const blocchi: postcss.AtRule[] = [];
@@ -128,7 +128,7 @@ function durataCheVince(classe: string): { valore: string; importante: boolean }
       const classi = [...sel.matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
       const vale = sel === '*' || (classi.length > 0 && classi.every((c) => c === classe) && sel === classi.map((c) => `.${c}`).join(''));
       if (!vale) continue;
-      regola.walkDecls('animation-duration', (d) => {
+      regola.walkDecls(proprieta, (d) => {
         const candidato = { valore: d.value, importante: Boolean(d.important), peso: classi.length, ordine: ordine++ };
         const batte = !migliore
           || (candidato.importante && !migliore.importante)
@@ -140,6 +140,9 @@ function durataCheVince(classe: string): { valore: string; importante: boolean }
   const m = migliore as { valore: string; importante: boolean } | null;
   return m ? { valore: m.valore, importante: m.importante } : null;
 }
+
+const durataCheVince = (classe: string) => proprietaCheVince(classe, 'animation-duration');
+const ripetizioniCheVincono = (classe: string) => proprietaCheVince(classe, 'animation-iteration-count');
 
 describe('R10-006 — la cascata vera: chi riduce le animazioni vede girare la rotellina', () => {
   it('la rotellina e lo scheletro vincono sulla regola generale da 0,01 ms', () => {
@@ -154,5 +157,18 @@ describe('R10-006 — la cascata vera: chi riduce le animazioni vede girare la r
   it('un elemento qualunque, invece, prende la durata quasi nulla', () => {
     const vince = durataCheVince('qualunque-altra-classe');
     expect(vince?.valore).toBe('0.01ms');
+  });
+
+  it('la rotellina e lo scheletro vincono anche sul conteggio: girano all\'infinito, non una volta sola', () => {
+    for (const classe of ['animate-spin', 'skeleton']) {
+      const vince = ripetizioniCheVincono(classe);
+      expect(vince, `nessun conteggio per .${classe}`).not.toBeNull();
+      expect(vince!.valore, `.${classe} resta col conteggio della regola generale`).toBe('infinite');
+      expect(vince!.importante).toBe(true);
+    }
+  });
+
+  it('un elemento qualunque, invece, ripete una volta sola', () => {
+    expect(ripetizioniCheVincono('qualunque-altra-classe')?.valore).toBe('1');
   });
 });

@@ -24,7 +24,7 @@ import { join } from 'node:path';
  * finti, e si guarda cosa compare a video con `returnTo=/checkout`.
  */
 
-const parametri = vi.hoisted(() => ({ cerca: '' }));
+const parametri = vi.hoisted(() => ({ cerca: '', registrazioni: [] as Array<Record<string, any>> }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
   useSearchParams: () => new URLSearchParams(parametri.cerca),
@@ -36,7 +36,7 @@ vi.mock('next/link', async () => {
 vi.mock('next-intl', () => ({ useTranslations: () => (k: string) => k }));
 vi.mock('sonner', () => ({ toast: { error: () => undefined, success: () => undefined } }));
 vi.mock('@/lib/supabase/client', () => ({
-  supabase: { auth: { signUp: async () => ({ data: null, error: null }), signInWithOAuth: async () => ({ error: null }), getUser: async () => ({ data: { user: null } }) }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) },
+  supabase: { auth: { signUp: async (args: Record<string, any>) => { parametri.registrazioni.push(args); return { data: null, error: null }; }, signInWithOAuth: async () => ({ error: null }), getUser: async () => ({ data: { user: null } }) }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) },
 }));
 vi.mock('@/components/Turnstile', () => ({ default: () => null }));
 vi.mock('@/components/hooks/useGettoneInArrivo', () => ({ useGettoneInArrivo: () => ({ inArrivo: false }) }));
@@ -63,6 +63,23 @@ async function montaLaPagina(cerca: string) {
   for (let i = 0; i < 4; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   const testo = (div.textContent ?? '').replace(/\s+/g, ' ');
   return { testo, radio: div.querySelectorAll('input[type="radio"]').length, div };
+}
+
+/** Compila il modulo, spunta i termini, lo invia; torna il ruolo che la pagina manda davvero a signUp. */
+async function inviaLaRegistrazione(cerca: string): Promise<string | undefined> {
+  parametri.registrazioni.length = 0;
+  const { div: radice } = await montaLaPagina(cerca);
+  const scrivi = (selettore: string, valore: string) => {
+    const campo = radice.querySelector(selettore) as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => { setter.call(campo, valore); campo.dispatchEvent(new Event('input', { bubbles: true })); });
+  };
+  scrivi('input[type="email"]', 'prova@esempio.it');
+  scrivi('input[type="password"]', 'password-lunga-8');
+  await act(async () => { (radice.querySelector('input[type="checkbox"]') as HTMLInputElement).click(); });
+  await act(async () => { radice.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  for (let i = 0; i < 6; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  return parametri.registrazioni[0]?.options?.data?.role;
 }
 
 const PAGINA = readFileSync(join(process.cwd(), 'app/sign-up/page.tsx'), 'utf8');
@@ -147,6 +164,16 @@ describe('R10-006 — la pagina montata: cosa vede davvero chi arriva dal carrel
     const { testo } = await montaLaPagina('returnTo=%2Fcheckout&role=seller');
     expect(testo).not.toContain('Come vuoi usare MyCity?');
     expect(testo).not.toMatch(/Registrati come venditore/i);
+  });
+
+  it('R10-006 — dal carrello la registrazione parte col ruolo acquirente, anche se il link chiede seller o rider', async () => {
+    expect(await inviaLaRegistrazione('returnTo=%2Fcheckout')).toBe('buyer');
+    expect(await inviaLaRegistrazione('returnTo=%2Fcheckout&role=seller')).toBe('buyer');
+    expect(await inviaLaRegistrazione('returnTo=%2Fcart&role=rider')).toBe('buyer');
+  });
+
+  it('senza carrello il ruolo del link arriva alla registrazione (seller resta seller)', async () => {
+    expect(await inviaLaRegistrazione('role=seller')).toBe('seller');
   });
 
   it('senza carrello il modulo resta quello di sempre: la scelta del ruolo c\'è', async () => {
