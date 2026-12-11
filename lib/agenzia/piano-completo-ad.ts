@@ -416,7 +416,8 @@ function canaliNelListino(t: string, fascia: Abbonamento): string {
   const frasi: string[] = [];
   let da = 0;
   // La frase finisce al punto, non al «;»; «a sett.» non chiude la frase.
-  for (const m of t.matchAll(/(?<!\bsett(?:im)?)[.!?]+(?=\s|$)/gi)) {
+  for (const m of t.matchAll(/[.!?]+(?=\s|$)/gi)) {
+    if (/\bsett(?:im)?$/i.test(t.slice(0, m.index ?? 0))) continue; // senza lookbehind (Safari vecchi)
     const fine = (m.index ?? 0) + m[0].length;
     frasi.push(t.slice(da, fine));
     da = fine;
