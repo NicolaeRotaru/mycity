@@ -316,6 +316,7 @@
   "conto": {
     "agenti": 5,
     "costo_usd": 8.47,
-    "nota": "2 lotti di riparazione (sonnet), 2 collaudi (sonnet, in worktree separati), 1 giro di correzione (sonnet, in worktree separato); costo da usage.cost_usd di get_session, tetto 35 $"
+    "nota": "2 lotti di riparazione (sonnet), 2 collaudi (sonnet, in worktree separati), 1 giro di correzione (sonnet, in worktree separato); costo da usage.cost_usd di get_session, tetto 35 $",
+    "subagenti": 5
   }
 }
