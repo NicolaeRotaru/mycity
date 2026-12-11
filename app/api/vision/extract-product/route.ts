@@ -16,7 +16,7 @@ import { sanitizeImageUrls } from '@/lib/ai/productContext';
 import { REGOLA_TESTO_DI_TERZI, recinta } from '@/lib/ai/recinto';
 import { CATEGORY_ATTRIBUTES } from '@/lib/category-attributes';
 import { CAMPI_DICHIARATIVI, eCampoDichiarativo } from '@/lib/products/aiPatch';
-import { jsonRichiesta, rispostaCorpoTroppoGrande, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
+import { jsonRichiesta, CorpoTroppoGrande, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
 
 /**
  * Estrazione prodotto da foto (vision).
@@ -238,8 +238,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   try {
     json = await jsonRichiesta(req, TETTO_JSON_CON_FOTO);
   } catch (e) {
-    const troppo = rispostaCorpoTroppoGrande(e);
-    if (troppo) return troppo;
+    if (e instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(e.message);
     return ApiErrors.invalidRequest('Body JSON non valido.');
   }
   const parsed = BodySchema.safeParse(json);

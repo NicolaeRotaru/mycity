@@ -4,7 +4,7 @@ import { ApiErrors, apiSuccess } from '@/lib/api/responses';
 import { storeSiteSchema, siteByteSize, MAX_SITE_BYTES, type StoreSite } from '@/lib/store-site';
 import { sanitizeRichText } from '@/lib/sanitize-html';
 import { doveEilProblema } from '@/components/seller/site/dove-e-l-errore';
-import { jsonRichiesta, rispostaCorpoTroppoGrande, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
+import { jsonRichiesta, CorpoTroppoGrande, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
 
 export const runtime = 'nodejs';
 
@@ -42,8 +42,7 @@ export const PUT = withSellerAuth(async ({ user, req }) => {
     const body = await jsonRichiesta(req, TETTO_JSON_CON_FOTO);
     raw = (body as { site?: unknown })?.site ?? body;
   } catch (e) {
-    const troppo = rispostaCorpoTroppoGrande(e);
-    if (troppo) return troppo;
+    if (e instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(e.message);
     return ApiErrors.invalidRequest('Corpo della richiesta non valido');
   }
 

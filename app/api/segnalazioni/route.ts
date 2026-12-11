@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { getServerSupabase, getAdminSupabase } from '@/lib/supabase/server';
 import { ApiErrors } from '@/lib/api/responses';
 import { rateLimitAsync, getClientIp } from '@/lib/rate-limit';
-import { jsonRichiesta, rispostaCorpoTroppoGrande, TETTO_JSON } from '@/lib/api/corpo';
+import { jsonRichiesta, CorpoTroppoGrande, TETTO_JSON } from '@/lib/api/corpo';
 import { logger } from '@/lib/logger';
 import { withAdminAuth } from '@/lib/api/middleware';
 import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
@@ -187,8 +187,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     try {
       corpo = Corpo.parse(await jsonRichiesta(req, TETTO_JSON));
     } catch (e) {
-      const troppo = rispostaCorpoTroppoGrande(e);
-      if (troppo) return troppo;
+      if (e instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(e.message);
       return ApiErrors.invalidRequest('Dati non validi', e instanceof Error ? e.message : undefined);
     }
 
