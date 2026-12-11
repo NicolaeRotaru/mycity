@@ -7,6 +7,8 @@ import { domandaRiepilogoRecensioni, type ClientConFunzioni } from '@/lib/querie
 import { leggiSchedaPerIlGuscio } from '@/lib/queries/scheda-con-venduto-da';
 import { queryKeys } from '@/lib/queries/keys';
 import { domandaCategoriePiene } from '@/lib/queries/categorie-piene';
+import { primaDomandaGrigliaNegozio } from '@/lib/queries/griglia-del-negozio';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
  * IL PRECARICO: i dati che partono DENTRO la pagina, invece di essere chiesti
@@ -179,11 +181,17 @@ export const precaricaNegozio = perRichiesta((id: string): Promise<DehydratedSta
   // qui, l'avviso sulla migrazione 126 finisce nei registri del server.
   // 12/11/2026 (R07-021) — e le stelle del negozio: senza, lo schema per Google usciva dal
   // server senza `aggregateRating` e il browser lo riscriveva con, due script diversi.
+  // 11/12/2026 (t-7cfd9d) — e la prima pagina dei prodotti, con la stessa chiave della griglia del
+  // negozio (`primaDomandaGrigliaNegozio`): senza, l'HTML del negozio usciva con 0 prodotti. Come le
+  // altre, se la lettura cade la griglia si riempie dal browser: la pagina non fallisce.
   precarica((supa, qc) =>
-    insieme(qc, [
-      domandaVetrina(supa, id),
-      domandaVendutoDa(supa, id),
-      domandaRiepilogoRecensioni(supa as unknown as ClientConFunzioni, id),
+    Promise.allSettled([
+      insieme(qc, [
+        domandaVetrina(supa, id),
+        domandaVendutoDa(supa, id),
+        domandaRiepilogoRecensioni(supa as unknown as ClientConFunzioni, id),
+      ]),
+      qc.prefetchInfiniteQuery(primaDomandaGrigliaNegozio(supa as unknown as SupabaseClient, id)),
     ]),
   ),
 );
