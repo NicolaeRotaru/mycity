@@ -463,6 +463,8 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "6 subagenti: lotto 1 (sonnet), lotto 2 (opus), collaudi A (sonnet), B (opus), C (sonnet), giro di correzione (opus). Dopo il tetto R06 ha fatto da sé due ritocchi senza agenti: l etichetta di una prova (R06-016, la rimessa la leggeva come errore di struttura) e i sei lookbehind vietati dalla guardia s02-controllo-07 (cinque commit). Le correzioni dopo i collaudi non sono state ricollaudate da un altro agente."
-  }
+    "nota": "6 subagenti: lotto 1 (sonnet), lotto 2 (opus), collaudi A (sonnet), B (opus), C (sonnet), giro di correzione (opus). Dopo il tetto R06 ha fatto da sé due ritocchi senza agenti: l etichetta di una prova (R06-016, la rimessa la leggeva come errore di struttura) e i sei lookbehind vietati dalla guardia s02-controllo-07 (cinque commit). Le correzioni dopo i collaudi non sono state ricollaudate da un altro agente. Costo letto con get_session prima della consegna: 25,25 $ (oltre il 70% del tetto di 35 $ per il verify e i ritocchi finali).",
+    "subagenti": 6
+  },
+  "costo_usd": 25.25
 }
