@@ -11,7 +11,7 @@ import { friendlyError } from '@/lib/errors';
 import { queryKeys } from '@/lib/queries/keys';
 import { LoadingState } from '@/components/ui/LoadingState';
 import SellerPageTitle from '@/components/seller/SellerPageTitle';
-import { leggiSito, storeSiteSchema, type StoreSite, type SitePage } from '@/lib/store-site';
+import { normalizeSite, storeSiteSchema, type StoreSite, type SitePage } from '@/lib/store-site';
 import { sanitizeRichText } from '@/lib/sanitize-html';
 import { normalizeCustomization, accentHex } from '@/lib/store-customization';
 import ThemePicker from './ThemePicker';
@@ -75,11 +75,7 @@ export default function SiteEditor() {
     },
   });
 
-  // Lettura tollerante: oltre al sito, dice cosa ha dovuto lasciare fuori (un blocco non valido, una pagina,
-  // un link). Il primo «Salva sito» le toglie davvero dal database, quindi si dicono prima di salvare.
-  const lettura = useMemo(() => (profile ? leggiSito(profile.store_site) : null), [profile]);
-  const initial = lettura?.site ?? null;
-  const scartate = lettura?.scartate ?? [];
+  const initial = useMemo(() => (profile ? normalizeSite(profile.store_site) : null), [profile]);
   const [draft, setDraft] = useState<StoreSite | null>(null);
   // dirty = bozza modificata ma non ancora salvata (guida l'avviso "uscire senza salvare?").
   const [dirty, setDirty] = useState(false);
@@ -235,15 +231,6 @@ export default function SiteEditor() {
     </div>
   );
 
-  // L'avviso sta ovunque c'è «Salva sito»: la panoramica e l'editor di pagina (si arriva anche con `?page=`).
-  // Dopo un salvataggio riuscito la lettura si rifà dal sito salvato e l'avviso sparisce.
-  const avvisoScartate = scartate.length > 0 ? (
-    <div role="alert" className="rounded-xl border border-secondary-200 bg-secondary-50 px-f3 py-f2 text-sm text-secondary-800">
-      <strong>{scartate.length === 1 ? 'Una parte del sito salvato non era valida ed è stata tolta' : `${scartate.length} parti del sito salvato non erano valide e sono state tolte`}</strong>
-      {' '}({scartate.map((x) => `${x.dove}: ${x.motivo}`).join('; ')}). Se premi «Salva sito» adesso, il sito pubblico resterà senza: ricontrolla le pagine prima di salvare.
-    </div>
-  ) : null;
-
   // ---- Schermata: dettagli negozio (logo, nome, contatti, orari, aspetto) ----
   // Ha un proprio salvataggio (VendorForm), quindi niente saveBar del sito.
   if (showDetails && profile) {
@@ -268,7 +255,6 @@ export default function SiteEditor() {
           storeName={storeName}
           storeSlug={storeSlug}
         />
-        {avvisoScartate}
         {saveBar}
       </div>
     );
@@ -296,8 +282,6 @@ export default function SiteEditor() {
         className="mb-0"
         action={previewBtn}
       />
-
-      {avvisoScartate}
 
       {/* Dettagli negozio (navigabile) */}
       <button
