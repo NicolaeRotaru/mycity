@@ -72,8 +72,8 @@ export async function rimborsaLaFasciaPersa(
     // e un avviso che non parte resta nel registro senza cambiare la risposta a Stripe.
     try {
       await notifyAdmins(
-        'Fascia non più possibile con ordini già creati',
-        `Il carrello ${pendingCheckoutId} è stato pagato quando la fascia scelta non si poteva più servire (${motivo}), ma ha già ${giaNati.length} ordine/i in corso. Non è stato rimborsato niente: va guardato a mano.`,
+        'Fascia persa dopo il pagamento, con ordini già creati',
+        `Il carrello ${pendingCheckoutId} è pagato e ha già ${giaNati.length} ordine/i, creati da un passaggio precedente del webhook. Ripassando adesso, la fascia scelta non si può più servire (${motivo}). Non è stato rimborsato niente e il gestore prosegue con quella fascia: va guardato a mano.`,
         '/admin/orders',
         { unaVoltaPer: `fascia-persa-ordini-nati:${pendingCheckoutId}` },
       );

@@ -114,7 +114,7 @@ vi.mock('@/lib/supabase/server', () => ({
 import { rimborsaLaFasciaPersa } from '@/lib/stripe/webhook/fascia-al-pagamento';
 import { handleCheckoutCompleted } from '@/lib/stripe/webhook/ordini';
 
-const TITOLO = 'Fascia non più possibile con ordini già creati';
+const TITOLO = 'Fascia persa dopo il pagamento, con ordini già creati';
 const sessione = { id: 'cs_maria', payment_intent: 'pi_maria', amount_total: 2400, customer_email: null, customer_details: null } as never;
 const ordineDiUnAltraSessione = { id: 'ordine-altro', stripe_session_id: 'cs_altro', seller_id: 'negozio-x', status: 'NEW' };
 const ordineDiMaria = { id: 'ordine-maria', stripe_session_id: 'cs_maria', seller_id: 'pane-quotidiano', status: 'NEW' };
@@ -161,6 +161,8 @@ describe('R05-009 — fascia persa con l ordine già nato: gli amministratori lo
     expect(avviso.corpo).toContain('pc_maria');
     expect(avviso.corpo).toContain('Il negozio è chiuso alle 13:05.');
     expect(avviso.corpo, 'conta solo gli ordini di questa sessione').toContain('già 1 ordine/i');
+    expect(avviso.corpo, 'gli ordini sono nati prima, da un altro passaggio').toContain('creati da un passaggio precedente del webhook');
+    expect(avviso.corpo, 'il pagamento è venuto prima della fascia persa, non dopo').not.toMatch(/pagato quando/);
     expect(avviso.link).toBe('/admin/orders');
     expect(avviso.opzioni, 'una riconsegna lo ripeterebbe').toEqual({ unaVoltaPer: 'fascia-persa-ordini-nati:pc_maria' });
   });
