@@ -164,15 +164,43 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
     ];
   };
 
+  // Quello che «Approva» scriverebbe adesso, calcolato come lo calcola l'approvazione: allergeni e dichiarazioni
+  // non entrano, i campi del negozio restano suoi, le caratteristiche che la categoria non ha cadono.
+  const esitoDiOgni = new Map(
+    righe.map((r) => {
+      const prodotto = perProdotto.get(r.product_id);
+      const letta = SchedaProposta.safeParse(r.proposta);
+      const esito =
+        letta.success && prodotto && prodotto.seller_id === r.seller_id
+          ? cosaEntraDallaScheda({ proposta: letta.data, bozzaIniziale: r.bozza_iniziale, attuale: prodotto, categorie: tutte })
+          : null;
+      return [r.id, esito] as const;
+    }),
+  );
+  /**
+   * R13-007 — Gli altri prodotti del negozio come li vedrà il confronto dei doppioni, con le altre schede in attesa dello
+   * stesso negozio COL NOME CHE PROPONGONO: una bozza gemella ha ancora il nome vecchio ed è «bozza» (non conta), ma al
+   * suo «Approva» entra con il nome nuovo, e il secondo «Approva» lo trovava solo allora. Vale come «in attesa di approvazione».
+   */
+  const altriConLeSchedeInAttesa = (r: RigaInAttesa): AltroProdottoDelNegozio[] => {
+    const altreSchede = righe.filter((x) => x.seller_id === r.seller_id && x.product_id !== r.product_id);
+    const nomiProposti = new Map<string, string>();
+    for (const x of altreSchede) {
+      const nome = esitoDiOgni.get(x.id)?.update.name;
+      const nomeFinale = typeof nome === 'string' ? nome : perProdotto.get(x.product_id)?.name;
+      if (typeof nomeFinale === 'string' && nomeFinale.trim()) nomiProposti.set(x.product_id, nomeFinale);
+    }
+    // Le altre voci restano com'erano (categoria e prezzo contano per il prezzo fuori scala): cambiano nome e stato.
+    return altriDelNegozio(r.seller_id).map((a) => {
+      const nome = nomiProposti.get(a.id);
+      return nome === undefined ? a : { ...a, name: nome, status: 'pending_approval' };
+    });
+  };
+
   const schede = righe.map((r) => {
     const prodotto = perProdotto.get(r.product_id);
     const letta = SchedaProposta.safeParse(r.proposta);
-    // Quello che «Approva» scriverebbe adesso, calcolato come lo calcola l'approvazione: allergeni e dichiarazioni
-    // non entrano, i campi del negozio restano suoi, le caratteristiche che la categoria non ha cadono.
-    const esito =
-      letta.success && prodotto && prodotto.seller_id === r.seller_id
-        ? cosaEntraDallaScheda({ proposta: letta.data, bozzaIniziale: r.bozza_iniziale, attuale: prodotto, categorie: tutte })
-        : null;
+    const esito = esitoDiOgni.get(r.id) ?? null;
     const anteprima = esito
       ? {
           nome: typeof esito.update.name === 'string' ? esito.update.name : null,
@@ -202,7 +230,7 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
               update: esito.update,
               bozzaIniziale: r.bozza_iniziale,
               categorie: tutte,
-              altri: altriDelNegozio(r.seller_id),
+              altri: altriConLeSchedeInAttesa(r),
             });
             return {
               // Cosa ha trovato il controllo della scheda. Se il problema è nel testo dell'AD, l'«Approva» non passa.
