@@ -422,9 +422,6 @@ const PIATTI_CON_LA_RICETTA: readonly string[] = Object.freeze([
   'sfogliatell*', 'zeppol*', 'cassata', 'baba', 'ciambell*', 'plumcake', 'muffin', 'brownies', 'cookies',
   'wafer', 'granola', 'muesli', 'pesto', 'ragu', 'sfoglia', 'barretta proteica', 'barrette proteiche',
   'barretta energetica', 'barrette energetiche', 'barretta ai cereali', 'barrette ai cereali',
-  // «X alla Y» (collaudo dell'11/12): solo piatti veri, mai una regola generica «alla»: «Borsa alla moda» resta un oggetto.
-  'trippa', 'cotolett*', 'saltimbocca', 'melanzane', 'parmigiana', 'vitello tonnato', 'ossobuco', 'polpett*',
-  'crema pasticcera', 'fettuccine', 'carpaccio', 'cannolo', 'cannoli', 'tagliatelle', 'spaghetti', 'lasagne', 'gnocchi',
 ]);
 const DEI_PIATTI: ReadonlySet<string> = new Set(PIATTI_CON_LA_RICETTA);
 
@@ -520,7 +517,7 @@ const ATTREZZO = /^(?!pastiera$).*ier[ae]$/;
  */
 const PIATTO_CHE_E_ANCHE_UN_OGGETTO = /^(penne|baba|wafer|sfoglia|ciambell[ae]|cappelletti)$/;
 const LA_RICETTA_DOPO =
-  /^(\s*$|\s+(all'|(al|allo|alla|alle|ai|agli|con|in brodo|rigat[ei]|lisc[ei]|ripien[aeio]|farcit[aeio]|integral[ei]|di grano|di semola|cioccolat\w*|nocciol\w*|vaniglia|limone|fragol\w*|crema)(?![a-z])))/;
+  /^\s+(all'|(al|allo|alla|alle|ai|agli|con|in brodo|rigat[ei]|lisc[ei]|ripien[aeio]|farcit[aeio]|integral[ei]|di grano|di semola)(?![a-z]))/;
 
 /** Dopo un piatto, l'oggetto che ne porta il nome: «Cassata tovaglia», «Plumcake stampo», «Cookies cutter set». */
 const OGGETTO_COL_NOME_DEL_PIATTO =
