@@ -66,9 +66,13 @@ const fetchNearData = async (punto: Punto | null) => {
   // in una città con più di duecento negozi i vicini potevano restare fuori dall'elenco.
   const riquadro = punto ? riquadroAttorno(punto, RAGGIO_CONSEGNA_KM) : null;
   const tetto = riquadro ? TETTO_LETTURA_NEL_RIQUADRO : TETTO_NEGOZI_VICINI;
-  const nelRiquadro = <Q extends { gte: (c: string, v: number) => Q; lte: (c: string, v: number) => Q }>(q: Q): Q =>
+  // Dentro il riquadro, OPPURE senza coordinate: questi ultimi non possono essere «vicini», ma devono
+  // arrivare lo stesso, per contarli nell'avviso «N negozi non hanno ancora la posizione».
+  const nelRiquadro = <Q extends { or: (filtri: string) => Q }>(q: Q): Q =>
     riquadro
-      ? q.gte('store_lat', riquadro.latMin).lte('store_lat', riquadro.latMax).gte('store_lng', riquadro.lngMin).lte('store_lng', riquadro.lngMax)
+      ? q.or(
+          `and(store_lat.gte.${riquadro.latMin},store_lat.lte.${riquadro.latMax},store_lng.gte.${riquadro.lngMin},store_lng.lte.${riquadro.lngMax}),store_lat.is.null,store_lng.is.null`,
+        )
       : q;
   const conBandierine = () => nelRiquadro(supabase.from('seller_public_profiles').select(SELECT_NEAR)).limit(tetto);
   const { data: storesRaw, error: erroreNegozi } = await conRipiegoSchema(
@@ -88,13 +92,15 @@ const fetchNearData = async (punto: Punto | null) => {
   let stores = (storesRaw ?? []) as Store[];
   if (punto) {
     // Dentro il riquadro: i più vicini prima, poi il taglio. Chi non ha posizione sulla mappa non può
-    // essere «vicino» e resta fuori (la pagina lo dice già).
-    stores = stores
+    // essere «vicino»: resta in coda, e la pagina lo conta nell'avviso «senza posizione».
+    const vicini = stores
       .filter((x) => x.store_lat != null && x.store_lng != null)
       .map((x) => ({ x, d: haversineKm(punto.lat, punto.lng, Number(x.store_lat), Number(x.store_lng)) }))
       .sort((a, b) => a.d - b.d)
       .slice(0, TETTO_NEGOZI_VICINI)
       .map((r) => r.x);
+    const senzaCoordinate = stores.filter((x) => x.store_lat == null || x.store_lng == null);
+    stores = [...vicini, ...senzaCoordinate];
   }
   const storeIds = stores.map((s) => s.id);
   if (storeIds.length === 0) return { stores: [], productsByStore: {}, reviewsByStore: {}, datiIncompleti: false };
