@@ -100,6 +100,24 @@ async function senzaLeNascoste<T>(
 }
 
 /**
+ * 11/12/2026 — LA PROPRIA RECENSIONE, LETTA PRIMA DEL MODULO.
+ * Dice se chi guarda ha già una recensione su questo prodotto e se è nascosta (999zo). La regola di
+ * lettura toglie le nascoste a tutti tranne allo staff: per un cliente «nascosta» non si legge mai qui
+ * (la riga non torna), per un amministratore sì. Prima della 999zo la colonna non c'è: si legge senza.
+ */
+type MiaRecensione = 'nessuna' | 'visibile' | 'nascosta';
+async function leggiLaMiaRecensione(productId: string, userId: string): Promise<MiaRecensione> {
+  const chiedi = (colonne: string) =>
+    supabase.from('reviews').select(colonne).eq('product_id', productId).eq('user_id', userId).limit(1);
+  let { data, error } = await chiedi('id, nascosta_il');
+  if (error && colonnaNonTrovata(error, ['nascosta_il'])) ({ data, error } = await chiedi('id'));
+  if (error) throw error;
+  const riga = ((data ?? []) as unknown as Array<{ id: string; nascosta_il?: string | null }>)[0];
+  if (!riga) return 'nessuna';
+  return riga.nascosta_il ? 'nascosta' : 'visibile';
+}
+
+/**
  * 30/8/2026 (R068) — La forma della scheda e la domanda che la legge stanno in
  * `lib/queries/catalogo.ts`: da li' le usa anche il guscio della pagina, che
  * precarica il prodotto sul server e lo consegna dentro l'HTML.
@@ -395,6 +413,14 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
       if (error) throw error;
       return (data?.length ?? 0) > 0;
     },
+  });
+
+  // 11/12/2026 — Chi ha già una recensione su questo prodotto lo sa all'apertura, non dopo l'invio:
+  // al posto del modulo c'è la frase. Se la lettura cade o non si sa ancora, il modulo resta come prima.
+  const { data: miaRecensione } = useQuery({
+    queryKey: [...queryKeys.reviews.detail(id), 'la-mia', profile?.id ?? ''],
+    enabled: !!profile?.id,
+    queryFn: () => leggiLaMiaRecensione(id, profile!.id),
   });
 
   /**
@@ -1612,7 +1638,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
         )}
 
         {/* Form nuova recensione */}
-        <div className="bg-white border-2 border-primary-100 rounded-xl p-5">
+        <div className="bg-white border-2 border-primary-100 rounded-xl p-f3">
           {/* h3 senza classe di misura usciva a 20px in Fraunces per la regola di
               globals.css, cioe' piu' grande dei titoli di pari grado. Qui il grado e'
               giusto — sta dentro la sezione «Recensioni» — e la misura e' dichiarata. */}
@@ -1629,6 +1655,10 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
                 Accedi
               </Link>{' '}
               per recensire questo prodotto.
+            </p>
+          ) : miaRecensione === 'visibile' ? (
+            <p className="text-sm text-ink-600" data-testid="recensione-gia-lasciata">
+              Hai già recensito questo prodotto: la tua recensione è pubblicata.
             </p>
           ) : haRicevutoIlProdotto === false ? (
             <p className="text-sm text-ink-600">Puoi recensire questo prodotto dopo averlo ricevuto.</p>
