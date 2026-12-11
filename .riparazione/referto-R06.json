@@ -1,0 +1,384 @@
+{
+  "sessione": "R06",
+  "aggiornato": "2026-12-11 10:20",
+  "finita": false,
+  "testa": "",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "",
+    "testa": "",
+    "nota": ""
+  },
+  "voci": [
+    {
+      "id": "R06-011",
+      "chiave": "architettura|i voti detti senza stelle né conteggio passano ancora il controllo comune delle frasi",
+      "esito": "riparato",
+      "commit": "19de4aaa743ae896c8770eaeb1a01487ef4f5b02",
+      "file_toccati": [
+        "lib/agenzia/rapporto.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-frasi-voti-senza-google.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-frasi-voti-senza-google.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 19de4aaa743ae896c8770eaeb1a01487ef4f5b02^ --file lib/agenzia/rapporto.ts --prove tests/unit/riparazione-r06-frasi-voti-senza-google.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Nuova funzione unVotoSenzaGoogle in rapporto.ts, chiamata da fraseMostrabile, con uno schema stretto e una parola-spia per ogni forma della voce. La prova ha le 11 frasi della voce, due voti con Google ancora scartati e 8 frasi lecite vicine che restano.",
+      "verificato_da": "collaudo A (sonnet): rilanciata la prova; le 11 frasi della voce scartate, più «8 e mezzo», «Valutazione 4,8 dai clienti», «Punteggio 9/10»; 17 frasi lecite vicine restano; prove vicine verdi"
+    },
+    {
+      "id": "R06-012",
+      "chiave": "architettura|un obiettivo del piano come «raccogliere 30 recensioni entro marzo» viene scartato dal controllo comune delle frasi",
+      "esito": "riparato",
+      "commit": "3b31d6ee7fdf8774d8b53a425cb68747ec4831cd",
+      "file_toccati": [
+        "lib/agenzia/rapporto.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-frasi-obiettivo-recensioni.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-frasi-obiettivo-recensioni.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3b31d6ee7fdf8774d8b53a425cb68747ec4831cd^ --file lib/agenzia/rapporto.ts --prove tests/unit/riparazione-r06-frasi-obiettivo-recensioni.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "In fraseMostrabile il pezzo «verbo di obiettivo + numero + recensioni» si toglie prima del controllo del numero di Google. Se nel resto della frase resta un voto o un conteggio, la frase si scarta lo stesso. La prova copre anche i voti senza Google, che restano scartati.",
+      "verificato_da": "collaudo A (sonnet): PARZIALE, un conteggio di Google dopo un verbo di obiettivo passa (rapporto.ts:140); in correzione"
+    },
+    {
+      "id": "R06-005",
+      "chiave": "architettura|il nome del locale si toglie anche dentro altre parole prima del controllo dei nomi di persona",
+      "esito": "riparato",
+      "commit": "d1bf64400e5a9434bccaab05838c2711a5b58e7c",
+      "file_toccati": [
+        "lib/agenzia/analisi-dell-ordine-ad.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-nome-del-locale-analisi.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-nome-del-locale-analisi.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d1bf64400e5a9434bccaab05838c2711a5b58e7c^ --file lib/agenzia/analisi-dell-ordine-ad.ts --prove tests/unit/riparazione-r06-nome-del-locale-analisi.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il nome del locale si toglie solo come parola intera. Un nome di una sola parola che è anche nome di persona non si toglie se nasconderebbe un nome e cognome, salvo che segua un tipo di locale: col locale «Mario», «Mario Bianchi» viene scartato, mentre «Da Mario Pizzeria» passa.",
+      "verificato_da": "collaudo A (sonnet): rilanciata la prova, varianti Bar/Barbara Rossi, Mario Bianchi, Da Mario, L Osteria; residuo con due occorrenze del nome (in correzione)"
+    },
+    {
+      "id": "R06-009",
+      "chiave": "architettura|il nome del locale si toglie anche dentro altre parole nel piano dell'ad",
+      "esito": "riparato",
+      "commit": "16db78764af5c4c49afbd96de58e14d3a650454f",
+      "file_toccati": [
+        "lib/agenzia/piano-completo-ad.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-nome-del-locale-piano.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-nome-del-locale-piano.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 16db78764af5c4c49afbd96de58e14d3a650454f^ --file lib/agenzia/piano-completo-ad.ts --prove tests/unit/riparazione-r06-nome-del-locale-piano.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Stessa cura nel piano dell'AD, con una copia locale dell'aiutante. Il nome si toglie a parola intera sia nel controllo dei nomi di persona sia in quello su gioco e tabacco: un locale «Tab» non nasconde più i «tabacchi».",
+      "verificato_da": "collaudo A (sonnet): rilanciata la prova, Tab/tabacchi, Bar/Barbara Rossi; residuo come R06-005 (in correzione)"
+    },
+    {
+      "id": "R06-014",
+      "chiave": "architettura|il nome del locale si toglie anche dentro altre parole nella bozza del sito dell'ad",
+      "esito": "riparato",
+      "commit": "1735a29f11806fb4724c3bd1884875244881360a",
+      "file_toccati": [
+        "lib/agenzia/sito-dell-ordine-ad.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-nome-del-locale-sito.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-nome-del-locale-sito.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 1735a29f11806fb4724c3bd1884875244881360a^ --file lib/agenzia/sito-dell-ordine-ad.ts --prove tests/unit/riparazione-r06-nome-del-locale-sito.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Stessa cura nella bozza del sito dell'AD, con la stessa copia locale dell'aiutante: col locale «Mario», «Mario Bianchi» ora viene scartato, mentre i nomi composti e quelli seguiti da un tipo di locale passano.",
+      "verificato_da": "collaudo A (sonnet): rilanciata la prova e le stesse varianti; residuo come R06-005 da provare anche qui (in correzione)"
+    },
+    {
+      "id": "R06-006",
+      "chiave": "architettura|una sola frase scartata fa cadere l'analisi, la bozza del sito o il piano interi",
+      "esito": "scelta_di_nicola",
+      "domanda": "Quando il controllo scarta una frase dell'AD (prezzo, contatto, voto di Google, nome di persona), togliamo solo quella frase e teniamo il resto, oppure continuiamo a scartare tutta l'analisi, la bozza del sito o il piano e a chiederli di nuovo? E se togliamo, dopo quante frasi tolte si scarta comunque tutto?",
+      "verificato_da": "collaudo A (sonnet): la scelta è giustificata, gli schemi hanno minimi (analisi-dell-ordine-ad.ts:153-155) e lo scarto intero è voluto (:220)"
+    },
+    {
+      "id": "R06-008",
+      "chiave": "architettura|il campo «canali e tono» scritto dall'ad non è confrontato col listino",
+      "esito": "riparato",
+      "commit": "c07484a1ba786ab68c7c47142ebef9ce635791c4",
+      "file_toccati": [
+        "lib/agenzia/piano-completo-ad.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-canali-e-tono-listino.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-canali-e-tono-listino.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c07484a1ba786ab68c7c47142ebef9ce635791c4^ --file lib/agenzia/piano-completo-ad.ts --prove tests/unit/riparazione-r06-canali-e-tono-listino.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "fraseFuoriListino ora toglie tutte le varianti che l'ultimo tentativo lasciava passare: la virgola dopo «scheda Google», «3 post/settimana», «Post: 12 al mese», «ogni lunedì», «daily» e i reel dove la fascia non ha video. La prova ha 19 varianti illecite sulle tre fasce e le frasi lecite vicine, che restano."
+    },
+    {
+      "id": "R06-010",
+      "chiave": "architettura|il piano dell'ad toglie in silenzio frasi lecite come «rispondiamo ai commenti su instagram ogni giorno» da «canali e tono»",
+      "esito": "riparato",
+      "commit": "e2b8a9f262cfbf7821662f9ef2c1e2557f17e38a",
+      "file_toccati": [
+        "lib/agenzia/piano-completo-ad.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-canali-e-tono-risposte.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-canali-e-tono-risposte.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e2b8a9f262cfbf7821662f9ef2c1e2557f17e38a^ --file lib/agenzia/piano-completo-ad.ts --prove tests/unit/riparazione-r06-canali-e-tono-risposte.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Una frequenza riferita a commenti, messaggi, risposte o recensioni non conta più come promessa di post: «Rispondiamo ai commenti su Instagram ogni giorno» resta. Una promessa di post nella stessa frase si toglie ancora."
+    },
+    {
+      "id": "R06-001",
+      "chiave": "architettura|la card di «da approvare» legge al massimo 5.000 prodotti per tutti i negozi in coda insieme, l'«approva» 5.000 per negozio, senza ordine: possono confrontare liste diverse (aperto)",
+      "esito": "riparato",
+      "commit": "3a935f4eeac8d00463ce0234f4946bb5476533dc",
+      "file_toccati": [
+        "app/api/admin/schede-dalle-foto/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-schede-stessa-lista.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-schede-stessa-lista.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3a935f4eeac8d00463ce0234f4946bb5476533dc^ --file app/api/admin/schede-dalle-foto/route.ts --prove tests/unit/riparazione-r06-schede-stessa-lista.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "La card e l'«Approva» chiamano la stessa funzione altriProdottiDelNegozio: un negozio alla volta, in ordine di id, con lo stesso tetto e il conteggio esatto. Se il negozio ha più prodotti di quanti ne arrivano (PostgREST ne dà al massimo 1000), il troncamento finisce nel registro con logger.warn. Mostrarlo anche nella card richiederebbe la pagina admin, che non è mia."
+    },
+    {
+      "id": "R06-016",
+      "chiave": "architettura|il controllo «manca la colonna» per la scelta su mycity è riscritto a parte, e rifà una svista già corretta nel controllo comune",
+      "esito": "riparato",
+      "commit": "721fb96de712b9fcd5ba7d2e09f8a20a5499d841",
+      "file_toccati": [
+        "lib/agenzia/solo-mycity.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-scelta-su-mycity.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-scelta-su-mycity.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 721fb96de712b9fcd5ba7d2e09f8a20a5499d841^ --file lib/agenzia/solo-mycity.ts --prove tests/unit/riparazione-r06-scelta-su-mycity.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "colonnaSuMyCityMancante ora chiama il controllo comune colonnaNonTrovata(e, ['su_mycity']) di lib/db/migrazione-148.ts, che non ho toccato. Un PGRST204 su un'altra colonna non passa più per «manca la colonna della scelta», né nella scrittura né nella lettura né nel controllo della colonna."
+    },
+    {
+      "id": "R06-007",
+      "chiave": "architettura|un canale scritto troppo lungo dà l'errore sotto il campo del sito, non sotto il canale sbagliato",
+      "esito": "riparato",
+      "commit": "d270d29b25698f138190e606f3b3ba4697152030",
+      "file_toccati": [
+        "lib/agenzia/canali.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-canali-errore-al-suo-campo.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-canali-errore-al-suo-campo.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d270d29b25698f138190e606f3b3ba4697152030^ --file lib/agenzia/canali.ts --prove tests/unit/riparazione-r06-canali-errore-al-suo-campo.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Ogni errore di Zod va sotto il suo campo (issue.path[0]), con messaggi in italiano («Massimo 400 caratteri.», «Scrivi il canale come testo.»). «Richiesta non leggibile.» sotto il sito resta solo per quello che non è di un campo."
+    },
+    {
+      "id": "R06-004",
+      "chiave": "architettura|la vetrina scrive un avviso nel log a ogni disegno quando un pezzo del sito è scartato",
+      "esito": "riparato",
+      "commit": "8ea17db337bb8cf2e1c4dec586afdf4f15996524",
+      "file_toccati": [
+        "components/store-sections/useStorePageData.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-vetrina-avviso-una-volta.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-vetrina-avviso-una-volta.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8ea17db337bb8cf2e1c4dec586afdf4f15996524^ --file components/store-sections/useStorePageData.ts --prove tests/unit/riparazione-r06-vetrina-avviso-una-volta.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il sito salvato si legge una volta per oggetto, con una WeakMap che ha per chiave lo store_site di React Query; un sito nuovo si rilegge. La prova monta il hook vero con una spia sul logger: con tre disegni esce un avviso solo (sulla base erano tre)."
+    },
+    {
+      "id": "R06-013",
+      "chiave": "architettura|la vecchia regola «almeno un servizio» per il modulo dell'agente è rimasta nel codice, ma non la usa più nessuno",
+      "esito": "riparato",
+      "commit": "329b4b75336ed9e3498269ded16b8173da6e4fa9",
+      "file_toccati": [
+        "lib/agenzia/servizi-scelti.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-servizi-senza-regola-morta.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-servizi-senza-regola-morta.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 329b4b75336ed9e3498269ded16b8173da6e4fa9^ --file lib/agenzia/servizi-scelti.ts --prove tests/unit/riparazione-r06-servizi-senza-regola-morta.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Tolto ServiziInArrivo, che un grep su tutto il deposito (prove comprese) trovava solo nella sua definizione; il commento di ServiziFacoltativi dice che è lo schema del modulo dell'agente. La prova controlla che nessuno schema esportato rifiuti la lista vuota."
+    },
+    {
+      "id": "R06-002",
+      "chiave": "architettura|il portale dell'abbonamento dice ancora che il suo interruttore sospende anche le sponsorizzate",
+      "esito": "gia_riparato_prima",
+      "prova": "Il commento non è superato: sulla base l'interruttore ABBONAMENTO_NEGOZI_ACCESO spegne ancora anche le sponsorizzate (app/api/sponsored/checkout/route.ts:35 «if (!ABBONAMENTO_NEGOZI_ACCESO) return ApiErrors.unavailable(...)», e app/seller/promote/page.tsx:133). Gli interruttori separati sono usciti il 4/12, e la voce stessa dice «da allineare se si riporta la separazione». Il cambio del commento fatto in 997bd65 è stato tolto in 9e0a695: il file è uguale alla base."
+    },
+    {
+      "id": "R06-003",
+      "chiave": "architettura|il commento del guscio del negozio dice che lo scheletro del negozio è tolto, ma c'è",
+      "esito": "riparato",
+      "commit": "03396bb2eafffb68e1e8f1531f49a1dd1883e876",
+      "file_toccati": [
+        "app/store/[id]/layout.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-guscio-negozio-commento.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-guscio-negozio-commento.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 03396bb2eafffb68e1e8f1531f49a1dd1883e876^ --file app/store/[id]/layout.tsx --prove tests/unit/riparazione-r06-guscio-negozio-commento.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Solo il commento: ora dice che sopra il guscio ci sono le due attese, app/store/loading.tsx (lo scheletro del negozio) e app/loading.tsx, e che fanno partire la risposta con 200 prima che il guscio decida la 404. Chiude anche il doppione del registro «un commento dice che lo scheletro del negozio è tolto, ma il file c'è ancora» (layout.tsx:144)."
+    },
+    {
+      "id": "R06-015",
+      "chiave": "architettura|commenti superati che descrivono la vetrina come «abbonamento o segno»",
+      "esito": "riparato",
+      "commit": "ac5476204f06474321f5158a1ec9b90df821c5cf",
+      "file_toccati": [
+        "lib/agenzia/solo-mycity.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r06-vetrina-non-solo-abbonamento-o-segno.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r06-vetrina-non-solo-abbonamento-o-segno.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ac5476204f06474321f5158a1ec9b90df821c5cf^ --file lib/agenzia/solo-mycity.ts --prove tests/unit/riparazione-r06-vetrina-non-solo-abbonamento-o-segno.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il commento in testa a solo-mycity.ts descrive la regola di oggi di negozio_in_vetrina (999zm): negozio approvato, non archiviato, non «solo i servizi», e poi su_mycity vero, oppure il segno, oppure un abbonamento ai servizi attivo o in ritardo. La parte su lib/modalita-demo.ts:10-11 la voce la lega all'arrivo della regola «MyCity è gratis» (999zq), che sulla base non c'è ancora: è in nuovi_difetti_visti."
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "Voti detti a parole («otto clienti su dieci», «il 98% dei clienti è soddisfatto», «voto: 9 su 10», «cinque stelle per la cucina») passano ancora il controllo comune delle frasi",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "lib/agenzia/rapporto.ts:115-125",
+      "descrizione": "La voce sui voti senza Google elencava le forme in cifre; le stesse forme scritte a parole o senza la parola-spia passano fraseMostrabile."
+    },
+    {
+      "titolo": "Il controllo dei nomi di persona non riconosce nomi tutti maiuscoli o minuscoli né un nome dopo il tipo di locale",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "lib/agenzia/nomi-di-persona.ts",
+      "descrizione": "haUnNomeDiPersona non vede «MARIO BIANCHI», «mario bianchi» né «Pizzeria Mario Bianchi»: con locale «Mario» queste frasi passano in analisi, piano e sito."
+    },
+    {
+      "titolo": "La lista dei tipi di locale e l aiutante che toglie il nome del locale sono copiati uguali in tre file",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "lib/agenzia/analisi-dell-ordine-ad.ts:13",
+      "descrizione": "TIPI_DI_LOCALE e senzaNomeDelLocale sono identici in analisi-dell-ordine-ad.ts, piano-completo-ad.ts e sito-dell-ordine-ad.ts: le copie possono disallinearsi. Unirli richiede due commit (prima l aiutante da solo, poi gli usi) perché la prova rimessa non dia 3."
+    },
+    {
+      "titolo": "Il controllo comune dello schema indietro conta qualunque 42703, senza guardare quale colonna nomina",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "lib/db/migrazione-124.ts:136-146",
+      "descrizione": "eSchemaIndietro è vero per ogni 42703, e anche il ripiego sul testo di colonnaNonTrovata (lib/db/migrazione-148.ts:85-86) non guarda il nome: un 42703 su un altra colonna, nella lettura di leggiSceltaMyCity, passa ancora per «manca la colonna». Per il PGRST204 il nome si guarda già."
+    },
+    {
+      "titolo": "Il commento della modalità demo dice che il pubblico non vede il negozio finché non attiva un abbonamento, ma con la 999zm basta su_mycity",
+      "dimensione": "architettura",
+      "severita": "minore",
+      "file": "lib/modalita-demo.ts:10-11",
+      "descrizione": "Diff proposta: «il pubblico non li vede finché non attiva un abbonamento ai servizi» → «il pubblico non li vede finché non è su MyCity per scelta (su_mycity vero, 999zm) o non attiva un abbonamento ai servizi; con su_mycity falso non si vede nemmeno con l abbonamento». La voce dei commenti superati di solo-mycity lo lega anche alla regola «MyCity è gratis» (999zq), non ancora sulla base."
+    }
+  ],
+  "domande_per_nicola": [
+    "R06-006: Quando il controllo scarta una frase dell'AD (prezzo, contatto, voto di Google, nome di persona), togliamo solo quella frase e teniamo il resto, oppure continuiamo a scartare tutta l'analisi, la bozza del sito o il piano e a chiederli di nuovo? E se togliamo, dopo quante frasi tolte si scarta comunque tutto?"
+  ],
+  "conto": {
+    "agenti": 3,
+    "nota": "lotto 1 (sonnet), lotto 2 (opus), collaudo A (sonnet); collaudi B e C in partenza"
+  }
+}
