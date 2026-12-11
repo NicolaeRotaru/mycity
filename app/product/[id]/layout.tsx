@@ -17,6 +17,8 @@ import { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
 import { creaClientAnonimo } from '@/lib/supabase/anonimo';
 import { discountedUnitCents, fetchActiveDiscounts } from '@/lib/promotions';
+import { esclusiAncheDallaCategoria } from '@/lib/ordini/recesso-per-categoria';
+import { spedizioneEResiPerGoogle } from '@/lib/seo/spedizione-e-resi-per-google';
 
 /**
  * 28/11/2026 (R04-013) — NESSUNA CACHE DICHIARATA CHE NON C'È.
@@ -74,6 +76,27 @@ async function scontoAttivo(id: string): Promise<number> {
     return (await fetchActiveDiscounts(creaClientAnonimo(), [id])).get(id) ?? 0;
   } catch {
     return 0;
+  }
+}
+
+/**
+ * 11/12/2026 (t-dae794) — Reso e servizio per i dati strutturati, con la stessa lettura della scheda
+ * (`app/product/[id]/page.tsx`): la riga con `*` (regge anche senza la migrazione 180) e l'esclusione
+ * per categoria e frigorifero. Se la lettura cade: reso «non so» (niente politica) e prodotto.
+ */
+async function resoEServizio(id: string): Promise<{ nonRecedibile: boolean | null; servizio: boolean }> {
+  try {
+    const supa = creaClientAnonimo();
+    const { data, error } = await supa.from('products').select('*').eq('id', id).maybeSingle();
+    if (error || !data) return { nonRecedibile: null, servizio: false };
+    const riga = data as { tipo?: unknown; category_id?: unknown; attributes?: unknown };
+    const [segnato] = await esclusiAncheDallaCategoria(supa, [riga]);
+    return {
+      nonRecedibile: (segnato as { non_recedibile?: unknown } | undefined)?.non_recedibile === true,
+      servizio: riga.tipo === 'servizio',
+    };
+  } catch {
+    return { nonRecedibile: null, servizio: false };
   }
 }
 
@@ -187,6 +210,7 @@ export default async function ProductLayout(
   // precarico (vedi `prodottoDalPrecarico`), non da una seconda domanda allo stesso prodotto.
   // R11-002 — Lo sconto parte insieme al precarico, non in fila dopo.
   const scontoInArrivo = scontoAttivo(params.id);
+  const resoInArrivo = resoEServizio(params.id);
   const precarico = await precaricaProdotto(params.id);
   const product = await prodottoDellaRichiesta(params.id, precarico);
   // R10-001 — Qui, nel guscio, si decide la 404. Arriva in rete solo quando sopra non c'è nessuna
@@ -195,6 +219,11 @@ export default async function ProductLayout(
   if (!product && (await prodottoInesistente(params.id))) notFound();
 
   const sconto = product ? await scontoInArrivo : 0;
+  const reso = product ? await resoInArrivo : null;
+  // R11-002 — Il prezzo che il cliente paga ora, in centesimi: lo stesso per `price` e per la consegna.
+  const prezzoCents = product
+    ? (sconto > 0 ? discountedUnitCents(product.price, sconto) : Math.round(Number(product.price) * 100))
+    : 0;
   const schema = product && {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -207,13 +236,15 @@ export default async function ProductLayout(
       // R11-002 — Per Google `price` dell'offerta è il prezzo che il cliente paga ora: con la
       // promozione attiva quello scontato, al centesimo come in cassa. Prima si pubblicava il pieno.
       // La promozione non dice qui quando finisce, quindi niente `priceValidUntil`.
-      price: (sconto > 0 ? discountedUnitCents(product.price, sconto) / 100 : Number(product.price)).toFixed(2),
+      price: (sconto > 0 ? prezzoCents / 100 : Number(product.price)).toFixed(2),
       priceCurrency: 'EUR',
       availability: disponibilitaPerGoogle(product),
       url: `${env.appUrl()}/product/${product.id}`,
       seller: product.profiles?.store_name
         ? { '@type': 'LocalBusiness', name: product.profiles.store_name }
         : undefined,
+      // t-dae794 — Consegna dalla tariffa della cassa, reso dalla regola della scheda: lib/seo/spedizione-e-resi-per-google.ts
+      ...spedizioneEResiPerGoogle({ prezzoCents, nonRecedibile: reso?.nonRecedibile ?? null, servizio: reso?.servizio === true }),
     },
   };
 
