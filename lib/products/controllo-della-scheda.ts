@@ -274,7 +274,7 @@ export const FAMIGLIE_DI_ALLERGENI: readonly Famiglia[] = Object.freeze([
       'verdicchio', 'nero d\'avola', 'ribolla', 'gewurztraminer', 'traminer', 'dolcetto', 'grignolino', 'refosco',
     ],
     // La grappa si fa col vino, ma distillata non porta solfiti: «Grappa di Gutturnio» (collaudo del 10/12).
-    non: /aceto di vino|grappa\s+(di\s+|del\s+|da\s+)?[a-z']+/g,
+    non: /aceto di vino|grappa[ \t]+(di[ \t]+|del[ \t]+|da[ \t]+)?[a-z']+|distillat[oai]\s+(?:di|da|delle|dalle)\s+vinacc[ei](?:\s+(?:del|di|dei|della|d')\s*[a-z']+)?/g,
   },
   { nome: 'lupini', parole: ['lupini', 'lupino'] },
 ]);
@@ -412,6 +412,19 @@ export function controllaLaScheda(opts: {
 // negozio riceve la domanda. Le foto doppie non stanno qui: si fermano quando il negozio le carica
 // (components/seller/ProductImagesField.tsx).
 
+/**
+ * Piatti e dolci con la ricetta in coda («Trofie alla genovese», «Pastiera», «Barrette proteiche cioccolato»). Più
+ * stretti delle altre parole del cibo: vedi `PIATTO_CHE_E_ANCHE_UN_OGGETTO` e `OGGETTO_COL_NOME_DEL_PIATTO`.
+ */
+const PIATTI_CON_LA_RICETTA: readonly string[] = Object.freeze([
+  'pastiera', 'trofie', 'orecchiette', 'pizzoccheri', 'penne', 'rigatoni', 'fusilli', 'bucatini', 'linguine',
+  'strozzapreti', 'cappelletti', 'agnolotti', 'tortelli', 'tortellini', 'cavatelli', 'paccheri', 'mezzelune',
+  'sfogliatell*', 'zeppol*', 'cassata', 'baba', 'ciambell*', 'plumcake', 'muffin', 'brownies', 'cookies',
+  'wafer', 'granola', 'muesli', 'pesto', 'ragu', 'sfoglia', 'barretta proteica', 'barrette proteiche',
+  'barretta energetica', 'barrette energetiche', 'barretta ai cereali', 'barrette ai cereali',
+]);
+const DEI_PIATTI: ReadonlySet<string> = new Set(PIATTI_CON_LA_RICETTA);
+
 /** Le parole che dicono «questo si mangia o si beve», cercate nel NOME del prodotto. */
 const PAROLE_DEL_CIBO: readonly string[] = Object.freeze([
   ...new Set([
@@ -429,6 +442,7 @@ const PAROLE_DEL_CIBO: readonly string[] = Object.freeze([
     // Trovati mancanti dal collaudo del 10/12.
     'confetti', 'colomba pasquale', 'propoli', 'bresaola', 'robiola', 'fontina', 'lardo', 'speck', 'strolghino',
     'arancin*', 'tigell*', 'crescentin*', 'chisolin*', 'castagnaccio',
+    ...PIATTI_CON_LA_RICETTA,
   ]),
 ]);
 
@@ -494,7 +508,20 @@ const COSMETICO =
   /(^|\s)(detergent[a-z]*|struccant[a-z]*|idratant[a-z]*|emollient[a-z]*|lenitiv[a-z]*|corpo|viso|mani|piedi|capelli|labbra|karite|solar[ei]|abbronzant[a-z]*|doposole|massaggio|cosmetic[a-z]*|bagnoschiuma|docciaschiuma|deodorant[a-z]*|mandorle dolci|olio essenziale|oli essenziali|per il bagno|sali da bagno|bava di lumaca)(\s|$)/;
 
 /** «Gelatiera», «yogurtiera», «bistecchiera»: l'attrezzo, non il cibo. */
-const ATTREZZO = /ier[ae]$/;
+const ATTREZZO = /^(?!pastiera$).*ier[ae]$/;
+
+/**
+ * Fra i piatti, le parole che vogliono dire anche un oggetto: «Penne a sfera», «Baba Yaga», «Wafer di silicio», «Sfoglia
+ * oro», «Ciambella salvagente», «Cappelletti di paglia». Sono cibo solo con la ricetta subito dopo (`LA_RICETTA_DOPO`):
+ * «Penne rigate», «Penne all'arrabbiata», «Babà al rum», «Cappelletti in brodo».
+ */
+const PIATTO_CHE_E_ANCHE_UN_OGGETTO = /^(penne|baba|wafer|sfoglia|ciambell[ae]|cappelletti)$/;
+const LA_RICETTA_DOPO =
+  /^\s+(all'|(al|allo|alla|alle|ai|agli|con|in brodo|rigat[ei]|lisc[ei]|ripien[aeio]|farcit[aeio]|integral[ei]|di grano|di semola)(?![a-z]))/;
+
+/** Dopo un piatto, l'oggetto che ne porta il nome: «Cassata tovaglia», «Plumcake stampo», «Cookies cutter set». */
+const OGGETTO_COL_NOME_DEL_PIATTO =
+  /(^|\s)(tovagli[ae]|t-shirt|magliett[ae]|ceramic[ae]|marmo|stamp[oi]|tegli[ae]|tin|cutter|set|ciotol[ae]|bowl|portachiavi|bag)(?![a-z])/;
 
 /** La parola che fa sembrare il nome un alimento, o null. */
 export function sembraUnAlimento(nome: string): string | null {
@@ -510,6 +537,11 @@ export function sembraUnAlimento(nome: string): string | null {
     const presa = trovaVoce(t, parola, { prima, dopo: DOPO_IL_CIBO_CHE_NON_E_CIBO });
     if (!presa || ATTREZZO.test(presa)) continue;
     const dove = t.indexOf(presa);
+    if (DEI_PIATTI.has(parola)) {
+      const dopo = t.slice(dove + presa.length);
+      if (OGGETTO_COL_NOME_DEL_PIATTO.test(dopo)) continue;
+      if (PIATTO_CHE_E_ANCHE_UN_OGGETTO.test(presa) && !LA_RICETTA_DOPO.test(dopo)) continue;
+    }
     if (!trovata || dove < trovata.dove) trovata = { parola: presa, dove };
   }
   return trovata?.parola ?? null;
@@ -572,9 +604,11 @@ const STATO_DEL_GEMELLO: Readonly<Record<string, string>> = Object.freeze({
  * Si ferma solo dove comincia la ricetta: «fatti», «ripieno», «contiene», «ingredienti» («ideali per la colazione,
  * fatti con farina e nocciole» tiene le nocciole). Misurato dal collaudo del 10/12: 0 falsi allarmi su 34 consigli.
  */
-const FINE_DEL_CONSIGLIO = String.raw`(?:(?!\s(?:fatt[oaie]|ripien[oaie]|contiene|ingredienti)\b)[^.;:!?\n])*`;
+// «ripieni» subito dopo una preposizione o un articolo è l'uso («ideale per ripieni di tortelli»), non la ricetta.
+const RIPIENI_COME_USO = String.raw`\s(?:per|con|di|da|in|nei|negli|nelle|dei|degli|delle|i|gli|le)\s+ripien[ie]\b`;
+const FINE_DEL_CONSIGLIO = String.raw`(?:${RIPIENI_COME_USO}|(?!\s(?:fatt[oaie]|ripien[oaie]|contiene|ingredienti)\b)[^.;:!?\n])*`;
 const CONSIGLI_D_USO = new RegExp(
-  String.raw`(ideal[ei]|ottim[oaie]|perfett[oaie]|indicat[oaie]|consigliat[oaie]|buonissim[oaie]|squisit[oaie])\s+(per|con|da|su|sul|sulla|sui|sulle|nel|nella|nei|nelle|in|a|al|alla)\b` +
+  String.raw`(ideal[ei]|ottim[oaie]|perfett[oaie]|indicat[oaie]|consigliat[oaie]|buonissim[oaie]|squisit[oaie])\s+(per|con|da|su|sul|sulla|sui|sulle|nel|nella|nei|nelle|in|a|al|alla)\b(?:\s+ripien[ie]\b)?` +
     FINE_DEL_CONSIGLIO +
     String.raw`|(da (gustare|abbinare|accompagnare|servire|mangiare|spalmare|provare)|si abbina|accompagna|abbinat[oaie]|accompagnat[oaie])\b` +
     FINE_DEL_CONSIGLIO,

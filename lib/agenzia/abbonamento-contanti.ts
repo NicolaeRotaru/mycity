@@ -213,8 +213,9 @@ export const sbloccoRiuscito = (e: EsitoSblocco): e is Exclude<EsitoSblocco, { e
  * accetta, vale la sua (lib/agenzia/preventivo-col-codice.ts).
  */
 export async function segnaLaSceltaSulPreventivo(admin: SupabaseClient, sellerId: string, fascia: Abbonamento): Promise<boolean> {
-  const { error } = await admin.from('preventivi_con_codice').update({ fascia_scelta: fascia }).eq('seller_id', sellerId).eq('stato', 'aperto');
-  return !error;
+  // R04-004 — Nessuna riga toccata (preventivo non più aperto) non è «scritto»: `count` 0 dà falso.
+  const { error, count } = await admin.from('preventivi_con_codice').update({ fascia_scelta: fascia }, { count: 'exact' }).eq('seller_id', sellerId).eq('stato', 'aperto');
+  return !error && count !== 0;
 }
 
 /**

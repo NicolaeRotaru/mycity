@@ -1,0 +1,455 @@
+{
+  "sessione": "R04",
+  "aggiornato": "2026-12-11 11:27",
+  "finita": true,
+  "testa": "83f5e578108ab4e85de1d288c95739b70496c853",
+  "verifica": {
+    "comando": "npm run verify",
+    "esito": "verde",
+    "testa": "83f5e578108ab4e85de1d288c95739b70496c853",
+    "nota": "Dopo il giro del collaudo K03 su R04-007: typecheck 0 errori, lint 0 errori (57 avvisi già presenti), vitest 2941 file passati e 1 saltato (lo skip c'era già), 18776 prove passate."
+  },
+  "voci": [
+    {
+      "id": "R04-001",
+      "chiave": "api-backend|i termini dicono «14 giorni dalla consegna» e non dicono che se l'ultimo giorno cade di sabato, domenica o festivo la scadenza slitta",
+      "esito": "riparato",
+      "commit": "8fa49f9",
+      "file_toccati": [
+        "app/terms/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-termini-recesso-slitta.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-termini-recesso-slitta.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8fa49f9^ --file app/terms/page.tsx --prove tests/unit/riparazione-r04-termini-recesso-slitta.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Nella §7 dei Termini un paragrafo dice ciò che il calcolo fa già: se l'ultimo giorno cade di sabato, domenica o festivo a Piacenza (feste nazionali, lunedì dell'Angelo, 4 luglio) il termine finisce con la fine del primo giorno lavorativo successivo. Il calcolo non è cambiato. Armonia: il paragrafo nuovo ha max-w-aurea, senza spostare altro.",
+      "nota": "testo legale: da guardare all'unione",
+      "verificato_da": "revisore B (modello grande): difetto rimesso (2 su 3 rosse); testo confrontato parola per parola con festivoAPiacenza e ultimoGiornoDelRecesso: dice esattamente il calcolo, niente di più; 20 prove sui termini verdi."
+    },
+    {
+      "id": "R04-002",
+      "chiave": "api-backend|nelle richieste dei negozi un nome che sembra cibo ferma un lavoro normale: spostare il libro «la pasta fresca della nonna» in libri, mettere in vendita «uovo di dinosauro» (aperto)",
+      "esito": "scelta_di_nicola",
+      "domanda": "Quando il nome sembra cibo ma la categoria no (libro «La pasta fresca della nonna» in Libri, «Uovo di dinosauro» in vendita), l'AD deve restare fermo come adesso, oppure il lavoro passa e Nicola vede un avviso nel piano?",
+      "nota": "Difetto confermato: sembraUnAlimento('La pasta fresca della nonna') = 'pasta fresca', ('Uovo di dinosauro') = 'uovo'. Il blocco è voluto (test esistente: focaccia in «Ceramiche» ferma, non si indebolisce). Dal codice non si distingue il libro dalla focaccia: la cura cambia una regola di business. Nessun file toccato.",
+      "verificato_da": "revisore A (sonnet): scelta confermata, la prova esistente le-richieste-dei-negozi-passano-da-nicola.test.ts:1192-1198 (focaccia in «Ceramiche») vuole il blocco."
+    },
+    {
+      "id": "R04-003",
+      "chiave": "api-backend|«riattiva» rimette in servizio un fattorino in scooter senza polizza, mentre con la polizza scaduta lo ferma",
+      "esito": "riparato",
+      "commit": "64dde617f3ce89f098422544e338de75adf60995",
+      "file_toccati": [
+        "lib/admin/regole-approvazione.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-riattiva-senza-polizza.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-riattiva-senza-polizza.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 64dde61^ --file lib/admin/regole-approvazione.ts --prove tests/unit/riparazione-r04-riattiva-senza-polizza.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "In motivoPerNonApprovare il ritorno anticipato dei sospesi già approvati ora controlla la polizza: se il mezzo dichiarato la chiede (secondo documentiObbligatoriDelFattorino: scooter, auto) e la polizza manca, risponde «Non si riattiva: manca la polizza RC…». Bici, bici elettrica e mezzo non dichiarato restano come prima. La prova (orologio finto) copre scooter senza polizza, scooter senza documenti, auto senza polizza, e tre controprove (polizza valida, polizza scaduta, bici). Giro di correzione (a8d66a7, modello grande): anche la polizza scaduta o senza data ferma il «Riattiva» quando manca un altro documento (patente o selfie).",
+      "nota": "Il mezzo non dichiarato resta come prima: la prova esistente tests/unit/riattivare-un-sospeso-non-e-una-nuova-approvazione.test.ts (importa la rotta moderate, non è mia) vuole 200 per un sospeso senza mezzo e senza documenti. Domanda in domande_per_nicola. Riparata sul modello grande, come chiesto dalla regista.",
+      "commit_correzione": "a8d66a7af8b0f7a511712e91215fcafbca84219c",
+      "rimessa_correzione": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base a8d66a7^ --file lib/admin/regole-approvazione.ts --prove tests/unit/riparazione-r04-riattiva-senza-polizza.test.ts --json"
+      },
+      "verificato_da": "revisore B (modello grande): difetto rimesso (3 su 6 rosse) e 19 varianti di profilo (polizza vuota, spazi, nbsp, null, assente; mezzo null o minuscolo); ha trovato la polizza scaduta che passava con un altro documento mancante, chiusa in a8d66a7; approva e sospendi invariati, 48 prove vicine verdi."
+    },
+    {
+      "id": "R04-004",
+      "chiave": "api-backend|agente, fascia e servizi sul preventivo risultano scritti anche quando non è cambiato niente",
+      "esito": "riparato",
+      "commit": "d56fad7",
+      "file_toccati": [
+        "lib/agenti/aggiungi.ts",
+        "lib/agenzia/abbonamento-contanti.ts",
+        "lib/agenti/completa-dopo.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-preventivo-scritto-solo-se-toccato.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-preventivo-scritto-solo-se-toccato.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d56fad7^ --file lib/agenti/aggiungi.ts,lib/agenzia/abbonamento-contanti.ts,lib/agenti/completa-dopo.ts --prove tests/unit/riparazione-r04-preventivo-scritto-solo-se-toccato.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "segnaChiHaPortatoIlCliente, segnaIServiziScelti, segnaLaSceltaSulPreventivo e completaIlNegozio chiedono il conteggio delle righe (update con count exact) e rispondono «scritto» solo se non è 0. Prima un preventivo non più aperto, con 0 righe toccate, risultava scritto. Effetto: in quel caso ora parte l'avviso agli amministratori «la fascia non si è scritta sul link del titolare», che prima taceva.",
+      "verificato_da": "revisore B (modello grande): difetto rimesso (4 su 4 rosse); letto postgrest-js 2.106.1 (count da content-range su update con count exact); chiamanti guardati; 23 prove vicine verdi."
+    },
+    {
+      "id": "R04-005",
+      "chiave": "api-backend|«analizza» va in errore se il sito incollato è un linktr.ee o un google sites con una lettera codificata male",
+      "esito": "riparato",
+      "commit": "0fc70eb",
+      "file_toccati": [
+        "lib/agenti/caselle.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-nome-dal-link-codificato-male.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-nome-dal-link-codificato-male.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 0fc70eb^ --file lib/agenti/caselle.ts --prove tests/unit/riparazione-r04-nome-dal-link-codificato-male.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "nomeDalDominio non lancia più su una sequenza %XX rotta: le sequenze illeggibili si scartano e il resto del nome resta (linktr.ee/barroma%E0%A4%A dà «Barroma»). La rotta analizza lo chiama dentro, quindi non serve toccarla.",
+      "verificato_da": "revisore B (modello grande): difetto rimesso; 21 varianti (%, %E, %%, %ZZ, %C3, %25, %00, %2F…) su linktr.ee, Google Sites, beacons: nessuna lancia.",
+      "nota": "Resta un dettaglio: una lettera buona attaccata a una sequenza rotta sparisce con lei («caff%C3%A8%E0bar» → «Caffbar»), mentre il commento alla riga 113 dice che il resto del nome si tiene."
+    },
+    {
+      "id": "R04-006",
+      "chiave": "api-backend|oltre mille negozi l'elenco delle bozze del sito perde le bozze già fatte e le richiede all'ad",
+      "esito": "riparato",
+      "commit": "b646d90",
+      "file_toccati": [
+        "lib/agenzia/bozze-in-attesa.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-bozze-oltre-mille-negozi.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-bozze-oltre-mille-negozi.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base b646d90^ --file lib/agenzia/bozze-in-attesa.ts --prove tests/unit/riparazione-r04-bozze-oltre-mille-negozi.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Le letture di bozze_sito, schede_clienti, abbonamenti_servizi, analisi_negozi (e profiles per visibile_senza_abbonamento, che aveva lo stesso tetto) non sono più «le prime mille righe»: si leggono solo per i negozi dell'elenco, a blocchi di 100 id (50 per gli abbonamenti). Prima si legge l'elenco negozi, poi le altre letture partono insieme. L'elenco negozi resta limitato a 1000 (non era nella voce).",
+      "verificato_da": "revisore B (modello grande): difetto rimesso; zero negozi, 250 negozi (blocchi 100/100/50), errore in un blocco (come prima), ordine tenuto; 6 prove vicine verdi.",
+      "nota": "Un blocco da 50 negozi con più di 1000 righe di abbonamenti si taglierebbe ancora (improbabile coi dati veri)."
+    },
+    {
+      "id": "R04-007",
+      "chiave": "api-backend|il preventivo dice che manca il sito a chi un sito ce l'ha già",
+      "esito": "riparato",
+      "commit": "e427af6",
+      "file_toccati": [
+        "lib/agenzia/preventivo.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-preventivo-sito-che-c-e-gia.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-preventivo-sito-che-c-e-gia.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base e427af6^ --file lib/agenzia/preventivo.ts --prove tests/unit/riparazione-r04-preventivo-sito-che-c-e-gia.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Nuovo sitoMancante(): «Non hai ancora un sito tutto tuo» (cosaCiGuadagni) e «mancano … sito web» (fasciaConsigliata) escono solo se il sito manca davvero. Dopo il collaudo K03 (83f5e57): il perché della fascia non promette più di collegare il sito, perché l'offerta della stessa pagina col Business lo rifà per un sito medio o semplice. Dice solo ciò che vale in ogni caso dell'offerta, «il Business ci lavora più del Base». L'avviso agli amministratori (testoAvvisoPreventivo) non mette più il sito che c'è fra le cose che mancano e scrive «Il sito c’è già». Fascia e prezzo invariati.",
+      "commit_correzione": "3503a7b299aad116dfb87d0100b1afd5eeb2989e",
+      "rimessa_correzione": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3503a7b^ --file lib/agenzia/preventivo.ts --prove tests/unit/riparazione-r04-preventivo-sito-che-c-e-gia.test.ts --json"
+      },
+      "verificato_da": "revisore B (modello grande): difetto rimesso (2 su 3 rosse), 11 casi di confine (senza sito, vuoto, solo social, linktr.ee, indirizzo nostro); ha trovato «il tuo sito si può rifare» in contraddizione con l'offerta per il pregio, chiuso in 3503a7b; 41-48 prove vicine verdi. Collaudo K03 (pieno): rompe_altro su avviso e testo, chiuso in 83f5e57.",
+      "commit_collaudo": "83f5e578108ab4e85de1d288c95739b70496c853",
+      "rimessa_collaudo": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 83f5e57^ --file lib/agenzia/preventivo.ts --prove tests/unit/riparazione-r04-preventivo-sito-che-c-e-gia.test.ts --json"
+      },
+      "nota": "cosaCiGuadagni oggi non la chiama nessuna pagina (lo nota K03): la correzione lì vive nella funzione e nella prova. Il giro del collaudo K03 l'ha fatto il capo squadra senza un subagente nuovo, per restare nel tetto di 6."
+    },
+    {
+      "id": "R04-008",
+      "chiave": "api-backend|giaincoda non filtra su sent_at: per un avviso già spedito dalla coda risponde «già in coda» e l'avviso agli amministratori dice «è in coda» per un messaggio già partito.",
+      "esito": "riparato",
+      "commit": "27a4a4f",
+      "file_toccati": [
+        "lib/email/client.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-coda-gia-spedita-non-e-in-coda.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-coda-gia-spedita-non-e-in-coda.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 27a4a4f^ --file lib/email/client.ts --prove tests/unit/riparazione-r04-coda-gia-spedita-non-e-in-coda.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "giaInCoda legge anche sent_at e distingue 'da-spedire' da 'spedita'. Se la riga con la stessa chiave è già spedita, sendEmail risponde {ok:true,id:'gia-spedito-dalla-coda'}: niente «inCoda», niente avviso agli amministratori, nessuna riga nuova (filtrare sent_at e basta farebbe partire il messaggio due volte). Riga da spedire o assente: come prima.",
+      "verificato_da": "revisore B (modello grande): difetto rimesso; posta spenta, mittente mancante, errori di Resend, coda caduta; cron send-emails letto (sent_at solo dopo l'invio); nessun messaggio perso o doppio; 401 prove che importano il client verdi."
+    },
+    {
+      "id": "R04-009",
+      "chiave": "api-backend|il nome del contatore degli errori è scritto due volte, e se uno cambia l'allarme tace",
+      "esito": "riparato",
+      "commit": "3215185",
+      "file_toccati": [
+        "lib/logger.ts",
+        "app/api/cron/operational-alerts/route.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-contatore-errori-un-solo-nome.test.ts",
+        "tests/unit/riparazione-r04-contatore-errori-nome-del-logger.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-contatore-errori-un-solo-nome.test.ts tests/unit/riparazione-r04-contatore-errori-nome-del-logger.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3215185^ --file lib/logger.ts --prove tests/unit/riparazione-r04-contatore-errori-un-solo-nome.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Il logger esporta chiaveErroriDellOra, il nome del contatore scritto una volta sola, e il sorvegliante lo importa invece di averne una copia. La prova usa il logger vero, la rotta vera e un Upstash finto: ciò che il logger conta fa suonare ERRORI_DEL_SITO, in production e preview e a cavallo di due ore.",
+      "nota": "La correzione ha due metà. Ognuna è morsa da una prova: rotta alla base con la prova nuova (739e9cd, il logger finto cambia nome e la rotta deve seguirlo) → uscita 0; logger alla base con la prima prova → uscita 0. I due file insieme escono 1 (non_morde): alla base le due copie del nome erano uguali, il difetto era latente. Con le due prove nella stessa corsa esce 3, perché la prova nuova nomina chiaveErroriDellOra.",
+      "prove_comuni_adattate": [
+        {
+          "file": "tests/unit/onda3-r16-001-nessuno-conta-gli-errori.test.ts",
+          "commit": "a1398e753011a2e138c11a5bff5cd7908965dc2f",
+          "modifica": "vi.mock(@/lib/logger) parte dal modulo vero (importOriginal) e sostituisce solo logger; nessun controllo tolto",
+          "via_della_regista": "«tienila tu», 11/12",
+          "rimessa": {
+            "uscita": 3,
+            "esito": "rosso_sconosciuto",
+            "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3215185^ --file lib/logger.ts --prove tests/unit/onda3-r16-001-nessuno-conta-gli-errori.test.ts --json",
+            "nota": "con lib/logger.ts alla base la prova è rossa, con la correzione verde: non è indebolita"
+          }
+        }
+      ],
+      "commit_correzione": "739e9cdad8076596268c78a33c60c7a971b7c7ae",
+      "rimessa_rotta": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 3215185^ --file app/api/cron/operational-alerts/route.ts --prove tests/unit/riparazione-r04-contatore-errori-nome-del-logger.test.ts --json"
+      },
+      "verificato_da": "revisore B (modello grande): con i due file alla base la prima prova restava verde (rimessa 1): aggiunta la prova nuova 739e9cd, da lui scritta e provata (rossa sulla base con AssertionError); la prova comune adattata in a1398e7 non è indebolita (nessun expect tolto); nessun import pesante nella rotta."
+    },
+    {
+      "id": "R04-010",
+      "chiave": "api-backend|«grappa di gutturnio» descritta come «distillato delle vinacce del gutturnio» fa scattare la domanda sui solfiti (aperto)",
+      "esito": "riparato",
+      "commit": "cd667d3980cc4c4a47cd72f1ebd9d7208edd1511",
+      "file_toccati": [
+        "lib/products/controllo-della-scheda.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-grappa-solfiti.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-grappa-solfiti.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base cd667d3^ --file lib/products/controllo-della-scheda.ts --prove tests/unit/riparazione-r04-grappa-solfiti.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Nella famiglia dei solfiti il modo di dire «distillato di/delle vinacce [del X]» è tolto dal testo prima della ricerca, come già «grappa di X»; un vino col Gutturnio chiede ancora i solfiti. Giro di correzione (bfb0d9c): il pezzo della grappa usa [ \\t]+ e non attraversa più l'a capo fra nome e descrizione, così il nome «Grappa» con «Distillato di vinacce di Barbera.» non chiede i solfiti.",
+      "commit_correzione": "bfb0d9c5095a0bf66f417751e67edad56ee3dcf0",
+      "rimessa_correzione": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base bfb0d9c^ --file lib/products/controllo-della-scheda.ts --prove tests/unit/riparazione-r04-grappa-solfiti.test.ts --json"
+      },
+      "verificato_da": "revisore A (sonnet): prova verde, rossa col difetto rimesso; ha trovato la variante «Grappa» + «Distillato di vinacce di Barbera.», chiusa in bfb0d9c con la correzione da lui provata (64 prove della scheda verdi)."
+    },
+    {
+      "id": "R04-011",
+      "chiave": "api-backend|il controllo «sembra un alimento» perde ancora parte del cibo: «x alla y» (11 su 12), «barrette proteiche cioccolato», «pastiera»; 20 alimenti su 80 non riconosciuti (aperto)",
+      "esito": "parziale",
+      "commit": "c6022fa1cab3eebb21191b4c53ce44f3d2fc9bd5",
+      "file_toccati": [
+        "lib/products/controllo-della-scheda.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-alimenti-non-riconosciuti.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-alimenti-non-riconosciuti.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c6022fa^ --file lib/products/controllo-della-scheda.ts --prove tests/unit/riparazione-r04-alimenti-non-riconosciuti.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Aggiunte alle parole del cibo pastiera (tolta dall'esclusione «…iera» degli attrezzi), barrette proteiche/energetiche, trofie, orecchiette, pizzoccheri, penne, rigatoni, fusilli, sfogliatelle, zeppole, pesto, ragù e simili; «Barrette per capelli» e altri oggetti restano non-cibo. Giro di correzione (f3acf71): le parole nuove stanno in PIATTI_CON_LA_RICETTA; un oggetto dopo il nome (tovaglia, t-shirt, ceramica, stampo, teglia, set, ciotola…) le annulla, e penne, baba, wafer, sfoglia, ciambella, cappelletti contano solo con la ricetta dopo («penne rigate», «al ragù»…). I 23 falsi allarmi nuovi trovati dal revisore tornano null come alla base.",
+      "cosa_resta": "Le 80 voci del collaudo non sono nel registro compatto: non si può dire che i 20 mancanti siano finiti. Una regola generica «X alla Y» darebbe falsi allarmi su oggetti («Borsa alla moda»): ampliata solo la lista dei piatti. Serve l'elenco dei 20 nomi per chiudere. Perdite accettate dal giro di correzione: «Penne» da sola, «Penne integrali» e «Wafer cioccolato» non sono più riconosciute come cibo.",
+      "commit_correzione": "f3acf71d5b2eee8e46a22be1b9aa4b56a667be29",
+      "rimessa_correzione": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f3acf71^ --file lib/products/controllo-della-scheda.ts --prove tests/unit/riparazione-r04-alimenti-non-riconosciuti.test.ts --json"
+      },
+      "verificato_da": "revisore A (sonnet): prova verde, rossa col difetto; confronto di sembraUnAlimento su 50 nomi base/HEAD: 23 falsi allarmi nuovi (penne a sfera, wafer di silicio, stampo muffin…), chiusi in f3acf71 (24 nomi non cibo nella prova)."
+    },
+    {
+      "id": "R04-012",
+      "chiave": "api-backend|il taglio dei consigli d'uso arriva fino al punto e salta gli ingredienti scritti dopo nella stessa frase senza una parola di ricetta («perfetta con lo yogurt, con avena, nocciole») (migliorato in f2d818e: visti 7 ingredienti su 16, prima 2; aperto)",
+      "esito": "scelta_di_nicola",
+      "domanda": "Il consiglio d'uso («perfetta con lo yogurt, con avena, nocciole») si taglia fino al punto come oggi (si perdono alcuni ingredienti veri) oppure alla prima virgola (si segnalano anche abbinamenti innocui come «ottimo con miele, pere e noci»)?",
+      "nota": "Dal testo non si distingue un abbinamento da un ingrediente: il taglio fino al punto è voluto (test «gli abbinamenti scritti con le virgole… restano un consiglio»). Cambiarlo sposta mancati contro falsi allarmi. Nessun file toccato.",
+      "verificato_da": "revisore A (sonnet): scelta confermata, la prova esistente i-cinque-controlli-della-scheda.test.ts:119-126 e 146-154 vuole il taglio fino al punto."
+    },
+    {
+      "id": "R04-013",
+      "chiave": "api-backend|un consiglio d'uso con dentro «ripieni», «fatti», «contiene» o «ingredienti» fa scattare un allergene falso: ricotta «ideale per ripieni di tortelli» → glutine (aperto)",
+      "esito": "parziale",
+      "commit": "f930dd92ceaf1d6e7a14df577d10b23c32303812",
+      "file_toccati": [
+        "lib/products/controllo-della-scheda.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-consigli-con-ripieni.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-consigli-con-ripieni.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f930dd9^ --file lib/products/controllo-della-scheda.ts --prove tests/unit/riparazione-r04-consigli-con-ripieni.test.ts --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "«ripieni» subito dopo una preposizione o un articolo («per ripieni di tortelli», «per i ripieni») non ferma più il taglio del consiglio d'uso; «ripieno di crema alle nocciole» come ricetta ferma ancora. Giro di correzione (7e9caa8): solo il plurale «ripieni» vale come uso; «Perfetta con ripieno di crema alle nocciole.» dichiara di nuovo le nocciole.",
+      "cosa_resta": "«fatti», «contiene», «ingredienti»: nei test esistenti («con ingredienti genuini come farina e nocciole», «fatti con farina e nocciole») fermano il taglio di proposito; la voce non dà un esempio falso con queste tre parole, quindi non sono toccate.",
+      "commit_correzione": "7e9caa8d9a7b934d0fc457bf82eac7c8a25ef18e",
+      "rimessa_correzione": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 7e9caa8^ --file lib/products/controllo-della-scheda.ts --prove tests/unit/riparazione-r04-consigli-con-ripieni.test.ts --json"
+      },
+      "verificato_da": "revisore A (sonnet): prova verde, rossa col difetto; ha trovato che il singolare «con ripieno di crema alle nocciole» perdeva le nocciole (dimenticanza di allergene), chiuso in 7e9caa8 con la correzione da lui provata."
+    },
+    {
+      "id": "R04-014",
+      "chiave": "api-backend|se la lettura dei servizi cade su un blocco di prodotti, quei servizi compaiono nelle griglie come prodotti da mettere nel carrello",
+      "esito": "riparato",
+      "commit": "552caf9868682c4db1e77a3533a315df3cb7aa24",
+      "file_toccati": [
+        "lib/products/servizio.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-servizi-lettura-caduta.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-servizi-lettura-caduta.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 552caf9^ --file lib/products/servizio.ts --prove tests/unit/riparazione-r04-servizi-lettura-caduta.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "leggiServizi, se un blocco dà un errore che non è «schema indietro», lancia l'errore invece di continuare con la mappa a metà: useServizi non la tiene più come buona per cinque minuti (react-query riprova). Prima della 999g resta «nessun servizio».",
+      "verificato_da": "revisore A (sonnet): prova verde, rossa col difetto; CartUpsell e FrequentlyBoughtTogether leggono 4-12 id (un blocco), risultato identico a prima; le griglie non tengono più l'errore in cache 5 minuti e riprovano."
+    },
+    {
+      "id": "R04-015",
+      "chiave": "api-backend|le categorie con prodotti si calcolano su un massimo di 5000 prodotti e 2000 negozi, e oltre spariscono senza avviso",
+      "esito": "riparato",
+      "commit": "f3ad90a5c58066a1e1218fb35f2fe9c848221898",
+      "file_toccati": [
+        "lib/queries/categorie-piene.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-categorie-piene-oltre-il-tetto.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-categorie-piene-oltre-il-tetto.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f3ad90a^ --file lib/queries/categorie-piene.ts --prove tests/unit/riparazione-r04-categorie-piene-oltre-il-tetto.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Prodotti e negozi approvati si sfogliano per id, mille alla volta, fino in fondo. Il tetto resta solo come sicurezza (200.000 prodotti, 20.000 negozi) e oltre lancia un errore: si mostrano tutte le categorie, come quando la rete cade, invece di farne sparire senza avviso.",
+      "verificato_da": "revisore A (sonnet): prova verde, rossa col difetto; ordine per id con gt, fine a pagina sotto 1000, niente righe doppie o saltate; chiamanti useQuery: con errore si mostrano tutte le categorie."
+    },
+    {
+      "id": "R04-016",
+      "chiave": "api-backend|le fasce di prodotti spariscono in silenzio quando la lettura dal database non riesce",
+      "esito": "riparato",
+      "commit": "a6dead8b45c779647d2ea0b00995fa4a97c00490",
+      "file_toccati": [
+        "lib/queries/fasce-prodotti.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r04-fasce-lettura-caduta.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r04-fasce-lettura-caduta.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base a6dead8^ --file lib/queries/fasce-prodotti.ts --prove tests/unit/riparazione-r04-fasce-lettura-caduta.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Le sei letture (tendenze: funzione e prodotti; simili; sponsorizzati; spesso comprati insieme; ultimi visti) controllano `error` e lo lanciano, come già i suggerimenti del carrello. Una lettura vuota ma riuscita resta vuota.",
+      "verificato_da": "revisore A (sonnet): prova verde, rossa col difetto; tutti i chiamanti sono componenti client con useQuery e data=[]: un errore nasconde la fascia, nessuna pagina cade."
+    }
+  ],
+  "nuovi_difetti_visti": [
+    {
+      "titolo": "Nel carrello e in «spesso comprati insieme» una lettura dei servizi caduta fa proporre i servizi come prodotti",
+      "dimensione": "api-backend",
+      "severita": "minore",
+      "file": "components/cart/CartUpsell.tsx:54 e components/products/FrequentlyBoughtTogether.tsx:54",
+      "descrizione": "`leggiServizi(...).catch(() => new Map())` dà per vuoto l'elenco dei servizi quando la lettura cade: tutti gli articoli della fascia si propongono col «+» anche se sono servizi. Modifica che servirebbe: nel .catch far fallire la fascia (come le altre) invece di una mappa vuota."
+    },
+    {
+      "titolo": "Lo scooter sospeso senza patente torna in servizio con «Riattiva», mentre con la patente scaduta resta fermo",
+      "dimensione": "api-backend",
+      "severita": "minore",
+      "file": "lib/admin/regole-approvazione.ts:263-277",
+      "descrizione": "Stesso schema chiuso per la polizza in questa voce: la patente mancante su un mezzo che la chiede non ferma il sospeso già approvato. Lasciata fuori perché la voce nomina solo la polizza. Accanto: la scadenza della patente (scaduta o senza data) non si guarda se manca un altro documento, mentre per la polizza ora sì."
+    },
+    {
+      "titolo": "Falla di sicurezza da chiudere (permessi): i dettagli restano fuori dal deposito pubblico finché non è chiusa",
+      "riservato": true,
+      "dimensione": "sicurezza",
+      "severita": "minore",
+      "file": "(nel referto privato)"
+    }
+  ],
+  "domande_per_nicola": [
+    "R04-003: un fattorino sospeso che non ha dichiarato il mezzo e non ha la polizza sul profilo, con «Riattiva» deve tornare in servizio come oggi o restare fermo come lo scooter? Se fermo: togliere `presente(p.rider_vehicle_type) &&` dalla condizione nuova in lib/admin/regole-approvazione.ts, e nella prova tests/unit/riattivare-un-sospeso-non-e-una-nuova-approvazione.test.ts il caso «si riattiva anche se i documenti non sono sul profilo» passa da .toBe(200) a .toBe(400).",
+    "Termini (R04-001): lib/legal/versione.ts resta terms-3.0 «in vigore dal 1 novembre 2026», mentre il suo commento dice di alzarla quando il testo cambia. Alzarla fa riaccettare i termini a tutti: la alzi con questa modifica o no?",
+    "R04-011: per chiudere la voce serve l'elenco dei 20 alimenti su 80 del collaudo che non erano riconosciuti; ce l'hai? E «X alla Y» come regola generica darebbe falsi allarmi su oggetti («Borsa alla moda»): la vuoi lo stesso?"
+  ],
+  "conto": {
+    "agenti": 6,
+    "nota": "3 che riparano (lotto 1 sonnet, lotto 2 sonnet, lotto 3 sulla sola R04-003 col modello grande), 2 revisori in sola lettura (A sonnet con 8 voci, B modello grande con 8 voci, come ha deciso la regista), 1 giro di correzione col modello grande. Nessun Workflow. Spesa letta da usage.cost_usd: 22,21 $ di listino dopo il giro K03 (tetto 35 $). Il giro K03 l'ha fatto il capo squadra, senza un settimo subagente.",
+    "subagenti": 6,
+    "costo_usd": 22.21
+  },
+  "costo_usd": 22.21
+}

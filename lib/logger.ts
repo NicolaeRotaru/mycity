@@ -340,8 +340,12 @@ function upstashDegliErrori(): { url: string; token: string } | null {
   return url && token ? { url, token } : null;
 }
 
-/** Una chiave per ora (UTC) e per ambiente: gli errori delle anteprime non suonano per il sito vero. */
-function chiaveErroriDellOra(ms: number): string {
+/**
+ * Una chiave per ora (UTC) e per ambiente: gli errori delle anteprime non suonano per il sito vero.
+ * R04-009 — È il nome del contatore, scritto qui una volta sola: lo usa anche il sorvegliante
+ * (app/api/cron/operational-alerts) per leggerlo. Se qui cambia, cambia anche lì, e l'allarme non tace.
+ */
+export function chiaveErroriDellOra(ms: number): string {
   const ambiente = process.env.VERCEL_ENV || process.env.NODE_ENV || 'sconosciuto';
   return `mc:errori-del-sito:${ambiente}:${new Date(ms).toISOString().slice(0, 13)}`;
 }

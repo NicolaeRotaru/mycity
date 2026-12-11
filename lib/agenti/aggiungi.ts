@@ -90,8 +90,9 @@ export async function segnaChiHaPortatoIlCliente(admin: SupabaseClient, idAttivi
   const email = chi.agenteEmail.trim().toLowerCase();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(chi.lavoro) || !email.includes('@')) return false;
   try {
-    const { error } = await admin.from('preventivi_con_codice').update({ lavoro: chi.lavoro.toLowerCase(), agente_email: email }).eq('seller_id', idAttivita).eq('stato', 'aperto');
-    return !error;
+    // R04-004 — Nessuna riga toccata (preventivo non più aperto) non è «scritto»: `count` 0 dà falso.
+    const { error, count } = await admin.from('preventivi_con_codice').update({ lavoro: chi.lavoro.toLowerCase(), agente_email: email }, { count: 'exact' }).eq('seller_id', idAttivita).eq('stato', 'aperto');
+    return !error && count !== 0;
   } catch {
     return false;
   }
@@ -107,8 +108,9 @@ export async function segnaIServiziScelti(admin: SupabaseClient, idAttivita: str
   // 2/12/2026 — Nessun servizio segnato: la colonna torna vuota, e il titolare li sceglie dal link (anche dopo un
   // secondo «Sì, aggiungi» dell'agente con una scelta diversa).
   try {
-    const { error } = await admin.from('preventivi_con_codice').update({ servizi_scelti: b.servizi.length ? b.servizi : null, nota_agente: b.nota }).eq('seller_id', idAttivita).eq('stato', 'aperto');
-    return !error;
+    // R04-004 — Nessuna riga toccata non è «scritto».
+    const { error, count } = await admin.from('preventivi_con_codice').update({ servizi_scelti: b.servizi.length ? b.servizi : null, nota_agente: b.nota }, { count: 'exact' }).eq('seller_id', idAttivita).eq('stato', 'aperto');
+    return !error && count !== 0;
   } catch {
     return false;
   }

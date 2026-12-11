@@ -93,9 +93,10 @@ export async function completaIlNegozio(admin: SupabaseClient, id: string, a: Pi
     const vetrina = ora.store_customization ?? {};
     if (pubblico && !vetrina.socials?.website) valori.store_customization = { ...vetrina, socials: { ...(vetrina.socials ?? {}), website: pubblico } };
     if (!Object.keys(valori).length) return true;
-    const scritto = await admin.from('profiles').update(valori).eq('id', id);
+    // R04-004 — Nessuna riga toccata non è «completato»: `count` 0 dà falso.
+    const scritto = await admin.from('profiles').update(valori, { count: 'exact' }).eq('id', id);
     if (scritto.error) logger.warn('[dopo-il-si] negozio non completato', { id, message: scritto.error.message });
-    return !scritto.error;
+    return !scritto.error && scritto.count !== 0;
   } catch (e) {
     logger.warn('[dopo-il-si] negozio non completato', { id, errore: String(e) });
     return false;

@@ -145,7 +145,9 @@ export async function leggiServizi(supa: unknown, ids: string[]): Promise<Map<st
     const { data, error } = await client.from('products').select('id, durata_minuti, dove_servizio').in('id', blocco).eq('tipo', 'servizio');
     if (error) {
       if (eSchemaIndietro(error)) return mappa; // prima della 999g: nessun servizio
-      continue;
+      // Un blocco che non si legge non vale «nessun servizio»: la mappa a metà verrebbe tenuta come buona (le griglie
+      // la ricordano cinque minuti) e i servizi di quel blocco comparirebbero come prodotti da mettere nel carrello.
+      throw error instanceof Error ? error : new Error('lettura dei servizi non riuscita');
     }
     if (!Array.isArray(data)) continue;
     for (const r of data as Array<{ id: string } & Partial<DettagliServizio>>) {
