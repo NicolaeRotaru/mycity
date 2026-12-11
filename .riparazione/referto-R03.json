@@ -1,6 +1,6 @@
 {
   "sessione": "R03",
-  "aggiornato": "2026-12-11 10:50",
+  "aggiornato": "2026-12-11 10:55",
   "finita": true,
   "testa": "300541fc8267a017f77f6992a99bc6335c9c8efe",
   "verifica": {
@@ -456,7 +456,7 @@
     },
     {
       "riservato": true,
-      "titolo": "Falla di sicurezza da chiudere (chat): i dettagli restano fuori dal deposito pubblico finché non è chiusa",
+      "titolo": "Falla di sicurezza da chiudere (accessi): i dettagli restano fuori dal deposito pubblico finché non è chiusa",
       "dimensione": "sicurezza",
       "severita": "minore",
       "file": "(nel referto privato)"
@@ -467,6 +467,8 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "6 subagenti su 6: 3 che riparano (lotto A e lotto B col modello piccolo, lotto C col modello grande), 2 collaudi (uno grande, uno piccolo), 1 giro di correzione (modello grande). Il giro di correzione aveva riscritto 4 commit, uno già spinto: R03 li ha ricostruiti sopra la testa remota senza --force e ha rifatto le prove rimesse sui nuovi sha."
-  }
+    "nota": "6 subagenti su 6: 3 che riparano (lotto A e lotto B col modello piccolo, lotto C col modello grande), 2 collaudi (uno grande, uno piccolo), 1 giro di correzione (modello grande). Il giro di correzione aveva riscritto 4 commit, uno già spinto: R03 li ha ricostruiti sopra la testa remota senza --force e ha rifatto le prove rimesse sui nuovi sha.",
+    "subagenti": 6
+  },
+  "costo_usd": 22.68
 }
