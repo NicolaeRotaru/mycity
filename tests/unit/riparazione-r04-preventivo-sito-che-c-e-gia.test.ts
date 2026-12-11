@@ -24,7 +24,15 @@ describe('R04-007 il preventivo e il sito che c\'è già', () => {
   it('il perché della fascia non dice che mancano foto e «sito web» a chi il sito ce l\'ha', () => {
     const perche = fasciaConsigliata(CON_SITO, cosaManca(CON_SITO)).perche;
     expect(perche).not.toMatch(/mancano[^:]*sito web/);
-    expect(perche).toMatch(/si può rifare/);
+    expect(perche).toMatch(/sito che hai già|Il tuo sito c’è/);
+    expect(perche, 'il sito che c\'è non si rifà: si collega alla vetrina').not.toMatch(/si può rifare/);
+  });
+
+  it('con solo il sito che c\'è, il perché della fascia dice che lo colleghiamo, non che si rifà', () => {
+    const righe = cosaManca(CON_SITO).filter((r) => r.id !== 'foto_video');
+    const perche = fasciaConsigliata(CON_SITO, righe).perche;
+    expect(perche).toMatch(/sito che hai già|Il tuo sito c’è/);
+    expect(perche).not.toMatch(/si può rifare/);
   });
 
   it('controprova: chi non ha il sito lo sente dire, in tutte e due le frasi', () => {

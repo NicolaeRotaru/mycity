@@ -500,18 +500,18 @@ export function fasciaConsigliata(d: DatiAttivita, righe: VoceMancante[]): { id:
     return { id: 'premium', perche: `Hai ${d.prodotti.length} prodotti in catalogo: con foto e video ogni mese li teniamo tutti in ordine.` };
   }
   const daRifare = righe.filter((r) => r.id === 'foto_video' || sitoMancante(r)).map((r) => LISTINO[r.id].titolo.toLowerCase());
-  // R04-007 — Chi il sito ce l'ha non «manca del sito»: se va rifatto, si dice «si può rifare».
+  // R04-007 — Chi il sito ce l'ha non «manca del sito», e il sito che c'è non si rifà: si collega alla vetrina.
   const sitoDaMigliorare = righe.some((r) => r.id === 'sito_web' && !sitoMancante(r));
   if (daRifare.length > 0) {
     return {
       id: 'business',
       perche: sitoDaMigliorare
-        ? `Alla tua vetrina mancano ${daRifare.join(' e ')}, e il tuo sito si può rifare: il Business li fa e li tiene aggiornati.`
+        ? `Alla tua vetrina mancano ${daRifare.join(' e ')}: il Business li fa e li tiene aggiornati, e collega alla vetrina il sito che hai già.`
         : `Alla tua vetrina mancano ${daRifare.join(' e ')}: il Business li fa e li tiene aggiornati.`,
     };
   }
   if (sitoDaMigliorare) {
-    return { id: 'business', perche: 'Il tuo sito si può rifare: il Business lo fa e lo tiene aggiornato.' };
+    return { id: 'business', perche: 'Il tuo sito c’è: col Business lo colleghiamo alla vetrina.' };
   }
   return { id: 'base', perche: 'La tua vetrina è già in ordine: il Base basta per tenerla viva.' };
 }
