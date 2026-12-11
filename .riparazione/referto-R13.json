@@ -1,20 +1,20 @@
 {
   "sessione": "R13",
-  "aggiornato": "2026-12-11 17:12",
-  "finita": false,
-  "testa": "",
+  "aggiornato": "2026-12-11 17:50",
+  "finita": true,
+  "testa": "b295fb726bbf534455887f8f00ee0767f7a6e79b",
   "verifica": {
     "comando": "npm run verify",
-    "esito": "",
-    "testa": "",
-    "nota": ""
+    "esito": "verde",
+    "testa": "b295fb726bbf534455887f8f00ee0767f7a6e79b",
+    "nota": "typecheck verde; lint 0 errori e 57 avvisi; 3034 file di prove passati e 1 saltato, 19147 prove passate e 3 saltate (salti già nel sito, nessuno di R13). SHA preso con git rev-parse HEAD nello stesso comando."
   },
   "voci": [
     {
       "id": "R13-004",
       "chiave": "deploy-sre|lo script del rilascio registra la migrazione per ultima: un intoppo la lascia fatta ma non segnata, e due lanci insieme la applicano due volte",
-      "esito": "riparato",
-      "commit": "5218e94fce6651c9e658f32d7b073e15e29a66d0",
+      "esito": "parziale",
+      "commit": "b295fb726bbf534455887f8f00ee0767f7a6e79b",
       "file_toccati": [
         "scripts/applica-migrazioni-mancanti.sh",
         "tests/unit/riparazione-r13-migrazioni-insieme.test.ts"
@@ -28,19 +28,25 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 5218e94fce6651c9e658f32d7b073e15e29a66d0^ --file scripts/applica-migrazioni-mancanti.sh --prove tests/unit/riparazione-r13-migrazioni-insieme.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base b295fb72^ --file scripts/applica-migrazioni-mancanti.sh --prove tests/unit/riparazione-r13-migrazioni-insieme.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
       },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Per ogni file, nella stessa sessione psql, un lucchetto di sessione (pg_advisory_lock) tenuto fino a file registrato e il controllo «già registrata?» rifatto col lucchetto preso. Le transazioni del file si leggono senza guardare le maiuscole, saltando commenti, stringhe e corpi $$: senza COMMIT suo il file va con la registrazione in una transazione; con un solo COMMIT e dopo solo NOTIFY si registra dentro la transazione che quel COMMIT conferma; il resto (oggi 115 e 117) si registra a file finito. Secondo commit 176fc15: la prova non si salta più senza Postgres (guardia-ramo). Rimessa rilanciata dopo 176fc15: regge. Le 15 prove coprono anche i casi della nota di K04 (minuscolo, COMMIT WORK, END, CONCURRENTLY dopo il COMMIT, COMMIT dentro $$, due lanci insieme con lavoro dopo il COMMIT).",
-      "limite": "Per un file che dopo il suo COMMIT fa altro lavoro (oggi 115 e 117), se la rete cade proprio fra la fine del file e la registrazione il file resta fatto e non segnato: il giro dopo è rosso, mai verde.",
-      "verificato_da": ""
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Per ogni file, nella stessa sessione psql, un lucchetto di sessione (pg_advisory_lock) tenuto fino a file registrato e il controllo «già registrata?» rifatto col lucchetto preso. Le transazioni del file si leggono senza guardare le maiuscole, saltando commenti, stringhe e corpi $$: senza COMMIT suo il file va con la registrazione in una transazione; con un solo COMMIT e dopo solo NOTIFY si registra dentro la transazione che quel COMMIT conferma; il resto (oggi 115 e 117) si registra a file finito. Secondo commit 176fc15: la prova non si salta più senza Postgres (guardia-ramo). Rimessa rilanciata dopo 176fc15: regge. Le 15 prove coprono anche i casi della nota di K04 (minuscolo, COMMIT WORK, END, CONCURRENTLY dopo il COMMIT, COMMIT dentro $$, due lanci insieme con lavoro dopo il COMMIT). Giro 2 (b295fb72) dopo il revisore A: un file con \\f, \\v o un \\r da solo, o con SET [LOCAL|SESSION] TRANSACTION, SET SESSION CHARACTERISTICS, SET transaction_isolation/read_only/deferrable o BEGIN/START TRANSACTION con opzioni, va sulla strada «applica, poi registra», come la base. Casi nuovi nella prova (form feed, «-- nota\\rCOMMIT;», \\r da solo, SET TRANSACTION ISOLATION LEVEL SERIALIZABLE, begin isolation level repeatable read, SET LOCAL transaction_isolation): 4 rossi prima del giro 2, 19/19 verdi dopo. Le 302 migrazioni vere su un database locale nuovo: primo giro 302, secondo 0, classificazione identica file per file (200/100/2).",
+      "limite": "Per un file che dopo il suo COMMIT fa altro lavoro (oggi 115 e 117), se la rete cade proprio fra la fine del file e la registrazione il file resta fatto e non segnato: il giro dopo è rosso, mai verde. Rischio non provato, fuori dallo script: con la riga sul Transaction pooler (porta 6543) il lucchetto di sessione resterebbe appeso nel pool; migrazioni-a-mano.yml:139 rifiuta la 6543, il passo migrazioni di deploy-dopo-ci.yml no (in nuovi_difetti_visti).",
+      "verificato_da": "revisore A (opus) sul giro 1: 302 migrazioni vere, due lanci insieme della cartella intera, forme di K04, commenti, stringhe, $body$, ROLLBACK, SAVEPOINT, quattro awk; revisore C (sonnet) sul giro 2: SET/TRANSACTION spezzati da a-capo e commenti, SET SESSION CHARACTERISTICS, START TRANSACTION READ WRITE, BEGIN ISOLATION LEVEL, COMMIT AND CHAIN, \\f e \\r vanno su «altro»; la strada «altro» non registra un file rotto a metà; prova e rimessa verdi; trovata la variante in cosa_resta.",
+      "commit_in_piu": [
+        "5218e94fce6651c9e658f32d7b073e15e29a66d0",
+        "176fc151e796004f803f33b60749e95c5efd9af4"
+      ],
+      "cosa_resta": "Il revisore C ha trovato una scrittura che sfugge al giro 2: un identificatore fra virgolette (SET \"transaction_isolation\" TO 'serializable'; dopo un SELECT, in un file con BEGIN/COMMIT) o SELECT set_config('transaction_isolation', …) va sulla strada «solo_notify» (scripts/applica-migrazioni-mancanti.sh:354-359, l'awk lo legge come SET I …): la registrazione entra prima e il file fallisce con «must be called before any query». Non resta niente a metà (si rompe in rosso, non in silenzio), ma quella migrazione non entra finché non la si cambia, mentre la base la applicava. Letto con l'awk estratto, non provato su Postgres. Nessuno dei 302 file veri lo fa. Cura: trattare come «altro» anche SET \"…\" e set_config su quei parametri (o ogni file con SET di sessione dopo un BEGIN). Niente giro 3: tetto dei 6 subagenti raggiunto."
     },
     {
       "id": "R13-001",
       "chiave": "deploy-sre|il freno che limita gli aiutanti delle sessioni di riparazione si spegne in silenzio se la sessione non sta proprio accanto alla cartella dell'ad",
       "esito": "riparato",
-      "commit": "c645a829f7d3b3a949548bd468b7f78976bb5422",
+      "commit": "636f16cd3588ce18bf435b9c7f209f5810ffe8e8",
       "commit_in_piu": [
+        "c645a829",
         "11146da9",
         "c6ba0d1d"
       ],
@@ -57,11 +63,11 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c645a829^ --file .claude/settings.json --prove tests/unit/riparazione-r13-freno-solo-nelle-riparazioni.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 636f16cd^ --file .claude/settings.json --prove tests/unit/riparazione-r13-freno-solo-nelle-riparazioni.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Il comando dell'hook cerca ad-mycity in AD_MYCITY_DIR, poi CLAUDE_PROJECT_DIR/../ad-mycity, poi ../ad-mycity; se la trova passa la mano al freno vero (stdin intatto, uscita e messaggi suoi). Se non c'è, blocca (uscita 2, «Clona ad-mycity accanto al sito: …») solo se il primo messaggio utente della trascrizione ha la riga ruolo-freno; altrimenti passa come oggi. Permessi e altri hook invariati. La prova ha 9 casi, fra cui «senza ruolo-freno e senza ad-mycity passa» (il caso che fece cadere l'onda 1): 7 su 9 rossi sul sito di oggi. I due commit in più correggono solo i tipi della prova.",
-      "verificato_da": ""
+      "cosa_ho_fatto": "Il comando dell'hook cerca ad-mycity in AD_MYCITY_DIR, poi CLAUDE_PROJECT_DIR/../ad-mycity, poi ../ad-mycity, risolve ogni candidato con cd + pwd -P e passa al freno vero il percorso fisico (stdin intatto, uscita e messaggi suoi). Senza ad-mycity blocca (uscita 2, «Clona ad-mycity accanto al sito: …») solo se il primo messaggio utente della trascrizione (letta nei primi 512 KB) ha la riga ruolo-freno; altrimenti passa come oggi. Permessi e altri hook invariati. Giro di correzione dopo il revisore A (collegamento simbolico: il freno vero trovato ma muto). La prova ha 12 casi, fra cui «senza ruolo-freno e senza ad-mycity passa» (il caso che fece cadere l'onda 1) e il collegamento simbolico; sul settings.json della base i casi a, b, d, f sono rossi.",
+      "verificato_da": "revisore A (opus) sul primo giro: dash e bash, primo messaggio di strumento/meta/immagine saltato, ruolo a metà frase non conta, CRLF, stdin non JSON, AD_MYCITY_DIR vuota o sbagliata, spazi nei percorsi, trascrizione da 300 MB, uscita del freno vero intatta; difetto del collegamento simbolico corretto nel giro 2 (636f16cd). Il revisore C guarda il giro 2. Revisore C (sonnet) sul giro 2: sh e bash, collegamento simbolico alla cartella del sito (il freno vero dà uscita 2 con ruolo-freno e Workflow), cartelle con spazi via CLAUDE_PROJECT_DIR e AD_MYCITY_DIR, sessione normale con ad-mycity passa, senza ad-mycity con ruolo-freno uscita 2 (anche CRLF) e senza ruolo 0: regge."
     },
     {
       "id": "R13-002",
@@ -111,7 +117,7 @@
       "copre_tutta_la_voce": true,
       "cosa_ho_fatto": "Lo script esporta esitoDelConfronto (funzione pura) e il messaggio manda al lavoro «Migrazioni a mano (produzione)» con scripts/applica-migrazioni-mancanti.sh, poi rilancia, e dice no a SQL editor, CLI e apply_migration; nel yml la stessa frase in coda all'::error:: «Mancano migrazioni…». Le 10 prove esistenti su questi file restano verdi.",
       "prove_adattate": [],
-      "verificato_da": ""
+      "verificato_da": "revisore A (opus): il nome del lavoro è quello vero (migrazioni-a-mano.yml:1); lo script da riga di comando sul database locale esce 0 allineato, 2 col messaggio nuovo con una mancante, 1 col database inesistente; 13 prove su script e sentinella verdi; rimessa regge; nessun altro messaggio manda al SQL editor."
     },
     {
       "id": "R13-003",
@@ -135,13 +141,16 @@
       },
       "copre_tutta_la_voce": true,
       "cosa_ho_fatto": "Il commento della campanella dice «ogni 5 minuti (vercel.json → crons)» e il conto degli avvisi al giorno passa da 96 a 288. La prova legge il cron da vercel.json e lo confronta con commento e conto. Il «Cron ogni 15min» in testa al file è una citazione storica: non toccato.",
-      "verificato_da": ""
+      "verificato_da": "revisore A (opus): vercel.json:29 pianifica */5 e nessun workflow chiama la rotta; 288 = 1440/5; rimessa regge."
     },
     {
       "id": "R13-010",
       "chiave": "qa-flussi|gli allarmi del fattorino fermo in consegna e della merce pronta senza fattorino tengono i posti ai casi più vecchi",
-      "esito": "riparato",
-      "commit": "4c3741420e1c5fdb1f14eefedef752d76715b31d",
+      "esito": "parziale",
+      "commit": "64dd777fa70c6a48f7ccaea5d46b291496dd7686",
+      "commit_in_piu": [
+        "4c374142"
+      ],
       "file_toccati": [
         "app/api/cron/operational-alerts/route.ts",
         "tests/unit/riparazione-r13-allarmi-posti.test.ts"
@@ -155,17 +164,162 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 4c374142^ --file app/api/cron/operational-alerts/route.ts --prove tests/unit/riparazione-r13-allarmi-posti.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 64dd777f^ --file app/api/cron/operational-alerts/route.ts --prove tests/unit/riparazione-r13-allarmi-posti.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
       },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Le due letture senza ordine hanno .order(…, {ascending:false}) prima del tetto, come già gli ASSIGNED: OUT_FOR_DELIVERY per picked_up_at (tetto 10) e READY senza fattorino per ready_at (tetto 20). La prova usa il finto database che applica ordine e tetto: con 12 consegne vecchie più una da 50 minuti, e 25 pronti vecchi più uno da 150 minuti, il caso nuovo suona. Le 34 prove esistenti sulla rotta restano verdi.",
-      "verificato_da": ""
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Le due letture (consegne ferme per picked_up_at, pronti senza fattorino per ready_at) leggono a pagine dal più recente e tengono solo i casi che almeno un canale deve ancora dire (stessa regola del dedup), poi applicano il tetto (10 e 20): i casi già avvisati non tengono più i posti. Giro di correzione dopo il revisore A (il tetto prima della memoria degli avvisi). Prova con orologio finto: 11 consegne da 46 a 56 minuti, al giro dopo suona la più vecchia, poi niente; lo stesso con 21 pronti. 35 file di prove sulla rotta verdi.",
+      "limite": "La paginazione usa lt sulla data: due righe con lo stesso istante esatto al confine fra pagine potrebbero saltare un giro.",
+      "verificato_da": "revisore A (opus) sul giro 1 (trovato il tetto prima della memoria degli avvisi, corretto nel giro 2); revisore C (sonnet) sul giro 2: il ciclo è limitato a 20 pagine, un caso avvisato su un canale solo resta, se la memoria non si legge nessuno viene tolto; prova, rimessa e 29 file di prove sulla rotta verdi.",
+      "cosa_resta": "Il revisore C (lettura del codice, non provato): in leggiIDaAvvisare (app/api/cron/operational-alerts/route.ts:1395-1417) la pagina dopo usa .lt(colonna, prima) stretto: casi con lo stesso picked_up_at o ready_at dell'ultimo della pagina, a cavallo di due pagine, si saltano per quel giro. Cura: paginare su (data, id) o con lte più l'esclusione degli id già visti."
     },
     {
       "id": "R13-011",
       "chiave": "qa-flussi|l'allarme sul fattorino che non ritira conta da quando l'ordine è pronto, non da quando lui l'ha preso",
       "esito": "non_fatto",
       "nota": "serve migrazione: BEGIN; ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS assigned_at timestamptz; CREATE OR REPLACE FUNCTION public.orders_segna_l_ora_della_presa() RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$ BEGIN IF NEW.delivery_status = 'ASSIGNED' AND OLD.delivery_status IS DISTINCT FROM 'ASSIGNED' THEN NEW.assigned_at := now(); END IF; RETURN NEW; END; $$; DROP TRIGGER IF EXISTS trg_ordine_preso_segna_l_ora ON public.orders; CREATE TRIGGER trg_ordine_preso_segna_l_ora BEFORE UPDATE OF delivery_status ON public.orders FOR EACH ROW EXECUTE FUNCTION public.orders_segna_l_ora_della_presa(); NOTIFY pgrst, 'reload schema'; COMMIT; — Nella tabella orders non c'è nessun campo con l'ora della presa (prendi_ordine scrive solo rider_id e ASSIGNED). Il nome del trigger viene dopo trg_enforce_order_update in ordine alfabetico, così il guardiano non vede assigned_at cambiare. Dopo l'applicazione, in route.ts al punto 6: select 'id, ready_at, assigned_at, profiles!orders_rider_id_fkey(full_name)'; al posto di .lt('ready_at', thirtyMinAgo) .or(`assigned_at.lt.${thirtyMinAgo},and(assigned_at.is.null,ready_at.lt.${thirtyMinAgo})`); .order('assigned_at',{ascending:false,nullsFirst:false}); assigned_at in lib/database.types.ts (Row, Insert, Update); riscrivere tests/unit/riparazione-r17-fattorino-fermo.test.ts (oggi blocca lt('ready_at') e order('ready_at')); una prova SQL."
+    },
+    {
+      "id": "R13-012",
+      "chiave": "qa-flussi|i tipi di react nelle prove sono ancora alla 18 mentre il sito gira col 19",
+      "esito": "serve_file_altrui",
+      "serve_file_altrui": [
+        {
+          "file": "package.json",
+          "modifica": "devDependencies righe 73-74: \"@types/react\": \"^18.2.0\" -> \"^19.0.0\" e \"@types/react-dom\": \"^18.2.0\" -> \"^19.0.0\". Nessun overrides/resolutions su React."
+        },
+        {
+          "file": "package-lock.json",
+          "modifica": "Rigenerare dopo il cambio di package.json con npm 11: npx -y npm@11 install --package-lock-only --ignore-scripts (con npm 10.9.9 fallisce: «Cannot read properties of null (reading edgesOut)», per il peer ^18 di @types/react-dom@18 sotto storybook). Nell'onda 1 la diff era di 1360 righe e npm 11 la allargava anche a pacchetti non legati ai tipi: da guardare alla cucitura."
+        },
+        {
+          "file": "components/account/CampanellaConTendina.tsx",
+          "modifica": "riga ~329, TS2322 con @types/react 19: RefObject<HTMLButtonElement|null> non assegnabile a RefObject<HTMLButtonElement>; allargare il tipo del ref atteso a RefObject<HTMLButtonElement | null>. (File di R13, ma senza il passaggio dei tipi il cambio non serve: va insieme.)"
+        },
+        {
+          "file": "lib/hooks/index.ts",
+          "modifica": "riga ~133, TS2554 con @types/react 19: useRef senza argomento; scrivere useRef<…>(undefined) (o null col tipo che lo ammette). (File di R13, va insieme al passaggio dei tipi.)"
+        },
+        {
+          "file": "tests/unit/entro-quando-accettare-si-rilegge-quando-il-telefono-si-riapre.test.tsx",
+          "modifica": "riga 68: JSX.Element -> React.JSX.Element (con import type React from 'react' se manca). TS2503 «Cannot find namespace JSX» con @types/react 19."
+        },
+        {
+          "file": "tests/unit/le-pagine-ordini-del-negozio-leggono-gli-orari.test.tsx",
+          "modifica": "riga 103: JSX.Element -> React.JSX.Element (import type React se manca)."
+        },
+        {
+          "file": "tests/unit/minori-s05-consegne-admin.test.tsx",
+          "modifica": "riga 16: JSX.Element -> React.JSX.Element (import type React se manca)."
+        },
+        {
+          "file": "tests/unit/minori-s10-accessi-alternativi.test.tsx",
+          "modifica": "riga 27: JSX.Element -> React.JSX.Element (import type React se manca)."
+        }
+      ],
+      "nota": "Regola della regia: il passaggio dei tipi a ^19 fa rosso il typecheck senza toccare le quattro prove (tutte usano ancora JSX.Element globale, controllato con grep alle righe 68, 103, 16, 27, e tsconfig include **/*.tsx), che per il programma sono prove esistenti altrui: niente commit, la diff intera qui. Rientra se arriva la firma «sì prove esistenti»."
+    },
+    {
+      "id": "R13-006",
+      "chiave": "flussi-conversione|una vetrina con un blocco non valido si riapre senza quel blocco, e il primo «salva» lo cancella senza dirlo",
+      "esito": "riparato",
+      "insieme_a": [
+        "R13-015"
+      ],
+      "commit": "2011495a025facd8195c24d9ff31a59c2d307c6c",
+      "file_toccati": [
+        "components/seller/site/SiteEditor.tsx",
+        "tests/unit/riparazione-r13-avviso-blocco-scartato.test.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r13-avviso-blocco-scartato.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r13-avviso-blocco-scartato.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 2011495a^ --file components/seller/site/SiteEditor.tsx --prove tests/unit/riparazione-r13-avviso-blocco-scartato.test.tsx --comando \"npx vitest run {prove} --reporter=dot\" --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "SiteEditor usa leggiSito al posto di normalizeSite e mostra un avviso role=\"alert\" (quale parte è stata tolta e perché, e «Se premi «Salva sito» adesso, il sito pubblico resterà senza…») nella panoramica e nella schermata di pagina (?page=). Il blocco non valido non si può conservare fino al salvataggio (storeSiteSchema lo rifiuta nell'editor e nella rotta PUT), quindi la voce si chiude con l'avviso; lib/store-site.ts non cambia. Dopo un salvataggio la query del profilo si invalida e l'avviso sparisce col sito riletto. Prova (4 casi, anche ?page=chi) rossa senza la correzione; 7 file di prove su SiteEditor verdi.",
+      "verificato_da": "revisore C (sonnet): leggiSito con 3 parti rotte, una pagina intera scartata, home rotta, input nullo/numerico/vuoto; plurale giusto; avviso nella panoramica e in ?page=, assente con sito valido; prova, rimessa e 6 file di prove su SiteEditor verdi: regge."
+    },
+    {
+      "id": "R13-015",
+      "chiave": "stati-ui|il blocco scartato dalla lettura tollerante non viene detto al negoziante e il primo «salva sito» lo cancella",
+      "esito": "riparato",
+      "insieme_a": [
+        "R13-006"
+      ],
+      "commit": "2011495a025facd8195c24d9ff31a59c2d307c6c",
+      "file_toccati": [
+        "components/seller/site/SiteEditor.tsx",
+        "tests/unit/riparazione-r13-avviso-blocco-scartato.test.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r13-avviso-blocco-scartato.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r13-avviso-blocco-scartato.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 2011495a^ --file components/seller/site/SiteEditor.tsx --prove tests/unit/riparazione-r13-avviso-blocco-scartato.test.tsx --comando \"npx vitest run {prove} --reporter=dot\" --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "SiteEditor usa leggiSito al posto di normalizeSite e mostra un avviso role=\"alert\" (quale parte è stata tolta e perché, e «Se premi «Salva sito» adesso, il sito pubblico resterà senza…») nella panoramica e nella schermata di pagina (?page=). Il blocco non valido non si può conservare fino al salvataggio (storeSiteSchema lo rifiuta nell'editor e nella rotta PUT), quindi la voce si chiude con l'avviso; lib/store-site.ts non cambia. Dopo un salvataggio la query del profilo si invalida e l'avviso sparisce col sito riletto. Prova (4 casi, anche ?page=chi) rossa senza la correzione; 7 file di prove su SiteEditor verdi.",
+      "verificato_da": "revisore C (sonnet): leggiSito con 3 parti rotte, una pagina intera scartata, home rotta, input nullo/numerico/vuoto; plurale giusto; avviso nella panoramica e in ?page=, assente con sito valido; prova, rimessa e 6 file di prove su SiteEditor verdi: regge."
+    },
+    {
+      "id": "R13-007",
+      "chiave": "frontend-ux|un doppione fra due schede in attesa insieme non si vede nella card di nicola; lo vede solo il secondo «approva» (aperto)",
+      "esito": "parziale",
+      "commit": "31d2f562524433c75e5d0763fcac370b3a3812e9",
+      "file_toccati": [
+        "app/api/admin/schede-dalle-foto/route.ts",
+        "tests/unit/riparazione-r13-doppione-fra-schede-in-attesa.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r13-doppione-fra-schede-in-attesa.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r13-doppione-fra-schede-in-attesa.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 31d2f562^ --file app/api/admin/schede-dalle-foto/route.ts --prove tests/unit/riparazione-r13-doppione-fra-schede-in-attesa.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
+      },
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Per ogni scheda la card confronta il nome proposto con le altre schede in attesa dello stesso negozio, ognuna col nome che proporrebbe (prima contava il loro nome vecchio in bozza, che il confronto ignorava): tutte e due le card segnalano il doppione già prima del secondo «approva». Categoria, prezzo e Approva invariati. Prova rossa sulla base.",
+      "verificato_da": "revisore C (sonnet): negozi diversi non si segnalano (confronto per seller_id); maiuscole, accenti e spazi gestiti da nomeDaConfrontare; con tre schede ognuna vede le altre due; prova, rimessa e 5 file di prove sulla rotta verdi; i due limiti in cosa_resta.",
+      "cosa_resta": "Il revisore C (lettura del codice, non provato): (1) l'altra scheda entra nel confronto solo se il suo prodotto è fra i primi ALTRI_PRODOTTI_MASSIMI letti per negozio (app/api/admin/schede-dalle-foto/route.ts:196-199): in un negozio con più prodotti il doppione può non vedersi; (2) se la proposta dell'altra scheda non si legge, il suo nome di oggi conta comunque come «in attesa di approvazione» e può dare un falso doppione."
+    },
+    {
+      "id": "R13-009",
+      "chiave": "microcopy|avviso al negozio: un vietato scritto nel nome e nella descrizione compare due volte; con un vietato l'avviso apre con «per metterla in vetrina manca…»; per un falso allarme del cibo non dice di cambiare categoria (aperto)",
+      "esito": "riparato",
+      "commit": "ce765517b93caa796a15044dca9769bae9deb33a",
+      "file_toccati": [
+        "app/api/admin/schede-dalle-foto/route.ts",
+        "tests/unit/riparazione-r13-avviso-vietati.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r13-avviso-vietati.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r13-avviso-vietati.test.ts --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ce765517^ --file app/api/admin/schede-dalle-foto/route.ts --prove tests/unit/riparazione-r13-avviso-vietati.test.ts --comando \"npx vitest run {prove} --reporter=dot\" --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Nell'avviso al negozio la stessa parola vietata in più campi è una frase sola; con un vietato l'avviso apre «Prima di tutto: …» e solo dopo «Per metterla in vetrina manca anche: …»; per un nome che sembra cibo in una categoria non di cibo aggiunge «Se è davvero un alimento, cambia la categoria…; se non lo è, lasciala com'è». Senza vietato l'avviso resta identico. La prova esegue la POST vera con finto database (3 casi rossi sul codice di prima).",
+      "verificato_da": "revisore C (sonnet): due vietati diversi = due frasi dopo «Prima di tutto:»; un vietato in tre campi = una frase; vietato più falso allarme del cibo = «Prima di tutto», «manca anche», la frase sul cambio di categoria; senza vietati né falsi allarmi testo identico a prima; prova e rimessa verdi: regge."
     },
     {
       "id": "R13-008",
@@ -205,13 +359,41 @@
       "severita": "minore",
       "file": ".github/workflows/migrazioni-a-mano.yml:350-353",
       "descrizione": "Dopo un fermo il riepilogo decide se l'ultimo file «ha un COMMIT suo» con un controllo sensibile alle maiuscole; e per un file in una transazione sola dice che, se si rompe solo la registrazione, il file è entrato ma non risulta: con lo script di R13-004 non è più vero né per quei file né per quelli con solo NOTIFY dopo il COMMIT."
+    },
+    {
+      "titolo": "la tabella dei cron nei documenti dà ogni 15 minuti al giro degli allarmi, mentre vercel.json lo pianifica ogni 5",
+      "dimensione": "deploy-sre",
+      "severita": "minore",
+      "file": "docs/crons.json:37",
+      "descrizione": "docs/crons.json:37 dà */15 per operational-alerts, l'unica delle 13 righe diversa da vercel.json:29 (*/5); docs/hosting-vercel.md:83 dice che una prova controlla che i due combacino, ma quella prova non c'è. Anche app/api/cron/operational-alerts/route.ts:30 dice ancora «Cron ogni 15min» nella citazione degli esperti."
+    },
+    {
+      "titolo": "il messaggio «si applicano col lavoro Migrazioni a mano» esce anche dentro il lavoro Migrazioni a mano e nel controllo di coerenza della CI, dove sta poco bene",
+      "dimensione": "microcopy",
+      "severita": "minore",
+      "file": ".github/workflows/migrazioni-a-mano.yml:424",
+      "descrizione": "Lo stesso esito di scripts/check-migration-drift.mjs si stampa anche in ci.yml:398 (Coerenza interna) e in migrazioni-a-mano.yml:424: lì dire di usare il lavoro in cui si è già è fuori posto. Era generico anche prima."
+    },
+    {
+      "titolo": "il freno vero di ad-mycity non fa niente se lo si chiama per un percorso con un collegamento simbolico",
+      "dimensione": "deploy-sre",
+      "severita": "minore",
+      "file": "(ad-mycity) cervello/riparazione/freno-subagenti.mjs:147",
+      "descrizione": "Confronta process.argv[1] non risolto con import.meta.url risolto: chiamato per un percorso con un link simbolico salta tutto ed esce 0. Il ponte del sito (R13-001) va a girarci intorno passando il percorso fisico; la cura vera è in ad-mycity (realpath di argv[1])."
+    },
+    {
+      "titolo": "il passo migrazioni del rilascio dopo la CI non rifiuta il Transaction pooler (porta 6543), che il lavoro delle migrazioni a mano rifiuta",
+      "dimensione": "deploy-sre",
+      "severita": "minore",
+      "file": ".github/workflows/deploy-dopo-ci.yml (passo migrazioni)",
+      "descrizione": "migrazioni-a-mano.yml:139 rifiuta la porta 6543; il passo migrazioni di deploy-dopo-ci.yml no. Con lo script di R13-004 un lucchetto di sessione (pg_advisory_lock) sul Transaction pooler resterebbe appeso nel pool. Rischio non provato."
     }
   ],
   "domande_per_nicola": [
     "R13-008: nell'editor degli orari i bollini dei giorni chiusi di fila si raggruppano in una serie con una sola X, o resta un bollino per giorno con la sua X?"
   ],
   "conto": {
-    "agenti": 2,
-    "nota": "lotto 1 sul modello grande, lotto 2 su sonnet"
+    "agenti": 6,
+    "nota": "lotto 1 opus (R13-004), lotto 2 sonnet, revisore A opus, lotto 3 sonnet, lotto 4 opus (giro 2 di R13-004), revisore C sonnet. Tetto di 6 raggiunto: i difetti trovati dal revisore C su R13-004, R13-010 e R13-007 restano in cosa_resta senza un altro giro."
   }
 }
