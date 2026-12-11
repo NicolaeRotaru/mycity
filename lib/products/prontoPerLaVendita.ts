@@ -8,7 +8,6 @@ import {
 import {
   MAX_DESCRIZIONE_PRODOTTO,
   MAX_NOME_PRODOTTO,
-  caratteristicheDaScrivere,
   chiaveCampo,
   eCampoDichiarativo,
   prezzoAiFuoriBanda,
@@ -636,11 +635,11 @@ function schedaDopoLaProposta(prodotto: SchedaDellaChat, proposta: AiProductPatc
   // `attributes_remove` scritto come oggetto faceva cadere la chat intera
   // («object is not iterable») mentre si disegnava la scheda. Qui un campo
   // senza la forma giusta si ignora, come fa il server (`resolveAiPatch`).
-  // 11/12/2026 — Le caratteristiche entrano come le scrive il server (`caratteristicheDaScrivere`): solo i campi
-  // della categoria di dopo, le scelte ammesse, il testo senza spazi, anche un numero. Una regola sola, non due.
-  const categoriaDopo = (typeof patch.category_slug === 'string' && patch.category_slug) || prodotto.categorySlug;
-  const campiDopo = categoriaDopo ? CATEGORY_ATTRIBUTES[categoriaDopo] ?? [] : [];
-  for (const c of caratteristicheDaScrivere(patch.attributes, campiDopo)) attributes[c.chiave] = c.valore;
+  const daScrivere =
+    patch.attributes && typeof patch.attributes === 'object' ? (patch.attributes as Record<string, unknown>) : {};
+  for (const [k, v] of Object.entries(daScrivere)) {
+    if (typeof v === 'string' && v.trim()) attributes[chiaveCampo(k)] = v;
+  }
   const daTogliere: unknown[] = Array.isArray(patch.attributes_remove) ? patch.attributes_remove : [];
   for (const voce of daTogliere) {
     const k = voceComeTesto(voce);
