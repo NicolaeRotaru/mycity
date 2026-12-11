@@ -418,6 +418,24 @@ export function leggiSito(raw: unknown): { site: StoreSite; scartate: ParteScart
     pages.push({ ...guscio.data, sections });
   });
 
+  // Se la home salvata è stata scartata, non la sostituisce la prima pagina personalizzata (homePage
+  // ripiega sulla prima pagina): si rimette la home di partenza e si dice che l'originale è stata tolta.
+  const avevaLaHome = (Array.isArray(grezzo.pages) ? grezzo.pages : []).some(
+    (p: unknown) => !!p && typeof p === 'object' && (p as { slug?: unknown }).slug === '',
+  );
+  if (avevaLaHome && pages.length > 0 && !pages.some((p) => p.slug === '')) {
+    const home = defaultSite().pages[0];
+    const ids = new Set(pages.map((p) => p.id));
+    let n = 1;
+    while (ids.has(home.id)) home.id = `home-${n++}`;
+    if (pages.length >= MAX_PAGES) {
+      const fuori = pages.pop() as SitePage;
+      scartate.push({ dove: `pagina «${fuori.title}»`, motivo: `oltre il massimo di ${MAX_PAGES} pagine, dopo aver rimesso la home` });
+    }
+    pages.unshift(home);
+    scartate.push({ dove: 'home', motivo: 'la home salvata non era valida: al suo posto la home di partenza' });
+  }
+
   let menu: StoreSite['menu'] = { enabled: false, links: [] };
   const menuLetto = menuLettoSchema.safeParse(grezzo.menu);
   if (menuLetto.success) {
