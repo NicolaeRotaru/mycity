@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase/client';
 import { useProfile } from '@/components/hooks/useProfile';
 import { Button } from '@/components/ui/Button';
 import { queryKeys } from '@/lib/queries/keys';
+import CompilaInAutomatico from '@/components/seller/CompilaInAutomatico';
 
 /**
  * Checklist onboarding seller — guida visuale ai primi step concreti.
@@ -188,11 +189,16 @@ export default function SellerOnboardingChecklist() {
         ))}
       </ul>
 
-      {nextStep && (
-        <Button href={nextStep.href} size="sm" shape="pill" iconRight={ArrowRight}>
-          Continua: {nextStep.label}
-        </Button>
-      )}
+      {/* 11/12/2026 — «Compila in automatico»: nome e posizione Google, e il resto lo prepara l'AD
+          (components/seller/CompilaInAutomatico.tsx). */}
+      <div className="flex flex-wrap items-center gap-f1">
+        {nextStep && (
+          <Button href={nextStep.href} size="sm" shape="pill" iconRight={ArrowRight}>
+            Continua: {nextStep.label}
+          </Button>
+        )}
+        <CompilaInAutomatico nomeAttuale={profile?.store_name} />
+      </div>
     </div>
   );
 }
