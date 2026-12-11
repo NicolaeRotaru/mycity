@@ -51,6 +51,12 @@ import { instagramDelTitolare, schedaGoogleDelTitolare } from '@/lib/agenzia/ind
  * telefono, Instagram e Google sono facoltativi, chiusi in un riquadro che si apre a richiesta. Se
  * scritti, si controllano come prima; se vuoti, non partono. Un tipo non scelto non diventa «negozio».
  * Il negozio si vede ai clienti solo dopo l'approvazione, che chiede ancora partita IVA e chi firma.
+ *
+ * 11/12/2026 — IL NOME DEL NEGOZIO TORNA OBBLIGATORIO. Nicola: «da oggi un venditore si inscrive solo con
+ * email e password, tutte le altre cose sono facoltative, invece il nome del negozio è obbligatorio». Il nome
+ * esce dal riquadro chiuso e sta sopra le spunte: senza nome il modulo non parte, e lo stesso freno c'è sulla
+ * rotta (app/api/seller/apply). Il resto (tipo, posizione, partita IVA, telefono, Instagram, Google) resta
+ * facoltativo. Le spunte di legge restano: senza, non c'è contratto.
  */
 
 const SellerSchema = z.object({
@@ -60,9 +66,11 @@ const SellerSchema = z.object({
   businessTypeDetail: z.string().trim().max(MAX_DETTAGLIO_ATTIVITA, `Al massimo ${MAX_DETTAGLIO_ATTIVITA} caratteri`).optional().or(z.literal('')),
 
   // R28-011 — Come la rotta (app/api/seller/apply): senza spazi ai lati, da 3 a 80 caratteri, e l'avviso dice cosa correggere.
-  // 07/12/2026 — Nome, partita IVA e telefono sono facoltativi: vuoti non partono, scritti si controllano come prima.
-  storeName: z.string().trim().max(80, 'Il nome del negozio può avere al massimo 80 caratteri: accorcialo')
-    .refine((v) => v === '' || v.length >= 3, 'Il nome del negozio deve avere almeno 3 caratteri'),
+  // 11/12/2026 — Il nome è obbligatorio (Nicola). Partita IVA e telefono restano facoltativi: vuoti non partono.
+  storeName: z.string().trim()
+    .min(1, 'Scrivi il nome del tuo negozio')
+    .min(3, 'Il nome del negozio deve avere almeno 3 caratteri')
+    .max(80, 'Il nome del negozio può avere al massimo 80 caratteri: accorcialo'),
 
   // Il controllo completo della partita IVA (la cifra finale) lo fa il server.
   businessVatNumber: z.string().refine((v) => v.trim() === '' || /^\s*(IT)?\s*[0-9]{11}\s*$/i.test(v), 'Partita IVA non valida (11 cifre)'),
@@ -98,11 +106,15 @@ const SellerSchema = z.object({
 
 type SchemaData = z.infer<typeof SellerSchema>;
 
+/** 11/12/2026 — I campi che stanno nel riquadro chiuso dei facoltativi: un loro errore lo apre. */
+const CAMPI_NEL_RIQUADRO = new Set<string>(['businessType', 'businessTypeDetail', 'businessVatNumber', 'contactPhone', 'instagram', 'googleMaps']);
+
 /** Quello che parte verso il server: i campi facoltativi lasciati vuoti non ci sono. */
 export type SellerApplicationData = Pick<SchemaData, 'acceptTos' | 'acceptPrivacy' | 'acceptAccuracy' | 'acceptBilling'> & {
   businessType?: NonNullable<SchemaData['businessType']>;
   businessTypeDetail?: string;
-  storeName?: string;
+  /** 11/12/2026 — Obbligatorio: parte sempre. */
+  storeName: string;
   businessVatNumber?: string;
   contactPhone?: string;
   instagram?: string;
@@ -141,7 +153,7 @@ const Section = ({
 
 export default function SellerApplicationForm({ defaultValues, onSubmit, isLoading = false, emailAccesso = null, datiApertiAllInizio = false }: Props) {
   // 07/12/2026 — I dati dell'attività sono facoltativi e stanno chiusi; si aprono da soli per chi li ha già scritti.
-  const giaScritti = !!(defaultValues?.storeName || defaultValues?.businessVatNumber || defaultValues?.contactPhone || defaultValues?.storeAddress || defaultValues?.businessType);
+  const giaScritti = !!(defaultValues?.businessVatNumber || defaultValues?.contactPhone || defaultValues?.storeAddress || defaultValues?.businessType);
   const [datiAperti, setDatiAperti] = useState(giaScritti || datiApertiAllInizio);
   const { register, handleSubmit, watch, formState: { errors } } = useForm<SchemaData>({
     resolver: zodResolver(SellerSchema),
@@ -191,7 +203,7 @@ export default function SellerApplicationForm({ defaultValues, onSubmit, isLoadi
       ...spunte,
       ...(businessType ? { businessType } : {}),
       ...(businessType === 'altro' ? { businessTypeDetail: scritto(businessTypeDetail) } : {}),
-      ...(scritto(storeName) ? { storeName: scritto(storeName) } : {}),
+      storeName: scritto(storeName),
       ...(scritto(businessVatNumber) ? { businessVatNumber: scritto(businessVatNumber) } : {}),
       ...(scritto(contactPhone) ? { contactPhone: scritto(contactPhone) } : {}),
       ...(scritto(instagram) ? { instagram: scritto(instagram) } : {}),
@@ -203,7 +215,8 @@ export default function SellerApplicationForm({ defaultValues, onSubmit, isLoadi
   return (
     // noValidate: i controlli li fa lo schema, che apre il riquadro chiuso e mostra l'errore. Il controllo del browser
     // su un campo dentro il riquadro chiuso fermerebbe l'invio senza dire niente.
-    <form noValidate onSubmit={handleSubmit(submit, () => setDatiAperti(true))} className="space-y-4">
+    // 11/12/2026 — Il riquadro si apre solo se l'errore sta dentro: senza nome si guarda il nome, non i facoltativi.
+    <form noValidate onSubmit={handleSubmit(submit, (sbagliati) => { if (Object.keys(sbagliati).some((c) => CAMPI_NEL_RIQUADRO.has(c))) setDatiAperti(true); })} className="space-y-4">
       {/* INFO HEADER: il prezzo resta qui, è dove il negozio lo legge prima di firmare (R037). */}
       <div className="bg-gradient-to-r from-primary-600 via-primary-700 to-secondary-600 text-white rounded-2xl p-5">
         <h1 className="text-2xl md:text-3xl font-extrabold mb-1 flex items-center gap-2">
@@ -222,8 +235,21 @@ export default function SellerApplicationForm({ defaultValues, onSubmit, isLoadi
         </p>
       </div>
 
-      {/* 07/12/2026 — Le spunte sono l'unica cosa obbligatoria: vengono prima. */}
-      <Section step={1} title="Le spunte per iscriverti" subtitle="Bastano queste: il resto lo scrivi quando vuoi, dal pannello">
+      {/* 11/12/2026 — Obbligatori solo il nome del negozio e le spunte: vengono prima di tutto. */}
+      <Section step={1} title="Come si chiama il tuo negozio?" subtitle="È l'unico dato obbligatorio: il resto lo scrivi quando vuoi, dal pannello">
+        <Input
+          label={`Nome ${scheda.del}`}
+          required
+          maxLength={80}
+          autoComplete="organization"
+          placeholder="Es. Salumeria del Borgo"
+          {...register('storeName')}
+          error={errors.storeName?.message}
+          hint="Come lo chiamano i clienti"
+        />
+      </Section>
+
+      <Section step={2} title="Le spunte per iscriverti" subtitle="Servono per legge: senza, non c'è contratto">
         <Consent
           label={<>Ho letto e accetto i <Link href="/terms" target="_blank" className="text-primary-700 underline">Termini di servizio</Link> per venditori</>}
           register={register('acceptTos')}
@@ -259,7 +285,7 @@ export default function SellerApplicationForm({ defaultValues, onSubmit, isLoadi
         </summary>
         <div className="space-y-4 p-f1">
           {/* STEP 1: Che attività hai (22/11/2026) */}
-          <Section step={2} title="Che attività hai?">
+          <Section step={3} title="Che attività hai?">
             <fieldset>
               <legend className="sr-only">Che attività hai?</legend>
               <div className="grid grid-cols-2 gap-2">
@@ -293,15 +319,7 @@ export default function SellerApplicationForm({ defaultValues, onSubmit, isLoadi
           </Section>
 
           {/* STEP 3: chi è e dove sta — facoltativo dal 07/12/2026 */}
-          <Section step={3} title="La tua attività">
-            <Input
-              label={`Nome ${scheda.del} (facoltativo)`}
-              placeholder="Es. Salumeria del Borgo"
-              {...register('storeName')}
-              error={errors.storeName?.message}
-              hint="Come lo chiamano i clienti"
-            />
-
+          <Section step={4} title="Dove sta e come ti troviamo">
             {/* L'etichetta la scrive il selettore (associata al campo): qui c'era una seconda etichetta uguale sopra. */}
             <div>
               <StoreLocationPicker
