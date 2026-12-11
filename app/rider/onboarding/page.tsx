@@ -38,6 +38,20 @@ const DOCS: DocDef[] = [
   { kind: 'rider_haccp',    label: 'Attestato HACCP (per gli alimenti)', hint: 'Solo se consegnerai alimenti.' },
 ];
 
+/**
+ * R05-010 — UN GUASTO DEL SERVER NON PARLA AL FATTORINO COL SUO TESTO.
+ *
+ * Una risposta 5xx (json o no) è un guasto nostro o del servizio di verifica: il fattorino leggeva
+ * «Upload fallito (bucket "kyc-docs" esiste?)», «HTTP 422» o l'inglese del fornitore. Adesso legge
+ * una frase nostra. Un 4xx invece è la rotta che parla apposta a lui (documento non valido, manca il
+ * selfie, file troppo grande): quello resta.
+ */
+const GUASTO_CARICAMENTO = 'Caricamento non riuscito';
+const GUASTO_VERIFICA = 'Non siamo riusciti a inviare i documenti per la verifica, per un problema nostro. Riprova fra qualche minuto.';
+
+/** Una frase già scritta per il fattorino (dalla rotta o qui): si mostra com'è, senza i ritocchi di `friendlyError`. */
+class FrasePerIlFattorino extends Error {}
+
 /** Il messaggio dopo un caricamento riuscito: in italiano, non col nome interno del documento («id_front»). */
 const CARICATO: Record<DocKind, string> = {
   id_front: 'Documento d’identità (fronte) caricato',
@@ -136,12 +150,17 @@ export default function RiderOnboardingPage() {
       });
       // Un 413 della piattaforma non è JSON: si legge senza far cadere tutto.
       const data = await r.json().catch(() => null);
-      if (r.status === 413) throw new Error(FILE_TROPPO_GRANDE);
-      if (!r.ok || !data) throw new Error(apiErrorMessage(data, 'Caricamento non riuscito'));
+      if (r.status === 413) throw new FrasePerIlFattorino(FILE_TROPPO_GRANDE);
+      if (r.status >= 500) throw new FrasePerIlFattorino(GUASTO_CARICAMENTO);
+      if (!r.ok || !data) throw new FrasePerIlFattorino(apiErrorMessage(data, GUASTO_CARICAMENTO));
       toast.success(CARICATO[kind]);
       setProfile((p) => ({ ...(p ?? {}), [columnForKind(kind)]: data.url }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Errore nel caricamento');
+      // R05-010 — Un errore vero (la rete giù dà «Failed to fetch») passa da `friendlyError`, come
+      // negli altri passi; le frasi già scritte per il fattorino restano com'erano.
+      toast.error(
+        e instanceof FrasePerIlFattorino ? e.message : e instanceof Error ? friendlyError(e) : 'Errore nel caricamento',
+      );
     } finally {
       setUploading(null);
     }
@@ -258,8 +277,9 @@ export default function RiderOnboardingPage() {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${session?.access_token ?? ''}` },
       });
-      const data = await r.json();
-      if (!r.ok) throw new Error(apiErrorMessage(data, 'Invio per la verifica non riuscito'));
+      const data = await r.json().catch(() => null);
+      if (r.status >= 500) throw new FrasePerIlFattorino(GUASTO_VERIFICA);
+      if (!r.ok || !data) throw new Error(apiErrorMessage(data, 'Invio per la verifica non riuscito'));
       toast.success(data.status === 'APPROVED' ? 'Documenti approvati!' : 'Documenti inviati: li stiamo verificando');
       router.push('/rider');
     } catch (e) {
@@ -271,7 +291,7 @@ export default function RiderOnboardingPage() {
       // quando c'e' ed e' leggibile, e altrimenti mette la frase che il sito
       // usa gia' dappertutto: «Qualcosa non ha funzionato. Riprova fra un
       // momento.»
-      toast.error(friendlyError(e));
+      toast.error(e instanceof FrasePerIlFattorino ? e.message : friendlyError(e));
     } finally {
       setSubmitting(false);
     }
