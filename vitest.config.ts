@@ -53,11 +53,14 @@ export default defineConfig({
     // paga la prima compilazione di react, react-dom e delle icone: sotto carico (la suite
     // intera, ~1600 file in parallelo) passava i 5 s e cadeva a caso, in un file diverso
     // ogni volta. Un caso davvero bloccato si ferma lo stesso, dopo 15 s.
-    // 11/12/2026 — Il tetto resta 15 s per tutte le prove. Le due che crescono con le migrazioni e i
-    // file del progetto (il rilascio, le chiavi della cache) si danno un tempo loro sul describe
-    // (`const LENTA = { timeout: ... }`): il lavoro lento ha il suo margine, e un caso davvero
-    // bloccato in tutte le altre si ferma comunque dopo 15 s.
-    testTimeout: 15000,
+    // 11/12/2026 (R10-010) — 30 s, non 15. Le prove che leggono tutto il progetto ci stavano
+    // per poco: quella delle chiavi della cache (le-chiavi-della-cache-si-usano-tutte) da sola
+    // impiega 3-5 s, ma con due lotti insieme (699 file, 4 processori, carico 17) ne ha
+    // impiegati 16,1 ed e' caduta senza nessun difetto. Un rosso per lentezza insegna a
+    // rilanciare invece di leggere. 30 s e' il tetto che riparazione-r30-il-primo-caso-ha-tempo
+    // tiene: un caso davvero bloccato si ferma comunque. Non arriva alle prove che si danno un
+    // tempo loro (per esempio { timeout: 30_000 } su un describe): quelle lo cambiano da sole.
+    testTimeout: 30000,
     // Vale per OGNI prova unitaria: niente rete, e le variabili d'ambiente tornano
     // come le ha trovate. Il perché sta in testa al file.
     setupFiles: ['tests/unit/_setup.ts'],
