@@ -141,6 +141,11 @@ export default function SupportProductAssistant() {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Blocchi sincroni «richiesta in corso»: lo stato (`loading`, `applyingIndex`, `creatingIndex`)
+  // si aggiorna solo al disegno dopo, e un doppio tocco veloce passa due volte prima di vederlo.
+  const invioInCorso = useRef(false);
+  const applicaInCorso = useRef(false);
+  const creaInCorso = useRef(false);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -172,7 +177,8 @@ export default function SupportProductAssistant() {
 
   const send = async () => {
     const text = input.trim();
-    if ((!text && pending.length === 0) || loading) return;
+    if ((!text && pending.length === 0) || loading || invioInCorso.current) return;
+    invioInCorso.current = true;
 
     const newSession = [...sessionImages, ...pending].slice(-MAX_IMAGES);
     const userMsg: Msg = { role: 'user', content: text || '(foto allegata)', images: pending };
@@ -224,12 +230,14 @@ export default function SupportProductAssistant() {
         { role: 'assistant', content: 'Ops, qualcosa è andato storto. Riprova.' },
       ]);
     } finally {
+      invioInCorso.current = false;
       setLoading(false);
     }
   };
 
   const applyProposal = async (index: number, proposal: Proposal) => {
-    if (applyingIndex !== null) return;
+    if (applyingIndex !== null || applicaInCorso.current) return;
+    applicaInCorso.current = true;
     setApplyingIndex(index);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -264,6 +272,7 @@ export default function SupportProductAssistant() {
     } catch (err) {
       toast.error(friendlyError(err));
     } finally {
+      applicaInCorso.current = false;
       setApplyingIndex(null);
     }
   };
@@ -325,7 +334,8 @@ export default function SupportProductAssistant() {
   };
 
   const confirmCreate = async (index: number, nd: NewDraft, dichiarazioniConfermate: boolean) => {
-    if (creatingIndex !== null) return;
+    if (creatingIndex !== null || creaInCorso.current) return;
+    creaInCorso.current = true;
     setCreatingIndex(index);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -366,6 +376,7 @@ export default function SupportProductAssistant() {
     } catch (err) {
       toast.error(friendlyError(err));
     } finally {
+      creaInCorso.current = false;
       setCreatingIndex(null);
     }
   };
