@@ -121,7 +121,8 @@ function NewProductInner() {
       try {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return false;
-        const { data: profilo } = await supabase.from('profiles').select('is_approved').eq('id', user.id).maybeSingle();
+        const { data: profilo, error: errProfilo } = await supabase.from('profiles').select('is_approved').eq('id', user.id).maybeSingle();
+        if (errProfilo) return false;
         const approvato = (profilo as { is_approved?: boolean } | null)?.is_approved === true;
         if (!approvato) return false;
         const { data, error } = await supabase.rpc('negozio_in_vetrina', { p_id: user.id });
