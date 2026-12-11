@@ -12,6 +12,8 @@ import { sendEmail } from '@/lib/email/client';
 import { escapeHtml } from '@/lib/html-escape';
 import { DOMINIO_PUBBLICO } from '@/lib/env';
 import { logger } from '@/lib/logger';
+import { dopoLaRisposta } from '@/lib/api/dopo-la-risposta';
+import { avvisaIndexNow, negozioDiProva, percorsoNegozio } from '@/lib/seo/indexnow';
 
 export const runtime = 'nodejs';
 
@@ -459,6 +461,13 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
       ? 'non ho potuto rimettere in bacheca le consegne non ancora ritirate: riassegnale dalla pagina Ordini'
       : null,
   ].filter(Boolean);
+
+  // 11/12/2026 — Un negozio appena approvato ha la sua pagina pubblica: si annuncia a Bing (IndexNow)
+  // dopo la risposta. I suoi prodotti già in vetrina li trova Bing dalla pagina del negozio e dalla mappa.
+  if (target.role === 'seller' && patch.is_approved === true && !negozioDiProva(params.id)) {
+    dopoLaRisposta(async () => { await avvisaIndexNow([percorsoNegozio(params.id)]); }, 'avviso IndexNow del negozio approvato');
+  }
+
   return NextResponse.json(
     {
       ok: true,
