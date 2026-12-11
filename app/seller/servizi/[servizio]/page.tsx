@@ -7,6 +7,8 @@ import { ArrowRight, Check } from 'lucide-react';
 import SellerPageTitle from '@/components/seller/SellerPageTitle';
 import SchedeDellAnalisi from '@/components/seller/SchedeDellAnalisi';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { useProfile } from '@/components/hooks/useProfile';
+import { decidiAccessoArea } from '@/lib/auth/decisione-portiere';
 import { Button } from '@/components/ui/Button';
 import { FASCE, FRASE_PARTNER, LISTINO, servizioDaSlug } from '@/lib/agenzia/preventivo';
 import AbbonamentoUnico from '@/components/seller/AbbonamentoUnico';
@@ -70,6 +72,16 @@ export default function PaginaDelServizio() {
   const ordine = letto?.ordine ?? null;
   const parteOrdine = parte ? null : parteDellOrdine(id, ordine);
   const voce = LISTINO[id];
+  // L'Aiuto del pannello il portiere lo apre solo al negozio approvato: al negozio in verifica il link porta ai contatti
+  // pubblici (la stessa regola del riquadro del piano nel profilo, components/seller/PianoNelProfilo.tsx).
+  const { profile: profiloLetto } = useProfile();
+  const aiutoAperto =
+    decidiAccessoArea({
+      role: profiloLetto?.role === 'seller' || profiloLetto?.role === 'admin' ? profiloLetto.role : undefined,
+      approved: profiloLetto?.is_approved === true,
+      allowed: ['seller', 'admin'],
+      pathname: '/seller/help',
+    }).azione === 'entra';
   // La stessa domanda del riquadro (una lettura sola): col riquadro visibile la pagina non manda più all'Aiuto per
   // rifare il sito, perché il riquadro sopra lo rifà (M5).
   const { data: sitoLetto, isError: sitoNonLetto } = useQuery({ ...DOMANDA_DEL_SITO, enabled: id === 'sito_web' });
@@ -166,7 +178,7 @@ export default function PaginaDelServizio() {
           ) : (
             <p className="mt-1 text-sm text-ink-700">
               Dalla tua vetrina risulta a posto. Se vuoi rifarlo o migliorarlo,{' '}
-              <Link href="/seller/help" className="font-semibold text-primary-700 underline underline-offset-2">scrivici dall&apos;Aiuto</Link>.
+              <Link href={aiutoAperto ? '/seller/help' : '/contact'} className="font-semibold text-primary-700 underline underline-offset-2">{aiutoAperto ? 'scrivici dall\u2019Aiuto' : 'scrivici'}</Link>.
             </p>
           )}
         </section>
