@@ -40,14 +40,20 @@ type Riga = {
 const CHIAVE = ['admin', 'prodotti-da-inserire'] as const;
 
 async function leggi(): Promise<Riga[]> {
-  const r = await fetch('/api/admin/prodotti-da-inserire', { cache: 'no-store' });
+  let r: Response;
+  try {
+    r = await fetch('/api/admin/prodotti-da-inserire', { cache: 'no-store' });
+  } catch {
+    // Senza rete il browser dice «Failed to fetch» (inglese, e non dice cosa fare).
+    throw new Error('Controlla la connessione e riprova.');
+  }
   const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: Riga[]; error?: { message?: string } } | null;
   if (!r.ok || !corpo?.ok) throw new Error(corpo?.error?.message ?? 'Lettura non riuscita');
   return corpo.data ?? [];
 }
 
 const chip = (attivo: boolean) =>
-  `block rounded-lg border-2 px-3 py-1.5 text-xs font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 ${attivo ? 'border-primary-700 bg-primary-50 text-ink-900' : 'border-cream-200 text-ink-700 hover:border-primary-300'}`;
+  `block rounded-lg border-2 px-3 py-1.5 text-xs font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 ${attivo ? 'border-primary-700 bg-primary-50 text-ink-900' : 'border-ink-400 text-ink-700 hover:border-primary-600'}`;
 
 /** Le tre risposte, da scrivere o correggere (per esempio dette al telefono). */
 function ModificaRisposte({ riga, chiudi }: { riga: Riga; chiudi: () => void }) {
@@ -83,7 +89,7 @@ function ModificaRisposte({ riga, chiudi }: { riga: Riga; chiudi: () => void }) 
 
   const alterna = <T,>(v: T[], x: T) => (v.includes(x) ? v.filter((y) => y !== x) : [...v, x]);
   return (
-    <div className="mt-3 space-y-3 rounded-lg bg-cream-100 p-3" data-testid="modifica-risposte">
+    <div id={`risposte-${riga.sellerId}`} className="mt-3 space-y-3 rounded-lg bg-cream-100 p-3" data-testid="modifica-risposte">
       <fieldset>
         <legend className="text-xs font-semibold text-ink-800">Quanti prodotti</legend>
         <div className="mt-1 flex flex-wrap gap-2">
@@ -130,7 +136,15 @@ function ModificaRisposte({ riga, chiudi }: { riga: Riga; chiudi: () => void }) 
 }
 
 export default function ProdottiDaInserire() {
-  const { data, isLoading, error, refetch } = useQuery({ queryKey: CHIAVE, queryFn: leggi });
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: CHIAVE,
+    queryFn: leggi,
+    // Senza rete la lettura non resta in pausa muta: parte, cade e la pagina lo dice (ErrorState).
+    networkMode: 'always',
+    // Con 'always' React Query spegne da solo la rilettura al ritorno della rete: la riaccendo,
+    // così dopo l'errore senza rete la lista torna da sola.
+    refetchOnReconnect: true,
+  });
   const [aperto, setAperto] = useState<string | null>(null);
 
   if (isLoading) return <LoadingState />;
@@ -175,13 +189,13 @@ export default function ProdottiDaInserire() {
                 Inserisci i prodotti
               </Link>
               {r.approvato ? (
-                <Link href={`/store/${r.sellerId}`} target="_blank" className="rounded-lg border border-cream-300 px-3 py-1.5 text-xs font-bold text-ink-700">
-                  Vedi la vetrina
+                <Link href={`/store/${r.sellerId}`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-cream-300 px-3 py-1.5 text-xs font-bold text-ink-700">
+                  Vedi la vetrina<span className="sr-only"> (si apre in una nuova scheda)</span>
                 </Link>
               ) : (
                 <span className="self-center text-xs text-ink-600">La vetrina si vede dopo che approvi il negozio</span>
               )}
-              <button type="button" onClick={() => setAperto(aperto === r.sellerId ? null : r.sellerId)} className="rounded-lg border border-cream-300 px-3 py-1.5 text-xs font-bold text-ink-700">
+              <button type="button" aria-expanded={aperto === r.sellerId} aria-controls={`risposte-${r.sellerId}`} onClick={() => setAperto(aperto === r.sellerId ? null : r.sellerId)} className="rounded-lg border border-cream-300 px-3 py-1.5 text-xs font-bold text-ink-700">
                 {r.disponibilita ? 'Cambia quantità e orari' : 'Scrivi quantità e orari'}
               </button>
             </div>

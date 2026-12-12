@@ -221,7 +221,9 @@ function RichiestaDaDecidere({ r }: { r: Richiesta }) {
 export function RichiesteDeiNegozi({ sezione = false }: { sezione?: boolean }) {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: CHIAVE, queryFn: leggi });
 
-  if (isLoading) return <LoadingState />;
+  // In sezione (pagina «Da approvare») anche mentre carica restano l'ancora del link e il titolo: senza,
+  // il link della pagina non punta a niente e il titolo compare solo a lettura finita.
+  if (isLoading && !sezione) return <LoadingState />;
   const Titolo = sezione ? 'h2' : 'h1';
   return (
     <section id="richieste-dei-negozi" className={sezione ? 'scroll-mt-4' : 'max-w-4xl p-4'}>
@@ -231,6 +233,7 @@ export function RichiesteDeiNegozi({ sezione = false }: { sezione?: boolean }) {
         vetrina del negozio e gli manda il messaggio. «Rimanda all&apos;AD» gli ridà la richiesta con la tua nota. «Scarta» non cambia niente e
         avvisa il negozio. Allergeni, ingredienti e le altre dichiarazioni non li tocca mai.
       </p>
+      {isLoading && <LoadingState />}
       {error && (
         <div className="mt-4">
           <ErrorState variant="compact" title="Non riesco a leggere le richieste" description={error instanceof Error ? error.message : 'Lettura non riuscita'} retry={() => refetch()} supportHref={null} />

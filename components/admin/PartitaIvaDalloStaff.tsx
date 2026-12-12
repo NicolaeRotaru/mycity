@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
@@ -29,6 +29,32 @@ export default function PartitaIvaDalloStaff({
   const [valore, setValore] = useState('');
   const [salvo, setSalvo] = useState(false);
   const [errore, setErrore] = useState<string | null>(null);
+  // 11/12/2026 — Chiudendo il campo (Annulla, Esc, salvato) il fuoco torna al bottone che lo apre:
+  // prima cadeva sul body e chi usa la tastiera ripartiva dall'inizio della scheda.
+  const bottoneApriRef = useRef<HTMLButtonElement>(null);
+  const rimettiIlFuoco = useRef(false);
+  useEffect(() => {
+    if (!aperto && rimettiIlFuoco.current) {
+      rimettiIlFuoco.current = false;
+      bottoneApriRef.current?.focus();
+    }
+  }, [aperto]);
+  const chiudi = () => {
+    rimettiIlFuoco.current = true;
+    setAperto(false);
+  };
+  // Esc dal campo o dai suoi bottoni («Salva», «Annulla») chiude solo il campo, come «Annulla»: la scheda
+  // sotto resta aperta e il numero scritto non si butta con lei. Mentre salva non si chiude niente, ma
+  // l'Esc non arriva alla scheda. Dice se ha gestito il tasto.
+  const escChiudeIlCampo = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return false;
+    e.preventDefault();
+    if (!salvo) {
+      setErrore(null);
+      chiudi();
+    }
+    return true;
+  };
 
   const salva = async () => {
     const piva = normalizzaPartitaIva(valore);
@@ -49,7 +75,7 @@ export default function PartitaIvaDalloStaff({
         return;
       }
       toast.success('Partita IVA salvata.');
-      setAperto(false);
+      chiudi();
       setValore('');
       await qc.invalidateQueries({ queryKey: [...queryKeys.admin.users(), 'kyc', userId] });
     } catch {
@@ -64,6 +90,7 @@ export default function PartitaIvaDalloStaff({
       <span className="inline-flex flex-wrap items-center gap-2">
         <code>{testo}</code>
         <button
+          ref={bottoneApriRef}
           type="button"
           onClick={() => {
             setValore(attuale ?? '');
@@ -87,6 +114,16 @@ export default function PartitaIvaDalloStaff({
         maxLength={20}
         value={valore}
         onChange={(e) => setValore(e.target.value)}
+        // 11/12/2026 — Aprendo il campo il cursore si perdeva, e Invio non salvava: ora il cursore è nel
+        // campo e Invio fa lo stesso salvataggio del bottone «Salva» (una volta sola finché lavora).
+        autoFocus
+        onKeyDown={(e) => {
+          if (escChiudeIlCampo(e)) return;
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            if (!salvo) void salva();
+          }
+        }}
         placeholder="11 cifre"
         className="w-full max-w-[16rem] rounded-lg border border-ink-200 px-3 py-2 font-mono"
         aria-invalid={errore ? true : undefined}
@@ -96,8 +133,8 @@ export default function PartitaIvaDalloStaff({
         <span id={`piva-errore-${userId}`} role="alert" className="text-sm text-rose-700">{errore}</span>
       )}
       <span className="flex gap-2">
-        <Button size="sm" loading={salvo} onClick={salva}>Salva</Button>
-        <Button size="sm" variant="secondary" onClick={() => { setAperto(false); setErrore(null); }} disabled={salvo}>
+        <Button size="sm" loading={salvo} onClick={salva} onKeyDown={escChiudeIlCampo}>Salva</Button>
+        <Button size="sm" variant="secondary" onClick={() => { setErrore(null); chiudi(); }} onKeyDown={escChiudeIlCampo} disabled={salvo}>
           Annulla
         </Button>
       </span>

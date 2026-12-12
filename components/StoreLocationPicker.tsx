@@ -13,6 +13,9 @@ import { dentroLAreaServita, FRASE_NEGOZIO_FUORI_AREA } from '@/lib/ordini/zona-
 // raggio di consegna (lib/ordini/zona-di-consegna.ts). Ora il punto di partenza è il centro di
 // Piacenza, e finché il negozio non cerca l'indirizzo, usa il GPS o tocca la mappa, la posizione
 // mandata al modulo ha `confermata: false`: il modulo non la salva e dice cosa fare.
+// 11/12/2026 — La città della zona servita: la usa la ricerca quando manca la città e l'esempio del campo
+// indirizzo, così l'esempio è sempre un indirizzo che il selettore accetta.
+const CITTA_DELLA_ZONA = 'Piacenza';
 const DEFAULT_MAP_CENTER = { lat: 45.0532, lng: 9.6914 };
 // Il punto di partenza di prima. Un negozio salvato con queste coordinate esatte non ha mai dato
 // la sua posizione: si tratta come «posizione mai data», non come il suo negozio.
@@ -45,6 +48,8 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MappaLeaflet | null>(null);
   const markerRef = useRef<Marker | null>(null);
+  // 11/12/2026 — La strada da tastiera: il bottone mette il segnaposto al centro della mappa (che si sposta con le frecce).
+  const alCentroRef = useRef<(() => void) | null>(null);
 
   const eraIlVecchioPuntoDiPartenza =
     defaultValue?.lat === VECCHIO_PUNTO_DI_PARTENZA.lat && defaultValue?.lng === VECCHIO_PUNTO_DI_PARTENZA.lng;
@@ -74,6 +79,10 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
   // la mappa, quella risposta è per una domanda vecchia e non conferma niente. Prima confermava al
   // modulo il testo vecchio col suo punto, mentre il campo mostrava già il testo nuovo.
   const mossaRef = useRef(0);
+  // 11/12/2026 — Il numero dell'ultima ricerca lanciata: la rotella di «Cerca» segue quella. La risposta di
+  // una ricerca vecchia non la spegne, e un testo cambiato mentre si cerca la spegne (la risposta non
+  // varrà, e l'avviso dice di premere «Cerca»).
+  const ricercaRef = useRef(0);
   const [confermata, setConfermata] = useState(salvataConfermabile);
   const [coords, setCoords] = useState(initialCoords);
   // 26/11/2026 — Il posto che «Cerca» ha trovato, scritto per intero («Via Roma, Piacenza, …»): prima
@@ -131,10 +140,19 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         maxZoom: 19,
       }).addTo(map);
 
-      const marker = L.marker([coords.lat, coords.lng], { draggable: true }).addTo(map);
+      const marker = L.marker([coords.lat, coords.lng], {
+        draggable: true,
+        // 11/12/2026 — Senza questi il lettore di schermo lo chiamava «Marker».
+        alt: 'Segnaposto del negozio',
+        title: 'Segnaposto del negozio',
+      }).addTo(map);
 
       const updatePos = (lat: number, lng: number) => {
         mossaRef.current += 1;
+        // Il segnaposto l'ha mosso chi cerca: l'eventuale ricerca in corso non vale più, e la sua
+        // rotella si spegne subito (non aspetta la risposta vecchia).
+        ricercaRef.current += 1;
+        setSearching(false);
         setCoords({ lat, lng });
         // Il segnaposto l'ha messo chi cerca: la posizione non è più quella «della via».
         setSoloLaVia(false);
@@ -156,6 +174,12 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         updatePos(e.latlng.lat, e.latlng.lng);
       });
 
+      alCentroRef.current = () => {
+        const c = map.getCenter();
+        marker.setLatLng(c);
+        updatePos(c.lat, c.lng);
+      };
+
       mapRef.current = map;
       markerRef.current = marker;
 
@@ -163,6 +187,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         map.remove();
         mapRef.current = null;
         markerRef.current = null;
+        alCentroRef.current = null;
       };
     })();
 
@@ -187,6 +212,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       return;
     }
     const mossa = ++mossaRef.current;
+    const miaRicerca = ++ricercaRef.current;
     const superata = () => mossaRef.current !== mossa;
     setSearching(true);
     setError(null);
@@ -206,7 +232,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       const res = await fetch('/api/geocode', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ q: `${testo}${haCitta ? '' : ', Piacenza'}, Italia`, ancheSoloLaVia: true }),
+        body: JSON.stringify({ q: `${testo}${haCitta ? '' : `, ${CITTA_DELLA_ZONA}`}, Italia`, ancheSoloLaVia: true }),
       });
       if (superata()) return;
       // Servizio degli indirizzi giù o limitato (429, 5xx): non è «indirizzo non trovato».
@@ -254,7 +280,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
     } catch {
       if (!superata()) setError('Errore di rete durante la ricerca. Riprova.');
     } finally {
-      setSearching(false);
+      if (ricercaRef.current === miaRicerca) setSearching(false);
     }
   };
 
@@ -275,6 +301,8 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
           return;
         }
         mossaRef.current += 1;
+        ricercaRef.current += 1;
+        setSearching(false);
         setAvvisoArea(null);
         setDaRicercare(false);
         setSoloLaVia(false);
@@ -313,6 +341,8 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
               setAddress(e.target.value);
               indirizzoRef.current = e.target.value;
               mossaRef.current += 1;
+              ricercaRef.current += 1;
+              setSearching(false);
               // 26/11/2026 — Il testo nuovo partiva con le coordinate vecchie e `confermata` com'era:
               // chi vedeva la mappa nel posto sbagliato e aggiungeva «, Piacenza» senza ripremere
               // «Cerca» salvava le coordinate dell'altra città. Cambiato il testo, la posizione va
@@ -330,7 +360,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
                 searchAddress();
               }
             }}
-            placeholder="Es. Via Roma 1, Milano"
+            placeholder={`Es. Via Roma 1, ${CITTA_DELLA_ZONA}`}
             className="w-full sm:flex-1 min-w-0 border p-2 rounded focus:outline-none focus:ring-2 focus:ring-primary-700"
           />
           <Button
@@ -354,7 +384,7 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
       )}
       {trovato && soloLaVia && (
         <p role="status" className="text-sm text-ink-700">
-          Ho trovato la via, ma non il numero civico: il segnaposto è sulla via. Trascinalo sul negozio, oppure tocca la mappa nel punto giusto.
+          Ho trovato la via, ma non il numero civico: il segnaposto è sulla via. Trascinalo sul negozio, oppure tocca la mappa nel punto giusto. Da tastiera: porta il fuoco sulla mappa con Tab, sposta la mappa con le frecce finché il negozio è al centro, poi torna con Maiusc+Tab al bottone «Metti il segnaposto al centro» e premilo.
         </p>
       )}
       {daRicercare && (
@@ -395,14 +425,27 @@ const StoreLocationPicker = ({ defaultValue, onChange, etichetta }: Props) => {
         </p>
       )}
 
+      <button
+        type="button"
+        onClick={() => alCentroRef.current?.()}
+        className="text-sm text-primary-700 hover:underline inline-flex items-center gap-1"
+      >
+        <MapPin size={16} aria-hidden />
+        Metti il segnaposto al centro
+      </button>
+
+      {/* «region», non «img»: dentro ci sono il segnaposto e i bottoni dello zoom, che un img
+          renderebbe muti per il lettore di schermo. */}
       <div
         ref={mapDivRef}
+        role="region"
+        aria-label="Mappa del negozio: il segnaposto è la posizione scelta"
         className="w-full h-64 rounded-lg border bg-cream-100 z-0"
       />
 
       <p className="text-xs text-ink-500 flex items-start gap-1">
         <Lightbulb size={16} aria-hidden className="shrink-0 mt-0.5" />
-        <span>Cerca un indirizzo, usa la tua posizione, oppure <strong>trascina il segnaposto</strong> sulla mappa per impostare la posizione esatta del negozio.</span>
+        <span>Cerca un indirizzo, usa la tua posizione, oppure <strong>trascina il segnaposto</strong> sulla mappa per impostare la posizione esatta del negozio. Da tastiera: porta il fuoco sulla mappa con Tab, sposta la mappa con le frecce, poi torna con Maiusc+Tab al bottone «Metti il segnaposto al centro» e premilo.</span>
       </p>
     </div>
   );
