@@ -958,8 +958,18 @@ export default function BuyerOrderDetailPage(props: { params: Promise<{ id: stri
             <div className="mt-2.5 flex items-start gap-2 text-sm text-ink-600">
               <MapPin size={15} strokeWidth={2.2} className="mt-0.5 shrink-0 text-primary-600" aria-hidden />
               <span className="min-w-0 [overflow-wrap:anywhere]">
-                {order.delivery_full_name && <span className="font-medium text-ink-800">{order.delivery_full_name}<br /></span>}
-                {order.delivery_address}, {order.delivery_zip} {order.delivery_city}
+                {/* Col ritiro in negozio la spesa non arriva a casa: si dice dove ritirarla, non l'indirizzo del cliente. */}
+                {ritiroInNegozio ? (
+                  <>
+                    <span className="font-medium text-ink-800">Ritiro in negozio</span>
+                    {order.seller?.store_address ? <><br />{order.seller.store_address}</> : null}
+                  </>
+                ) : (
+                  <>
+                    {order.delivery_full_name && <span className="font-medium text-ink-800">{order.delivery_full_name}<br /></span>}
+                    {order.delivery_address}, {order.delivery_zip} {order.delivery_city}
+                  </>
+                )}
                 {order.delivery_notes && <span className="mt-1 block break-words italic text-ink-500 [overflow-wrap:anywhere]">Note: {order.delivery_notes}</span>}
               </span>
             </div>
