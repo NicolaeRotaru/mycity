@@ -255,7 +255,7 @@ describe('Onda 3 · R06-011 — il sorvegliante delle cancellazioni vede i conta
     db.orders = ordini;
   };
   const cancellazioneNonEseguita = (corpo: { details?: Array<{ key: string }> }) =>
-    chiaviDelGiro(corpo).some((k) => k.startsWith('CANCELLAZIONE_NON_ESEGUITA|'));
+    chiaviDelGiro(corpo).some((k) => k.startsWith('CANCELLAZIONE_NON_ESEGUITA'));
 
   it('un incasso dello stesso giorno ancora da rimettere: la cancellazione è rinviata di proposito, niente allarme', async () => {
     prepara([{ id: 'o-b', rider_id: RIDER, payment_method: 'cod', delivery_status: 'DELIVERED', payout_status: 'AWAITING_REMITTANCE', cash_collected_cents: 4000, delivered_at: minutiFa(9 * 24 * 60) }]);

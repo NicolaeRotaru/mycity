@@ -372,12 +372,13 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
         </label>
         <label className="block text-xs font-semibold text-ink-600">
           Motivazione {serveMotivo ? `(obbligatoria, almeno ${MOTIVAZIONE_MINIMA} caratteri)` : '(facoltativa)'}
+          {decisione === 'accolta' && s.tipo === 'recensione' ? ' · la leggerà anche l\'autore della recensione' : ''}
           <textarea
             value={motivazione}
             onChange={(e) => setMotivazione(e.target.value)}
             maxLength={2000}
             rows={3}
-            className="mt-1 block w-full rounded-lg border border-cream-300 px-2 py-1 text-sm"
+            className="mt-f1 block w-full rounded-lg border border-cream-300 px-2 py-1 text-sm"
           />
         </label>
         <button

@@ -235,7 +235,11 @@ export async function fermaInContanti(admin: SupabaseClient, sellerId: string): 
     .eq('origine', 'contanti')
     .in('stato', [...IN_CORSO])
     .select('id');
-  if (error) return null;
+  if (error) {
+    // R03-005 — Un guasto non resta muto: senza questa riga «non sono riuscito a fermarlo» non lascia traccia.
+    logger.error('[abbonamento-contanti] fermo in contanti non riuscito', { sellerId, message: error.message });
+    return null;
+  }
   return (data ?? []).length;
 }
 

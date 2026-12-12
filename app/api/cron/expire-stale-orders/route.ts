@@ -168,6 +168,8 @@ const postSenzaFila = withCronAuth(async (req): Promise<NextResponse> => {
   // sono. Una riga rimasta oltre la soglia e' di una funzione morta: la merce
   // torna, e il credito tolto se l'ordine non e' mai nato. Prima di tutto il
   // resto, e senza fermare il giro se non riesce.
+  // R03-011 — vero se le riserve della cassa non si sono liberate (guasto vero, non migrazione mancante): il giro non è riuscito.
+  let riserveNonLiberate = false;
   const { data: riserveLiberate, error: errRiserve } = await admin.rpc('libera_riserve_orfane', {
     p_minuti: RISERVA_ORFANA_DOPO_MINUTI,
   });
@@ -176,6 +178,7 @@ const postSenzaFila = withCronAuth(async (req): Promise<NextResponse> => {
       logger.warn('[cron] expire-stale-orders: migrazione 961 non ancora applicata, niente riserve da liberare', { message: errRiserve.message });
     } else {
       logger.error('[cron] expire-stale-orders: riserve della cassa in contanti non liberate', { message: errRiserve.message });
+      riserveNonLiberate = true;
     }
   } else if (typeof riserveLiberate === 'number' && riserveLiberate > 0) {
     logger.spesa(`[cron] expire-stale-orders: ${riserveLiberate} riserve della cassa in contanti tornate a scaffale`);
@@ -578,19 +581,21 @@ const postSenzaFila = withCronAuth(async (req): Promise<NextResponse> => {
     if (avviso && avviso.rimasti.length > 0) await avvisaLaCampanellaDelCarrello(admin, x.o.user_id, avviso, x.come);
   }
 
-  if (canceled > 0 || failed > 0 || daChiudereAMano > 0 || inAttesaDellaDivisione > 0) {
+  if (canceled > 0 || failed > 0 || daChiudereAMano > 0 || inAttesaDellaDivisione > 0 || ripristiniFalliti > 0) {
     logger.spesa(
       `[cron] expire-stale-orders: ${canceled} annullati (${refunded} rimborsati), ${failed} falliti, ${daChiudereAMano} da chiudere a mano, ` +
+        `${ripristiniFalliti} con merce o credito non tornati, ` +
         `${inAttesaDellaDivisione} in attesa della divisione di un rimborso dal cruscotto`,
     );
   }
 
   // R04-002 — Un ordine da chiudere a mano o un rimborso fallito non è un giro riuscito: si risponde 500,
-  // così il battito `:riuscito` non si scrive e il sorvegliante suona CRON_IN_ERRORE se dura. Il corpo
-  // resta quello di prima (`ok` dice che il giro è passato fino in fondo): lo stato dice che resta lavoro.
-  const stato = failed > 0 || daChiudereAMano > 0 ? 500 : 200;
+  // così il battito `:riuscito` non si scrive e il sorvegliante suona CRON_IN_ERRORE se dura.
+  // R03-011/R03-012 — Vale anche per merce o credito non tornati e per le riserve della cassa non liberate,
+  // e `ok` dice la stessa cosa dello stato: con 500 non può essere `true`.
+  const stato = failed > 0 || daChiudereAMano > 0 || ripristiniFalliti > 0 || riserveNonLiberate ? 500 : 200;
   return NextResponse.json(
-    { ok: true, canceled, refunded, failed, rinviati, daChiudereAMano, inAttesaDellaDivisione, ripristiniFalliti, lasciatiPerIlTempo },
+    { ok: stato === 200, canceled, refunded, failed, rinviati, daChiudereAMano, inAttesaDellaDivisione, ripristiniFalliti, riserveNonLiberate, lasciatiPerIlTempo },
     { status: stato },
   );
 });

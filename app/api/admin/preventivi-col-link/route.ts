@@ -7,6 +7,7 @@ import { getAdminSupabase } from '@/lib/supabase/server';
 import { ApiErrors } from '@/lib/api/responses';
 import { env } from '@/lib/env';
 import { logger } from '@/lib/logger';
+import { colonnaNonTrovata } from '@/lib/db/migrazione-148';
 
 export const runtime = 'nodejs';
 
@@ -36,6 +37,13 @@ export const GET = withAdminAuth(async () => {
     logger.error('[admin] preventivi col link non letti', { message: link.error.message });
     return ApiErrors.unavailable('Non riesco a leggere i preventivi col link. Controlla che la migrazione 708 sia applicata.');
   }
+  // R03-005 — Senza la 999 la tabella o la colonna non c'è e si va avanti senza. Ogni altro errore (timeout,
+  // connessione) non vuol dire «nessun abbonamento in contanti»: si annota e la risposta lo dice, così la pagina
+  // non nasconde il tasto «Ferma l'abbonamento» facendo credere che sia già fermato.
+  const contantiLetti = !contanti.error || colonnaNonTrovata(contanti.error);
+  if (!contantiLetti) logger.error('[admin] abbonamenti in contanti non letti nei preventivi col link', { message: contanti.error?.message });
+  const schedeLette = !schede.error;
+  if (!schedeLette) logger.error('[admin] schede dei clienti non lette nei preventivi col link', { message: schede.error?.message });
   const inContanti = new Map(((contanti.error ? [] : contanti.data ?? []) as { seller_id: string; fascia: string }[]).map((c) => [c.seller_id, c.fascia]));
   const conVisita = new Map(((visite.error ? [] : visite.data ?? []) as { seller_id: string; visita_il: string }[]).map((v) => [v.seller_id, v.visita_il]));
   const conScheda = new Map(((schede.data ?? []) as { id_attivita: string; aggiornata_il: string }[]).map((s) => [s.id_attivita, s.aggiornata_il]));
@@ -55,7 +63,7 @@ export const GET = withAdminAuth(async () => {
       visitaIl: conVisita.get(riga.seller_id) ?? null,
     };
   });
-  return NextResponse.json({ ok: true, data: righe }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json({ ok: true, data: righe, contantiLetti, schedeLette }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
 });
 
 const Ferma = z.object({ sellerId: z.string().uuid('Negozio non valido.'), azione: z.literal('ferma-contanti') });

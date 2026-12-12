@@ -120,7 +120,7 @@ describe('un ordine che non si puo\' rimborsare non torna in coda', () => {
     );
 
     const res = await giro();
-    expect(await res.json()).toMatchObject({ ok: true, refunded: 0, daChiudereAMano: 1 });
+    expect(await res.json()).toMatchObject({ ok: false, refunded: 0, daChiudereAMano: 1 });
 
     // Il punto della prova: nessun ritorno a «nuovo».
     const rimesso = state.updates.find((u) => u.delivery_status === 'NEW');
@@ -136,7 +136,7 @@ describe('un ordine che non si puo\' rimborsare non torna in coda', () => {
     refundOrderMock.mockRejectedValueOnce(new Error('Stripe non risponde'));
 
     const res = await giro();
-    expect(await res.json()).toMatchObject({ ok: true, failed: 1, daChiudereAMano: 0 });
+    expect(await res.json()).toMatchObject({ ok: false, failed: 1, daChiudereAMano: 0 });
 
     const rimesso = state.updates.find(
       (u) => u.delivery_status === 'NEW' && u.canceled_at === null,

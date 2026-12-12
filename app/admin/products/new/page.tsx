@@ -16,7 +16,7 @@ import { MYCITY_SELLER_ID } from '@/lib/products/mycitySeller';
 import { type ProductVariant } from '@/lib/products/variants';
 import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
 
-type Category = { id: string; name: string; slug: string; parent_id: string | null };
+type Category = { id: string; name: string; slug: string; parent_id: string | null; richiede_dichiarazioni_alimentari?: boolean | null };
 type SellerOption = { id: string; store_name: string | null; offers_express: boolean | null };
 
 export default function AdminNewProductPage() {
@@ -44,7 +44,10 @@ export default function AdminNewProductPage() {
   const { data: categoriesData, isError: categoriesReadError, refetch: refetchCategories } = useQuery({
     queryKey: queryKeys.categories.form,
     queryFn: async (): Promise<Category[]> => {
-      const { data, error } = await supabase.from('categories').select('id, name, slug, parent_id').order('name');
+      // R03-001 — `*` e non i nomi, come nelle pagine del venditore (che riempiono la stessa chiave di memoria):
+      // serve `richiede_dichiarazioni_alimentari`, se no sotto una radice con l'obbligo diversa da «Alimentari»
+      // il modulo non mostra Allergeni e Ingredienti.
+      const { data, error } = await supabase.from('categories').select('*').order('name');
       if (error) throw error;
       return (data ?? []) as Category[];
     },

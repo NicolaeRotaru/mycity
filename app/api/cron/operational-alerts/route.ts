@@ -20,6 +20,9 @@ import {
   type RichiestaInSospeso,
 } from '@/lib/privacy/cancellazioni-in-sospeso';
 
+/** R03-014 — Tetto di pagine per la lettura degli ordini fermi in NEW (venti ordini per pagina). */
+const PAGINE_ORDINI_FERMI = 10;
+
 export const runtime = 'nodejs';
 
 /**
@@ -142,28 +145,51 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
 
   // 1) Ordini stuck in NEW da piu' di 1 ora (seller non accetta = bad UX buyer)
   const oneHourAgo = new Date(Date.now() - 60 * 60_000).toISOString();
-  const { data: stuckNew, error: err_stuckNew } = await admin
-    .from('orders')
-    .select('id, created_at, delivery_slot, total_price, seller_id, profiles!orders_seller_id_fkey(store_name, store_hours)')
-    .eq('delivery_status', 'NEW')
-    .lt('created_at', oneHourAgo)
-    .order('created_at', { ascending: true })
-    .limit(20);
+  // R03-014 — I più recenti per primi (sono quelli che non hanno ancora suonato) e a pagine: l'ordine
+  // della sera per domani si scarta qui sotto, e prima venti di questi tenevano i posti agli altri.
+  // Si legge finché non ci sono venti ordini da segnalare, o finiscono gli ordini, o si arriva al tetto di pagine.
+  let err_stuckNew: unknown = null;
+  const stuckNew: Array<{ id: string; created_at: string; seller?: { store_name?: string } | null }> = [];
+  let dopoQuesto: string | null = null;
+  // Il cursore è `lte`, non `lt`: più ordini possono avere lo stesso created_at a cavallo della pagina,
+  // e uno stretto scarterebbe quelli rimasti. Gli ordini già letti si scartano qui, per id.
+  const giaLetti = new Set<string>();
+  for (let pagina = 0; pagina < PAGINE_ORDINI_FERMI && stuckNew.length < 20; pagina++) {
+    let lettura = admin
+      .from('orders')
+      .select('id, created_at, delivery_slot, total_price, seller_id, profiles!orders_seller_id_fkey(store_name, store_hours)')
+      .eq('delivery_status', 'NEW')
+      .lt('created_at', oneHourAgo);
+    if (dopoQuesto) lettura = lettura.lte('created_at', dopoQuesto);
+    const { data: righe, error } = await lettura.order('created_at', { ascending: false }).limit(20);
+    if (error) { err_stuckNew = error; break; }
+    let nuovi = 0;
+    for (const o of righe ?? []) {
+      if (stuckNew.length >= 20) break;
+      const idRiga = (o as { id: string }).id;
+      if (giaLetti.has(idRiga)) continue;
+      giaLetti.add(idRiga);
+      nuovi++;
+      const seller = (o as { profiles?: { store_name?: string; store_hours?: unknown } | null }).profiles;
+      // 5/11/2026 — L'ordine della sera per la mattina dopo resta nuovo, in regola, fino all'apertura:
+      // si segnala solo quando mancano meno di 30 minuti alla scadenza vera per accettarlo (la stessa
+      // del giro che annulla), non a un'ora dalla nascita.
+      const scadenza = scadenzaAccettazione(
+        o as { created_at: string; delivery_slot?: string | null },
+        ORE_PER_ACCETTARE,
+        seller?.store_hours,
+      );
+      if (scadenza && scadenza.getTime() - Date.now() > 30 * 60_000) continue;
+      stuckNew.push({ id: (o as { id: string }).id, created_at: (o as { created_at: string }).created_at, seller });
+    }
+    if ((righe ?? []).length < 20 || nuovi === 0) break;
+    dopoQuesto = (righe as Array<{ created_at: string }>)[(righe ?? []).length - 1].created_at;
+  }
   if (err_stuckNew) controlliSaltati.push('ordini fermi in NEW');
 
-  for (const o of stuckNew ?? []) {
-    const seller = (o as { profiles?: { store_name?: string; store_hours?: unknown } | null }).profiles;
-    const id = (o as { id: string }).id;
-    // 5/11/2026 — L'ordine della sera per la mattina dopo resta nuovo, in regola, fino all'apertura:
-    // si segnala solo quando mancano meno di 30 minuti alla scadenza vera per accettarlo (la stessa
-    // del giro che annulla), non a un'ora dalla nascita.
-    const scadenza = scadenzaAccettazione(
-      o as { created_at: string; delivery_slot?: string | null },
-      ORE_PER_ACCETTARE,
-      seller?.store_hours,
-    );
-    if (scadenza && scadenza.getTime() - Date.now() > 30 * 60_000) continue;
-    const minutesStuck = Math.floor((Date.now() - new Date((o as { created_at: string }).created_at).getTime()) / 60_000);
+  for (const o of stuckNew) {
+    const { id, seller } = o;
+    const minutesStuck = Math.floor((Date.now() - new Date(o.created_at).getTime()) / 60_000);
     alerts.push({
       key: `ORDER_STUCK_NEW|${id}`,
       type: 'ORDER_STUCK_NEW',
@@ -305,6 +331,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .eq('delivery_status', 'DELIVERED')
     .or('payout_status.in.(PROCESSING,FAILED),rider_payout_status.in.(PROCESSING,FAILED)')
     .lt('delivered_at', oneHourAgo)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('delivered_at', { ascending: false })
     .limit(20);
   if (err_payoutStuck) controlliSaltati.push('bonifici anomali');
   for (const o of payoutStuck ?? []) {
@@ -334,6 +362,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .select('id, seller_id, profiles!orders_seller_id_fkey(store_name)')
     .eq('payout_status', 'PENDING_SELLER_ONBOARDING')
     .lt('created_at', oneDayAgo)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('created_at', { ascending: false })
     .limit(20);
   if (err_onboardingFermi) controlliSaltati.push('attivazioni pagamenti ferme');
   for (const o of onboardingFermi ?? []) {
@@ -353,6 +383,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .eq('payout_status', 'AWAITING_REMITTANCE')
     .eq('delivery_status', 'DELIVERED')
     .lt('delivered_at', quarantottOreFa)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('delivered_at', { ascending: false })
     .limit(20);
   if (err_rimesseFerme) controlliSaltati.push('rimesse contanti non confermate');
   for (const o of rimesseFerme ?? []) {
@@ -505,6 +537,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .select('rider_id, for_date, expected_cents, collected_cents')
     .eq('status', 'MISMATCH')
     .gte('for_date', yesterday)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('for_date', { ascending: false })
     .limit(20);
   if (err_mismatches) controlliSaltati.push('quadrature contanti');
   for (const m of mismatches ?? []) {
@@ -590,6 +624,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .eq('payment_method', 'card')
     .eq('delivery_status', 'DELIVERED')
     .lt('delivered_at', treOreFa)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('delivered_at', { ascending: false })
     .limit(20);
   if (errTrattenuti) controlliSaltati.push('bonifici trattenuti oltre la finestra');
   for (const o of trattenutiTroppo ?? []) {
@@ -672,6 +708,8 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
     .select('event_id, type, claimed_at')
     .eq('processed', false)
     .lt('claimed_at', trentaMinutiFa)
+    // R03-014 — I più recenti per primi: sono quelli che non hanno ancora suonato, e oltre il tetto non si vedono.
+    .order('claimed_at', { ascending: false })
     .limit(20);
   if (errEventi) controlliSaltati.push('eventi Stripe non lavorati');
   for (const e of eventiFermi ?? []) {
@@ -890,13 +928,14 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   const sorveglianza = sorvegliaCancellazioni(inSospeso, cassa, Date.now());
   if (sorveglianza.riga) {
     alerts.push({
-      // La chiave porta il giorno e non il conto: cosi' l'avviso torna una volta
-      // al giorno finche' non e' risolto, invece di ogni quarto d'ora (e invece
-      // di ripartire da capo ogni volta che il numero cambia di uno).
-      key: `CANCELLAZIONE_NON_ESEGUITA|${new Date().toISOString().slice(0, 10)}`,
+      // R03-015 — Chiave stabile (senza il conto e senza la data UTC) e l'attesa di un giorno: l'avviso torna
+      // una volta al giorno finche' non e' risolto. Con la data nella chiave valeva l'attesa di sei ore:
+      // quattro avvisi al giorno, e per una cancellazione che e' un obbligo di legge.
+      key: 'CANCELLAZIONE_NON_ESEGUITA',
       type: 'CANCELLAZIONE_NON_ESEGUITA',
       detail: sorveglianza.riga,
       url: '/admin/users',
+      unaVoltaAlGiorno: true,
     });
   }
 
@@ -917,10 +956,12 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   const scollamentoMittente = mittenteFuoriDominio(env.resendFrom(), dominioDeiContatti());
   if (scollamentoMittente) {
     alerts.push({
-      key: `MITTENTE_FUORI_DOMINIO|${scollamentoMittente.mittente}|${new Date().toISOString().slice(0, 10)}`,
+      // R03-015 — Senza la data UTC e con l'attesa di un giorno: prima tornava ogni sei ore.
+      key: `MITTENTE_FUORI_DOMINIO|${scollamentoMittente.mittente}`,
       type: 'MITTENTE_FUORI_DOMINIO',
       detail: scollamentoMittente.riga,
       url: '/admin/today',
+      unaVoltaAlGiorno: true,
     });
   }
 
@@ -1041,10 +1082,12 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
       saltati: controlliSaltati,
     });
     alerts.push({
-      key: `SORVEGLIANTE_INCOMPLETO|${new Date().toISOString().slice(0, 10)}`,
+      // R03-015 — Senza la data UTC e con l'attesa di un giorno: prima tornava ogni sei ore.
+      key: 'SORVEGLIANTE_INCOMPLETO',
       type: 'SORVEGLIANTE_INCOMPLETO',
       detail: `Il sorvegliante non ha potuto guardare: ${controlliSaltati.join(', ')}.`,
       url: '/admin/today',
+      unaVoltaAlGiorno: true,
     });
   }
   /** Quello che non è andato nei canali (campanella, memoria dell'attesa): si dice nella risposta. */
@@ -1068,11 +1111,7 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   // il cooldown. Evita di re-inviare lo stesso avviso ad ogni run (alert fatigue).
   const cutoff = new Date(Date.now() - COOLDOWN_HOURS * 60 * 60_000).toISOString();
   const keys = alerts.map((a) => a.key);
-  const { data: recent, error: errRecent } = await admin
-    .from('operational_alert_log')
-    .select('alert_key')
-    .in('alert_key', [...keys, ...keys.map(chiaveCampanella)])
-    .gte('last_sent_at', cutoff);
+  const { data: recent, error: errRecent } = await leggiLeChiaviInviate(admin, keys, cutoff);
   if (errRecent) {
     // Meglio un doppione che un silenzio: si manda, ma si dice.
     logger.error('[operational-alerts] attesa di sei ore non letta: si avvisa lo stesso', { motivo: errRecent.message });
@@ -1085,11 +1124,7 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
   const alGiorno = alerts.filter((a) => a.unaVoltaAlGiorno).map((a) => a.key);
   if (alGiorno.length > 0) {
     const unGiornoFa = new Date(Date.now() - ATTESA_DI_UN_GIORNO_ORE * 60 * 60_000).toISOString();
-    const { data: delGiorno, error: errGiorno } = await admin
-      .from('operational_alert_log')
-      .select('alert_key')
-      .in('alert_key', [...alGiorno, ...alGiorno.map(chiaveCampanella)])
-      .gte('last_sent_at', unGiornoFa);
+    const { data: delGiorno, error: errGiorno } = await leggiLeChiaviInviate(admin, alGiorno, unGiornoFa);
     if (errGiorno) {
       logger.error('[operational-alerts] attesa di un giorno non letta: si avvisa lo stesso', { motivo: errGiorno.message });
       problemi.push('attesa di un giorno non letta');
@@ -1367,6 +1402,34 @@ function chiaveCampanella(chiave: string): string {
 }
 
 type ClientDiServizio = ReturnType<typeof getAdminSupabase>;
+
+/**
+ * R03-013 — LA MEMORIA DELL'ATTESA SI LEGGE A PEZZI. Con molti allarmi nuovi (ordini annullati, storni
+ * falliti: fino a 100 chiavi per controllo) le chiavi, doppie per la campanella, finivano nell'indirizzo di
+ * una sola lettura, circa 12 KB: se il server la rifiutava, la lettura cadeva e ogni allarme si rimandava a
+ * ogni giro. Ora si legge a gruppi di `CHIAVI_PER_LETTURA`; un gruppo che cade si dice nell'errore, e gli
+ * altri si leggono lo stesso.
+ */
+const CHIAVI_PER_LETTURA = 25;
+async function leggiLeChiaviInviate(
+  admin: ClientDiServizio,
+  chiavi: string[],
+  da: string,
+): Promise<{ data: Array<{ alert_key: string }>; error: { message: string } | null }> {
+  const righe: Array<{ alert_key: string }> = [];
+  let errore: { message: string } | null = null;
+  for (let i = 0; i < chiavi.length; i += CHIAVI_PER_LETTURA) {
+    const gruppo = chiavi.slice(i, i + CHIAVI_PER_LETTURA);
+    const { data, error } = await admin
+      .from('operational_alert_log')
+      .select('alert_key')
+      .in('alert_key', [...gruppo, ...gruppo.map(chiaveCampanella)])
+      .gte('last_sent_at', da);
+    if (error) errore = errore ?? { message: error.message };
+    else righe.push(...((data ?? []) as Array<{ alert_key: string }>));
+  }
+  return { data: righe, error: errore };
+}
 
 /**
  * R14-011 — IL TURNO SI PRENDE PRIMA DI SUONARE.

@@ -65,7 +65,12 @@ export const POST = withAdminAuthRateLimit(
       .select(COLONNE_ORDINE_DA_INCASSARE)
       .eq('id', body.orderId)
       .maybeSingle();
-    const ordine = (error ? null : letto) as OrdineDaIncassare | null;
+    // R03-004 — Un guasto della lettura non è «ordine non trovato»: si annota e si chiede di riprovare.
+    if (error) {
+      logger.error('[admin] ordine dell’incasso dichiarato non letto', { orderId: body.orderId, message: error.message });
+      return ApiErrors.internal('Non riesco a leggere l’ordine adesso: riprova fra poco.');
+    }
+    const ordine = letto as OrdineDaIncassare | null;
 
     const chi: ChiRegistra = { chi: 'amministratore', userId: user.id };
     switch (motivoPerNonRegistrare(ordine, chi)) {

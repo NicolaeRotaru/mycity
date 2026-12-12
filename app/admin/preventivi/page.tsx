@@ -44,15 +44,19 @@ async function leggiInContanti(): Promise<InContanti[]> {
 const STATO: Record<Riga['stato'], string> = { aperto: 'Da mandare / in attesa', accettato: 'Accettato', chiuso: 'Chiuso' };
 const quando = (d: string | null) => (d ? new Date(d).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Rome' }) : '—');
 
-async function leggi(): Promise<Riga[]> {
+type Lettura = { righe: Riga[]; contantiLetti: boolean; schedeLette: boolean };
+
+async function leggi(): Promise<Lettura> {
   const r = await fetch('/api/admin/preventivi-col-link', { cache: 'no-store' });
-  const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: Riga[]; error?: { message?: string } } | null;
+  const corpo = (await r.json().catch(() => null)) as { ok?: boolean; data?: Riga[]; contantiLetti?: boolean; schedeLette?: boolean; error?: { message?: string } } | null;
   if (!r.ok || !corpo?.ok) throw new Error(corpo?.error?.message ?? 'Lettura non riuscita');
-  return corpo.data ?? [];
+  // R03-005 — La rotta dice se ha letto i contanti e le schede: un campo assente vale «letto».
+  return { righe: corpo.data ?? [], contantiLetti: corpo.contantiLetti !== false, schedeLette: corpo.schedeLette !== false };
 }
 
 export default function PreventiviColLink() {
-  const { data, isLoading, error } = useQuery({ queryKey: ['admin', 'preventivi-col-link'], queryFn: leggi });
+  const { data: lettura, isLoading, error } = useQuery({ queryKey: ['admin', 'preventivi-col-link'], queryFn: leggi });
+  const data = lettura?.righe;
   // 28/11/2026 (onda3 R04-006) — Il canone salvato e da quando la pagina è sbloccata: prima non si vedevano.
   const { data: inContanti } = useQuery({ queryKey: ['admin', 'abbonamenti-in-contanti'], queryFn: leggiInContanti });
   const contantiPerNegozio = new Map((inContanti ?? []).map((c) => [c.sellerId, c]));
@@ -86,6 +90,16 @@ export default function PreventiviColLink() {
         riceve il link per entrare e il negozio passa in revisione.
       </p>
       {error && <p role="alert" className="mt-4 text-sm text-secondary-700">{error instanceof Error ? error.message : 'Lettura non riuscita'}</p>}
+      {lettura && !lettura.contantiLetti && (
+        <p role="alert" className="mt-f2 text-sm text-secondary-700">
+          Non riesco a leggere i contanti: l’elenco può mancare del tasto «Ferma l’abbonamento» anche per negozi sbloccati. Riprova fra poco.
+        </p>
+      )}
+      {lettura && !lettura.schedeLette && (
+        <p role="alert" className="mt-f2 text-sm text-secondary-700">
+          Non riesco a leggere le schede dei locali: «non ancora arrivata» può non essere vero. Riprova fra poco.
+        </p>
+      )}
       {data && data.length === 0 && <p className="mt-4 text-sm text-ink-600">Nessun preventivo col link.</p>}
       <ul className="mt-4 space-y-3">
         {data?.map((r) => (

@@ -235,15 +235,15 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   // descrizione uscivano sbagliati, non c'era modo di risalire — ne' di
   // annullare. Qui si registra chi, cosa, e il valore precedente dei soli
   // campi cambiati. Best-effort: non blocca la risposta.
-  for (const riga of created as unknown as ProductRow[]) {
-    void writeAudit({
+  // R03-010 — Le righe si aspettano prima di rispondere: su Vercel quelle in volo possono perdersi.
+  await Promise.all((created as unknown as ProductRow[]).map((riga) =>
+    writeAudit({
       actorId: user.id,
       action: 'product.create',
       targetTable: 'products',
       targetId: riga.id,
       metadata: { origine: 'vision-create-bulk', dopo: { name: riga.name, price: riga.price } },
-    });
-  }
+    })));
 
   return NextResponse.json({
     ok: true,
