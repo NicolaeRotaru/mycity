@@ -1,4 +1,4 @@
-import { jsonRichiesta, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
+import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
 import { NextResponse } from 'next/server';
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
@@ -201,7 +201,8 @@ export const POST = withSellerAuth(async ({ user, req, supaUtente }): Promise<Ne
   let json: unknown;
   try {
     json = await jsonRichiesta(req, TETTO_JSON_CON_FOTO);
-  } catch {
+  } catch (e) {
+    if (e instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(e.message);
     return ApiErrors.invalidRequest('Body JSON non valido.');
   }
   const parsed = BodySchema.safeParse(json);

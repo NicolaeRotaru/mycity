@@ -7,7 +7,7 @@ import { rateLimitAsync, getClientIp } from '@/lib/rate-limit';
 import { ApiErrors } from '@/lib/api/responses';
 import { sendEmail } from '@/lib/email/client';
 import { verifyTurnstileToken } from '@/lib/captcha';
-import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
+import { jsonRichiesta, CorpoTroppoGrande, TETTO_JSON } from '@/lib/api/corpo';
 import { logger } from '@/lib/logger';
 import { NEWSLETTER_ACCESA } from '@/lib/funzioni-al-lancio';
 
@@ -59,7 +59,8 @@ export async function POST(request: Request) {
   let raw: unknown;
   try {
     raw = await jsonRichiesta(request, TETTO_JSON);
-  } catch {
+  } catch (e) {
+    if (e instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(e.message);
     return ApiErrors.invalidRequest('Body JSON non valido');
   }
 

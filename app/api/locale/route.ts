@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { SUPPORTED_LOCALES } from '@/i18n';
-import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
+import { jsonRichiesta, CorpoTroppoGrande, TETTO_JSON } from '@/lib/api/corpo';
 import { ApiErrors } from '@/lib/api/responses';
 
 export const runtime = 'nodejs';
@@ -34,7 +34,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   let body: { locale?: unknown };
   try {
     body = await jsonRichiesta(req, TETTO_JSON);
-  } catch {
+  } catch (e) {
+    if (e instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(e.message);
     // 27/8/2026 (R016) — DUE FORME DI ERRORE NELLO STESSO SITO. Il contratto e'
     // dichiarato in lib/api/responses.ts — `{ ok: false, error: { code,
     // message } }` — «cosi' il frontend sa esattamente cosa aspettarsi». Qui si

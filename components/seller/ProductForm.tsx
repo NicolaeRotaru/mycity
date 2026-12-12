@@ -931,9 +931,15 @@ export default function ProductForm({
       if (!res.ok) { toast.error(apiErrorMessage(json, 'Non sono riuscito a ordinare le foto.'), { id: tid }); return; }
       if (Array.isArray(json.order)) {
         const reordered = (json.order as number[]).map((i) => imageUrls[i]).filter((u): u is string => !!u);
-        if (reordered.length === imageUrls.length) setImageUrls(reordered);
-        const tip = Array.isArray(json.tips) && json.tips.length ? ` Consiglio: ${json.tips[0]}` : '';
-        toast.success(`Foto riordinate, copertina scelta.${tip}`, { id: tid });
+        // «Riordinate» solo se l'ordine è stato davvero applicato: con una lista diversa dalla nostra
+        // gli indici non valgono, e l'esito non è un successo.
+        if (reordered.length === imageUrls.length) {
+          setImageUrls(reordered);
+          const tip = Array.isArray(json.tips) && json.tips.length ? ` Consiglio: ${json.tips[0]}` : '';
+          toast.success(`Foto riordinate, copertina scelta.${tip}`, { id: tid });
+        } else {
+          toast.error('Non sono riuscito a riordinare le foto: l’ordine proposto non corrisponde alle tue. Riprova.', { id: tid });
+        }
       } else {
         toast.dismiss(tid);
       }

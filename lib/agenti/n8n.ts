@@ -6,12 +6,16 @@
 // n8n ne conosce solo l'impronta (sha256). Senza il segreto l'AD non parte: l'agente ha solo la prima scheda.
 // Il lavoro di IA lo fa l'AD col piano Max («90 · Chiedi all'AD»): nessuna API a pagamento.
 
+import { logger } from '@/lib/logger';
+
 export type Lavoro = { flusso: string; compito: string; dati: unknown; schema: unknown };
 export type StatoLavoro = {
   stato: 'in_corso' | 'pronta' | 'errore' | 'sconosciuto';
   venditore?: string | null; prima?: unknown; risultato?: unknown; avvisi?: string[]; errore?: string | null; secondi?: number | null;
 };
 export type SchedaInElenco = { lavoro: string; nome: string; stato: string; iniziato: number | null };
+/** L'elenco e, se non si è potuto leggere, perché: «non ne hai» (`errore: null`) non è «non so» (`errore` pieno). */
+export type ElencoSchede = { dati: SchedaInElenco[]; errore: string | null };
 
 const base = () => (process.env.N8N_SCHEDA_URL?.trim() || 'https://n8n-shdy.sliplane.app/webhook').replace(/\/+$/, '');
 const segreto = () => process.env.N8N_SCHEDA_SEGRETO?.trim() || '';
@@ -108,9 +112,12 @@ export async function leggiLavoro(lavoro: string): Promise<StatoLavoro> {
   }
 }
 
-/** Le ultime schede di un agente (al massimo 20), dalla tabella n8n «Schede per il venditore». */
-export async function elencoSchede(email: string): Promise<SchedaInElenco[]> {
-  if (!adCollegato()) return [];
+/**
+ * Le ultime schede di un agente (al massimo 20), dalla tabella n8n «Schede per il venditore», e perché non si
+ * sono lette se è andata male: un elenco vuoto con `errore: null` vuol dire davvero «non ne hai».
+ */
+export async function leggiElencoSchede(email: string): Promise<ElencoSchede> {
+  if (!adCollegato()) return { dati: [], errore: 'collegamento con l’AD non acceso' };
   try {
     const r = await fetch(`${base()}/venditori-scheda`, {
       method: 'POST', signal: AbortSignal.timeout(8000), cache: 'no-store',
@@ -118,10 +125,21 @@ export async function elencoSchede(email: string): Promise<SchedaInElenco[]> {
       body: JSON.stringify({ azione: 'elenco', email }),
     });
     const corpo = oggetto(comeJson(await r.text()));
-    const schede = Array.isArray(corpo?.schede) ? corpo.schede : [];
-    return schede.map(oggetto).filter((s): s is Record<string, unknown> => !!s && typeof s.lavoro === 'string').slice(0, 20)
+    if (!r.ok || !Array.isArray(corpo?.schede)) {
+      const errore = `n8n ha risposto ${r.status}${r.ok ? ' senza l’elenco' : ''}`;
+      logger.warn('[agente-schede] elenco non letto', { errore });
+      return { dati: [], errore };
+    }
+    const dati = (corpo.schede as unknown[]).map(oggetto).filter((s): s is Record<string, unknown> => !!s && typeof s.lavoro === 'string').slice(0, 20)
       .map((s) => ({ lavoro: String(s.lavoro), nome: String(s.nome ?? 'Scheda'), stato: String(s.stato ?? 'in_corso'), iniziato: typeof s.iniziato === 'number' ? s.iniziato : null }));
+    return { dati, errore: null };
   } catch {
-    return [];
+    logger.warn('[agente-schede] elenco non letto: n8n non risponde');
+    return { dati: [], errore: 'n8n non risponde' };
   }
+}
+
+/** Solo le schede, senza il perché (chi non lo mostra). Per distinguere guasto e «nessuna» usare `leggiElencoSchede`. */
+export async function elencoSchede(email: string): Promise<SchedaInElenco[]> {
+  return (await leggiElencoSchede(email)).dati;
 }

@@ -39,10 +39,13 @@ export async function avvisaSeLaPostaNonParte(
   dati: Record<string, unknown>,
   esito: unknown,
 ): Promise<void> {
-  const e = esito as { ok?: unknown; skipped?: unknown; error?: unknown; reason?: unknown; inCoda?: unknown } | null | undefined;
+  const e = esito as { ok?: unknown; skipped?: unknown; error?: unknown; reason?: unknown; inCoda?: unknown; avvisoDellaCoda?: unknown } | null | undefined;
   if (!e || typeof e !== 'object' || e.ok !== false) return;
+  // R04 — La coda ha rifiutato la riga e lib/email/client.ts ha già suonato «Email persa» con questa chiave:
+  // l'avviso di qui usa la stessa, e la stessa email persa non arriva due volte agli amministratori.
+  const giaAvvisata = typeof e.avvisoDellaCoda === 'string' && e.avvisoDellaCoda ? e.avvisoDellaCoda : null;
   if (e.skipped === true) {
-    await avvisaSeLaPostaESpenta(cosa, dati, typeof e.reason === 'string' ? e.reason : '', e.inCoda === true);
+    await avvisaSeLaPostaESpenta(cosa, dati, typeof e.reason === 'string' ? e.reason : '', e.inCoda === true, giaAvvisata);
     return;
   }
   const errore = typeof e.error === 'string' ? e.error : 'errore';
@@ -59,7 +62,7 @@ export async function avvisaSeLaPostaNonParte(
         // solo dopo aver scritto davvero la riga in email_queue; senza, resta la richiesta di avvisare.
         (e.inCoda === true ? IN_CODA : 'Avvisa tu il destinatario.'),
       dati.orderId ? `/admin/orders` : '/admin',
-      { unaVoltaPer: `posta-non-partita:${cosa}:${riferimento}` },
+      { unaVoltaPer: giaAvvisata ?? `posta-non-partita:${cosa}:${riferimento}` },
     );
   } catch (err) {
     logger.error('[email] avviso della posta non partita non inviato', { ...dati, cosa, err });
@@ -110,7 +113,13 @@ export function segnaLaCodaSeLaPostaESpenta<T>(esito: T, rimandaA: string | null
  * due email vanno sempre in coda), e ogni email che non può andare in coda ha la sua campanella, che
  * dice quale email avvisare a mano. Un ordine continua a non suonare due volte per la stessa cosa.
  */
-async function avvisaSeLaPostaESpenta(cosa: string, dati: Record<string, unknown>, motivo: string, inCoda = false): Promise<void> {
+async function avvisaSeLaPostaESpenta(
+  cosa: string,
+  dati: Record<string, unknown>,
+  motivo: string,
+  inCoda = false,
+  giaAvvisata: string | null = null,
+): Promise<void> {
   if (process.env.VERCEL_ENV !== 'production') return;
   if (!/RESEND_(API_KEY|FROM)/.test(motivo)) return;
   const ordine = dati.orderId ? String(dati.orderId) : null;
@@ -128,7 +137,9 @@ async function avvisaSeLaPostaESpenta(cosa: string, dati: Record<string, unknown
             'Avvisa tu il destinatario; la posta si riaccende mettendo la variabile su Vercel (Production).',
       ordine ? `/admin/orders/${ordine}` : '/admin',
       {
-        unaVoltaPer: !ordine
+        unaVoltaPer: !inCoda && giaAvvisata
+          ? giaAvvisata
+          : !ordine
           ? `posta-spenta:${cosa}:${riferimentoDi(dati)}`
           : inCoda
           ? `posta-spenta:${ordine}`
