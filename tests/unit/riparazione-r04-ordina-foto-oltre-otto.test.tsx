@@ -67,6 +67,21 @@ describe('rotta: piu di otto foto', () => {
     expect(r.status).toBe(400);
     expect(runMessageMock).not.toHaveBeenCalled();
   });
+  it('con due foto di cui una su un altro sito dice quale controllo è fallito, non «servono almeno 2 foto»', async () => {
+    const r = await POST(richiesta({ imageUrls: [nove[0], 'https://altro.example/x.jpg'] }));
+    expect(r.status).toBe(400);
+    const c = (await r.json()) as { error?: { message?: string } };
+    expect(c.error?.message ?? '').toMatch(/solo foto caricate su MyCity/);
+    expect(c.error?.message ?? '').not.toMatch(/almeno 2 foto/);
+    expect(runMessageMock).not.toHaveBeenCalled();
+  });
+  it('con una foto sola, nostra, dice ancora che ne servono almeno 2', async () => {
+    const r = await POST(richiesta({ imageUrls: [nove[0]] }));
+    expect(r.status).toBe(400);
+    const c = (await r.json()) as { error?: { message?: string } };
+    expect(c.error?.message ?? '').toMatch(/almeno 2 foto/);
+    expect(runMessageMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('modulo: «riordinate» solo se riordinate', () => {

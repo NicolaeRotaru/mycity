@@ -80,11 +80,12 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   const ricevute = Array.isArray(body.imageUrls) ? body.imageUrls.length : 0;
   if (ricevute > 8) return ApiErrors.invalidRequest('Ordino al massimo 8 foto: togline qualcuna.');
   const imageUrls = sanitizeImageUrls(body.imageUrls, 8);
-  if (imageUrls.length < 2) {
-    return ApiErrors.invalidRequest('Servono almeno 2 foto da ordinare.');
-  }
+  // R04 — Prima la foto fuori dai nostri host: con 2 foto di cui una altrove si leggeva «Servono almeno 2 foto».
   if (imageUrls.length !== ricevute) {
     return ApiErrors.invalidRequest('Posso ordinare solo foto caricate su MyCity: ce n’è qualcuna che non lo è.');
+  }
+  if (imageUrls.length < 2) {
+    return ApiErrors.invalidRequest('Servono almeno 2 foto da ordinare.');
   }
 
   const content: Anthropic.ContentBlockParam[] = [];
