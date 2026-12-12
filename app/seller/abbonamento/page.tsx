@@ -16,13 +16,6 @@ import { descriviAttivita } from '@/lib/agenzia/tipi-attivita';
 import { hrefServizio } from '@/lib/agenzia/indirizzi-servizi';
 import { ETICHETTE_SERVIZI } from '@/components/seller/servizi-nel-menu';
 import { CHIAVE_PREVENTIVO, leggiPreventivoAgenzia } from '@/components/seller/preventivo-agenzia';
-import { useProfile } from '@/components/hooks/useProfile';
-import { decidiAccessoArea } from '@/lib/auth/decisione-portiere';
-
-/** L'Aiuto del pannello del negozio: il portiere lo apre solo al negozio approvato (e all'admin). */
-const AIUTO_DEL_PANNELLO = '/seller/help';
-/** I contatti pubblici: si aprono a tutti, anche al negozio in verifica (stessa strada di «Dati del negozio»). */
-const CONTATTI_PUBBLICI = '/contact';
 
 /**
  * LA PAGINA ABBONAMENTO — 24/11/2026.
@@ -45,21 +38,6 @@ export default function PaginaAbbonamento() {
     queryKey: CHIAVE_PREVENTIVO,
     queryFn: leggiPreventivoAgenzia,
   });
-
-  // 11/12/2026 — Col pagamento non riuscito si dice dove scrivere: il negozio in verifica ha l'Aiuto chiuso dal
-  // portiere, come in «Dati del negozio» (PianoNelProfilo) gli si indicano i contatti. Finché il profilo non è
-  // letto non si nomina nessun canale.
-  const { profile } = useProfile();
-  const canaleDelPagamento: 'aiuto' | 'contatti' | null = !profile
-    ? null
-    : decidiAccessoArea({
-        role: profile.role === 'seller' || profile.role === 'admin' ? profile.role : undefined,
-        approved: profile.is_approved === true,
-        allowed: ['seller', 'admin'],
-        pathname: AIUTO_DEL_PANNELLO,
-      }).azione === 'entra'
-      ? 'aiuto'
-      : 'contatti';
 
   // Il ritorno dalla cassa Stripe: ?pagato=1 (pagato) o ?pagato=0 (annullato). Letto dall'indirizzo,
   // senza useSearchParams, che chiederebbe un confine Suspense a tutta la pagina.
@@ -124,11 +102,7 @@ export default function PaginaAbbonamento() {
               ? 'È incluso: non paghi niente, e non c’è un abbonamento da scegliere.'
               : p.attivo.stato === 'active'
               ? `Lo realizza ${REALIZZATI_DA}: ti contattiamo per fissare l’incontro nel locale. Per cambiarlo o disdirlo scrivici.`
-              : canaleDelPagamento === 'aiuto'
-              ? <>Scrivici dall’<Link href={AIUTO_DEL_PANNELLO} className="font-semibold underline">Aiuto</Link>: sistemiamo insieme il pagamento.</>
-              : canaleDelPagamento === 'contatti'
-              ? <><Link href={CONTATTI_PUBBLICI} className="font-semibold underline">Scrivici</Link> e sistemiamo insieme il pagamento.</>
-              : 'Sistemiamo insieme il pagamento.'}
+              : 'Scrivici dall’Aiuto: sistemiamo insieme il pagamento.'}
           </p>
         </div>
       ) : PAGAMENTO_ONLINE_SERVIZI && ritorno === 'pagato' ? (
