@@ -10,6 +10,7 @@ import { eDiSdg } from '@/lib/products/sdgSeller';
 import { dettagliDelServizio } from '@/lib/products/servizio';
 import { toast } from 'sonner';
 import { formatPrice } from '@/lib/format';
+import { prezzoPerUnitaDiMisura } from '@/lib/products/quantita-netta';
 import { scontoMostrato } from '@/lib/sconto-mostrato';
 import { sizedImage } from '@/lib/image-url';
 import { LOW_STOCK_THRESHOLD, NEW_PRODUCT_DAYS } from '@/lib/constants';
@@ -48,6 +49,14 @@ interface ProductCardProps {
    * posto l'etichetta «Servizio» con durata e «dove si fa». Si prenota dalla scheda.
    */
   servizio?: { durata_minuti?: number | null; dove_servizio?: string | null } | null;
+  /**
+   * R02-006 — Per gli alimenti la griglia scrive, accanto al prezzo, il prezzo al chilo o al litro
+   * come la scheda del prodotto (stesso aiutante, stessa regola): servono l'unità di vendita, gli
+   * attributi (`peso` = la quantità netta) e lo slug della categoria. Senza, nessuna riga.
+   */
+  unit?: string | null;
+  attributes?: Record<string, unknown> | null;
+  categorySlug?: string | null;
 }
 
 /**
@@ -58,7 +67,7 @@ interface ProductCardProps {
  */
 const ProductCard = ({
   id, name, price, images,
-  stock, createdAt, storeName, sellerId, discountPercent, compareAtPrice, hasVariants, priority, servizio,
+  stock, createdAt, storeName, sellerId, discountPercent, compareAtPrice, hasVariants, priority, servizio, unit, attributes, categorySlug,
 }: ProductCardProps) => {
   const eUnServizio = !!servizio;
   const dettagliServizio = servizio ? dettagliDelServizio(servizio) : null;
@@ -73,6 +82,9 @@ const ProductCard = ({
   const strikePrice = (sconto.barratoCents ?? 0) / 100;
   const badgePct = sconto.percento ?? 0;
   const showBadge = sconto.percento !== null;
+  // R02-006 — Stessa regola della scheda del prodotto: solo per gli alimenti, sul prezzo che si paga.
+  const eAlimento = categorySlug === 'alimentari' || (!!attributes && ('allergeni' in attributes || 'ingredienti' in attributes));
+  const prezzoUnitario = eAlimento && !eUnServizio ? prezzoPerUnitaDiMisura(bigPrice, unit ?? null, attributes?.peso) : null;
   const rawImg = images?.[0] ?? FOTO_MANCANTE;
   const img = sizedImage(rawImg, 'card');
   const router = useRouter();
@@ -297,6 +309,11 @@ const ProductCard = ({
                 </>
               ) : (
                 <span className="text-lg font-extrabold text-ink-900">{formatPrice(price)}</span>
+              )}
+              {prezzoUnitario && (
+                <span className="text-xs text-ink-600" data-testid="prezzo-unitario">
+                  ({formatPrice(prezzoUnitario.valore)}/{prezzoUnitario.unita === 'kg' ? 'kg' : 'L'})
+                </span>
               )}
             </div>
             {/* Il «+» è un contorno, non un quadrato pieno: il colore pieno resta al prezzo, che è

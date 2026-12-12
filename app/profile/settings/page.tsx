@@ -191,6 +191,9 @@ export default function SettingsPage() {
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   // R02-017 — Quello che il database ha davvero: letto all'apertura, aggiornato a ogni salvataggio riuscito.
   const prefsSalvate = useRef<Prefs>(DEFAULT_PREFS);
+  // R02-010 — Se la lettura delle preferenze non riesce, i valori di partenza sono inventati: gli interruttori
+  // non si mostrano (né accesi né spenti) e non si salva niente sopra quello che non si conosce.
+  const [preferenzeNonLette, setPreferenzeNonLette] = useState(false);
 
   // Delete account (cooldown 7gg)
   const [deleteConfirm, setDeleteConfirm] = useState('');
@@ -222,11 +225,16 @@ export default function SettingsPage() {
       setEmail(data.user.email ?? '');
       setUserId(data.user.id);
       // Carica le preferenze notifiche persistite sul profilo.
-      const { data: prof } = await supabase
-        .from('profiles')
-        .select('notif_order_updates, notif_promos, notif_groups, notif_newsletter, email_marketing')
-        .eq('id', data.user.id)
-        .single();
+      let prof: Record<string, unknown> | null = null;
+      try {
+        const lettura = await supabase
+          .from('profiles')
+          .select('notif_order_updates, notif_promos, notif_groups, notif_newsletter, email_marketing')
+          .eq('id', data.user.id)
+          .single();
+        prof = lettura.error ? null : (lettura.data as Record<string, unknown> | null);
+      } catch { prof = null; }
+      if (!prof) setPreferenzeNonLette(true);
       if (prof) {
         const dalDatabase = {
           notif_order_updates: !!prof.notif_order_updates,
@@ -277,8 +285,9 @@ export default function SettingsPage() {
     // 12/11/2026 (R02-017) — Se il salvataggio non riesce si rimette l'ultimo valore che il database
     // ha davvero (prefsSalvate), non quello della chiusura: con due tocchi rapidi falliti tutti e
     // due, «quello di prima» del secondo era il primo, mai salvato.
-    setPrefs((prev) => ({ ...prev, [key]: value }));
     const dbCols = ['notif_order_updates', 'notif_promos', 'notif_groups', 'notif_newsletter', 'email_marketing'];
+    if (preferenzeNonLette && dbCols.includes(key as string)) return;
+    setPrefs((prev) => ({ ...prev, [key]: value }));
     if (userId && dbCols.includes(key as string)) {
       void (async () => {
         const { error } = await supabase.from('profiles').update({ [key]: value }).eq('id', userId);
@@ -691,6 +700,14 @@ export default function SettingsPage() {
                 <p className="text-sm text-ink-500">Scegli cosa vuoi ricevere e come.</p>
               </div>
 
+              {preferenzeNonLette && (
+                <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
+                  Non sono riuscito a leggere le tue preferenze di notifica, quindi per ora non le mostro: non voglio che
+                  salvi qualcosa sopra scelte che non conosco. Ricarica la pagina fra qualche minuto.
+                </p>
+              )}
+
+              {!preferenzeNonLette && (
               <div className="space-y-3">
                 <Toggle
                   label="Aggiornamenti ordini"
@@ -725,17 +742,20 @@ export default function SettingsPage() {
                   <p className="text-sm text-ink-500 px-3">La newsletter non è ancora attiva.</p>
                 )}
               </div>
+              )}
 
               <hr />
 
               <div>
                 <h3 className="font-bold mb-2">Canali</h3>
+                {!preferenzeNonLette && (
                 <Toggle
                   label="Email marketing"
                   desc="Ricevi anche le promozioni via email."
                   value={prefs.email_marketing}
                   onChange={(v) => updatePref('email_marketing', v)}
                 />
+                )}
                 <div className="mt-3 flex items-start justify-between gap-4 p-3 border rounded-lg">
                   {/* R02-003 — Come le righe degli interruttori (components/ui/Toggle.tsx): senza
                       min-w-0 il testo non va a capo e spinge il pulsante delle push fuori dalla riga. */}

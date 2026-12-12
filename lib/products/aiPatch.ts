@@ -86,6 +86,12 @@ export type ResolvedPatch = {
   rifiutati: CampoRifiutato[];
   /** R02-005 — «Categoria lasciata in …»: la sola radice su un prodotto già nella sua sottocategoria. Non è un rifiuto. */
   restaDove?: string;
+  /**
+   * R02-003 — Prodotto senza categoria e sottocategoria che non c'è: si scrive la sola radice, e questa è la frase
+   * del modulo che lo dice al negoziante. Ha un campo suo, come `restaDove`, e non sta in `rifiutati`: li leggono
+   * anche le richieste dei negozi dell'AD e l'anteprima delle schede dalle foto, che la mostrerebbero due volte.
+   */
+  sottocategoriaMancante?: string;
 };
 
 export type CampoRifiutato = { campo: string; motivo: string };
@@ -576,8 +582,12 @@ export function categoriaDellaProposta(
     if (!haCategoria) {
       return { id: top.id, nota: `In «${top.name}» non c'è la sottocategoria «${nomeSotto}»: scegli tu quella giusta nel campo «Categoria»` };
     }
+    // R02-001 — Frase corta e nome tagliato: il motivo viaggia in una risposta che `friendlyError` lascia passare
+    // solo sotto i 200 caratteri, e il nome lo indovina il modello (può essere lungo). Insieme al prezzo fuori banda
+    // la frase lunga finiva in «Qualcosa non ha funzionato».
+    const nomeCorto = nomeSotto.length > 30 ? `${nomeSotto.slice(0, 29)}…` : nomeSotto;
     return {
-      motivo: `Categoria NON cambiata: in «${top.name}» non c'è la sottocategoria «${nomeSotto}». Se va spostato, scegli tu la sottocategoria nel campo «Categoria»`,
+      motivo: `Categoria NON cambiata: in «${top.name}» non c'è «${nomeCorto}». Scegli tu la sottocategoria nel campo «Categoria»`,
     };
   }
   const dentro = attuale ? figlie.find((c) => c.id === attuale) : undefined;
@@ -1272,6 +1282,7 @@ export function resolveAiPatch(opts: {
   const changed: string[] = [];
   const rifiutati: CampoRifiutato[] = [];
   let restaDove: string | undefined;
+  let sottocategoriaMancante: string | undefined;
 
   // La proposta si legge con `propostaLeggibile`, come la leggono la chat e il
   // modulo: una voce scritta male sparisce invece di far cadere la rotta. Le
@@ -1371,6 +1382,9 @@ export function resolveAiPatch(opts: {
       // prima, cosi' la rotta risponde «salvato» e non «nessuna modifica valida».
       update.category_id = esito.id;
       changed.push('categoria');
+      // R02-003 — Prodotto senza categoria e sottocategoria che non c'è: si scrive la sola radice, ma lo si dice,
+      // con le parole che il modulo mostra, nel campo `sottocategoriaMancante` (vedi `ResolvedPatch`).
+      if (esito.nota) sottocategoriaMancante = esito.nota;
     }
   }
 
@@ -1409,5 +1423,12 @@ export function resolveAiPatch(opts: {
     changed.push('stato');
   }
 
-  return restaDove ? { update, changed, protetti, rifiutati, restaDove } : { update, changed, protetti, rifiutati };
+  return {
+    update,
+    changed,
+    protetti,
+    rifiutati,
+    ...(restaDove ? { restaDove } : {}),
+    ...(sottocategoriaMancante ? { sottocategoriaMancante } : {}),
+  };
 }
