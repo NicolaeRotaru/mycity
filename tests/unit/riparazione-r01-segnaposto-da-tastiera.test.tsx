@@ -110,15 +110,18 @@ describe("il segnaposto del negozio da tastiera", () => {
     expect(s.radice.querySelector("[role=alert]")?.textContent).toMatch(/fuori da Piacenza/);
   });
 
-  it("il riquadro della mappa ha un nome per il lettore di schermo", async () => {
+  it("il riquadro della mappa è una regione con un nome, non un'immagine che zittisce segnaposto e zoom", async () => {
     const s = await apri();
-    const riquadro = s.radice.querySelector("[role=img]");
-    expect(riquadro, "il riquadro della mappa non ha un ruolo").not.toBeNull();
+    // Dentro il riquadro Leaflet mette il segnaposto e i bottoni dello zoom: con role="img" diventerebbero
+    // muti per il lettore di schermo (elementi interattivi dentro un'immagine, WCAG 4.1.2).
+    expect(s.radice.querySelector("[role=img]"), "il riquadro della mappa è un'immagine: segnaposto e zoom diventano muti").toBeNull();
+    const riquadro = s.radice.querySelector("[role=region]");
+    expect(riquadro, "il riquadro della mappa non è una regione").not.toBeNull();
     expect(riquadro!.getAttribute("aria-label")).toMatch(/^Mappa del negozio/);
   });
 
-  it("l'avviso dice la strada da tastiera: prima il fuoco sulla mappa con Tab, poi le frecce, poi il bottone", async () => {
+  it("l'avviso dice la strada da tastiera: prima il fuoco sulla mappa con Tab, poi le frecce, poi indietro al bottone con Maiusc+Tab", async () => {
     const s = await apri();
-    expect(s.radice.textContent).toMatch(/Da tastiera: porta il fuoco sulla mappa con Tab.*frecce.*Metti il segnaposto al centro/);
+    expect(s.radice.textContent).toMatch(/Da tastiera: porta il fuoco sulla mappa con Tab.*frecce.*torna con Maiusc\+Tab al bottone «Metti il segnaposto al centro»/);
   });
 });
