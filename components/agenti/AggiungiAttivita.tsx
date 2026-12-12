@@ -70,15 +70,19 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
   const [mycity, setMycity] = useState<boolean | null>(null);
   /** L'abbonamento: `null` = nessuno (se vuole, lo sceglie il titolare dal link). */
   const [fascia, setFascia] = useState<IdFascia | null>(null);
+  /** R10-001 — «nessuno» vale solo se l'agente lo tocca: in partenza nessuna scelta è segnata. */
+  const [fasciaScelta, setFasciaScelta] = useState(false);
   const [servizi, setServizi] = useState<ServizioAgenzia[]>([]);
   const [nota, setNota] = useState('');
   const [sitoSuo, setSitoSuo] = useState(false);
   /** Senza abbonamento: entra solo su MyCity, gratis. */
   const gratis = fascia === null;
-  const pronto = mycity === true || (mycity === false && fascia !== null);
+  const pronto = fasciaScelta && (mycity === true || (mycity === false && fascia !== null));
   const scegli = (b: ServizioAgenzia) => setServizi((x) => (x.includes(b) ? x.filter((y) => y !== b) : [...x, b]));
   const [sbloccata, setSbloccata] = useState(false);
   const [giaOnline, setGiaOnline] = useState(false);
+  /** R10-005 — Col pagamento online acceso la pagina non si sblocca da qui: si sblocca quando il titolare paga dal link. */
+  const [pagaOnline, setPagaOnline] = useState(false);
   const [avvisoDovuto, setAvvisoDovuto] = useState(true);
   const [link, setLink] = useState<string | null>(null);
   const [gia, setGia] = useState(false);
@@ -101,7 +105,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
     const tetto = ferma ? setTimeout(() => { scaduto = true; ferma.abort(); }, ATTESA_MASSIMA_MS) : null;
     try {
       const r = await fetch('/api/agente/aggiungi', { method: 'POST', ...(ferma ? { signal: ferma.signal } : {}), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lavoro, mycity, fascia, ...(gratis ? {} : { servizi, ...(nota.trim() ? { nota: nota.trim() } : {}) }), ...(sitoSuo && sitoDaControllare ? { sitoConfermato: sitoDaControllare } : {}) }) });
-      const d = (await r.json().catch(() => null)) as { ok?: boolean; data?: { link?: string | null; nuova?: boolean; avvisato?: boolean; avvisoDovuto?: boolean; sbloccata?: boolean; giaOnline?: boolean; segnato?: boolean }; error?: { message?: string } } | null;
+      const d = (await r.json().catch(() => null)) as { ok?: boolean; data?: { link?: string | null; nuova?: boolean; avvisato?: boolean; avvisoDovuto?: boolean; sbloccata?: boolean; giaOnline?: boolean; pagaOnline?: boolean; segnato?: boolean }; error?: { message?: string } } | null;
       if (!r.ok || !d?.ok) {
         setErrore(d?.error?.message ?? 'Non sono riuscito ad aggiungere l’attività. Riprova fra poco.');
         setFase('errore');
@@ -112,6 +116,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
       setAvvisato(d.data?.avvisato === true);
       setSbloccata(d.data?.sbloccata === true);
       setGiaOnline(d.data?.giaOnline === true);
+      setPagaOnline(d.data?.pagaOnline === true);
       setSegnato(d.data?.segnato !== false);
       setAvvisoDovuto(d.data?.avvisoDovuto ?? d.data?.nuova !== false);
       setFase('fatto');
@@ -190,6 +195,8 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
             : <p className={c('errore')}>Non sono riuscito a segnarla come gratis: senza quel segno resta nascosta anche dopo l’approvazione. Dillo a Nicola.</p>
           : giaOnline
           ? <p>Ha già un abbonamento pagato online: resta quello.</p>
+          : pagaOnline
+          ? <p>La sua pagina si sblocca quando il titolare paga l’abbonamento dal link.</p>
           : sbloccata
             ? <p>La sua pagina è sbloccata col {nomeFascia}, fino alla disdetta.{mycity ? ' Sul marketplace la sua vetrina si vede solo dopo l’approvazione di Nicola.' : ''}</p>
             : <p className={c('errore')}>La sua pagina non si è sbloccata col {nomeFascia}: dillo a Nicola.</p>}
@@ -211,7 +218,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
         ) : (
           <p className={c('errore')}>Il link del preventivo non si legge da qui: lo trovi in Admin → Preventivi col link.</p>
         )}
-        {!gratis && <p className={c('nota')}>Per ora l’abbonamento si paga in contanti, di persona, al primo servizio.</p>}
+        {!gratis && !pagaOnline && <p className={c('nota')}>Per ora l’abbonamento si paga in contanti, di persona, al primo servizio.</p>}
         {attesa === 'controllo' && <p className={c('nota')}>{gratis ? 'Controllo da solo, ogni 10 secondi, se il titolare ha confermato.' : 'Controllo da solo, ogni 10 secondi, se il titolare ha confermato: appena conferma ti porto alla pagina «Adesso tocca a SDG».'}</p>}
         {attesa === 'confermato' && ((entratoGratis ?? gratis)
           ? <p>Il titolare è entrato. Adesso la sua vetrina aspetta l’approvazione di Nicola.</p>
@@ -245,14 +252,14 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
         </fieldset>
         <fieldset className={c('fasce')} disabled={fase === 'invio'}>
           <legend>Che abbonamento ha scelto?</legend>
-          <label className={c(fascia === null ? 'fascia scelta' : 'fascia')}>
+          <label className={c(fasciaScelta && fascia === null ? 'fascia scelta' : 'fascia')}>
             {/* 3/12/2026 — Nicola: via la parola «Nessuno», che sul telefono andava a capo lettera per lettera. Resta la spiegazione. */}
-            <input type="radio" name={`fascia-${lavoro}`} value="nessuno" checked={fascia === null} onChange={() => setFascia(null)} />
+            <input type="radio" name={`fascia-${lavoro}`} value="nessuno" checked={fasciaScelta && fascia === null} onChange={() => { setFascia(null); setFasciaScelta(true); }} />
             <span className={c('nota')}>solo MyCity: dal link il titolare non lo aggiunge</span>
           </label>
           {ID_FASCE.map((id) => (
             <label key={id} className={c(fascia === id ? 'fascia scelta' : 'fascia')}>
-              <input type="radio" name={`fascia-${lavoro}`} value={id} checked={fascia === id} onChange={() => setFascia(id)} />
+              <input type="radio" name={`fascia-${lavoro}`} value={id} checked={fascia === id} onChange={() => { setFascia(id); setFasciaScelta(true); }} />
               <span><b>{FASCE[id].nome}</b>{id === consigliato ? <span className={c('nota')}> · consigliato</span> : null}</span>
               <span className={c('nota')}>{euro(FASCE[id].centesimi)} al mese</span>
             </label>
@@ -279,7 +286,7 @@ export default function AggiungiAttivita({ lavoro, nome, consigliato = null, vai
             <span className={c('nota')}>La scheda l’ha trovato dal nome. Chiedilo al titolare: se è il loro, lo colleghiamo alla sua vetrina.</span>
           </label>
         )}
-        {!pronto && <p className={c('nota')}>{mycity === null ? 'Dimmi se lo mettiamo su MyCity' : 'Senza MyCity serve un abbonamento: sceglilo'} per andare avanti.</p>}
+        {!pronto && <p className={c('nota')}>{mycity === null ? 'Dimmi se lo mettiamo su MyCity' : !fasciaScelta ? (mycity === false ? 'Scegli l’abbonamento' : 'Scegli l’abbonamento (o «solo MyCity»)') : 'Senza MyCity serve un abbonamento: sceglilo'} per andare avanti.</p>}
         <div className={c('azioni')}>
           <button type="button" className={c('bottone')} onClick={aggiungi} disabled={fase === 'invio' || !pronto}>{fase === 'invio' ? 'Aggiungo…' : 'Sì, aggiungi'}</button>
           <button type="button" className={c('bottone secondario')} onClick={() => setFase('pronto')} disabled={fase === 'invio'}>Non ancora</button>

@@ -137,10 +137,10 @@ describe('il pulsante sotto la scheda', () => {
     expect(chiamate).toHaveLength(0);
     // Nessuna fascia scelta in partenza, nemmeno la consigliata: il «Sì» è spento.
     expect(r.textContent).toContain('Che abbonamento ha scelto?');
-    // 2/12/2026 — Due domande: su MyCity (niente segnato in partenza) e l'abbonamento (parte da «Nessuno»).
+    // 2/12/2026 — Due domande: su MyCity e l'abbonamento. R10-001: nessuna delle due ha una scelta segnata in partenza.
     expect(r.textContent).toContain('Lo mettiamo su MyCity?');
     expect([...r.querySelectorAll('input[type="radio"]')].map((x) => (x as HTMLInputElement).value)).toEqual(['si', 'no', 'nessuno', 'base', 'business', 'premium']);
-    expect([...r.querySelectorAll('input[type="radio"]')].filter((x) => (x as HTMLInputElement).checked).map((x) => (x as HTMLInputElement).value)).toEqual(['nessuno']);
+    expect([...r.querySelectorAll('input[type="radio"]')].filter((x) => (x as HTMLInputElement).checked).map((x) => (x as HTMLInputElement).value)).toEqual([]);
     expect(r.textContent).toContain('consigliato');
     expect(bottone(r, 'Sì, aggiungi').disabled).toBe(true);
     await act(async () => { bottone(r, 'Sì, aggiungi').click(); });
