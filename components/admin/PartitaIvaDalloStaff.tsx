@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
@@ -42,6 +42,18 @@ export default function PartitaIvaDalloStaff({
   const chiudi = () => {
     rimettiIlFuoco.current = true;
     setAperto(false);
+  };
+  // Esc dal campo o dai suoi bottoni («Salva», «Annulla») chiude solo il campo, come «Annulla»: la scheda
+  // sotto resta aperta e il numero scritto non si butta con lei. Mentre salva non si chiude niente, ma
+  // l'Esc non arriva alla scheda. Dice se ha gestito il tasto.
+  const escChiudeIlCampo = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return false;
+    e.preventDefault();
+    if (!salvo) {
+      setErrore(null);
+      chiudi();
+    }
+    return true;
   };
 
   const salva = async () => {
@@ -106,16 +118,7 @@ export default function PartitaIvaDalloStaff({
         // campo e Invio fa lo stesso salvataggio del bottone «Salva» (una volta sola finché lavora).
         autoFocus
         onKeyDown={(e) => {
-          // Esc chiude solo il campo (come «Annulla»): la scheda sotto resta aperta e il numero scritto
-          // non si butta con lei. Mentre salva non si chiude niente, ma l'Esc non arriva alla scheda.
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            if (!salvo) {
-              setErrore(null);
-              chiudi();
-            }
-            return;
-          }
+          if (escChiudeIlCampo(e)) return;
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
             e.preventDefault();
             if (!salvo) void salva();
@@ -130,8 +133,8 @@ export default function PartitaIvaDalloStaff({
         <span id={`piva-errore-${userId}`} role="alert" className="text-sm text-rose-700">{errore}</span>
       )}
       <span className="flex gap-2">
-        <Button size="sm" loading={salvo} onClick={salva}>Salva</Button>
-        <Button size="sm" variant="secondary" onClick={() => { setErrore(null); chiudi(); }} disabled={salvo}>
+        <Button size="sm" loading={salvo} onClick={salva} onKeyDown={escChiudeIlCampo}>Salva</Button>
+        <Button size="sm" variant="secondary" onClick={() => { setErrore(null); chiudi(); }} onKeyDown={escChiudeIlCampo} disabled={salvo}>
           Annulla
         </Button>
       </span>

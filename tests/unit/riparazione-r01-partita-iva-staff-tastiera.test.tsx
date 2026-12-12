@@ -62,7 +62,7 @@ function scrivi(input: HTMLInputElement, valore: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-const tasto = async (input: HTMLInputElement, key: string, extra: KeyboardEventInit = {}) => {
+const tasto = async (input: HTMLElement, key: string, extra: KeyboardEventInit = {}) => {
   const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...extra });
   await act(async () => {
     input.dispatchEvent(ev);
@@ -149,4 +149,17 @@ describe("partita IVA dallo staff: tastiera", () => {
     expect(s.radice.querySelector("input")).toBeNull();
     expect(document.activeElement).toBe(bottoneApri(s.radice));
   });
+
+  for (const nome of ["Salva", "Annulla"]) {
+    it(`Esc con il fuoco su «${nome}» chiude solo il campo: la scheda non lo vede e il fuoco torna al bottone`, async () => {
+      const s = await apri();
+      scrivi(s.campo, "123");
+      const b = Array.from(s.radice.querySelectorAll("button")).find((x) => x.textContent?.trim() === nome) as HTMLButtonElement;
+      act(() => b.focus());
+      const ev = await tasto(b, "Escape");
+      expect(ev.defaultPrevented, `Esc da «${nome}» arriva alla finestra della scheda, che si chiude e butta il numero`).toBe(true);
+      expect(s.radice.querySelector("input")).toBeNull();
+      expect(document.activeElement).toBe(bottoneApri(s.radice));
+    });
+  }
 });
