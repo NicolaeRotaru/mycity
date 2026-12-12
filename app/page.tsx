@@ -201,16 +201,17 @@ export default async function Home() {
 
   return (
     <div className="bg-surface-50">
-      {/* Il nome del sito per Google: l'etichetta WebSite vive solo sulla home
-          (lib/seo/nome-del-sito.ts, la stessa casa del nome dell'OnlineStore). */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(datiStrutturatiDelSito()) }}
-      />
       <ExperimentExposure experiment="home_hero" variant={heroVariant} />
       <HydrationBoundary state={precarico}>
         <HomeSectionRenderer sections={sections} heroVariant={heroVariant} heroDefaults={heroDefaults} />
       </HydrationBoundary>
+      {/* Il nome del sito per Google: l'etichetta WebSite vive solo sulla home
+          (lib/seo/nome-del-sito.ts, la stessa casa del nome dell'OnlineStore). In fondo, dopo
+          il precarico: R09-004 legge le sezioni dal secondo figlio della home. */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(datiStrutturatiDelSito()) }}
+      />
     </div>
   );
 }
