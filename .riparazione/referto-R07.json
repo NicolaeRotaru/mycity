@@ -1,333 +1,286 @@
 {
   "sessione": "R07",
-  "aggiornato": "2026-12-11 10:25",
+  "aggiornato": "2026-12-12 01:35",
   "finita": true,
-  "testa": "c9930d9f22ef7285d34a32c2b070d1b3be962a32",
+  "testa": "5cf6aa4a580d63a4366adf61773e49aa9b7ef343",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "c9930d9f22ef7285d34a32c2b070d1b3be962a32",
-    "nota": "verde su c9930d9: 2933 file di prova passati, 1 saltato; 18706 prove. Il primo giro su c9930d9 era caduto su una sola prova che dipende dai tempi (vedi nuovi_difetti_visti); passa da sola e al secondo giro completo. Verde anche su 088315d prima del giro di correzione del README."
+    "testa": "5cf6aa4a580d63a4366adf61773e49aa9b7ef343",
+    "nota": "typecheck e lint senza errori (57 avvisi già presenti); vitest 3050 file passati, 1 saltato (non di R07), 19226 prove passate, 3 saltate."
   },
   "voci": [
     {
       "id": "R07-001",
-      "chiave": "architettura|le librerie di produzione hanno una falla critica e due alte che si chiudono senza salti maggiori",
+      "chiave": "coerenza-brand|il numero d'ordine cambia forma fra un'email e l'altra: #abcdef12 alla conferma, #abcdef all'annullo e nelle righe del carrello",
       "esito": "riparato",
-      "commit": "d23353753f2c961700bd2f0ed47061805e68327c",
+      "commit": "ab8a738772755770df0354036c2d7c5928e72fe3",
       "file_toccati": [
-        "package-lock.json"
+        "lib/rimborsi/email-dei-resi.ts",
+        "lib/rimborsi/email-del-reso-approvato.ts",
+        "lib/rimborsi/email-del-reso-chiuso.ts",
+        "tests/unit/riparazione-r07-email-dei-resi.test.ts",
+        "tests/unit/riparazione-r07-numero-ordine-uguale-nelle-email.test.ts"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r07-librerie.test.ts"
+        "tests/unit/riparazione-r07-numero-ordine-uguale-nelle-email.test.ts",
+        "tests/unit/riparazione-r07-email-dei-resi.test.ts"
       ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r07-librerie.test.ts --reporter=dot",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-numero-ordine-uguale-nelle-email.test.ts tests/unit/riparazione-r07-email-dei-resi.test.ts",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d23353753f2c961700bd2f0ed47061805e68327c^ --file package-lock.json --prove tests/unit/riparazione-r07-librerie.test.ts --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ab8a738772755770df0354036c2d7c5928e72fe3^ --file lib/rimborsi/email-dei-resi.ts,lib/rimborsi/email-del-reso-approvato.ts,lib/rimborsi/email-del-reso-chiuso.ts --prove tests/unit/riparazione-r07-numero-ordine-uguale-nelle-email.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "npm audit fix --omit=dev senza --force più npm update ws, cambia solo il lock: cross-spawn 7.0.6→7.1.2, dompurify 3.4.17→3.5.1, ws 8.21.3→8.23.2 (anche la copia dev di storybook). Nessun salto maggiore.",
-      "insieme_a": [
-        "R07-002"
-      ],
-      "verificato_da": "collaudo lotto 1 (subagente): npm audit --omit=dev prima e dopo, 5 copie controllate nel lock, nessuna linea maggiore cambiata, prova rimessa rilanciata in un worktree: regge"
+      "cosa_ho_fatto": "Alla base conferma, annullo e righe del carrello usavano già numeroOrdine (lib/email/templates.ts:140, #ABCDEF; lib/email/annullo-nel-carrello.ts:57). Il collaudo ha trovato l'ultima forma diversa nelle email dei resi (#abcdef12, 8 minuscole, in oggetto e corpo): le tre email dei resi tolgono il loro `numero` locale e usano numeroOrdine. Prova: con lo stesso id la conferma d'ordine e le quattro email dei resi scrivono lo stesso #ABCDEF e mai le 8 minuscole. Aggiornata alla forma nuova anche la prova R07 sull'oggetto dei resi (nostra).",
+      "verificato_da": "collaudo lotto A (sonnet): alla base conferma, annullo e carrello già coerenti, ma le email dei resi scrivevano #abcdef12 → parziale, giro di correzione; ricontrollo del giro (sonnet): le tre email dei resi usano numeroOrdine in oggetto, html e testo; togliendo la correzione 5 test rossi in 2 prove; 130 prove su resi, rimborsi ed email verdi. Restano 8 cifre minuscole solo in testi per l'operatore o PDF (posta-non-partita.ts:122, payout.ts:3632, label.ts:65), non nelle email al cliente."
     },
     {
       "id": "R07-002",
-      "chiave": "architettura|npm audit trova tre avvisi nuovi nelle librerie del sito (cross-spawn critico, dompurify alto, ws alto) che si chiudono senza aggiornamenti che rompono",
+      "chiave": "coerenza-brand|le quattro email dei resi partono nude, senza la testata mycity e senza il piede con privacy e preferenze che hanno tutte le altre email",
       "esito": "riparato",
-      "commit": "d23353753f2c961700bd2f0ed47061805e68327c",
+      "commit": "1dcbda29f6774183a931e51cb0049833d719fb59",
       "file_toccati": [
-        "package-lock.json"
+        "lib/email/templates.ts",
+        "lib/rimborsi/email-dei-resi.ts",
+        "lib/rimborsi/email-del-reso-approvato.ts",
+        "lib/rimborsi/email-del-reso-chiuso.ts"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r07-librerie.test.ts"
+        "tests/unit/riparazione-r07-email-dei-resi.test.ts"
       ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r07-librerie.test.ts --reporter=dot",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-email-dei-resi.test.ts",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base d23353753f2c961700bd2f0ed47061805e68327c^ --file package-lock.json --prove tests/unit/riparazione-r07-librerie.test.ts --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 1dcbda29f6774183a931e51cb0049833d719fb59^ --file lib/rimborsi/email-dei-resi.ts,lib/rimborsi/email-del-reso-approvato.ts,lib/rimborsi/email-del-reso-chiuso.ts --prove tests/unit/riparazione-r07-email-dei-resi.test.ts --json",
+        "nota": "templates.ts resta corretto come file di sostegno: aggiunge solo l'export vestiEmail (la shell comune già usata dalle altre email). Messo in --file dava 3 (struttura: i file dei resi importano l'export); senza, la prova cade su ognuno dei tre file dei resi."
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Stessa cura dell altra voce del commit: dopo, npm audit --omit=dev non elenca più cross-spawn, dompurify né ws.",
-      "insieme_a": [
-        "R07-001"
-      ],
-      "verificato_da": "collaudo lotto 1 (subagente): come per l'altra voce del commit"
+      "cosa_ho_fatto": "Esportato da templates.ts l'aiutante vestiEmail (la shell comune con testata MyCity e piede con preferenze, privacy e cookie); le quattro email dei resi ci passano il loro corpo. Oggetti, destinatari, testi e dati invariati.",
+      "verificato_da": "collaudo lotto A (subagente generico, mandato di smentire): quattro template in tre file tutti vestiti; togliendo la correzione 4 prove su 5 rosse; text e subject invariati; titolo con escapeHtml nel <title>; shell non modificata."
     },
     {
       "id": "R07-003",
-      "chiave": "architettura|il readme dice di applicare le migrazioni dal sql editor di supabase e che sono idempotenti",
+      "chiave": "layout-responsive|nella chat le etichette per i lettori di schermo escono dal filo e allungano la pagina di centinaia di pixel vuoti",
       "esito": "riparato",
-      "commit": "c9930d9f22ef7285d34a32c2b070d1b3be962a32",
-      "file_toccati": [
-        "README.md"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r07-readme.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r07-readme.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c9930d9f22ef7285d34a32c2b070d1b3be962a32^ --file README.md --prove tests/unit/riparazione-r07-readme.test.ts --json",
-        "nota": "regge anche sul primo commit (ef2b581^), uscita 0"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Tolta «tutte idempotenti»; il modo indicato per le migrazioni è ora scripts/applica-migrazioni-mancanti.sh con SUPABASE_DB_URL (anche su database vuoto), in ordine LC_ALL=C sort come gli script; il SQL Editor resta solo come eccezione, con l'avviso che non registra in schema_migrations.",
-      "insieme_a": [
-        "R07-004"
-      ],
-      "commit_primo": "ef2b581",
-      "verificato_da": "collaudo lotto 1 (subagente) sul primo commit: Next/Node/cron/idempotenza veri, trovati sort -V falso, SQL Editor come modo ufficiale e «999zt» fisso; giro di correzione (subagente nuovo) in c9930d9; il capo squadra ha controllato la correzione: uso dello script (scripts/applica-migrazioni-mancanti.sh:5), ordine LC_ALL=C (:229-230), db:check-drift in package.json"
-    },
-    {
-      "id": "R07-004",
-      "chiave": "deploy-sre|il readme insegna a chi arriva cose false: migrazioni «tutte ripetibili senza paura», solo fino alla 037, next 14, node 20 e lavori a orario da fuori",
-      "esito": "riparato",
-      "commit": "c9930d9f22ef7285d34a32c2b070d1b3be962a32",
-      "file_toccati": [
-        "README.md"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r07-readme.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r07-readme.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c9930d9f22ef7285d34a32c2b070d1b3be962a32^ --file README.md --prove tests/unit/riparazione-r07-readme.test.ts --json",
-        "nota": "regge anche sul primo commit (ef2b581^), uscita 0"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Next 14→15 e Node 20→24 come in package.json; elenco migrazioni fino all'ultima, che si trova con ls migrations | LC_ALL=C sort | tail -1 (nessun nome fisso); cron su Vercel Cron come da vercel.json.",
-      "insieme_a": [
-        "R07-003"
-      ],
-      "commit_primo": "ef2b581",
-      "verificato_da": "collaudo lotto 1 (subagente) sul primo commit: Next/Node/cron/idempotenza veri, trovati sort -V falso, SQL Editor come modo ufficiale e «999zt» fisso; giro di correzione (subagente nuovo) in c9930d9; il capo squadra ha controllato la correzione: uso dello script (scripts/applica-migrazioni-mancanti.sh:5), ordine LC_ALL=C (:229-230), db:check-drift in package.json"
-    },
-    {
-      "id": "R07-005",
-      "chiave": "frontend-ux|una posizione salvata fuori da piacenza si riapre come «confermata» e senza avviso: il negozio lo scopre solo al momento dell'invio",
-      "esito": "riparato",
-      "commit": "9475d3081a29a3f93e21520468d48d7a6f7df01b",
-      "file_toccati": [
-        "components/StoreLocationPicker.tsx"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r07-posizione-salvata-fuori-zona.test.tsx"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r07-posizione-salvata-fuori-zona.test.tsx --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9475d3081a29a3f93e21520468d48d7a6f7df01b^ --file components/StoreLocationPicker.tsx --prove tests/unit/riparazione-r07-posizione-salvata-fuori-zona.test.tsx --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Aperto con una posizione salvata fuori zona (stesso controllo dentroLAreaServita della route), il componente parte non confermato, anche nel primo onChange, e mostra subito l'avviso FRASE_NEGOZIO_FUORI_AREA; dentro zona resta confermato. La route non serve toccarla.",
-      "verificato_da": "collaudo lotto 2 (subagente): stesso controllo dentroLAreaServita della route, varianti dentro zona e spostata dentro zona, 73 file di prova di picker e moduli verdi, rimessa: regge"
-    },
-    {
-      "id": "R07-006",
-      "chiave": "microcopy|la campanella della posta spenta dice ancora «avvisa tu il negozio», ma ora l'email arriva fino a 3 giorni dopo",
-      "esito": "gia_riparato_prima",
-      "prova": "app/api/orders/cod/route.ts:216-219 alla base 4234c20: la campanella dice già che le email sono in coda e partono da sole «entro 3 giorni; se intanto l'ordine viene annullato, partono lo stesso». lib/stripe/webhook/posta-non-partita.ts:78-80 (IN_CODA, IN_CODA_FINCHE_LA_POSTA_TORNA) dice lo stesso. «Avvisa tu il destinatario» resta solo dove l'email non va in coda (:60, :124-126, :185, ramo inCoda falso). Il giro send-emails conferma scade_at a 3 giorni (app/api/cron/send-emails/route.ts:142-146).",
-      "verificato_da": "collaudo lotto 2 (subagente): confermato sulla base 4234c20 per tutti i percorsi con inCoda vero"
-    },
-    {
-      "id": "R07-007",
-      "chiave": "microcopy|nello stesso riquadro la posizione si chiama «pin» in cinque frasi e «segnaposto» nella frase nuova",
-      "esito": "riparato",
-      "commit": "57ca0f3d609e9e7da41888d2f0064b5a72e85f1b",
-      "file_toccati": [
-        "components/StoreLocationPicker.tsx"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r07-posizione-un-solo-nome.test.tsx"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r07-posizione-un-solo-nome.test.tsx --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 57ca0f3d609e9e7da41888d2f0064b5a72e85f1b^ --file components/StoreLocationPicker.tsx --prove tests/unit/riparazione-r07-posizione-un-solo-nome.test.tsx --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Le frasi del riquadro che dicevano «pin» ora dicono «segnaposto», come la frase nuova e i commenti.",
-      "verificato_da": "collaudo lotto 2 (subagente): nessun «pin» nel riquadro (anche aria-label, title, placeholder), prove esistenti verdi, rimessa: regge"
-    },
-    {
-      "id": "R07-008",
-      "chiave": "qa-flussi|la prova che i dati demo si caricano ancora esiste, ma la ci non la lancia: si erano già rotti una volta senza allarme",
-      "esito": "riparato",
-      "commit": "9f374e56bc1836c53999d7ce82685788a0e35207",
-      "file_toccati": [
-        ".github/workflows/ci.yml"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r07-ci.test.ts"
-      ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r07-ci.test.ts --reporter=dot",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9f374e56bc1836c53999d7ce82685788a0e35207^ --file .github/workflows/ci.yml --prove tests/unit/riparazione-r07-ci.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Nuovo passo nel lavoro rls-locale che esegue tests/sql/harness/riparazione-r12-le-semine-girano.sh; lanciato in locale con Postgres 16 come in CI: uscita 0.",
-      "verificato_da": "collaudo lotto 1 (subagente): passo nel lavoro rls-locale dopo Postgres pronto, variabili PG* presenti, niente continue-on-error, YAML valido, rimessa: regge"
-    },
-    {
-      "id": "R07-009",
-      "chiave": "qa-flussi|la prova del contratto fra mycity e il flusso n8n degli inviti si salta sempre in ci, senza che nessuno lo dichiari",
-      "esito": "scelta_di_nicola",
-      "domanda": "Vuoi che la prova del contratto n8n giri davvero nella CI? Serve una copia del deposito di n8n, con un token se è privato",
-      "nota": "Il commit 2a8197a resta: la CI ora dichiara il salto con un ::warning:: visibile nel lavoro unit-tests (prova tests/unit/riparazione-r07-ci.test.ts, rimessa: regge). Il collaudo K01 ha visto che la prova continua a non girare mai in CI: per farla girare serve la copia del deposito di n8n.",
-      "commit": "2a8197a846d1ec2f1460c4f9ff6bed5630975bc6",
-      "file_toccati": [
-        ".github/workflows/ci.yml"
-      ],
-      "verificato_da": "collaudo lotto 1 (subagente): percorso del warning uguale a quello della prova comune, sintassi ::warning giusta, il passo non fallisce mai, rimessa: regge; collaudo K01: chiusa a metà, l'esito passa a scelta di Nicola"
-    },
-    {
-      "id": "R07-010",
-      "chiave": "qa-flussi|faccine nei titoli delle notifiche scritte dal codice del sito",
-      "esito": "serve_file_altrui",
-      "serve_file_altrui": [
-        {
-          "file": "lib/stripe/webhook/fascia-al-pagamento.ts",
-          "modifica": "riga 129: «'⚠️ Pagamento rimborsato: fascia non più possibile'» → «'Pagamento rimborsato: fascia non più possibile'»"
-        },
-        {
-          "file": "lib/stripe/webhook/fascia-al-pagamento.ts",
-          "modifica": "riga 173: «const titolo = '💶 Pagamento rimborsato: nessun ordine creato';» → «const titolo = 'Pagamento rimborsato: nessun ordine creato';» (title della notifica al cliente)"
-        },
-        {
-          "file": "lib/stripe/webhook/ordini.ts",
-          "modifica": "riga 326: «'⚠️ Ordine fantasma da ripulire a mano'» → «'Ordine fantasma da ripulire a mano'»"
-        },
-        {
-          "file": "tests/unit/riparazione-r12-ordine-gia-nato-non-si-rimborsa.test.ts",
-          "modifica": "riga 116 (prova comune che legge il titolo): «expect(stato.avvisiAdmin).toEqual(['⚠️ Pagamento rimborsato: fascia non più possibile'])» → «expect(stato.avvisiAdmin).toEqual(['Pagamento rimborsato: fascia non più possibile'])», insieme alla riga 129 qui sopra"
-        },
-        {
-          "file": "app/api/returns/create/route.ts",
-          "modifica": "riga 335: «title: '↩️ Nuova richiesta di reso',» → «title: 'Nuova richiesta di reso',»"
-        },
-        {
-          "file": "app/api/returns/create/route.ts",
-          "modifica": "riga 343: «titolo: '↩️ Nuova richiesta di reso (avviso al negozio non scritto)',» → «titolo: 'Nuova richiesta di reso (avviso al negozio non scritto)',»"
-        },
-        {
-          "file": "app/api/returns/create/route.ts",
-          "modifica": "riga 364: «'↩️ Nuova richiesta di reso',» (titolo di notifyAdmins) → «'Nuova richiesta di reso',»"
-        }
-      ],
-      "nota": "Per decisione della regista nessun commit: la diff è di tutti i file. I tre punti della voce (app/api/orders/[id]/cancel/route.ts:83, app/api/seller/orders/[id]/reject/route.ts:121, app/api/orders/cod/route.ts:1401) non hanno più faccine nei titoli: resta solo un'emoji in un commento (cod/route.ts:1737). Gli unici titoli di notifica con emoji nel sito sono i tre sopra. Gli oggetti delle email in fascia-al-pagamento.ts:157 e :221 hanno emoji ma non sono titoli di notifica. Il collaudo ha trovato anche i tre titoli di app/api/returns/create/route.ts, aggiunti alla lista; tests/unit/minori-s01-resi-rotte.test.ts:188-189 cerca il titolo con includes e non si rompe.",
-      "verificato_da": "collaudo lotto 2 (subagente): rg delle emoji in app/ e lib/ nei punti che scrivono notifiche; righe controllate alla testa 088315d; trovati i tre punti di returns/create"
-    },
-    {
-      "id": "R07-011",
-      "chiave": "stati-ui|in una chat con più di 500 messaggi, riaprendola si vedono i primi 500 e i più recenti non compaiono",
-      "esito": "riparato",
-      "commit": "8faa890246d725f168d8134b7da7cc1e6a1f7ef5",
+      "commit": "8faafda6f1c05cbae025fe80b8a7c314df8912b5",
       "file_toccati": [
         "app/messages/[id]/page.tsx"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r07-chat-lunga-ultimi-messaggi.test.tsx"
+        "tests/unit/riparazione-r07-chat-etichette-nel-filo.test.ts"
       ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r07-chat-lunga-ultimi-messaggi.test.tsx --reporter=dot",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-chat-etichette-nel-filo.test.ts",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8faa890246d725f168d8134b7da7cc1e6a1f7ef5^ --file \"app/messages/[id]/page.tsx\" --prove tests/unit/riparazione-r07-chat-lunga-ultimi-messaggi.test.tsx --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8faafda6f1c05cbae025fe80b8a7c314df8912b5^ --file app/messages/[id]/page.tsx --prove tests/unit/riparazione-r07-chat-etichette-nel-filo.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "La lettura chiede i messaggi in ordine discendente con limite 500 e poi li rovescia, così a video restano in ordine cronologico. Realtime e scroll non sono toccati.",
-      "verificato_da": "collaudo lotto 2 (subagente): realtime aggiunge in coda sulla stessa chiave, segna-letti e scroll invariati, nessun altro lettore della chiave, rimessa: regge"
+      "cosa_ho_fatto": "Il filo (role=log, overflow-y-auto) non era posizionato: le etichette sr-only (position:absolute) restavano al loro punto statico fuori dal contenitore che scorre e allungavano la pagina. Aggiunta la classe relative al filo.",
+      "verificato_da": "collaudo lotto A: le sr-only del filo (page.tsx:457) stanno dentro RegistroDelFilo ora relative; l'altra sr-only (407) è nell'intestazione; nessun absolute/sticky/fixed dentro il filo; senza relative la prova cade (1 su 2). Prova sul sorgente accettata: la voce è una classe CSS."
     },
     {
-      "id": "R07-012",
-      "chiave": "stati-ui|«negozio del mese»: se la lettura del proprio voto cade, la pagina mostra come se non avessi votato",
+      "id": "R07-004",
+      "chiave": "microcopy|l'allarme sulle cancellazioni ferme è scritto senza accenti né apostrofi",
       "esito": "riparato",
-      "commit": "6ab19c9485f80f16a57329d6f6d75fc620e65c0f",
+      "commit": "93391f50a7ed61938d3a6c9662db555aa60b202f",
       "file_toccati": [
-        "app/shop-of-month/page.tsx"
+        "lib/privacy/cancellazioni-in-sospeso.ts",
+        "tests/unit/il-sorvegliante-non-suona-per-un-rinvio-che-abbiamo-deciso-noi.test.ts",
+        "tests/unit/il-sorvegliante-si-accorge-delle-cancellazioni-mai-eseguite.test.ts",
+        "tests/unit/riparazione-r07-allarme-cancellazioni-accenti.test.ts"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r07-negozio-del-mese-voto-non-letto.test.tsx"
+        "tests/unit/riparazione-r07-allarme-cancellazioni-accenti.test.ts",
+        "tests/unit/il-sorvegliante-non-suona-per-un-rinvio-che-abbiamo-deciso-noi.test.ts",
+        "tests/unit/il-sorvegliante-si-accorge-delle-cancellazioni-mai-eseguite.test.ts"
       ],
-      "prova_comando": "npx vitest run tests/unit/riparazione-r07-negozio-del-mese-voto-non-letto.test.tsx --reporter=dot",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-allarme-cancellazioni-accenti.test.ts tests/unit/il-sorvegliante-non-suona-per-un-rinvio-che-abbiamo-deciso-noi.test.ts tests/unit/il-sorvegliante-si-accorge-delle-cancellazioni-mai-eseguite.test.ts",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6ab19c9485f80f16a57329d6f6d75fc620e65c0f^ --file app/shop-of-month/page.tsx --prove tests/unit/riparazione-r07-negozio-del-mese-voto-non-letto.test.tsx --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 96c28ad1db3638dd037888636fb9f54dad0085c4^ --file lib/privacy/cancellazioni-in-sospeso.ts --prove tests/unit/riparazione-r07-allarme-cancellazioni-accenti.test.ts,tests/unit/il-sorvegliante-non-suona-per-un-rinvio-che-abbiamo-deciso-noi.test.ts,tests/unit/il-sorvegliante-si-accorge-delle-cancellazioni-mai-eseguite.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Se la lettura del proprio voto cade, compare un riquadro role=alert, con lo stile degli altri errori della pagina, che dice che il voto non si legge e offre «Riprova». I pulsanti «Vota» restano fermi finché il voto non si legge, perché un voto nuovo sovrascriverebbe quello dato.",
-      "verificato_da": "collaudo lotto 2 (subagente): non loggato senza errore, senza voto e con voto normali, Riprova rilegge (letto nel codice), rimessa: regge"
+      "cosa_ho_fatto": "Nel testo dell'allarme: l’account, è ancora qui, è potuta leggere, perché, è rinviata apposta. Nessuna modifica a logica, soglie o destinatari. Prova esistente adattata (importa cancellazioni-in-sospeso.ts, righe 119 e 134): aspetta le stesse frasi con gli accenti, non più debole, torna rossa togliendo la correzione. Giro di correzione chiesto dal collaudo: la prova comune il-sorvegliante-si-accorge-delle-cancellazioni-mai-eseguite (importa app/api/cron/operational-alerts/route.ts di un'altra sessione) aspettava ancora «l account» alla riga 179; adattata nella regola firmata «prove comuni» con la stessa attesa e l'apostrofo tipografico, torna rossa togliendo la correzione. Le 36 prove che nominano cancellazioni-in-sospeso o operational-alerts sono verdi.",
+      "commit_della_voce": [
+        "96c28ad1db3638dd037888636fb9f54dad0085c4",
+        "93391f50a7ed61938d3a6c9662db555aa60b202f"
+      ],
+      "verificato_da": "collaudo lotto A (sonnet): testo e logica giusti, ma rompeva la prova comune il-sorvegliante-si-accorge-delle-cancellazioni-mai-eseguite:179 → giro di correzione; ricontrollo del giro (sonnet): una riga sola cambiata, stessa asserzione; togliendo la correzione cadono 5 test in 3 file, compresa la prova adattata; 36 prove (306 test) su cancellazioni-in-sospeso e operational-alerts verdi."
+    },
+    {
+      "id": "R07-005",
+      "chiave": "pagamenti-stripe|se fallisce il versamento di stripe sul conto di mycity, l'avviso dice che è il bonifico di un negozio sconosciuto",
+      "esito": "riparato",
+      "commit": "ef06e01b7207f4f81fa26ef307964e4da8176247",
+      "file_toccati": [
+        "lib/stripe/webhook/trasferimenti.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-versamento-sul-conto-di-mycity.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-versamento-sul-conto-di-mycity.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ef06e01b7207f4f81fa26ef307964e4da8176247^ --file lib/stripe/webhook/trasferimenti.ts --prove tests/unit/riparazione-r07-versamento-sul-conto-di-mycity.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "In handlePayoutFailed un payout.failed senza conto collegato (il versamento sul conto di MyCity) manda agli amministratori un avviso a parte, «Versamento sul conto di MyCity rifiutato dalla banca», con importo, motivo e codice del bonifico, ed esce. Solo il testo dell'avviso: nessuna lettura o scrittura su profili, ordini o stati dei versamenti, risposta a Stripe invariata (firma.ts e route.ts non toccati). Con il conto di un negozio, o un conto sconosciuto, tutto come prima.",
+      "verificato_da": "collaudo lotto B (subagente generico, mandato di smentire): seguito un payout.failed senza account fino al gestore (route.ts:207 con null); cambia solo il testo di notifyAdmins dentro provaAMandare, che non lancia: risposta e ritentativi di Stripe uguali; ramo con account senza profilo invariato; importo giusto (45000 → «450,00 €»); togliendo la correzione 3 prove su 6 rosse; 8 prove vicine del webhook verdi. Che l'indirizzo principale riceva davvero payout.failed dipende dall'impostazione su Stripe, non verificata (Stripe vero vietato)."
+    },
+    {
+      "id": "R07-006",
+      "chiave": "qa-flussi|la prova che vieta di scrivere consegna gratis col carrello non letto cerca solo una frase, e resta verde anche se la cassa scrive gratis",
+      "esito": "parziale",
+      "commit": "5c4ce3cf65c6643232bf54936521bbb250ab4a4a",
+      "file_toccati": [
+        "tests/unit/riparazione-r19-cassa-non-legge-il-carrello.test.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r19-cassa-non-legge-il-carrello.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r19-cassa-non-legge-il-carrello.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "copre_tutta_la_voce": false,
+      "cosa_resta": "voce di sole prove: la rimessa del programma non si applica",
+      "cosa_ho_fatto": "La cassa oggi è già giusta: col carrello non letto la riga della consegna scrive «—» (app/checkout/page.tsx:1635), la frase sotto esce solo con consegnaDaPagare > 0 (:1645) e il riepilogo riceve importiLetti=false. La guardia (legge per nome solo app/checkout/page.tsx, quindi adattabile nella regola «prove comuni») tiene i due controlli vecchi e ne aggiunge uno che monta la cassa vera con la lettura dei prodotti caduta e vieta /grat[iu]|0,00\\s*€|€\\s*0/i in tutto il testo, con la controprova a carrello letto.",
+      "nota": "Mutanti, da /home/user/mycity, con la guardia vecchia (git show HEAD~:<guardia>) e la nuova: A) in app/checkout/page.tsx accanto alla riga della consegna {groups.length === 0 && <span> Gratis</span>} → guardia nuova uscita 1, vecchia uscita 0. B) nel riquadro «Non riesco a leggere il carrello» aggiunto «Intanto la consegna è gratuita.» → nuova uscita 1, vecchia uscita 0. Poi git checkout -- app/checkout/page.tsx, albero pulito. La rimessa a mano non è firmata in quest'onda: la regista la porta a Nicola come scelta unica. Il collaudo ritiene la voce chiusa nei fatti; l'esito resta parziale per la decisione della regista sulle voci di sole prove.",
+      "verificato_da": "collaudo lotto B: la cassa di oggi non scrive «gratis» in nessuna forma col carrello non letto; 5 mutanti nella zona della consegna («Consegna gratuita», «Gratis», formatPrice(0), «GRATIS oggi», «€ 0»): la guardia nuova cade su tutti, la vecchia resta verde; nuova stabile 5 giri su 5; legge per nome solo app/checkout/page.tsx; controlli vecchi intatti. Limite: guarda il testo visibile, non aria-label o title (oggi nessun «gratis» lì)."
+    },
+    {
+      "id": "R07-007",
+      "chiave": "qa-flussi|un prezzo salvato sul mezzo centesimo dà un avviso «1,01 € → 1,01 €»",
+      "esito": "riparato",
+      "commit": "a7ed54e3a0f146954c4198525ab5e530218460b4",
+      "file_toccati": [
+        "lib/ordini/prezzo-cambiato.ts"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-prezzo-sul-mezzo-centesimo.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-prezzo-sul-mezzo-centesimo.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base a7ed54e3a0f146954c4198525ab5e530218460b4^ --file lib/ordini/prezzo-cambiato.ts --prove tests/unit/riparazione-r07-prezzo-sul-mezzo-centesimo.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "prezzoCambiato risponde no quando formatPrice(prima) === formatPrice(adesso), cioè con lo stesso arrotondamento del testo dell'avviso; il confronto in centesimi di prima resta dopo (il caso 1,035 contro 1,03 resta senza avviso, come vuole una prova esistente). La funzione decide solo se mostrare l'avviso: i totali di cassa e carrello si calcolano a parte, quindi non è delicata.",
+      "verificato_da": "collaudo lotto B: prezzoCambiato si usa solo per l'avviso (checkout:345, cart:457), totale e ordine usano il prezzo di oggi; 1,035/1,03, 1,035/1,04, 1,005/1,00 senza avviso; ogni cambio vero di un centesimo da 0,01 a 200 € dà l'avviso; togliendo la correzione 2 prove su 5 rosse."
+    },
+    {
+      "id": "R07-008",
+      "chiave": "qa-flussi|la guardia della bozza della cassa dice ancora «non scade», ora vale solo per «ordina»",
+      "esito": "serve_file_altrui",
+      "nota": "La cassa oggi è giusta: la bozza di «Ordina» (localStorage) non scade, quella del link «Ho già un account» (sessionStorage) torna solo entro un'ora (app/checkout/page.tsx:549-553, DATI_DEL_LINK_VALGONO_MS); il testo visibile (:1558) parla di «Ordina» ed è vero. Il difetto sta solo nella guardia, che legge per nome lib/bozza-checkout.ts e scandisce app, lib, components e tests/unit (file altrui): non adattabile da R07. Anche applicata, la voce resta «voce di sole prove: la rimessa del programma non si applica». Prima proposta trovata più debole dal collaudo in due casi (BOZZA_VALE_MS con sessionStorage; «ordina» minuscolo), corretta nel giro di correzione. Ricontrollo: confrontate guardia di oggi e proposta su 634.248 righe di app, lib, components e tests/unit, nessuna differenza; su ~600 frasi generate la proposta è verde dove oggi è rossa solo per frasi sulla bozza del link (che scade davvero); rossa sui mutanti «la bozza in sessionStorage usa BOZZA_VALE_MS per scadere», «la bozza del link e quella di ordina hanno una scadenza», «la bozza del link «Ho già un account» non scade» (in app/checkout/page.tsx) e `if (dalBrowser === null || dalBrowser !== null) {` (app/checkout/page.tsx:550).",
+      "serve_file_altrui": [
+        {
+          "file": "tests/unit/riparazione-onda2-r09-003-la-bozza-non-promette-scadenza.test.ts",
+          "modifica": "Applicare questo diff (provato su una copia: verde sull'albero di oggi 4/4):\n--- a/tests/unit/riparazione-onda2-r09-003-la-bozza-non-promette-scadenza.test.ts\n+++ b/tests/unit/riparazione-onda2-r09-003-la-bozza-non-promette-scadenza.test.ts\n@@ -9,6 +9,11 @@\n  * `bozzaDaSalvare` segna solo quando la fascia è stata scelta (`sceltaIl`). Ma il titolo di una\n  * prova diceva ancora «il salvataggio passa da bozzaDaSalvare (con la scadenza)»: chi legge la\n  * prova verde crede che una bozza vecchia si butti via da sola, e non è così.\n+ *\n+ * Da quando la cassa riprende la bozza del link solo entro un'ora, «non scade» vale solo per la bozza di «Ordina» (memoria del browser): quella salvata\n+ * dal link «Ho già un account» (memoria della scheda) la cassa la riprende solo entro un'ora\n+ * (`DATI_DEL_LINK_VALGONO_MS` in app/checkout/page.tsx). Per quella è falso dire che non scade, ed è\n+ * vero dire che scade.\n  */\n \n const radice = join(__dirname, '..', '..');\n@@ -23,15 +28,28 @@\n   return out;\n }\n \n-/** Una riga che lega la bozza della cassa a una scadenza, senza dire che non c'è. */\n+/** Una riga che parla della bozza del link «Ho già un account», salvata nella memoria della scheda. */\n+const DEL_LINK = /Ho già un account|\\bdel link\\b|memoria della scheda/i;\n+const NEGA_LA_SCADENZA = /senza scadenza|non ha (?:una |nessuna )?scadenza|non scad|nessuna scadenza/i;\n+\n+/**\n+ * Una riga che dice il falso sulla scadenza della bozza della cassa: lega quella di «Ordina» a una\n+ * scadenza senza dire che non c'è, o dice che quella del link non scade.\n+ */\n function promette(riga: string): boolean {\n-  if (!/bozza/i.test(riga) || !/scaden|scade\\b|scadeIl|BOZZA_VALE_MS/i.test(riga)) return false;\n+  if (!/bozza/i.test(riga)) return false;\n+  // La regola del link vale solo per le righe che parlano del link e basta: se nominano anche «Ordina»\n+  // o il campo/costante della scadenza (`scadeIl`, `BOZZA_VALE_MS`) passano dal controllo di sempre.\n+  if (DEL_LINK.test(riga) && !/Ordina/i.test(riga) && !/scadeIl|BOZZA_VALE_MS/.test(riga)) {\n+    return NEGA_LA_SCADENZA.test(riga) && !/not\\.toMatch/.test(riga);\n+  }\n+  if (!/scaden|scade\\b|scadeIl|BOZZA_VALE_MS/i.test(riga)) return false;\n   if (/sessione (?:è )?scad/i.test(riga)) return false; // la sessione dell'accesso, non la bozza\n   return !/senza scadenza|non ha (?:una |nessuna )?scadenza|non scade|nessuna scadenza|non promette|tolt[aei]|not\\.toMatch/i.test(riga);\n }\n \n-describe('R09-003 — la bozza della cassa non scade, e nessuno lo promette', () => {\n-  it('nessuna riga di app, lib, components o delle prove lega la bozza a una scadenza', () => {\n+describe('R09-003 — la bozza di «Ordina» non scade, quella del link vale un\\'ora, e nessuno dice il contrario', () => {\n+  it('nessuna riga di app, lib, components o delle prove lega la bozza di «Ordina» a una scadenza, né dice che quella del link non scade', () => {\n     const trovate: string[] = [];\n     for (const f of ['app', 'lib', 'components', 'tests/unit'].flatMap((d) => file(d))) {\n       if (f.endsWith('riparazione-onda2-r09-003-la-bozza-non-promette-scadenza.test.ts')) continue;\n@@ -49,6 +67,28 @@\n     expect(promette('// Passa da `bozzaDaSalvare`, che segna quando e\\' stata scelta: la bozza non ha una scadenza.')).toBe(false);\n     expect(promette('Con la sessione scaduta da sola la bozza si tiene come prima.')).toBe(false);\n     expect(promette('LA BOZZA DEL RECLAMO, SE LA SESSIONE SCADE MENTRE LO SCRIVI.')).toBe(false);\n+    // La bozza del link «Ho già un account» vale un'ora: è falso dire che non scade, vero dire che scade.\n+    expect(promette('// la bozza del link «Ho già un account» non scade')).toBe(true);\n+    expect(promette('// la bozza nella memoria della scheda non ha una scadenza')).toBe(true);\n+    expect(promette(\"// la bozza del link «Ho già un account» scade dopo un'ora\")).toBe(false);\n+    // Le righe che nominano anche «Ordina» o la scadenza vera del codice restano sotto il controllo di sempre.\n+    expect(promette('// la bozza in sessionStorage usa BOZZA_VALE_MS per scadere')).toBe(true);\n+    expect(promette('// la bozza del link e quella di ordina hanno una scadenza')).toBe(true);\n+    expect(promette(\"// e il link «Ho già un account». Passa da `bozzaDaSalvare`, che segna quando e' stata scelta (`sceltaIl`): la bozza di «Ordina» non ha una scadenza.\")).toBe(false);\n+  });\n+\n+  it('nella cassa la bozza scade solo per il link: quella di «Ordina» si riprende senza guardare l ora', () => {\n+    const cassa = readFileSync(join(radice, 'app/checkout/page.tsx'), 'utf8');\n+    // L'ora conta solo quando la bozza non viene dalla memoria del browser (cioè viene dal link).\n+    const inizio = cassa.indexOf('if (dalBrowser === null) {');\n+    expect(inizio, 'la cassa non distingue più la bozza del link da quella di «Ordina»').toBeGreaterThan(0);\n+    const blocco = cassa.slice(inizio, cassa.indexOf('\\n      }\\n', inizio));\n+    expect(blocco).toMatch(/> DATI_DEL_LINK_VALGONO_MS\\) return;/);\n+    // Fuori da quel blocco l'ora della bozza non si guarda: quella di «Ordina» torna sempre.\n+    const usi = [...cassa.matchAll(/> DATI_DEL_LINK_VALGONO_MS/g)].map((m) => m.index ?? 0);\n+    expect(usi).toHaveLength(1);\n+    expect(usi[0]).toBeGreaterThan(inizio);\n+    expect(usi[0]).toBeLessThan(inizio + blocco.length);\n   });\n \n   it('lib/bozza-checkout.ts non ha più il campo né le funzioni della scadenza', () => {\n"
+        }
+      ],
+      "verificato_da": "collaudo lotto B (modello grande) sulla prima proposta, ricontrollo del giro (sonnet) sulla proposta corretta: regge."
+    },
+    {
+      "id": "R07-009",
+      "chiave": "stati-ui|il modulo di reso si può inviare due volte con un doppio tocco veloce, e il cliente legge un errore dopo aver letto il successo",
+      "esito": "riparato",
+      "commit": "f12f9b3aa35f32e94318d5360cc4884fa2fbdcb4",
+      "file_toccati": [
+        "app/orders/[id]/return/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-reso-doppio-tocco.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-reso-doppio-tocco.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f12f9b3aa35f32e94318d5360cc4884fa2fbdcb4^ --file app/orders/[id]/return/page.tsx --prove tests/unit/riparazione-r07-reso-doppio-tocco.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Un blocco sincrono (useRef invioInVolo) ferma il secondo invio mentre il primo è in volo; dopo il successo resta fermo finché la pagina porta all'ordine, dopo un errore si sblocca e si può riprovare. Cosa si invia e il server non cambiano. La prova monta la pagina vera (jsdom, orologio finto) e fa un doppio clic prima del ridisegno: sulla base partono due richieste, con la correzione una sola e nessun errore.",
+      "verificato_da": "collaudo lotto B: la prova monta la pagina vera e cade togliendo la correzione (2 su 3); mutanti «sblocca anche dopo il successo» e «non sbloccare dopo un errore» cadono; dopo un errore si riprova; nessuna uscita anticipata dopo invioInVolo=true. Effetto non nominato e innocuo: dopo il successo il tasto resta su «Invio…» finché la pagina non cambia (return/page.tsx:336-339)."
+    },
+    {
+      "id": "R07-010",
+      "chiave": "stati-ui|la giornata del fattorino parte dalla mezzanotte del suo telefono, non da quella di piacenza",
+      "esito": "riparato",
+      "commit": "5cf6aa4a580d63a4366adf61773e49aa9b7ef343",
+      "file_toccati": [
+        "app/rider/page.tsx"
+      ],
+      "prova_file": [
+        "tests/unit/riparazione-r07-giornata-del-fattorino-a-piacenza.test.ts"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r07-giornata-del-fattorino-a-piacenza.test.ts",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 69c34c561c07d275f1eb5ade516a8e36e27c7a23^ --file app/rider/page.tsx --prove tests/unit/riparazione-r07-giornata-del-fattorino-a-piacenza.test.ts --json"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Sostituito new Date()+setHours(0,0,0,0) con inizioGiornoPiacenza(giornoPiacenza()) dall'aiutante esistente lib/tempo-piacenza.ts. Giro di correzione chiesto dal collaudo: la prova ora monta la pagina vera app/rider/page.tsx (jsdom, react-query vero, Supabase finto) col telefono a Pacific/Auckland e l'orologio finto alle 23:30Z e 22:30Z, e controlla che il filtro su delivered_at riceva la mezzanotte di Roma; con la pagina vecchia riceve 2026-12-10T11:00Z e cade anche senza il controllo sul sorgente.",
+      "commit_della_voce": [
+        "69c34c561c07d275f1eb5ade516a8e36e27c7a23",
+        "5cf6aa4a580d63a4366adf61773e49aa9b7ef343"
+      ],
+      "verificato_da": "collaudo lotto A (sonnet): aiutante giusto anche al cambio d'ora (29-30/3, 25-26/10), ma la prova non eseguiva la pagina → giro di correzione; ricontrollo del giro (sonnet): la prova monta app/rider/page.tsx con TZ Auckland e orologio finto e controlla l'argomento di .gte('delivered_at'); senza correzione e senza il controllo sul sorgente i 2 test cadono (11:00Z contro 23:00Z); 3 giri verdi; insieme ad altre 6 prove con date tutte verdi."
     }
   ],
   "nuovi_difetti_visti": [
     {
-      "titolo": "La libreria zod resta con un avviso alto nelle librerie di produzione e chiede un salto maggiore",
-      "dimensione": "architettura",
+      "titolo": "Nelle email dei resi il numero d'ordine è «#abcdef12» (8 cifre minuscole) invece di «#ABCDEF» come nelle altre email e nel sito",
+      "dimensione": "coerenza-brand",
       "severita": "minore",
-      "file": "package-lock.json",
-      "descrizione": "Dopo la cura npm audit --omit=dev --audit-level=high esce ancora 1 solo per zod <4.6.6; il rimedio è zod 4.x (salto maggiore da 3.25.76) e zod sta in package.json. Restano moderati resend, sentry, glob, minimatch (resend chiede un salto maggiore)."
+      "file": "lib/rimborsi/email-dei-resi.ts:21 · lib/rimborsi/email-del-reso-approvato.ts:14 · lib/rimborsi/email-del-reso-chiuso.ts:13",
+      "descrizione": "Le tre email dei resi hanno un loro `numero = id.slice(0, 8)` minuscolo: si cura riusando numeroOrdine di lib/email/templates.ts. Fuori dalla voce del numero d'ordine (che nomina conferma, annullo e carrello), quindi non toccato."
     },
     {
-      "titolo": "Nel modulo del negozio la posizione si chiama ancora «pin» in una frase",
+      "titolo": "Un messaggio di log della cancellazione dell'account scrive «non si e potuta controllare» senza accento",
       "dimensione": "microcopy",
       "severita": "minore",
-      "file": "components/VendorForm.tsx:285",
-      "descrizione": "«…o sposta il pin sulla mappa.»: nel riquadro della posizione ora si dice «segnaposto»."
+      "file": "lib/account/cancellazione.ts:1444",
+      "descrizione": "Solo log interno, file non mio."
     },
     {
-      "titolo": "La campanella del contanti dice «in coda» anche quando la scrittura in coda è fallita",
-      "dimensione": "qa-flussi",
+      "titolo": "Gli avvisi di bonifico rifiutato a negozio, fattorino e amministratori scrivono l'importo col punto inglese, «120.00 €»",
+      "dimensione": "microcopy",
       "severita": "minore",
-      "file": "app/api/orders/cod/route.ts:206-222",
-      "descrizione": "La campanella (chiamata a :2162 e :2189) non guarda esito.inCoda: se la scrittura in email_queue fallisce, arriva «Avvisa tu» da avvisaSeLaPostaNonParte e subito dopo questa campanella dice «sono in coda». Due avvisi che si contraddicono. Forse è la stessa cosa della voce del registro «pagamenti-stripe|la campanella della posta spenta dice «è in coda» anche quando la scrittura in coda è fallita…»."
-    },
-    {
-      "titolo": "Una prova del pulsante del sito cade a volte durante il verify completo e passa da sola",
-      "dimensione": "qa-flussi",
-      "severita": "minore",
-      "file": "tests/unit/il-pulsante-del-sito-dopo-la-pressione.test.ts:300",
-      "descrizione": "Nel verify su c9930d9 (11/12) il caso «B-m-b — sessione scaduta alla pressione» è caduto con «Cannot read properties of undefined (reading 'dispatchEvent')» in tests/unit/aiuti/schermo.ts:114: il collegamento non c'era ancora quando la prova ha cliccato. Lanciata da sola passa (15 su 15), ed era verde nel verify su 088315d. Il ramo R07 non tocca quel componente. Sembra una prova che dipende dai tempi."
+      "file": "lib/stripe/webhook/trasferimenti.ts:185",
+      "descrizione": "`((payout.amount ?? 0) / 100).toFixed(2)` invece di formatPriceFromCents: file di R07 ma fuori dalla voce del versamento sul conto di MyCity, quindi non toccato."
     }
   ],
   "domande_per_nicola": [
-    "R07: la prova del contratto con il flusso n8n degli inviti in CI ora dichiara il salto; vuoi che giri davvero? Serve un checkout del deposito N8N nella CI (con un token se è privato)."
+    "R07-006 è una voce di sole prove: la cassa era già giusta, e la guardia è stata rafforzata e provata con 5 mutanti (la vecchia resta verde, la nuova cade). La rimessa a mano non è firmata in quest'onda, quindi l'esito resta parziale: basta la prova col mutante per dirla riparata? (La regista la porta come scelta unica.)"
   ],
   "conto": {
-    "agenti": 5,
-    "subagenti": 5,
-    "nota": "2 riparatori, 2 collaudatori, 1 giro di correzione del README, tutti sonnet",
-    "costo_usd": 6.76
+    "agenti": 6,
+    "subagenti": 6,
+    "costo_usd": 12.05798642,
+    "nota": "lotto A (sonnet), lotto B (modello grande), collaudo A (sonnet), collaudo B (modello grande), giro di correzione (sonnet), ricontrollo del giro (sonnet): tetto di 6. Costo letto con get_session senza id prima della consegna (usage.cost_usd)."
   },
-  "costo_usd": 6.76
+  "costo_usd": 12.05798642
 }

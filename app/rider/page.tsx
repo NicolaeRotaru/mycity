@@ -20,6 +20,7 @@ import { cn } from '@/lib/cn';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { vistaDaQuery } from '@/lib/vista-query';
+import { giornoPiacenza, inizioGiornoPiacenza } from '@/lib/tempo-piacenza';
 import { friendlyError } from '@/lib/errors';
 import { queryKeys } from '@/lib/queries/keys';
 import { conNegozioSePossibile } from '@/lib/queries/negozio-dell-ordine';
@@ -309,8 +310,8 @@ export default function RiderDashboardPage() {
       // La lettura cade (il riquadro dice «—») e si rilegge quando la rete torna o col «Riprova».
       const { data: { user }, error: erroreUtente } = await supabase.auth.getUser();
       if (!user) throw erroreUtente ?? new Error('Non autenticato');
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
+      // La giornata parte dalla mezzanotte di Piacenza (Europe/Rome), non da quella del telefono.
+      const start = inizioGiornoPiacenza(giornoPiacenza());
       const { data, error } = await supabase
         .from('orders')
         .select('shipping_cost, rider_fee_cents, delivered_at')
