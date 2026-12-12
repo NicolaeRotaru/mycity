@@ -295,17 +295,21 @@ function seLaCodaLHaRifiutata(input: SendEmailInput, inCoda: boolean | 'gia-sped
 
 /**
  * La chiave dell'avviso «la coda non l'ha presa»: quella dell'invio, se c'è; se no un'impronta del messaggio
- * (account, oggetto, corpo), che resta la stessa quando il webhook di Stripe ripete lo stesso invio e cambia
- * per un'email diversa. Prima, senza la chiave dell'invio, l'avviso non ne aveva nessuna: uno in più a ogni
+ * (account, giorno UTC, oggetto, corpo), che resta la stessa quando il webhook di Stripe ripete lo stesso
+ * invio nello stesso giorno e cambia per un'email diversa o per la stessa email persa un altro giorno. Prima, senza la chiave dell'invio, l'avviso non ne aveva nessuna: uno in più a ogni
  * ripetizione, per ogni amministratore.
  */
 function chiaveDellAvvisoDellaCoda(input: SendEmailInput, userId: string): string {
   if (input.idempotencyKey) return `coda-della-posta:${input.idempotencyKey}`;
+  // Il giorno (UTC) dentro l'impronta: le ripetizioni dello stesso giorno restano un avviso solo, ma la
+  // stessa email (stesso testo, stesso account) persa un altro giorno avvisa di nuovo. Senza, la chiave
+  // era la stessa per sempre e notifyAdmins scartava ogni avviso dopo il primo.
+  const giorno = new Date().toISOString().slice(0, 10);
   const impronta = createHash('sha256')
-    .update([userId, input.subject, input.html, input.text ?? ''].join('\u0000'))
+    .update([userId, giorno, input.subject, input.html, input.text ?? ''].join('\u0000'))
     .digest('hex')
     .slice(0, 32);
-  return `coda-della-posta:${userId}:${impronta}`;
+  return `coda-della-posta:${userId}:${giorno}:${impronta}`;
 }
 
 /** L'esito di un messaggio che la coda ha già spedito con la stessa chiave: nessun avviso, niente da rimandare. */

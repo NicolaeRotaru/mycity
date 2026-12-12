@@ -117,6 +117,19 @@ describe('R04 · email persa sulla strada del webhook: una campanella sola', () 
     for (const a of stato.admins) expect(perAdmin(a.id), JSON.stringify(perAdmin(a.id))).toHaveLength(1);
   });
 
+  it('la stessa email persa in due giorni diversi avvisa due volte (e una sola volta per giorno)', async () => {
+    await giroDelWebhook(ORDINE);
+    vi.setSystemTime(new Date('2026-12-10T23:59:00Z'));
+    await giroDelWebhook(ORDINE);
+    for (const a of stato.admins) expect(perAdmin(a.id), 'stesso giorno: un avviso solo').toHaveLength(1);
+    vi.setSystemTime(new Date('2027-01-10T09:00:00Z'));
+    await giroDelWebhook(ORDINE);
+    await giroDelWebhook(ORDINE);
+    for (const a of stato.admins) {
+      expect(perAdmin(a.id), `${a.id}: la perdita di un altro giorno è stata scartata come doppione`).toHaveLength(2);
+    }
+  });
+
   it('controprova: due email perse diverse fanno due avvisi', async () => {
     await giroDelWebhook(ORDINE);
     await giroDelWebhook(ALTRO);
