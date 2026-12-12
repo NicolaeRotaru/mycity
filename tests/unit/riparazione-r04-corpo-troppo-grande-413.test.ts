@@ -83,6 +83,26 @@ describe('corpo troppo grande: 413', () => {
     expect(c.error?.message ?? '').not.toMatch(/media_type deve essere/);
   });
 
+  it('la foto: un indirizzo non valido dice che l indirizzo non va, non «formato sbagliato»', async () => {
+    const r = await FOTO(richiesta('http://localhost/api/vision/extract-product', JSON.stringify({ image_urls: ['non-un-indirizzo'] })));
+    expect(r.status).toBe(400);
+    const c = (await r.json()) as { error?: { message?: string } };
+    expect(c.error?.message ?? '').toMatch(/url/i);
+    expect(c.error?.message ?? '').not.toMatch(/media_type deve essere/);
+  });
+
+  it('la foto: un media_type sbagliato dice ancora i formati ammessi', async () => {
+    for (const corpo of [
+      { images: [{ image_base64: JPEG_VERO, media_type: 'image/gif' }] },
+      { image_base64: JPEG_VERO, media_type: 'image/gif' },
+    ]) {
+      const r = await FOTO(richiesta('http://localhost/api/vision/extract-product', JSON.stringify(corpo)));
+      expect(r.status).toBe(400);
+      const c = (await r.json()) as { error?: { message?: string } };
+      expect(c.error?.message ?? '').toMatch(/image\/jpeg, image\/png o image\/webp/);
+    }
+  });
+
   const rotte: [string, (r: never) => unknown, number][] = [
     ['import-fetch', IMPORT_FETCH as never, 13],
     ['rehost-images', REHOST as never, 13],
