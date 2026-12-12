@@ -130,12 +130,12 @@ export const NESSUNA_PERCENTUALE = { test: (t: string) => negaIlDieciPerCento(t)
  * 11/12/2026 — Le forme che fermavano testi leciti sono strette, quelle del gioco restano. «poker» cade sempre, salvo
  * «poker di/d'» e un cibo o una bevanda di un elenco chiuso, come parola intera («un poker di antipasti», «poker di
  * formaggi»; «poker di gusto», «poker d'assaggio» cadono). «Lasciate svaporare il vino» e «ricevitori bluetooth»
- * passano; «svapo», «ricevitoria» e «bingo», anche «Bingo!» esclamazione, cadono.
+ * passano; «svapo», «ricevitoria», «#RicevitoriaLotto» e «bingo», anche «Bingo!» esclamazione, cadono.
  * 12/12/2026 — «slot» resta com'era: cade, salvo quando dopo viene «di», «per», «orari…» o «liberi…», senza confine
  * di parola dopo («slot liberi», «slot per il ritiro», «slot di mezz'ora», «slot disponibili»). Così passano gli
  * slot di tempo che passavano prima e cade quello che cadeva prima («Ogni slot paga il doppio»).
  */
-export const GIOCO_TABACCO = /\b(?:sisal|snai|eurobet|lottomatica|bwin|betflag|goldbet|scommess\w*|superenalotto|ricevitori[ae]|bingo|vlt|tabacc\w*|sigarett\w*|sigar[oi]|iqos|svap(?!or)\w*|e-?cig\w*)\b|\bpoker\b(?!\s+d(?:i\s+|['’]\s*)(?:antipast[oi]|formaggi|dolci|bruschette|crostini|salumi|birre|vini|tapas|assaggi|sapori|gusti|panini|pizze|fritti)\b)|\bgratta\s*(?:e|&)\s*vinci\b|\b10\s*e\s*lotto\b|\bgioc\w*\s+al\s+lotto\b|\bslot[\s-]?machine\b|\bslot\b(?!\s+(?:di|per|orar\w*|liber\w*))/i;
+export const GIOCO_TABACCO = /\b(?:sisal|snai|eurobet|lottomatica|bwin|betflag|goldbet|scommess\w*|superenalotto|ricevitori[ae]\w*|bingo|vlt|tabacc\w*|sigarett\w*|sigar[oi]|iqos|svap(?!or)\w*|e-?cig\w*)\b|\bpoker\b(?!\s+d(?:i\s+|['’]\s*)(?:antipast[oi]|formaggi|dolci|bruschette|crostini|salumi|birre|vini|tapas|assaggi|sapori|gusti|panini|pizze|fritti)\b)|\bgratta\s*(?:e|&)\s*vinci\b|\b10\s*e\s*lotto\b|\bgioc\w*\s+al\s+lotto\b|\bslot[\s-]?machine\b|\bslot\b(?!\s+(?:di|per|orar\w*|liber\w*))/i;
 const EMAIL_IN_TESTO = /[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}/i;
 /** Le voci che parlano di persone: dati del titolare o dei dipendenti non entrano nella scheda. */
 const VOCE_DI_PERSONA = /titolar|propriet|gestor\w*|soci[oa]?\b|fondat|dipendent|personale|chef|nome\s+(?:del|della|dei)\s/i;

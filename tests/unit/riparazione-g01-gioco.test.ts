@@ -103,6 +103,8 @@ const ANCORA_GIOCO = [
   'Arrivati i nuovi liquidi per lo svapo.',
   'Ricevitoria Lottomatica aperta ogni giorno in centro.',
   'Ricevitoria aperta tutti i giorni',
+  // la ricevitoria cade anche dentro un hashtag composto, come alla base
+  'Il caffè è pronto ogni mattina. #RicevitoriaLotto',
 ];
 
 /** Testi leciti che la lista larga fermava: nel piano una parola sola buttava via tutto il mese. */
@@ -111,6 +113,7 @@ const LECITI = [
   'Un poker d’antipasti per iniziare la cena.',
   "Un poker d'antipasti per iniziare la cena.",
   'Sfumate col vino bianco e lasciate svaporare il vino.',
+  'Cuffie e ricevitori bluetooth sempre disponibili in negozio.',
   // lo slot di tempo passa come prima, nella scheda del venditore, nel piano e nella bozza del sito
   'Ci sono ancora slot liberi per la degustazione di vini.',
   'Prenotazioni aperte, slot per il brunch della domenica.',
@@ -204,6 +207,14 @@ describe('il nome del locale si toglie prima del controllo, anche scritto in un 
     expect(motivo(piano('Tabaccheria Rossi', 'Il caffè è pronto ogni mattina in centro.', { hashtag: '#Piacenza #TabaccheriaRossi' }))).toBe('passa');
   });
 
+  it('il nome attaccato non si toglie se dopo c’è il trattino basso: «#TabaccheriaRossi_snai» cade', () => {
+    const frase = 'Il caffè è pronto ogni mattina #TabaccheriaRossi_snai';
+    expect(motivo(piano('Tabaccheria Rossi', frase))).toMatch(GIOCO_NEL_PIANO);
+    expect(motivo(sito('Tabaccheria Rossi', frase))).toMatch(GIOCO_NEL_SITO);
+    expect(motivo(piano('Tabaccheria Rossi', 'Il caffè è pronto ogni mattina #TabaccheriaRossi'))).toBe('passa');
+    expect(motivo(sito('Tabaccheria Rossi', 'Il caffè è pronto ogni mattina #TabaccheriaRossi'))).toBe('passa');
+  });
+
   it('un nome lungo può usare il suo hashtag fisso, che il piano di partenza taglia a 40 lettere', () => {
     const locale = 'Tabaccheria Ricevitoria Lotto del Corso Vittorio Emanuele';
     const fisso = hashtagDelNome(locale);
@@ -211,6 +222,8 @@ describe('il nome del locale si toglie prima del controllo, anche scritto in un 
     expect(motivo(piano(locale, `Il caffè è pronto ogni mattina in centro. ${fisso}`, { hashtag: `#Piacenza ${fisso}` }))).toBe('passa');
     // la stessa forma tagliata fuori da un hashtag non si toglie, e il controllo del tabacco la vede
     expect(motivo(piano(locale, `Il caffè è pronto ogni mattina in centro, ${fisso.slice(1)}.`))).toBe(giocoNelPiano(fisso.slice(1).toLowerCase()));
+    // e neanche se dopo l'hashtag tagliato c'è il trattino basso
+    expect(motivo(piano(locale, `Il caffè è pronto ogni mattina in centro. ${fisso}_snai`))).toMatch(GIOCO_NEL_PIANO);
   });
 
   it('il piano non cade sui suoi hashtag fissi, anche col nome con la virgola; un hashtag diverso si controlla', () => {

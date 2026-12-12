@@ -305,7 +305,7 @@ function canaliNelListino(t: string, fascia: Abbonamento): string {
  * Il testo senza il nome del locale, che si toglie solo come parola intera: col locale «Bar», «Barbara Rossi» resta
  * com'è e il controllo dei nomi di persona la vede, e col locale «Tab» «tabacchi» resta «tabacchi». Senza lookbehind
  * (il sito non li ammette): la lettera prima si guarda nel gruppo che precede il nome e si rimette. Il nome scritto
- * attaccato si toglie solo come hashtag intero, «#» e il nome senza lettere o cifre dopo: «#TabaccheriaRossi» per
+ * attaccato si toglie solo come hashtag intero, «#» e il nome senza lettere, cifre o «_» dopo: «#TabaccheriaRossi» per
  * «Tabaccheria Rossi» (come nella bozza del sito), e l'hashtag fisso del piano di partenza, che `hashtagDelNome` taglia
  * a 40 lettere. Nel testo libero si toglie solo il nome con le parole separate: col locale «S.N.A.I.», «il punto snai»
  * resta com'è e il controllo del gioco lo vede.
@@ -314,7 +314,7 @@ function senzaIlNomeDelLocale(testo: string, nome: string, al: string): string {
   const n = nome.trim();
   if (n.length < 2) return testo;
   const attaccati = [...new Set([n.replace(/[^\p{L}\p{N}]+/gu, ''), hashtagDelNome(n).slice(1)].map((x) => x.toLowerCase()))].filter((x) => x.length >= 2);
-  const forme = [n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), ...(attaccati.length ? [`#(?:${attaccati.join('|')})`] : [])];
+  const forme = [n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), ...(attaccati.length ? [`#(?:${attaccati.join('|')})(?![\\p{L}\\p{N}_])`] : [])];
   const re = new RegExp(`(^|[^\\p{L}\\p{N}])(?:${forme.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
   return testo.replace(re, (_m: string, prima: string) => `${prima}${al}`);
 }
