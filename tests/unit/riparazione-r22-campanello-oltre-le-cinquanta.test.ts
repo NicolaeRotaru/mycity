@@ -44,6 +44,7 @@ function databaseFinto(tabelle: Record<string, Riga[]>) {
         neq: (col: string, v: unknown) => { filtri.push((r) => r[col] !== v); return c; },
         order: (col: string, o?: { ascending?: boolean }) => { ordine = [col, o?.ascending ?? true]; return c; },
         limit: (n: number) => { tetto = n; return c; },
+        or: () => c,
         maybeSingle: async () => ({ data: righe()[0] ?? null, error: null }),
         then: (ok: (x: unknown) => unknown, ko?: (e: unknown) => unknown) => {
           if (modifica) { const m = modifica; righe().forEach((r) => Object.assign(r, m)); return Promise.resolve({ data: null, error: null }).then(ok, ko); }

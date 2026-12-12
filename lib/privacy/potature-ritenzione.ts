@@ -586,7 +586,9 @@ export function potatureDiRitenzione(adessoMs: number): Potatura[] {
           .delete()
           .lt('created_at', giorni(GIORNI_DEI_BUONI_REGALO_NON_PAGATI));
         if (!error) return;
-        if (error.code === '42P01' || error.code === 'PGRST205') {
+        // Si salta in silenzio solo se a mancare è PROPRIO questa tabella (come `mancaLaMigrazione`):
+        // un'altra relazione che manca (un trigger, una regola) è un guasto vero e resta nell'esito.
+        if ((error.code === '42P01' || error.code === 'PGRST205') && /\bgift_card_in_attesa\b/.test(error.message ?? '')) {
           registro.info('[cron-deletions] gift_card_in_attesa non ancora creata (migrazione 999j)');
           return;
         }

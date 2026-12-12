@@ -30,6 +30,7 @@ function database() {
       c.eq = (k: string, v: unknown) => { filtri[k] = v; return c; };
       c.neq = () => c; c.not = () => c; c.in = () => c; c.lt = () => c; c.order = () => c; c.range = () => c;
       c.limit = (n: number) => { limite = n; return c; };
+      c.or = () => c; // R06-009: la pagina toglie le categorie spente già nella domanda; qui il finto non filtra, come prima
       c.maybeSingle = async () => ({ data: { notif_promos: true, notif_newsletter: true }, error: null });
       c.then = (ok: (x: unknown) => unknown, ko?: (e: unknown) => unknown) => {
         const scelte = righe.filter((r) => Object.entries(filtri).every(([k, v]) => (r as Record<string, unknown>)[k] === v));

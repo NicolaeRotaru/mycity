@@ -232,6 +232,26 @@ describe('R15-002 · la cancellazione aspetta l’ordine ancora da consegnare', 
     expect(mondo.chiusi).toEqual([MARIA]);
     for (const o of giro.righe('orders')) expect(perIlFattorino(o), String(o.id)).toEqual(casaVuota);
   });
+
+  // Ogni stato a metà strada, uno per uno: la guardia non deve chiudere un ordine che è ancora in giro
+  // (PICKED_UP è proprio il pane nella borsa del fattorino), né leggere lo stato vuoto come consegnato,
+  // né dimenticare il pagamento rimborsato solo in parte (l'ordine resta da consegnare).
+  it.each<[string, Riga]>([
+    ['stato vuoto (null), che vale NEW', { delivery_status: null }],
+    ['stato assente, che vale NEW', { delivery_status: undefined }],
+    ['pronto in negozio (READY)', { delivery_status: 'READY' }],
+    ['fattorino assegnato (ASSIGNED)', { delivery_status: 'ASSIGNED' }],
+    ['merce nella borsa del fattorino (PICKED_UP)', { delivery_status: 'PICKED_UP' }],
+    ['pagato e rimborsato in parte (PARTIALLY_REFUNDED)', { payment_status: 'PARTIALLY_REFUNDED' }],
+  ])('%s: l’ordine trattiene la cancellazione e la casa resta', async (_caso, cambia) => {
+    const giro = ilMondo([ordineDiDomani(cambia)]);
+
+    const esito = await cancellaAccount(mondo.admin as never, MARIA);
+
+    expect(perIlFattorino(ordine(giro, ORDINE_DI_DOMANI)), 'l’ordine ancora aperto ha perso la casa').toEqual(casaIntatta);
+    expect(mondo.chiusi, 'l’account si è chiuso con un ordine ancora aperto').toEqual([]);
+    expect(esito.motivo).toBe('ordini_aperti_del_cliente');
+  });
 });
 
 describe('R15-002 · la strada del giro notturno', () => {

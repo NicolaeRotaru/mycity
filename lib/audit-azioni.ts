@@ -66,6 +66,11 @@ export const AZIONI_AUDIT = [
   'privacy.avviso_cancellazione.email_tentata',
   'privacy.avviso_cancellazione.email_partita',
   'privacy.avviso_cancellazione.email_fallita',
+  // Onda 3 — il conto Stripe collegato di un account cancellato, da chiudere a mano (lib/account/cancellazione.ts):
+  // senza etichetta non si poteva filtrare, e oltre le 200 righe più recenti spariva dalla vista.
+  'account.cancellazione.conto_stripe_da_chiudere',
+  // Onda 3 — ogni canale che ha portato l'esito di una segnalazione (app/api/segnalazioni/esito/comunica.ts).
+  'segnalazione_esito_comunicato',
 ] as const;
 
 export type AuditAction = (typeof AZIONI_AUDIT)[number];
@@ -111,6 +116,8 @@ export const ETICHETTE_AZIONI_AUDIT: Record<AuditAction, string> = {
   'privacy.avviso_cancellazione.email_tentata': 'Email sulla cancellazione: invio tentato',
   'privacy.avviso_cancellazione.email_partita': 'Email sulla cancellazione partita',
   'privacy.avviso_cancellazione.email_fallita': 'Email sulla cancellazione non partita',
+  'account.cancellazione.conto_stripe_da_chiudere': 'Conto Stripe da chiudere (account cancellato)',
+  'segnalazione_esito_comunicato': 'Esito della segnalazione comunicato',
 };
 
 /** L'etichetta di un'azione letta dal registro; un codice sconosciuto resta com'e'. */
