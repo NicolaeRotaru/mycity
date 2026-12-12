@@ -1,6 +1,6 @@
 {
   "sessione": "R01",
-  "aggiornato": "2026-12-12 01:35",
+  "aggiornato": "2026-12-12 01:40",
   "finita": true,
   "testa": "9c308cc197fd6a1245c6cc22a1702433ba6dfe6a",
   "verifica": {
@@ -260,18 +260,14 @@
       "severita": "minore",
       "file": "components/DeliveryMap.tsx:217",
       "descrizione": "Lo stesso schema che in R01-003 ha fatto scattare nested-interactive (WCAG 4.1.2): la mappa ha zoom, tastiera e segnaposti dentro un contenitore role=\"img\". Correzione probabile: role=\"region\" con lo stesso aria-label. Visto dal revisore, fuori dai file di R01."
-    },
-    {
-      "riservato": true,
-      "titolo": "Da controllare (prove SQL dei permessi): i dettagli restano fuori dal deposito pubblico finché non è chiaro se è un difetto",
-      "dimensione": "sicurezza",
-      "severita": "minore",
-      "file": "(nel referto privato)"
     }
   ],
   "domande_per_nicola": [],
   "conto": {
     "agenti": 6,
-    "nota": "6 su 6: 2 riparatori sonnet (lotti A e B), 2 revisori (smentire), 1 giro di correzione sonnet, 1 revisore del secondo giro. Al tetto: R01-002 e R01-003 restano parziali con la correzione esatta in cosa_resta."
-  }
+    "nota": "6 su 6: 2 riparatori sonnet (lotti A e B), 2 revisori (smentire), 1 giro di correzione sonnet, 1 revisore del secondo giro. Al tetto: R01-002 e R01-003 restano parziali con la correzione esatta in cosa_resta. Costo letto da get_session (usage.cost_usd 20,29 $) prima della consegna.",
+    "subagenti": 6,
+    "costo_usd": 20.29
+  },
+  "costo_usd": 20.29
 }
