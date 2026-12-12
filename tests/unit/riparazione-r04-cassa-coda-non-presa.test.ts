@@ -6,24 +6,32 @@ import { FASCE_DI_DOMANI } from '@/lib/quando-arriva';
  * la scrittura in email_queue era fallita.
  *
  * La rotta VERA dei contanti, con lo stesso scaffale finto di riparazione-r04-campanella-del-contante:
- * con RESEND_API_KEY assente sul sito vero `sendEmail` prova a mettere le due email in coda; quando la
- * coda rifiuta la riga risponde `inCoda: false`, e la campanella «Ordine senza email» non deve dire
- * che il «Nuovo ordine» e la conferma sono in coda. Con la coda che le prende, la stessa campanella
- * suona ancora (la prova non gira a vuoto).
+ * con RESEND_API_KEY assente sul sito vero `sendEmail` prova a mettere le due email di ogni ordine in
+ * coda («Nuovo ordine» al negozio, conferma al cliente); quando la coda rifiuta la riga risponde
+ * `inCoda: false`. Qui la coda può rifiutare le righe del negozio, quelle del cliente, tutte o nessuna.
+ *
+ * Il notifyAdmins finto scarta i doppioni come quello vero (lib/stripe/webhook/comune.ts, `unaVoltaPer`:
+ * la seconda riga con la stessa chiave non si scrive, vince chi scrive per primo). Lo prendono tutti: la
+ * rotta, posta-non-partita e lib/email/client.ts. Quello che vale in ognuno dei quattro casi:
+ * - nessuna campanella che resta dice «in coda» per un'email che non c'è;
+ * - nemmeno una scartata come doppione: chi vince la chiave dipende da chi scrive per primo;
+ * - per ogni email non messa in coda resta almeno una campanella che dice di avvisare a mano;
+ * - con tutte e due in coda resta una campanella per ordine, come prima.
  */
 
-const resendRifiuta = vi.hoisted(() => ({ si: false }));
-/** La coda della posta (email_queue) rifiuta la riga. */
-const codaRifiuta = vi.hoisted(() => ({ si: false }));
+/** La coda della posta (email_queue) rifiuta la riga: quella del «Nuovo ordine» al negozio, quella della conferma al cliente. */
+const codaRifiuta = vi.hoisted(() => ({ negozio: false, cliente: false }));
 const righeInCoda = vi.hoisted(() => [] as Array<Record<string, unknown>>);
-/** Gli avvisi scritti dal notifyAdmins vero (posta-non-partita.ts lo prende da sé, fuori dal finto qui sotto). */
-const avvisiScritti = vi.hoisted(() => [] as Array<{ title: string; body: string }>);
-const campanelle = vi.hoisted(() => [] as Array<{ titolo: string; corpo: string; opzioni?: { unaVoltaPer?: string } }>);
+type Campanella = { titolo: string; corpo: string; chiave: string | null; scartata: boolean };
+/** Ogni chiamata a notifyAdmins, anche quelle scartate come doppione. */
+const tentate = vi.hoisted(() => [] as Campanella[]);
 vi.mock('@/lib/stripe/webhook/comune', async (originale) => ({
   ...(await originale<typeof import('@/lib/stripe/webhook/comune')>()),
   notifyAdmins: async (titolo: string, corpo: string, _link: string, opzioni?: { unaVoltaPer?: string }) => {
-    campanelle.push({ titolo, corpo, opzioni });
-    return 'scritto';
+    const chiave = opzioni?.unaVoltaPer?.trim() || null;
+    const scartata = chiave !== null && tentate.some((c) => !c.scartata && c.chiave === chiave);
+    tentate.push({ titolo, corpo, chiave, scartata });
+    return scartata ? 'gia-mandato' : 'scritto';
   },
 }));
 
@@ -48,9 +56,7 @@ vi.mock('resend', () => ({
     emails = {
       send: async (p: Pacchetto) => {
         alServizioDiPosta.push(p);
-        return resendRifiuta.si
-          ? { data: null, error: { name: 'validation_error', message: 'dominio non verificato' } }
-          : { data: { id: 'msg-1' }, error: null };
+        return { data: { id: 'msg-1' }, error: null };
       },
     };
   },
@@ -148,20 +154,17 @@ vi.mock('@/lib/supabase/server', () => {
       return {
         ...risolvibile({ data: [], error: null }),
         insert: (riga: Record<string, unknown>) => {
-          if (codaRifiuta.si) return Promise.resolve({ error: { message: 'coda della posta irraggiungibile' } });
+          const delCliente = riga.user_id === 'cliente-1';
+          if (delCliente ? codaRifiuta.cliente : codaRifiuta.negozio) {
+            return Promise.resolve({ error: { message: 'coda della posta irraggiungibile' } });
+          }
           righeInCoda.push(riga);
           return Promise.resolve({ error: null });
         },
       };
     }
-    if (table === 'notifications') {
-      return {
-        insert: (righe: unknown) => {
-          avvisiScritti.push(...([] as Array<{ title: string; body: string }>).concat(righe as never));
-          return Promise.resolve({ error: null });
-        },
-      };
-    }
+    // Qui arrivano solo le notifiche al negozio e al cliente: le campanelle agli amministratori le prende il finto.
+    if (table === 'notifications') return { insert: () => Promise.resolve({ error: null }) };
     return risolvibile({ data: [], error: null });
   };
 
@@ -207,11 +210,10 @@ function richiesta(): never {
 beforeEach(() => {
   inseriti.length = 0;
   alServizioDiPosta.length = 0;
-  campanelle.length = 0;
-  resendRifiuta.si = false;
-  codaRifiuta.si = false;
+  tentate.length = 0;
+  codaRifiuta.negozio = false;
+  codaRifiuta.cliente = false;
   righeInCoda.length = 0;
-  avvisiScritti.length = 0;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-10T09:00:00Z'));
   vi.resetModules();
@@ -232,38 +234,65 @@ async function ordina() {
   await new Promise((r) => setTimeout(r, 60));
 }
 
-/** Tutte le campanelle: quelle del finto di comune.ts e quelle scritte dal notifyAdmins vero. */
-const tutte = () => [
-  ...campanelle.map((c) => ({ titolo: c.titolo, corpo: c.corpo })),
-  ...avvisiScritti.map((a) => ({ titolo: a.title, corpo: a.body })),
-];
-const testi = () => tutte().map((c) => `${c.titolo} · ${c.corpo}`).join('\n');
+const tenute = () => tentate.filter((c) => !c.scartata);
+const testi = (campanelle: Campanella[]) =>
+  campanelle.map((c) => `${c.scartata ? '[scartata] ' : ''}${c.titolo} · ${c.corpo}`).join('\n');
 
-const ordineSenzaEmail = () => tutte().filter((c) => c.titolo === 'Ordine senza email: la posta del sito è spenta');
+/** Quali email una campanella dice «in coda». «Non può andare in coda» dice il contrario. */
+function detteInCoda(corpo: string): { negozio: boolean; cliente: boolean } {
+  const resto = corpo.replace(/non può andare in coda/g, '');
+  if (!/in coda/.test(resto)) return { negozio: false, cliente: false };
+  return { negozio: /Nuovo ordine/.test(resto), cliente: /conferma/.test(resto) };
+}
 
-describe('R04 · cassa in contanti, posta spenta: «in coda» solo se la coda l ha presa', () => {
+/** Le campanelle che dicono che un'email dell'account non è partita e va avvisato a mano. */
+const daAvvisareAMano = (account: string) => tenute().filter((c) => /Avvisa tu/.test(c.corpo) && c.corpo.includes(account));
+
+describe('R04 · cassa in contanti, posta spenta: «in coda» solo per le email che la coda ha preso', () => {
   beforeEach(() => {
     vi.stubEnv('VERCEL_ENV', 'production');
     vi.stubEnv('RESEND_API_KEY', '');
     vi.stubEnv('RESEND_FROM', 'ordini@mycity.example');
   });
 
-  it('la coda prende le email: la campanella dice che sono in coda', async () => {
+  it.each([
+    { caso: 'tutte e due in coda', negozio: true, cliente: true },
+    { caso: 'il negozio in coda, il cliente no', negozio: true, cliente: false },
+    { caso: 'il cliente in coda, il negozio no', negozio: false, cliente: true },
+    { caso: 'nessuna delle due in coda', negozio: false, cliente: false },
+  ])('$caso', async ({ negozio, cliente }) => {
+    codaRifiuta.negozio = !negozio;
+    codaRifiuta.cliente = !cliente;
     await ordina();
-    expect(righeInCoda.length, 'nessuna riga in email_queue: la prova girerebbe a vuoto').toBeGreaterThan(0);
-    const viste = ordineSenzaEmail();
-    expect(viste.length, testi()).toBeGreaterThan(0);
-    for (const c of viste) expect(c.corpo).toMatch(/sono in coda/);
-  });
-
-  it('la coda rifiuta la riga: nessuna campanella dice «sono in coda»', async () => {
-    codaRifiuta.si = true;
-    await ordina();
-    expect(righeInCoda).toHaveLength(0);
     expect(alServizioDiPosta, 'con la posta spenta Resend non va chiamato').toHaveLength(0);
-    expect(ordineSenzaEmail(), testi()).toHaveLength(0);
-    expect(testi()).not.toMatch(/sono in coda/);
-    // Resta la campanella che chiede di avvisare a mano (lib/stripe/webhook/posta-non-partita.ts).
-    expect(tutte().some((c) => /non può andare in coda/.test(c.corpo)), testi()).toBe(true);
+    expect(righeInCoda.filter((r) => r.user_id !== 'cliente-1')).toHaveLength(negozio ? NEGOZI.length : 0);
+    expect(righeInCoda.filter((r) => r.user_id === 'cliente-1')).toHaveLength(cliente ? NEGOZI.length : 0);
+    expect(tentate.some((c) => /posta del sito è spenta/.test(c.titolo)), 'nessuna campanella: la prova girerebbe a vuoto').toBe(true);
+
+    // Nessuna campanella dice «in coda» per un'email che non c'è: né quelle che restano, né quelle
+    // scartate come doppione (chi vince la chiave dipende solo da chi scrive per primo).
+    for (const c of tentate) {
+      const dette = detteInCoda(c.corpo);
+      if (dette.negozio) expect(negozio, `«Nuovo ordine» detto in coda e non c'è:\n${testi([c])}`).toBe(true);
+      if (dette.cliente) expect(cliente, `conferma detta in coda e non c'è:\n${testi([c])}`).toBe(true);
+    }
+
+    // Ogni email non messa in coda ha la sua campanella che dice di avvisare a mano.
+    if (!negozio) {
+      for (const n of NEGOZI) expect(daAvvisareAMano(n), `«Nuovo ordine» a ${n} perso in silenzio:\n${testi(tenute())}`).toHaveLength(1);
+    }
+    expect(daAvvisareAMano('cliente-1'), testi(tenute())).toHaveLength(cliente ? 0 : NEGOZI.length);
+
+    // Con almeno un'email in coda resta una campanella per ordine che lo dice.
+    const diconoInCoda = tenute().filter((c) => {
+      const dette = detteInCoda(c.corpo);
+      return dette.negozio || dette.cliente;
+    });
+    expect(new Set(diconoInCoda.map((c) => c.chiave)).size, testi(tenute())).toBe(negozio || cliente ? NEGOZI.length : 0);
+    if (negozio && cliente) {
+      // Come prima: una campanella per ordine, e nessuna che chieda di avvisare a mano.
+      expect(tenute().filter((c) => /posta del sito è spenta/.test(c.titolo)), testi(tenute())).toHaveLength(NEGOZI.length);
+      expect(testi(tenute())).not.toMatch(/Avvisa tu|Email persa/);
+    }
   });
 });
