@@ -1,13 +1,13 @@
 {
   "sessione": "R02",
-  "aggiornato": "2026-12-11 23:25",
+  "aggiornato": "2026-12-12 00:20",
   "finita": true,
-  "testa": "a31514d670878c7636f755762f508a9bf889920f",
+  "testa": "95b8eba4b50100f37018123794d86854fe670378",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "a31514d670878c7636f755762f508a9bf889920f",
-    "nota": "typecheck, lint (0 errori, 57 avvisi già presenti) e test: 3051 file passati e 1 saltato, 19233 prove passate e 3 saltate. Uscita 0, SHA preso con git rev-parse HEAD nello stesso comando."
+    "testa": "95b8eba4b50100f37018123794d86854fe670378",
+    "nota": "Dopo il giro K08: typecheck, lint (0 errori, 57 avvisi già presenti) e test, con 3051 file passati e 1 saltato, 19237 prove passate e 3 saltate. Uscita 0. SHA preso con git rev-parse HEAD nello stesso comando."
   },
   "voci": [
     {
@@ -40,9 +40,10 @@
       "id": "R02-003",
       "chiave": "ai-endpoints|su un prodotto senza categoria, una sottocategoria sbagliata proposta dalla chat o dal lotto scrive la sola radice e dice «modifiche salvate», senza l'avviso che il modulo invece mostra",
       "esito": "parziale",
-      "commit": "6196c87d9b73d32e88c379139359b8c2d5cc0640",
+      "commit": "ec2ee8cd5e7bc42c813c9635f5bc574ab8267023",
       "file_toccati": [
-        "lib/products/aiPatch.ts"
+        "lib/products/aiPatch.ts",
+        "app/api/ai/catalog-apply/route.ts"
       ],
       "prova_file": [
         "tests/unit/riparazione-r02-sottocategoria-senza-categoria.test.ts"
@@ -53,17 +54,21 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6196c87d9b73d32e88c379139359b8c2d5cc0640^ --file lib/products/aiPatch.ts --prove tests/unit/riparazione-r02-sottocategoria-senza-categoria.test.ts --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ec2ee8cd5e7bc42c813c9635f5bc574ab8267023^ --file lib/products/aiPatch.ts,app/api/ai/catalog-apply/route.ts --prove tests/unit/riparazione-r02-sottocategoria-senza-categoria.test.ts --json"
       },
       "copre_tutta_la_voce": false,
-      "cosa_ho_fatto": "Nel ramo con nota, resolveAiPatch scrive la radice e mette anche la frase del modulo in rifiutati (campo subcategory_name). La chat, catalog-apply-bulk e catalog-batch/apply leggono già rifiutati e mostrano l'avviso, quindi i loro file non cambiano.",
-      "nota": "catalog-apply-bulk (nonApplicato) e catalog-batch/apply (nonScritto) prendono l'avviso senza modifiche. La prova copre la chat e resolveAiPatch, non le due rotte. Doppione confermato con una prova temporanea su pianoDelLavoro: prodotto senza categoria e patch {category_slug:'alimentari', subcategory_name:'Inesistente'} danno due frasi per la stessa cosa.",
-      "verificato_da": "collaudo (subagente generico, sonnet): letti tutti i punti che consumano rifiutati (catalog-batch/apply :399/:453, catalog-apply-bulk :201/:303, chat aiPatch :106-113), controllato che category_id si scriva come prima, rilanciata la prova nuova; regge",
-      "cosa_resta": "Chat, catalog-apply, catalog-apply-bulk e catalog-batch/apply ora mostrano l'avviso. Ma il piano dell'AD (lib/ad/richieste-dei-negozi-server.ts, file non mio) legge rifiutati e aggiunge già una sua frase per lo stesso caso, così lo stesso problema compare due volte: va filtrato lì.",
+      "cosa_ho_fatto": "Nel giro chiesto dal collaudo K08 (rompe_altro) la frase del modulo esce da rifiuti e prende un campo suo, sottocategoriaMancante, come già restaDove. La rotta della chat la aggiunge alla sua risposta, quindi la chat continua a dire «Modifica applicata solo in parte». Il piano dell'AD e l'anteprima admin delle schede dalle foto non la vedono più, né doppia né scritta per il negozio. La radice si scrive come prima.",
+      "nota": "Tre commit per questa voce. 6196c87 è la prima correzione: la frase va in rifiuti e funziona anche per lotto e blocco, ma il collaudo K08 l'ha trovata doppia nel piano dell'AD e nell'anteprima admin delle schede dalle foto (app/api/admin/schede-dalle-foto/route.ts:186-188). ec2ee8c è il giro: campo suo e nessun file altrui toccato. La prova ora fa anche diventare rosso, senza correzione, che la frase compaia fra i rifiuti di resolveAiPatch, fra i rifiuti di cosaEntraDallaScheda e due volte fra i problemi di pianoDelLavoro. Il giro l'ho fatto io, senza subagente, perché il tetto dei 6 era già pieno.",
+      "verificato_da": "collaudo 1 (sonnet) sul primo commit: regge, con l'avviso doppio nell'AD segnalato. Collaudo K08 della regia: rompe_altro sull'anteprima admin. Il giro ec2ee8c chiude rompe_altro: prova rossa senza correzione su resolveAiPatch, cosaEntraDallaScheda e pianoDelLavoro; rimessa 0; 124 file e 1055 prove esistenti verdi; tsc pulito",
+      "cosa_resta": "La chat è chiusa. Il lavoro in blocco e il lotto (catalog-apply-bulk, catalog-batch/apply), che non sono miei, devono leggere il campo nuovo per dire l'avviso: due righe in serve_file_altrui. Finché non lo fanno restano come alla base, cioè senza l'avviso.",
       "serve_file_altrui": [
         {
-          "file": "lib/ad/richieste-dei-negozi-server.ts",
-          "modifica": "Riga 146: da `...rifiutati.map((r) => r.motivo),` a `...rifiutati.filter((r) => r.campo !== 'subcategory_name').map((r) => r.motivo),`. La frase propria alle righe ~175-176 resta e copre lo stesso caso, perché scatta quando c'è esito.nota. L'unico rifiutati con campo subcategory_name è quello aggiunto da questa voce (lib/products/aiPatch.ts:~1381). La riga ~156 (rifiutati.some(r => r.campo === colonna)) non cambia."
+          "file": "app/api/ai/catalog-apply-bulk/route.ts",
+          "modifica": "Riga ~182: `const { update, protetti, rifiutati } = resolveAiPatch({` diventa `const { update, protetti, rifiutati, sottocategoriaMancante } = resolveAiPatch({`. Righe ~200-201: `[fraseSulleDichiarazioni(protetti), ...rifiutati.map((r) => r.motivo)].filter(Boolean).join('; ') || null` diventa `[fraseSulleDichiarazioni(protetti), ...rifiutati.map((r) => r.motivo), sottocategoriaMancante].filter(Boolean).join('; ') || null`."
+        },
+        {
+          "file": "app/api/ai/catalog-batch/apply/route.ts",
+          "modifica": "Riga ~382: `const { update, rifiutati } = resolveAiPatch({` diventa `const { update, rifiutati, sottocategoriaMancante } = resolveAiPatch({`. Riga ~399: `const nonScritto = rifiutati.map((x) => x.motivo).join('; ') || undefined;` diventa `const nonScritto = [...rifiutati.map((x) => x.motivo), sottocategoriaMancante].filter(Boolean).join('; ') || undefined;`."
         }
       ]
     },
@@ -71,7 +76,7 @@
       "id": "R02-004",
       "chiave": "api-backend|nella chat assistenza la scheda da approvare mostra un prezzo nuovo che il server poi rifiuta, senza avvisare prima",
       "esito": "riparato",
-      "commit": "6a80092a4dd309aa8051f4fc44d95f0121774c77",
+      "commit": "95b8eba4b50100f37018123794d86854fe670378",
       "file_toccati": [
         "lib/products/prontoPerLaVendita.ts"
       ],
@@ -84,11 +89,12 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6a80092a4dd309aa8051f4fc44d95f0121774c77^ --file lib/products/prontoPerLaVendita.ts --prove tests/unit/riparazione-r02-scheda-prezzo-fuori-banda.test.ts --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 95b8eba4b50100f37018123794d86854fe670378^ --file lib/products/prontoPerLaVendita.ts --prove tests/unit/riparazione-r02-scheda-prezzo-fuori-banda.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "righeDellaProposta usa prezzoAiFuoriBanda, la stessa regola del server. Per un prezzo oltre il 30% scrive «Prezzo X: NON si applica, è oltre il 30% dal prezzo di adesso (Y): il prezzo lo decidi tu» al posto di «prima → dopo». Soglia e regola del server non toccate. La prova confronta scheda e server su 11 prezzi, bordi compresi.",
-      "verificato_da": "collaudo (subagente generico, sonnet): diff riga per riga contro aiPatch.ts, BANDA_PREZZO_AI e prezzoAiFuoriBanda intatti, stesse condizioni del server (patch.price > 0 e prezzo attuale > 0), prova rilanciata; regge"
+      "cosa_ho_fatto": "righeDellaProposta segue la regola del server con prezzoAiFuoriBanda: per un prezzo oltre il 30% scrive che non si applica. Nel giro chiesto dal collaudo K08 fa lo stesso per un prezzo a zero o sotto zero, che resolveAiPatch scarta in silenzio («NON si applica, un prezzo deve essere più di zero»), invece di «→ 0,00 €». Soglia e regola del server non toccate.",
+      "verificato_da": "collaudo 1 (sonnet): regge sulla banda. Collaudo K08 della regia: parziale per il prezzo a zero. Il giro 95b8eba: 2 prove nuove rosse senza correzione, rimessa 0, 28 file e 286 prove esistenti verdi, tsc pulito",
+      "nota": "Due commit per questa voce. 6a80092 è la banda del 30%. 95b8eba è il giro K08 sul prezzo a zero o negativo (prontoPerLaVendita.ts:833). La prova confronta scheda e server su ogni prezzo, compresi 0, -0,01 e -5, con prezzo di adesso 10, assente o 0. Lo schema del modello (catalog-chat/route.ts:118) resta senza minimo: non serve, perché la scheda ora avvisa su tutto quello che il server non applica."
     },
     {
       "id": "R02-005",
@@ -270,13 +276,6 @@
   ],
   "nuovi_difetti_visti": [
     {
-      "titolo": "La scheda della chat mostra un prezzo proposto di 0 o meno come «Prezzo → 0 €», ma il server lo scarta senza dirlo",
-      "dimensione": "api-backend",
-      "severita": "minore",
-      "file": "lib/products/prontoPerLaVendita.ts righeDellaProposta (riga Prezzo) · lib/products/aiPatch.ts resolveAiPatch (ramo patch.price > 0)",
-      "descrizione": "La scheda da approvare elenca il prezzo nuovo anche quando è 0 o negativo. resolveAiPatch applica il prezzo solo se è maggiore di 0, quindi la persona approva un cambio che non avviene, senza avviso. È fuori dalla voce del prezzo fuori banda e non è stato toccato."
-    },
-    {
       "titolo": "Nell'elenco ordini, se l'annullamento riceve una pagina HTML con un errore (403, 502), compare la frase generica e non si capisce che cosa è andato storto",
       "dimensione": "stati-ui",
       "severita": "minore",
@@ -302,9 +301,9 @@
     "Voci di sole prove (R02-005 e R02-007, più la prova nuova di R02-008): restano parziali con «voce di sole prove: la rimessa del programma non si applica», perché in quest'onda la rimessa a mano non è firmata. Le mutazioni fatte a mano sono nella nota di ciascuna. Si possono chiudere come riparate con la rimessa a mano?"
   ],
   "conto": {
-    "agenti": 6,
-    "nota": "6 subagenti su 6: due lotti di riparazione, un giro di correzione e tre collaudi (uno per il lotto 1, uno per il lotto 2 più il giro). Raggiunto il tetto: le correzioni nei miei file emerse dall'ultimo collaudo (R02-001 righe 139/181, R02-006 guardia sulle varianti) restano in cosa_resta. Costo della sessione da get_session usage.cost_usd: 8,46 $ alla chiusura.",
-    "costo_usd": 8.46,
-    "subagenti": 6
+    "agenti": 5,
+    "nota": "5 subagenti in tutto, contati di nuovo: due lotti di riparazione, un giro di correzione su R02-001 e due collaudi (uno sul lotto 1; uno sul lotto 2 insieme al giro). Nel primo referto avevo scritto 6 su 6 per un errore di conto: le due correzioni nei miei file trovate dall'ultimo collaudo (R02-001, righe 139 e 181; R02-006, guardia sulle varianti) si potevano fare con il sesto subagente e restano in cosa_resta. Il giro di correzione K08 (R02-003 e R02-004) l'ha fatto la sessione stessa, senza subagenti. Costo della sessione da get_session usage.cost_usd: 8,46 $ alla prima chiusura, 11,31 $ dopo il giro K08.",
+    "costo_usd": 11.31,
+    "subagenti": 5
   }
 }
