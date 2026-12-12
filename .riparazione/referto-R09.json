@@ -198,7 +198,7 @@
     "tests/unit/riparazione-r09-niente-preconnect-a-stripe.test.ts"
    ],
    "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r09-niente-preconnect-a-stripe.test.ts",
-   "prova_tipo": "leggera",
+   "prova_tipo": "comando",
    "prova_eseguita": true,
    "rimessa": {
     "esito": "regge",
@@ -229,10 +229,12 @@
  "domande_per_nicola": [],
  "conto": {
   "agenti": 6,
-  "nota": "lotto A (grande), lotto B (piccolo), collaudo A (grande), collaudo B (piccolo), giro di correzione (grande), collaudo della correzione (grande): al tetto di 6"
+  "nota": "lotto A (grande), lotto B (piccolo), collaudo A (grande), collaudo B (piccolo), giro di correzione (grande), collaudo della correzione (grande): al tetto di 6",
+  "subagenti": 6
  },
  "note_per_la_regia": [
   "R09-002: su origin/main il tetto di 25 minuti c'è già da cc9853a3; il blocco è scritto identico, quindi l'unione non dà conflitto su ci.yml. merge-tree con origin/main dà un conflitto solo in app/near/page.tsx, che c'era già fra la base e main e non viene da R09.",
   "R09-001, facoltativo e non mio: per avere la stessa prudenza anche sulla cassa vera servirebbe aggiungere «or $k == \"e2e-cassa-vera\"» nella riga jq del cancello in ci.yml e cambiare tests/unit/onda3-r01-004-la-cassa-vera-non-conta-a-vuoto.test.ts:177 (outputs: { viste: '1' }), altrimenti quella prova diventa rossa."
- ]
+ ],
+ "costo_usd": 25.5
 }
