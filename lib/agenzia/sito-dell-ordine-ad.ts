@@ -272,14 +272,15 @@ function testiDelContenuto(c: ContenutoSito): string[] {
 /**
  * Il testo senza il nome del locale, che si toglie solo come parola intera: col locale «Bar», «Barbara Rossi» resta
  * com'è e il controllo dei nomi di persona la vede. Senza lookbehind (il sito non li ammette): la lettera prima si
- * guarda nel gruppo che precede il nome e si rimette. Il nome si toglie anche scritto attaccato, come in un hashtag:
- * «#TabaccheriaRossi» per «Tabaccheria Rossi» (come nel piano del mese).
+ * guarda nel gruppo che precede il nome e si rimette. Il nome scritto attaccato si toglie solo come hashtag intero,
+ * «#» e il nome senza lettere o cifre dopo: «#TabaccheriaRossi» per «Tabaccheria Rossi» (come nel piano del mese).
+ * Nel testo libero si toglie solo il nome con le parole separate: col locale «S.N.A.I.», «il punto snai» resta com'è.
  */
 function senzaIlNomeDelLocale(testo: string, nome: string): string {
   const n = nome.trim();
   if (n.length < 2) return testo;
   const attaccato = n.replace(/[^\p{L}\p{N}]+/gu, '');
-  const forme = [n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), ...(attaccato.length >= 2 && attaccato !== n ? [attaccato] : [])];
+  const forme = [n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), ...(attaccato.length >= 2 ? [`#${attaccato}`] : [])];
   const re = new RegExp(`(^|[^\\p{L}\\p{N}])(?:${forme.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
   return testo.replace(re, (_m: string, prima: string) => `${prima} il locale `);
 }

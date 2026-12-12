@@ -51,7 +51,7 @@ LE REGOLE, che non si rompono mai:
 - Prezzi, prodotti, orari e telefoni solo se li hai nei dati come confermati: mai inventati. Se un contenuto dipende da un'apertura o da un orario non confermato, scrivilo in «cosa_riprendere»: «da pubblicare solo se il titolare conferma …».
 - Persone riconoscibili in foto e video solo col consenso scritto: dillo in «cosa_riprendere» quando servono.
 - Niente gioco (Sisal, scommesse, gratta e vinci) né tabacco. Alcol raccontato in modo responsabile: niente inviti a bere tanto.
-- Le parole del gioco e del tabacco non si scrivono in nessun campo, neanche nelle note o per dire di evitarle: un testo che le contiene viene scartato.
+- Le parole del gioco e del tabacco non si scrivono nei temi, nelle didascalie e negli hashtag: un piano che le contiene viene scartato.
 - Mai superlativi che non si possono provare («il migliore», «l'unico»). Niente recensioni comprate o scambiate con sconti.
 - Musica dei reel solo con licenza per uso commerciale.
 - Una proposta nuova (un menu, un evento, un buono) solo come idea: «se il titolare dice sì».
@@ -171,8 +171,8 @@ export type EsitoRisposta = { ok: true; piano: PianoDelMese } | { ok: false; mot
 
 /**
  * Le regole che non si rompono: dentro il periodo, le quantità della fascia, niente gioco né tabacco. Il gioco e il
- * tabacco si cercano nei temi e nelle didascalie, senza gli hashtag e senza il nome del locale: un «Bar Tabacchi»
- * può chiamarsi così, ma non può pubblicizzare le sigarette.
+ * tabacco si cercano nei temi, nelle didascalie e negli hashtag, senza il nome del locale: un «Bar Tabacchi» può
+ * chiamarsi così, ma non può pubblicizzare le sigarette.
  *
  * 11/12/2026 — Una lista sola, la stessa della bozza del sito e della scheda del venditore (`GIOCO_TABACCO`): la lista
  * del piano era più corta e lasciava passare Snai, Lottomatica, Eurobet e Goldbet, che la bozza del sito fermava.
@@ -304,15 +304,17 @@ function canaliNelListino(t: string, fascia: Abbonamento): string {
 /**
  * Il testo senza il nome del locale, che si toglie solo come parola intera: col locale «Bar», «Barbara Rossi» resta
  * com'è e il controllo dei nomi di persona la vede, e col locale «Tab» «tabacchi» resta «tabacchi». Senza lookbehind
- * (il sito non li ammette): la lettera prima si guarda nel gruppo che precede il nome e si rimette. Il nome si toglie
- * anche scritto attaccato, come in un hashtag: «#TabaccheriaRossi» per «Tabaccheria Rossi» (come nella bozza del sito),
- * e come l'hashtag fisso del piano di partenza, che `hashtagDelNome` taglia a 40 lettere.
+ * (il sito non li ammette): la lettera prima si guarda nel gruppo che precede il nome e si rimette. Il nome scritto
+ * attaccato si toglie solo come hashtag intero, «#» e il nome senza lettere o cifre dopo: «#TabaccheriaRossi» per
+ * «Tabaccheria Rossi» (come nella bozza del sito), e l'hashtag fisso del piano di partenza, che `hashtagDelNome` taglia
+ * a 40 lettere. Nel testo libero si toglie solo il nome con le parole separate: col locale «S.N.A.I.», «il punto snai»
+ * resta com'è e il controllo del gioco lo vede.
  */
 function senzaIlNomeDelLocale(testo: string, nome: string, al: string): string {
   const n = nome.trim();
   if (n.length < 2) return testo;
-  const attaccati = [...new Set([n.replace(/[^\p{L}\p{N}]+/gu, ''), hashtagDelNome(n).slice(1)].map((x) => x.toLowerCase()))];
-  const forme = [n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), ...attaccati.filter((x) => x.length >= 2 && x !== n.toLowerCase())];
+  const attaccati = [...new Set([n.replace(/[^\p{L}\p{N}]+/gu, ''), hashtagDelNome(n).slice(1)].map((x) => x.toLowerCase()))].filter((x) => x.length >= 2);
+  const forme = [n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), ...(attaccati.length ? [`#(?:${attaccati.join('|')})`] : [])];
   const re = new RegExp(`(^|[^\\p{L}\\p{N}])(?:${forme.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
   return testo.replace(re, (_m: string, prima: string) => `${prima}${al}`);
 }
@@ -332,17 +334,20 @@ export function pianoDallaRisposta(grezza: unknown, partenza: PianoDelMese, fasc
   if (fascia !== 'premium' && r.contenuti.some((c) => c.tipo === 'Storia')) return { ok: false, motivo: `il piano dell’AD mette le storie nel ${f.nome}, che non le comprende` };
   if (new Set(feed.map((c) => c.data)).size !== feed.length) return { ok: false, motivo: 'il piano dell’AD mette due contenuti nello stesso giorno' };
   const nome = partenza.intestazione.cliente.split(',')[0].trim().toLowerCase();
-  // 11/12/2026 — Gioco e tabacco si cercano in tutti i testi del piano, come nella bozza del sito: temi e didascalie
-  // con i loro hashtag («#snai»), cosa riprendere, in città, le note e l'intestazione (gli hashtag fissi chiudono ogni
-  // didascalia). Il nome del locale si toglie prima, anche scritto attaccato in un hashtag, e si tolgono gli hashtag
-  // che il programma ha scritto nel piano di partenza (la città e il nome vero del locale, anche con la virgola).
+  // 11/12/2026 — Gioco e tabacco si cercano nei testi che si pubblicano: temi e didascalie con i loro hashtag
+  // («#snai») e gli hashtag fissi dell'intestazione, che chiudono ogni didascalia. Il nome del locale si toglie prima,
+  // anche scritto attaccato in un hashtag, e si tolgono gli hashtag che il programma ha scritto nel piano di partenza
+  // (la città e il nome vero del locale, anche con la virgola).
+  // 12/12/2026 — Le note di servizio non si pubblicano: «cosa riprendere», «in città», le note, canali e tono e prima
+  // di pubblicare non si guardano, e una «Tabaccheria Rossi» non perde il piano per «il bancone della tabaccheria» in
+  // cosa riprendere. Il motivo dice la parola trovata, perché SDG sappia cosa far correggere.
   const nostri = new Set(partenza.origine === 'sito' ? (partenza.intestazione.hashtag.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((h) => h.toLowerCase()) : []);
   const pulito = (t: string | null) => senzaIlNomeDelLocale((t ?? '').replace(/#[\p{L}\p{N}_]+/gu, (h) => (nostri.has(h.toLowerCase()) ? ' ' : h)).toLowerCase(), nome, ' ');
-  const testiDelPiano = [
-    ...r.contenuti.flatMap((c) => [`${c.tema} ${c.didascalia}`, c.cosa_riprendere, c.in_citta]),
-    ...r.note, r.intestazione.canali_e_tono, r.intestazione.hashtag, r.intestazione.prima_di_pubblicare,
-  ];
-  if (testiDelPiano.some((t) => VIETATI.test(pulito(t)))) return { ok: false, motivo: 'il piano dell’AD nomina gioco o tabacco, che non si pubblicizzano' };
+  const testiPubblici = [...r.contenuti.map((c) => `${c.tema} ${c.didascalia}`), r.intestazione.hashtag];
+  for (const t of testiPubblici) {
+    const trovata = VIETATI.exec(pulito(t))?.[0].trim();
+    if (trovata) return { ok: false, motivo: `il piano dell’AD nomina gioco o tabacco («${trovata.slice(0, 60)}»), che non si pubblicizzano` };
+  }
   if (/@[a-z0-9-]+\.[a-z]{2,}/i.test(JSON.stringify(r))) return { ok: false, motivo: 'il piano dell’AD contiene un indirizzo email' };
   // Collaudo 28/11/2026 — Il piano dell'AD ora lo vede il titolare nella sua pagina (lib/agenzia/lavoro-dell-ordine.ts)
   // senza che SDG lo abbia controllato prima: passa dalle stesse regole del sito e dell'analisi dell'ordine (niente
