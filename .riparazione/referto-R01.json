@@ -1,13 +1,13 @@
 {
   "sessione": "R01",
-  "aggiornato": "2026-12-12 00:40",
-  "finita": false,
-  "testa": "",
+  "aggiornato": "2026-12-12 01:35",
+  "finita": true,
+  "testa": "9c308cc197fd6a1245c6cc22a1702433ba6dfe6a",
   "verifica": {
     "comando": "npm run verify",
-    "esito": "",
-    "testa": "",
-    "nota": ""
+    "esito": "verde",
+    "testa": "9c308cc197fd6a1245c6cc22a1702433ba6dfe6a",
+    "nota": "typecheck, lint e vitest verdi: 3051 file di prova passati (1 saltato), 19245 prove passate (3 saltate); SHA preso con git rev-parse HEAD prima del lancio"
   },
   "voci": [
     {
@@ -30,8 +30,8 @@
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 67bb66f2e1189bc82885048d65a077b3fd70dd1a^ --file app/admin/prodotti-da-inserire/page.tsx --prove tests/unit/riparazione-r01-prodotti-da-inserire-senza-rete.test.tsx --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Con il browser offline React Query metteva la lettura in pausa (isLoading falso, nessun errore): ho messo networkMode 'always' sulla query, così la lettura parte, cade e compare l'ErrorState. La prova monta la pagina con il browser offline e fetch finto: lettura appesa mostra il caricamento, rifiutata o caduta mostra l'errore, lista vuota mostra «vuoto».",
-      "verificato_da": "revisore generico (smentire, lotto A): prova e rimessa rilanciate verdi; trovata regressione: con networkMode 'always' TanStack mette refetchOnReconnect falso, offline → errore → rete tornata resta sull'errore; mutante networkMode 'offlineFirst' sopravvive (prova con retry:false) → parziale, giro di correzione"
+      "cosa_ho_fatto": "Due commit: 67bb66f2e1189bc82885048d65a077b3fd70dd1a (networkMode 'always': offline la lettura parte e cade, compare l'errore) e 076901e092315ac0937d80dccc77e043d317dfa6 (refetchOnReconnect true, perché con 'always' TanStack non rilegge più da sola al ritorno della rete; l'errore di rete è in italiano «Controlla la connessione e riprova.» invece di «Failed to fetch»). La prova monta la pagina offline con retry 1 come il sito: lettura appesa → caricamento, caduta → errore, vuota → «vuoto», rete tornata → la lista compare da sola. Rimessa sui due commit insieme.",
+      "verificato_da": "revisore generico (smentire, lotto A): prova e rimessa rilanciate verdi; trovata regressione: con networkMode 'always' TanStack mette refetchOnReconnect falso, offline → errore → rete tornata resta sull'errore; mutante networkMode 'offlineFirst' sopravvive (prova con retry:false) → parziale, giro di correzione; revisore del secondo giro: prova 5/5, rimessa sui due commit uscita 0, mutanti senza refetchOnReconnect, 'offlineFirst' e «ogni errore = connessione» uccisi; un 500 mostra ancora il suo messaggio → regge"
     },
     {
       "id": "R01-009",
@@ -42,7 +42,8 @@
         "app/admin/daily-drops/page.tsx"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r01-daily-drops-tendina-tagliata.test.tsx"
+        "tests/unit/riparazione-r01-daily-drops-tendina-tagliata.test.tsx",
+        "tests/unit/riparazione-r06-giorno-del-drop.test.tsx"
       ],
       "prova_comando": "npx vitest run tests/unit/riparazione-r01-daily-drops-tendina-tagliata.test.tsx",
       "prova_tipo": "comando",
@@ -53,8 +54,8 @@
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 694f5c2c251a8fa1023a8bb784329a342f242fc1^ --file app/admin/daily-drops/page.tsx --prove tests/unit/riparazione-r01-daily-drops-tendina-tagliata.test.tsx --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "La lettura dei prodotti chiede anche il conteggio esatto (count: 'exact' sulla stessa select, stessi filtri e permessi) e, se il totale supera quanti ne mostra, scrive sotto la tendina «mostra N prodotti su TOT, in ordine alfabetico: ce ne sono altri». Con meno prodotti nessun avviso.",
-      "verificato_da": "revisore generico (smentire, lotto A): prova e rimessa verdi; 500 esatti, errore e count null danno l'esito giusto; stessi dati e permessi letti; prova debole: il mutante senza count 'exact' sopravvive → regge, prova da rinforzare"
+      "cosa_ho_fatto": "Due commit: 694f5c2c251a8fa1023a8bb784329a342f242fc1 (count 'exact' sulla stessa select, stessi filtri e permessi; sotto la tendina «mostra N prodotti su TOT, in ordine alfabetico: ce ne sono altri» quando il totale supera quelli mostrati) e d48df0ac0b4d36c6ff77cdb4f08258691cdef41a (aria-describedby dalla Select all'avviso; il finto della prova dà il conteggio solo se la select lo chiede). Prova esistente modificata e dichiarata: tests/unit/riparazione-r06-giorno-del-drop.test.tsx importa la pagina daily-drops e fingeva la lettura con la forma vecchia ([]): ora finge {prodotti: [], totale: 0}, stesse verifiche, non indebolita. Rimessa sui due commit insieme.",
+      "verificato_da": "revisore generico (smentire, lotto A): prova e rimessa verdi; 500 esatti, errore e count null danno l'esito giusto; stessi dati e permessi letti; prova debole: il mutante senza count 'exact' sopravvive → regge, prova da rinforzare; revisore del secondo giro: rimessa sui due commit uscita 0, mutanti senza count 'exact', aria-describedby sempre presente e >= al posto di > uccisi; la modifica a r06 non la indebolisce → regge"
     },
     {
       "id": "R01-001",
@@ -76,8 +77,8 @@
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 311d3b71bf9a5180f9632d8e9dec10d77ea38305^ --file app/admin/prodotti-da-inserire/page.tsx --prove tests/unit/riparazione-r01-prodotti-da-inserire-accessibile.test.tsx --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Il bottone «quantità e orari» ha aria-expanded (vero/falso) e aria-controls verso il pannello, che ora ha un id. «Vedi la vetrina» ha rel=\"noopener noreferrer\" e il testo sr-only «(si apre in una nuova scheda)».",
-      "verificato_da": "revisore generico (smentire, lotto A): prova e rimessa verdi; variante con due negozi: id unici, pannello giusto, Annulla rimette false; aria-controls su elemento assente con aria-expanded false accettato da axe; prova debole (un negozio) → regge, prova da rinforzare"
+      "cosa_ho_fatto": "Il bottone «quantità e orari» ha aria-expanded (vero/falso) e aria-controls verso il pannello, che ora ha un id. «Vedi la vetrina» ha rel=\"noopener noreferrer\" e il testo sr-only «(si apre in una nuova scheda)». Secondo commit 86eb30a7156c6ed0ce8fe68aa32af6037ae0fc79 (solo la prova): caso con due negozi, aprendo il secondo è vero solo il suo aria-expanded. Rimessa sui due commit insieme, rilanciata da R01 in una copia separata: uscita 0.",
+      "verificato_da": "revisore generico (smentire, lotto A): prova e rimessa verdi; variante con due negozi: id unici, pannello giusto, Annulla rimette false; aria-controls su elemento assente con aria-expanded false accettato da axe; prova debole (un negozio) → regge, prova da rinforzare; nel giro di correzione mutanti aria-expanded={aperto !== null} e aria-controls uguale per tutti uccisi; rimessa rilanciata da R01 (capo squadra) uscita 0"
     },
     {
       "id": "R01-004",
@@ -129,14 +130,14 @@
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base affec90af4f74eda3359eb5da2d5fefbcf49af4d^ --file components/StoreLocationPicker.tsx --prove tests/unit/riparazione-r01-rotella-cerca.test.tsx --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Un contatore dell'ultima ricerca (ricercaRef): il finally spegne la rotella solo se la ricerca è ancora l'ultima, e cambiare il testo la spegne subito, quando compare l'avviso «premi Cerca». Prova con Leaflet finto e geocodificatore che risponde nell'ordine deciso dal test (prima prima, seconda prima, testo cambiato durante la ricerca): niente attese, quindi niente orologio finto.",
-      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; i due casi della voce chiusi; resta una strada: segnaposto mosso o GPS durante una ricerca lasciano la rotella accesa e Cerca spento fino alla risposta vecchia; mutante nel finally sopravvive → parziale, giro di correzione"
+      "cosa_ho_fatto": "Due commit: affec90af4f74eda3359eb5da2d5fefbcf49af4d (contatore dell'ultima ricerca: la risposta vecchia non spegne la rotella e non scrive; cambiare il testo la spegne quando compare «premi Cerca») e 7c0d3c9e5a60e5e2e243d2a696d6f41a2eec9fb6 (tocco, trascinamento, bottone «al centro» e GPS dentro zona superano la ricerca in corso e spengono la rotella). Prova con Leaflet finto e geocodificatore comandato dal test (7 casi). Rimessa sui due commit insieme.",
+      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; i due casi della voce chiusi; resta una strada: segnaposto mosso o GPS durante una ricerca lasciano la rotella accesa e Cerca spento fino alla risposta vecchia; mutante nel finally sopravvive → parziale, giro di correzione; revisore del secondo giro: prova 7/7, rimessa sui due commit uscita 0, tre mutanti uccisi; il codice spegne la rotella anche quando la ricerca nuova cade, ma la prova non ha quel caso (mutante sopravvissuto, ramo non nominato dalla voce) → regge"
     },
     {
       "id": "R01-003",
       "chiave": "accessibilita|il nuovo avviso «trascina il segnaposto sul negozio» non ha una strada da tastiera, e il lettore di schermo chiama il segnaposto «marker»",
-      "esito": "riparato",
-      "commit": "927961c6b47fc0cef660be631c4d3626121cb53a",
+      "esito": "parziale",
+      "commit": "e756e55c7392b474abab043ad39842679d0ba3a0",
       "file_toccati": [
         "components/StoreLocationPicker.tsx"
       ],
@@ -151,9 +152,10 @@
         "uscita": 0,
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 927961c6b47fc0cef660be631c4d3626121cb53a^ --file components/StoreLocationPicker.tsx --prove tests/unit/riparazione-r01-segnaposto-da-tastiera.test.tsx --json"
       },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Aggiunto il bottone «Metti il segnaposto al centro» che porta il segnaposto al centro della mappa (si sposta con le frecce) e conferma la posizione con lo stesso updatePos di tocco e trascinamento, con gli stessi controlli di zona. Il segnaposto ha alt e title «Segnaposto del negozio». L'avviso della sola via e il suggerimento fisso dicono la strada da tastiera.",
-      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; tastiera di Leaflet attiva, alt arriva al lettore di schermo, il bottone passa dai controlli di zona; manca nome/ruolo al riquadro della mappa e un caso con centro fuori zona → parziale, giro di correzione"
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Due commit: 927961c6b47fc0cef660be631c4d3626121cb53a (bottone «Metti il segnaposto al centro» che passa da updatePos con gli stessi controlli di zona; segnaposto con alt e title «Segnaposto del negozio»; l'avviso dice la strada da tastiera) e e756e55c7392b474abab043ad39842679d0ba3a0 (nome al riquadro della mappa, aiuto «porta il fuoco sulla mappa con Tab», caso con centro fuori zona). Rimessa sui due commit insieme: uscita 0.",
+      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; tastiera di Leaflet attiva, alt arriva al lettore di schermo, il bottone passa dai controlli di zona; manca nome/ruolo al riquadro della mappa e un caso con centro fuori zona → parziale, giro di correzione; revisore del secondo giro: prova 5/5, rimessa uscita 0, mutanti uccisi; caricato il vero Leaflet 1.9.4 in Chromium con axe-core 4.13: role=\"img\" fa scattare nested-interactive → parziale",
+      "cosa_resta": "Il secondo commit ha messo role=\"img\" sul contenitore della mappa Leaflet (components/StoreLocationPicker.tsx:439). Dentro ci sono il contenitore con tabindex 0, il segnaposto e i bottoni dello zoom: axe-core segnala nested-interactive (serious, WCAG 4.1.2), e per ARIA un img nasconde i figli al lettore di schermo (Chromium li espone ancora; Safari/VoiceOver non verificato). Correzione esatta: riga 439 role=\"region\" con lo stesso aria-label (con region o application axe dà 0 violazioni; application sconsigliato perché toglie la lettura); nella prova tests/unit/riparazione-r01-segnaposto-da-tastiera.test.tsx riga 115, [role=img] → [role=region]. Il bottone (riga 428) sta prima della mappa nel DOM: negli aiuti alle righe 387 e 446 aggiungere «…poi torna con Maiusc+Tab al bottone «Metti il segnaposto al centro»». Non fatta perché R01 ha raggiunto il tetto di 6 subagenti."
     },
     {
       "id": "R01-005",
@@ -175,14 +177,14 @@
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 1495f69351f97776ec9c517e3c8a181d22c199a5^ --file components/StoreLocationPicker.tsx --prove tests/unit/riparazione-r01-esempio-indirizzo-in-zona.test.tsx --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Il segnaposto del campo ora è «Es. Via Roma 1, Piacenza». La città viene da una costante CITTA_DELLA_ZONA nello stesso componente, usata anche dalla ricerca quando manca la città (nel codice c'erano solo frasi intere, come FRASE_DELLA_ZONA in lib/ordini/zona-di-consegna.ts). La prova lega l'esempio alla città che la ricerca aggiunge a «Via Roma 1».",
-      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; la ricerca manda la stessa stringa di prima; Piacenza dentro AREA_SERVITA (lib/ordini/zona-di-consegna.ts:94); prova debole (mutante «Italia» sopravvive) → regge"
+      "cosa_ho_fatto": "Il segnaposto del campo ora è «Es. Via Roma 1, Piacenza». La città viene da una costante CITTA_DELLA_ZONA nello stesso componente, usata anche dalla ricerca quando manca la città (nel codice c'erano solo frasi intere, come FRASE_DELLA_ZONA in lib/ordini/zona-di-consegna.ts). La prova lega l'esempio alla città che la ricerca aggiunge a «Via Roma 1». Secondo commit 9c78487938b3f318389be18f10f142e67830c90f (solo la prova): pretende «Piacenza» e che stia dentro dentroLAreaServita (uccisi «Italia», «Milano», «Podenzano»). Rimessa sui due commit insieme, rilanciata da R01 in una copia separata: uscita 0. L'esempio resta «Via Roma 1»: nel deposito non c'è prova che un altro indirizzo di Piacenza torni col civico dalle mappe.",
+      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; la ricerca manda la stessa stringa di prima; Piacenza dentro AREA_SERVITA (lib/ordini/zona-di-consegna.ts:94); prova debole (mutante «Italia» sopravvive) → regge; rimessa rilanciata da R01 (capo squadra) dopo il rinforzo della prova: uscita 0"
     },
     {
       "id": "R01-002",
       "chiave": "accessibilita|nella scheda del negozio, aprendo «scrivi la partita iva» il cursore si perde, e invio non salva",
-      "esito": "riparato",
-      "commit": "6e3f50950b4dd1b5e14bbfccd35a52625070a854",
+      "esito": "parziale",
+      "commit": "99d1110ed9fba8f3b76de99865489225de551b62",
       "file_toccati": [
         "components/admin/PartitaIvaDalloStaff.tsx"
       ],
@@ -197,26 +199,34 @@
         "uscita": 0,
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6e3f50950b4dd1b5e14bbfccd35a52625070a854^ --file components/admin/PartitaIvaDalloStaff.tsx --prove tests/unit/riparazione-r01-partita-iva-staff-tastiera.test.tsx --json"
       },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "autoFocus sul campo e onKeyDown su Invio che chiama la stessa funzione salva() del bottone (preventDefault, ignorato durante la composizione IME e mentre un salvataggio è in corso). Nessun cambio ai controlli, alla rotta o ai permessi; niente form per evitare form annidati nella scheda. Prova montata: fuoco nel campo, Invio con partita IVA valida fa una sola POST con il corpo giusto, Invio con valore non valido dà lo stesso errore del bottone e nessuna chiamata.",
-      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; niente cambi a controlli, rotta, permessi; due Invio = una POST; manca il fuoco dopo Annulla e dopo il salvataggio, che la voce nomina; tre mutanti sopravvivono → parziale, giro di correzione"
+      "copre_tutta_la_voce": false,
+      "cosa_ho_fatto": "Due commit: 6e3f50950b4dd1b5e14bbfccd35a52625070a854 (autoFocus sul campo; Invio chiama la stessa salva() del bottone, ignorato in composizione IME e durante un salvataggio) e 99d1110ed9fba8f3b76de99865489225de551b62 (il fuoco torna al bottone «Scrivi la partita IVA» dopo Annulla, dopo il salvataggio e dopo Esc; Esc nel campo chiude come Annulla e ferma l'evento, così il Modal della scheda, che rispetta defaultPrevented, non si chiude). Stessa rotta, stessi controlli, stessi permessi. Prova montata in 9 casi. Rimessa sui due commit insieme: uscita 0.",
+      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; niente cambi a controlli, rotta, permessi; due Invio = una POST; manca il fuoco dopo Annulla e dopo il salvataggio, che la voce nomina; tre mutanti sopravvivono → parziale, giro di correzione; revisore del secondo giro: prova 9/9, rimessa uscita 0, tre mutanti uccisi; col vero Modal Esc dai bottoni del campo chiude ancora la scheda → parziale",
+      "cosa_resta": "Con il campo aperto e il numero scritto, Esc premuto con il fuoco su «Salva» o «Annulla» chiude ancora tutta la scheda e il numero si perde (verificato col vero Modal). Correzione esatta: spostare il ramo Escape dall'onKeyDown dell'input (components/admin/PartitaIvaDalloStaff.tsx:111-118) a un onKeyDown sullo <span className=\"flex flex-col gap-2\"> della riga 96, con lo stesso preventDefault e la stessa chiusura; Invio resta sull'input; nella prova un caso con Esc dal bottone «Salva». Non fatta perché R01 ha raggiunto il tetto di 6 subagenti."
     },
     {
       "id": "R01-007",
       "chiave": "qa-flussi|nessuna prova automatica apre le liste di admin «da approvare» (aperto)",
-      "esito": "parziale",
-      "commit": "9ba4c8a850ec890e80c4573dd1a8a79d1f2ff616",
-      "file_toccati": [],
+      "esito": "riparato",
+      "commit": "9c308cc197fd6a1245c6cc22a1702433ba6dfe6a",
+      "file_toccati": [
+        "components/admin/SchedeDalleFoto.tsx",
+        "components/admin/RichiesteDeiNegozi.tsx"
+      ],
       "prova_file": [
         "tests/unit/riparazione-r01-da-approvare.test.tsx"
       ],
       "prova_comando": "npx vitest run tests/unit/riparazione-r01-da-approvare.test.tsx --reporter=dot",
       "prova_tipo": "comando",
       "prova_eseguita": true,
-      "cosa_resta": "voce di sole prove: la rimessa del programma non si applica",
-      "nota": "Mutante verificato a mano: cambiando in components/admin/RichiesteDeiNegozi.tsx:190 `disabled={inCorso !== null || bloccata}` in `disabled={inCorso !== null}` la prova «richiesta con problemi: Approva spento» diventa rossa (1 fallita su 12); poi file rimesso con git checkout, albero pulito. La prova ha 12 casi su SchedeDalleFoto, RichiesteDeiNegozi e la pagina (lista piena, vuota, lettura che fallisce, tabella spenta, scheda già pubblicata, un fallimento che non nasconde l'altra lista). Nessun difetto vero trovato nei tre file, nessuno inventato. La deroga «rimessa_a_mano» non è firmata in quest'onda: la regia la porta a Nicola come scelta unica.",
-      "cosa_ho_fatto": "Prova nuova con fetch finto e next-intl, sonner e next/link finti. Nessun file del sito toccato.",
-      "verificato_da": "revisore generico (smentire, lotto B): mutante dichiarato confermato; altri 3 mutanti uccisi, 7 sopravvivono (riquadro del controllo, Approva spento per cambiatoNelFrattempo/leggibile); trovato un difetto vero nei file: in modalità sezione, durante il caricamento, ancore e titoli spariscono → giro di correzione"
+      "cosa_ho_fatto": "Due commit: 9ba4c8a850ec890e80c4573dd1a8a79d1f2ff616 (solo la prova) e 9c308cc197fd6a1245c6cc22a1702433ba6dfe6a (la correzione). La prova monta SchedeDalleFoto, RichiesteDeiNegozi e la pagina Da approvare con fetch finto, in 21 casi: liste piene, vuote, lettura che fallisce, tabella spenta, controllo che ferma e che non ferma, «resta bozza», le tre frasi di «va in vetrina», quattro casi di «Approva» spento, la pagina con titoli e ancore. Ha trovato un difetto vero: in modalità sezione, durante il caricamento, sparivano la section con l'id e il titolo h2, così i link della pagina puntavano a niente. Ora restano, con il caricamento dentro. Rimessa sulla correzione: uscita 0.",
+      "verificato_da": "revisore generico (smentire, lotto B): mutante dichiarato confermato; altri 3 mutanti uccisi, 7 sopravvivono (riquadro del controllo, Approva spento per cambiatoNelFrattempo/leggibile); trovato un difetto vero nei file: in modalità sezione, durante il caricamento, ancore e titoli spariscono → giro di correzione; revisore del secondo giro: prova 21/21, rimessa base 9c308cc1^ uscita 0, e ciascuno dei due file rimesso da solo fa rossa la prova; fuori dalla modalità sezione il caricamento è come prima (ramo non controllato dalla prova) → regge",
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9c308cc197fd6a1245c6cc22a1702433ba6dfe6a^ --file components/admin/SchedeDalleFoto.tsx,components/admin/RichiesteDeiNegozi.tsx --prove tests/unit/riparazione-r01-da-approvare.test.tsx --json"
+      },
+      "copre_tutta_la_voce": true
     },
     {
       "id": "R01-008",
@@ -225,15 +235,15 @@
       "serve_file_altrui": [
         {
           "file": "tests/sql/harness/run.sh",
-          "modifica": "Nel ciclo (righe 16-26), nel ramo `if out=... psql ...; then` (quello verde), prima dei grep sui messaggi aggiungere il confronto fra controlli dichiarati e controlli usciti. Numero atteso dal file: `attesi=$(grep -E '^-- CONTROLLI-ATTESI:' \"$f\" | sed -E 's/.*: *//')`; numero uscito dall'ultima riga di verdetto: `visti=$(echo \"$out\" | grep -oE 'tutti verdi: [0-9]+ controlli' | grep -oE '[0-9]+' | tail -1)`. Se `attesi` è non vuoto e `visti` è diverso da `attesi`: `rossi=$((rossi + 1))`, stampare `  ✗ $name: dichiara $attesi controlli, ne sono usciti ${visti:-0}` e non contare il file come verde. I file senza la riga `-- CONTROLLI-ATTESI:` restano come oggi (passaggio graduale)."
+          "modifica": "Applicare questo diff (unificato, contro tests/sql/harness/run.sh alla base 1ec81c9b). Toglie -q e aggiunge -e a psql, così ogni comando è ripetuto sopra il suo esito; una funzione awk controlli_spariti diventa rossa se dopo una INSERT INTO esiti l'esito è «INSERT 0 0». Le INSERT di preparazione su altre tabelle non contano. Vale per tutti i file con INSERT INTO esiti (164 su 170), senza dichiarazioni nei file. Provato su Postgres 16 locale ricostruito con apply.sh (302 migrazioni, 0 fallite): sulla prova 22 con la lettura dei venduti svuotata il run.sh di oggi resta verde con 8 controlli, quello nuovo diventa rosso; su tutti i 170 file nessun falso rosso. Limite: un INSERT dentro un blocco DO non si vede.\n@@ -12,15 +12,44 @@\n HERE=\"$(cd \"$(dirname \"${BASH_SOURCE[0]}\")\" && pwd)\"\n ROOT=\"$(cd \"$HERE/../../..\" && pwd)\"\n \n+# Un controllo che legge da una funzione o da una tabella e non trova righe non fa\n+# «ROTTO»: la sua INSERT INTO esiti inserisce zero righe (psql dice «INSERT 0 0») e il controllo\n+# sparisce, con il file verde. Qui psql ripete ogni comando (-e) e scrive il suo esito: se dopo una\n+# INSERT INTO esiti l'esito è «INSERT 0 0», il file è rosso. Le INSERT di preparazione (altre tabelle)\n+# possono inserire zero righe senza problema: si guarda solo esiti.\n+controlli_spariti() {\n+  awk '\n+    /^psql:/ { next }\n+    /^(INSERT [0-9]+ [0-9]+|UPDATE [0-9]+|DELETE [0-9]+|SELECT [0-9]+|COPY [0-9]+|DO|CALL|SET|RESET|BEGIN|COMMIT|ROLLBACK|GRANT|REVOKE|TRUNCATE TABLE|(CREATE|ALTER|DROP) [A-Z ]+)$/ {\n+      if ($0 == \"INSERT 0 0\" && tolower(stmt) ~ /^[ \\t]*insert[ \\t]+into[ \\t]+esiti([ \\t(]|$)/) {\n+        n++\n+        if (primo == \"\") primo = stmt \" \" seconda\n+      }\n+      stmt = \"\"; seconda = \"\"\n+      next\n+    }\n+    $0 ~ /^[ \\t]*$/ { next }\n+    stmt == \"\" { stmt = $0; next }\n+    seconda == \"\" { seconda = $0 }\n+    END { if (n > 0) printf \"%d|%.140s\\n\", n, primo }\n+  '\n+}\n+\n rossi=0\n for f in \"$ROOT\"/tests/sql/rls/*.test.sql; do\n   [ -e \"$f\" ] || continue\n   name=\"$(basename \"$f\")\"\n   echo \"▶ $name\"\n-  if out=\"$(psql -q -X -d \"$DB\" -v ON_ERROR_STOP=1 -f \"$f\" 2>&1)\"; then\n+  # Niente -q (i comandi scrivono il loro esito) e -e (ogni comando è ripetuto sopra il suo esito).\n+  if out=\"$(psql -X -e -d \"$DB\" -v ON_ERROR_STOP=1 -f \"$f\" 2>&1)\"; then\n     # psql con -f scrive «psql:<file>:<riga>: INFO:  …», non «INFO: …»: il filtro di prima non\n     # mostrava mai niente, nemmeno i dettagli di un file rosso (i tempi della prova di velocità).\n     echo \"$out\" | grep -E \"(^|: )(INFO|NOTICE):\" | sed -E 's/^psql:[^ ]*: //; s/^(INFO|NOTICE):/  /'\n+    spariti=\"$(echo \"$out\" | controlli_spariti)\"\n+    if [ -n \"$spariti\" ]; then\n+      rossi=$((rossi + 1))\n+      echo \"  ✗ ${spariti%%|*} controlli non hanno inserito nessuna riga in esiti (INSERT 0 0): la loro lettura non ha trovato righe e il controllo è sparito. Il primo: ${spariti#*|}\"\n+    fi\n   else\n     rossi=$((rossi + 1))\n     echo \"$out\" | grep -E \"(^|: )(INFO|NOTICE|ERROR):\" | sed -E 's/^psql:[^ ]*: //; s/^(INFO|NOTICE):/  /; s/^/  /'\n"
         },
         {
           "file": "tests/sql/rls/22-i-conti-del-venditore-non-si-fermano-a-mille.test.sql",
-          "modifica": "(a) Sotto la riga 18 (dopo l'intestazione) aggiungere `-- CONTROLLI-ATTESI: 9`. (b) Riscrivere il controllo delle righe 94-99 senza il WHERE che lo fa sparire: `INSERT INTO esiti SELECT 'i pezzi venduti sono quelli veri, non i primi mille', coalesce((SELECT venduti FROM public.venduti_per_prodotto(ARRAY['f0000000-0000-0000-0000-0000000000a1']::uuid[]) WHERE product_id = 'f0000000-0000-0000-0000-0000000000a1'), 0) = 1200, 'venduti: ' || coalesce((SELECT venduti::text FROM public.venduti_per_prodotto(ARRAY['f0000000-0000-0000-0000-0000000000a1']::uuid[]) WHERE product_id = 'f0000000-0000-0000-0000-0000000000a1'), 'nessuna riga');` — senza FROM sulla funzione la riga esce sempre, anche con lettura vuota, e il confronto dà «ROTTO». (c) Allo stesso modo i cinque controlli su `andamento_del_negozio()` (righe 116-145) e quello al rivale (righe 155-159) hanno `FROM public.andamento_del_negozio()` e spariscono se la funzione non torna righe: scrivere `FROM (SELECT 1) uno LEFT JOIN public.andamento_del_negozio() a ON true` e leggere le colonne come `a.viste_30`, `a.viste_per_prodotto`, `a.voto_medio`, `a.recensioni`; una lettura vuota dà NULL e il controllo risulta `ok IS NOT TRUE`, quindi ROTTO. (d) Nel blocco Verdetto (righe 166-177), dopo il conteggio dei rossi, aggiungere `IF (SELECT count(*) FROM esiti) <> 9 THEN RAISE EXCEPTION 'attesi 9 controlli, ne sono usciti %', (SELECT count(*) FROM esiti); END IF;` (9 = 3 controlli sui venduti, 5 sull'andamento, 1 sul rivale). Con (d) il file diventa rosso da solo se un controllo sparisce, anche senza la modifica a run.sh."
+          "modifica": "(b) Il controllo «i pezzi venduti sono quelli veri, non i primi mille» (righe 94-99) diventa:\nINSERT INTO esiti\nSELECT 'i pezzi venduti sono quelli veri, non i primi mille',\n       coalesce(v.venduti, 0) = 1200,\n       'venduti: ' || coalesce(v.venduti::text, 'nessuna riga')\n  FROM (SELECT 1) uno\n  LEFT JOIN public.venduti_per_prodotto(ARRAY['f0000000-0000-0000-0000-0000000000a1']::uuid[]) v\n         ON v.product_id = 'f0000000-0000-0000-0000-0000000000a1';\n(con la lettura vuota esce una riga con 0, quindi ROTTO invece di sparire).\n(d) Nel blocco Verdetto (righe 166-177), subito prima di RAISE INFO 'tutti verdi: % controlli', aggiungere:\n  IF (SELECT count(*) FROM esiti) <> 9 THEN\n    RAISE EXCEPTION 'attesi 9 controlli, ne sono usciti %', (SELECT count(*) FROM esiti);\n  END IF;\n(9 = 3 controlli sui venduti + 5 sull'andamento + 1 sul rivale). I controlli su andamento_del_negozio() non vanno cambiati: la funzione torna sempre una riga. Provato su Postgres locale: con (b) e (d) la prova dà 9 verdi; con la lettura svuotata dà ROTTO e il file è rosso."
         }
       ],
-      "nota": "I due file non sono nella scheda di R01 e run.sh non è una prova (la deroga «prove_comuni» non lo copre): letti, nessun codice scritto, nessun commit.",
-      "verificato_da": "revisore generico (smentire, lotto B): il 9 è giusto e la sintassi è valida, ma (c) non serve (andamento_del_negozio torna sempre una riga) e run.sh con CONTROLLI-ATTESI protegge solo la prova 22 → modifica da riscrivere"
+      "nota": "I due file non sono nella scheda di R01 e run.sh non è una prova (la deroga «prove_comuni» non lo copre): nessun codice, nessun commit. La modifica è stata riscritta nel giro di correzione dopo il primo revisore (che aveva trovato la prima proposta valida solo per la prova 22) e provata su un Postgres locale temporaneo, già tolto.",
+      "verificato_da": "revisore generico (smentire, lotto B): prima proposta giusta nel conto (9) ma valida solo per la prova 22 e con un pezzo inutile su andamento_del_negozio(); riscritta nel giro di correzione per tutti i file e provata su Postgres locale (giro di correzione, non un revisore indipendente)"
     }
   ],
   "nuovi_difetti_visti": [
@@ -243,11 +253,25 @@
       "severita": "minore",
       "file": "components/StoreLocationPicker.tsx (riquadro avvisoArea)",
       "descrizione": "La classe Tailwind p-f2 non esiste, quindi il riquadro dell'avviso resta senza margine interno. Visto riparando il lotto B, fuori dalle voci di R01: non toccato."
+    },
+    {
+      "titolo": "La mappa delle consegne ha role=\"img\" su una mappa interattiva: axe segnala elementi interattivi annidati e il lettore di schermo può perdere segnaposti e zoom",
+      "dimensione": "accessibilita",
+      "severita": "minore",
+      "file": "components/DeliveryMap.tsx:217",
+      "descrizione": "Lo stesso schema che in R01-003 ha fatto scattare nested-interactive (WCAG 4.1.2): la mappa ha zoom, tastiera e segnaposti dentro un contenitore role=\"img\". Correzione probabile: role=\"region\" con lo stesso aria-label. Visto dal revisore, fuori dai file di R01."
+    },
+    {
+      "riservato": true,
+      "titolo": "Da controllare (prove SQL dei permessi): i dettagli restano fuori dal deposito pubblico finché non è chiaro se è un difetto",
+      "dimensione": "sicurezza",
+      "severita": "minore",
+      "file": "(nel referto privato)"
     }
   ],
   "domande_per_nicola": [],
   "conto": {
-    "agenti": 4,
-    "nota": "2 riparatori (sonnet) + 2 revisori (smentire)"
+    "agenti": 6,
+    "nota": "6 su 6: 2 riparatori sonnet (lotti A e B), 2 revisori (smentire), 1 giro di correzione sonnet, 1 revisore del secondo giro. Al tetto: R01-002 e R01-003 restano parziali con la correzione esatta in cosa_resta."
   }
 }
