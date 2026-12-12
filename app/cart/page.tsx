@@ -250,6 +250,9 @@ export default function CartPage() {
    *    resta uguale, quindi la scorta del prodotto nuovo non veniva mai chiesta.
    *    Adesso dipende dagli identificativi veri.
    */
+  // R05 — Una lettura qui sotto non riuscita si dice a chi compra, e «Riprova» la rifà.
+  const [lettureMancate, setLettureMancate] = useState(false);
+  const [giroDiLettura, setGiroDiLettura] = useState(0);
   const chiaviCarrello = items
     .map((i) => `${i.id}::${i.variantId ?? ''}`)
     .sort()
@@ -267,47 +270,72 @@ export default function CartPage() {
     if (ids.length === 0) return;
     let vivo = true;
     void (async () => {
-      const { supabase } = await import('@/lib/supabase/client');
+      // R05 — OGNI LETTURA VA PER CONTO SUO. Con un `Promise.all` secco, una lettura che cadeva
+      // portava giù tutte le altre: scorte, prezzi di oggi e dati del reso restavano quelli vecchi,
+      // e nessuno lo vedeva. Adesso una lettura che cade (o risponde con un errore) lascia al suo
+      // posto quello che c'era prima, le altre arrivano lo stesso, e il carrello lo dice.
+      let mancata = false;
+      const daSola = async <T,>(lettura: () => PromiseLike<T>): Promise<T | null> => {
+        try {
+          const esito = await lettura();
+          if (esito && typeof esito === 'object' && 'error' in esito && (esito as { error?: unknown }).error) mancata = true;
+          return esito;
+        } catch {
+          mancata = true;
+          return null;
+        }
+      };
+      const modulo = await daSola(() => import('@/lib/supabase/client'));
+      if (!modulo) {
+        if (vivo) setLettureMancate(true);
+        return;
+      }
+      const { supabase } = modulo;
       // Chi è entrato lo dice la sessione già in memoria: da ospiti non si
       // chiedono le riserve, perché per riservare bisogna aver ordinato.
-      const idCliente = (await supabase.auth.getSession()).data.session?.user?.id ?? null;
-      const [prodottiRes, variantiRes, tentativiRes, scontiRes, negoziRes, indirizzoRes] = await Promise.all([
+      const idCliente = (await daSola(() => supabase.auth.getSession()))?.data.session?.user?.id ?? null;
+      const [prodottiRes, variantiRes, tentativiRes, scontiRes, negoziLetti, indirizzoRes] = await Promise.all([
         // Il prezzo si legge insieme alla scorta: e' la stessa riga di tabella, non costa un viaggio in piu'.
-        supabase.from('products').select('id, stock, price').in('id', ids),
+        daSola(() => supabase.from('products').select('id, stock, price').in('id', ids)),
         idVarianti.length > 0
-          ? supabase.from('product_variants').select('id, stock').in('id', idVarianti)
+          ? daSola(() => supabase.from('product_variants').select('id, stock').in('id', idVarianti))
           : Promise.resolve({ data: [] as Array<{ id: string; stock: number | null }> }),
         // I propri tentativi di pagamento ancora aperti.
         idCliente
-          ? supabase
+          ? daSola(() => supabase
               .from('pending_checkouts')
               .select('groups')
               .eq('buyer_id', idCliente)
               .eq('status', 'PENDING')
-              .limit(10)
+              .limit(10))
           : Promise.resolve({ data: [] as TentativoAperto[] }),
         // Le promozioni attive: stessa funzione della cassa e delle due rotte che creano l'ordine.
-        fetchActiveDiscounts(supabase, ids),
+        daSola(() => fetchActiveDiscounts(supabase, ids)),
         // Dove sta ogni negozio, dalla vista pubblica che leggono anche le due rotte che creano
         // l'ordine (18/10/2026: `profiles`, a profili chiusi, al cliente non le restituisce). Se la
         // lettura cade il carrello si disegna lo stesso: la cifra finale la da' la cassa.
-        fetchSellerPublicMap(supabase, idNegozi, 'id, store_lat, store_lng')
-          .catch(() => new Map<string, SellerPublicProfile>()),
+        daSola(() => fetchSellerPublicMap(supabase, idNegozi, 'id, store_lat, store_lng')),
         // Dove consegniamo: l'indirizzo predefinito, letto con la stessa query della cassa.
         idCliente
-          ? supabase
+          ? daSola(() => supabase
               .from('user_addresses')
               .select('lat, lng')
               .eq('user_id', idCliente)
               .order('is_default', { ascending: false })
               // 5/11/2026 — Lo stesso secondo criterio della cassa: senza predefinito, lo stesso indirizzo.
               .order('id', { ascending: true })
-              .limit(1)
+              .limit(1))
           : Promise.resolve({ data: [] as Array<{ lat: number | null; lng: number | null }> }),
       ]);
       if (!vivo) return;
+      const negoziRes = negoziLetti ?? new Map<string, SellerPublicProfile>();
+      // Sconti letti a metà: il prezzo di oggi non si riscrive (sotto), e chi compra lo deve sapere.
+      if (scontiRes?.scontiNonLetti) mancata = true;
+      // R05 — Le scorte e i prezzi di una lettura che cade restano quelli che si sapevano (sotto).
+      const prodottiLetti = !!prodottiRes && Array.isArray(prodottiRes.data) && !('error' in prodottiRes && prodottiRes.error);
+      const variantiLette = idVarianti.length === 0 || (!!variantiRes && Array.isArray(variantiRes.data) && !('error' in variantiRes && variantiRes.error));
       setTengoIo(
-        Object.fromEntries(merceCheTengoIo((tentativiRes.data ?? []) as TentativoAperto[])),
+        Object.fromEntries(merceCheTengoIo((tentativiRes?.data ?? []) as TentativoAperto[])),
       );
       const mappa: Record<string, number | null> = {};
       const prezzi: Record<string, number> = {};
@@ -315,43 +343,56 @@ export default function CartPage() {
       // negozio sospeso: la regola di lettura mostra solo i prodotti in vendita) non è un «limite
       // sconosciuto»: è merce che non si può comprare, come la vede la cassa. Solo se la lettura è
       // andata a buon fine: senza risposta non si sa niente.
-      if (Array.isArray(prodottiRes.data) && !('error' in prodottiRes && prodottiRes.error)) {
+      if (prodottiLetti) {
         for (const id of ids) mappa[id] = 0;
       }
-      for (const p of (prodottiRes.data ?? []) as Array<{ id: string; stock: number | null; price: number | string | null }>) {
+      for (const p of (prodottiRes?.data ?? []) as Array<{ id: string; stock: number | null; price: number | string | null }>) {
         mappa[p.id] = p.stock;
         const pieno = Number(p.price ?? NaN);
         // Il prezzo che si mostra e' quello che il server fara' pagare: pieno meno la promozione attiva.
-        if (Number.isFinite(pieno)) prezzi[p.id] = discountedUnitCents(pieno, scontiRes.get(p.id) ?? 0) / 100;
+        if (scontiRes && Number.isFinite(pieno)) prezzi[p.id] = discountedUnitCents(pieno, scontiRes.get(p.id) ?? 0) / 100;
       }
-      setPrezzoDiOggi(prezzi);
+      // Senza gli sconti, o con una parte non letta (valgono 0: sarebbe il prezzo pieno al posto dello
+      // scontato), il prezzo di oggi non si sa: non si riscrive. Così anche se cade la lettura dei
+      // prodotti: resta quello che si sapeva, o quello del carrello.
+      if (scontiRes && !scontiRes.scontiNonLetti && prodottiLetti) setPrezzoDiOggi(prezzi);
       // 5/11/2026 — Chi è escluso dal recesso si legge a parte e con `*`, come la scheda prodotto:
       // se la colonna `non_recedibile` (migrazione 180) mancasse, chiederla per nome farebbe
       // cadere tutta la lettura delle scorte. Se cade questa, il carrello dice la frase generale.
-      const { data: perIlReso } = await supabase.from('products').select('*').in('id', ids);
+      const perIlReso = (await daSola(() => supabase.from('products').select('*').in('id', ids)))?.data;
       // R09-015 — Anche il pane escluso per categoria (non solo con la spunta): la regola dei resi.
-      const esclusi = await esclusiAncheDallaCategoria(
+      const esclusi = await daSola(() => esclusiAncheDallaCategoria(
         supabase,
         (perIlReso ?? []) as Array<{ id: string; category_id?: unknown; non_recedibile?: boolean | null }>,
-      );
+      ));
       if (!vivo) return;
-      setEsclusiDalReso(Object.fromEntries(esclusi.map((p) => [p.id, p.non_recedibile === true])));
+      setEsclusiDalReso(Object.fromEntries((esclusi ?? []).map((p) => [p.id, p.non_recedibile === true])));
       setDovEIlNegozio(
         Object.fromEntries(
           [...negoziRes.values()].map((n) => [n.id, { lat: n.store_lat ?? null, lng: n.store_lng ?? null }]),
         ),
       );
-      const casa = ((indirizzoRes.data ?? []) as Array<{ lat: number | null; lng: number | null }>)[0];
+      const casa = ((indirizzoRes?.data ?? []) as Array<{ lat: number | null; lng: number | null }>)[0];
       setDoveConsegniamo({ lat: casa?.lat ?? null, lng: casa?.lng ?? null });
       // La variante si indicizza con la sua chiave di riga, così una riga con
       // variante non eredita la scorta del prodotto intero.
-      if (idVarianti.length > 0 && Array.isArray(variantiRes.data) && !('error' in variantiRes && variantiRes.error)) {
+      if (idVarianti.length > 0 && variantiLette) {
         for (const id of idVarianti) mappa[`variante::${id}`] = 0;
       }
-      for (const v of (variantiRes.data ?? []) as Array<{ id: string; stock: number | null }>) {
+      for (const v of (variantiRes?.data ?? []) as Array<{ id: string; stock: number | null }>) {
         mappa[`variante::${v.id}`] = v.stock;
       }
-      setDisponibilita(mappa);
+      // Una lettura caduta non cancella le scorte che si sapevano: il pane esaurito tornerebbe nel
+      // totale e la torta senza limite.
+      setDisponibilita((prima) => {
+        if (prodottiLetti && variantiLette) return mappa;
+        const tenute: Record<string, number | null> = {};
+        for (const [chiave, valore] of Object.entries(prima)) {
+          if (chiave.startsWith('variante::') ? !variantiLette : !prodottiLetti) tenute[chiave] = valore;
+        }
+        return { ...tenute, ...mappa };
+      });
+      setLettureMancate(mancata);
       // R29-007 — l'insegna del proprio negozio non ancora approvato (vedi insegnaPropria).
       const senzaVista = idNegozi.filter((id) => !negoziRes.has(id));
       if (senzaVista.length > 0) {
@@ -367,7 +408,7 @@ export default function CartPage() {
       }
     })();
     return () => { vivo = false; };
-  }, [chiaviCarrello]);
+  }, [chiaviCarrello, giroDiLettura]);
 
   /**
    * Il massimo prendibile per quella riga: null/assente = nessun limite noto.
@@ -613,6 +654,21 @@ export default function CartPage() {
           <h1 ref={titoloRef} tabIndex={-1} className="font-serif text-2xl font-bold text-ink-900 focus:outline-none">
             Il tuo carrello <span className="text-ink-500 font-normal font-sans text-lg">({pluralize(count, 'articolo', 'articoli')})</span>
           </h1>
+
+          {/* R05 — Una lettura non riuscita si dice: prima scorte, prezzi di oggi o reso restavano
+              vecchi in silenzio. */}
+          {lettureMancate && (
+            <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <AlertCircle size={16} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />
+              <p>
+                Non siamo riusciti a controllare tutto il carrello: disponibilità, prezzi di oggi o condizioni di
+                reso potrebbero non essere aggiornati. La cassa ricontrolla tutto prima che tu paghi.{' '}
+                <button type="button" onClick={() => setGiroDiLettura((n) => n + 1)} className="font-semibold underline">
+                  Riprova
+                </button>
+              </p>
+            </div>
+          )}
 
           {/* Più negozi, una consegna sola: il fattorino fa un giro solo (regola del 29/10). */}
           {multiStore && (

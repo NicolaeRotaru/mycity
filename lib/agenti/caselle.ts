@@ -110,7 +110,10 @@ export function nomeDalDominio(indirizzo: string | null | undefined): string | n
   const host = u.hostname.toLowerCase().replace(/^www\./, '');
   const daNome = (t: string) => { const n = comeNome(t.replace(/-/g, ' ')); return n.length >= 3 ? n : null; };
   const percorso = CON_PERCORSO[host];
-  if (percorso) { const m = u.pathname.match(percorso)?.[1]; return m ? daNome(decodeURIComponent(m)) : null; }
+  // R04-005 — Una lettera codificata male («%E0%A4») faceva lanciare `decodeURIComponent`, e «analizza» andava in errore:
+  // le sequenze che non si leggono si scartano, il resto del nome si tiene.
+  const decodifica = (t: string) => t.replace(/(?:%[0-9a-f]{2})+/gi, (seq) => { try { return decodeURIComponent(seq); } catch { return ''; } }).replace(/%(?![0-9a-f]{2})[0-9a-f]?/gi, '');
+  if (percorso) { const m = u.pathname.match(percorso)?.[1]; return m ? daNome(decodifica(m)) : null; }
   // Tripadvisor, Facebook, i giornali, i social: il nome del dominio è il loro, non quello dell'attività (collaudo del 29/11).
   if (NON_E_UN_SITO.test(host)) return null;
   const parti = host.split('.');

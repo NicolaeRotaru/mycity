@@ -82,6 +82,14 @@ export async function POST(req: Request): Promise<NextResponse> {
         { status: 409 },
       );
     }
+    if (fatto.motivo === 'conflitto') {
+      // Ritentare non cambia niente (stessa email di un'altra attività, o di un account non del sito): 409, non 503.
+      logger.warn('[nuova-attivita] conflitto: non iscritta', { dettaglio: fatto.dettaglio });
+      return NextResponse.json(
+        { ok: false, error: { code: 'CONFLITTO', message: 'Questa email è già di un’altra attività o di un account che non ho creato io: non la iscrivo. Scrivi a Nicola.' } },
+        { status: 409 },
+      );
+    }
     logger.error('[nuova-attivita] iscrizione non riuscita', { dettaglio: fatto.dettaglio });
     return ApiErrors.unavailable('Non sono riuscito a iscrivere l’attività. Riprova fra poco.');
   }

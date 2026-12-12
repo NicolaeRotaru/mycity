@@ -189,6 +189,18 @@ function pezziDelloStandard(r: z.infer<typeof RispostaAnalisi>, fascia: Abboname
   return { swot, concorrenti, clientiTipo, numeriChiave };
 }
 
+/**
+ * Il testo senza il nome del locale, che si toglie solo come parola intera: col locale «Bar», «Barbara Rossi» resta
+ * com'è e il controllo dei nomi di persona la vede. Senza lookbehind (il sito non li ammette): la lettera prima si
+ * guarda nel gruppo che precede il nome e si rimette.
+ */
+function senzaIlNomeDelLocale(testo: string, nome: string): string {
+  const n = nome.trim();
+  if (n.length < 2) return testo;
+  const re = new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
+  return testo.replace(re, (_m: string, prima: string) => `${prima} il locale `);
+}
+
 export type EsitoAnalisi = { ok: true; analisi: AnalisiAvvioOrdine } | { ok: false; motivo: string };
 
 /**
@@ -207,8 +219,7 @@ export function analisiDallaRisposta(grezza: unknown, fascia: Abbonamento, nomeL
   const mancano = attese.filter((p) => !arrivate.includes(p));
   if (mancano.length) return { ok: false, motivo: `all’analisi dell’AD mancano parti del ${FASCE[fascia].nome}: ${mancano.map((p) => TITOLI_PARTI[p]).join(', ')}` };
 
-  const nome = nomeLocale.trim().toLowerCase();
-  const senzaNome = (t: string) => (nome.length >= 2 ? t.split(new RegExp(nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')).join(' il locale ') : t);
+  const senzaNome = (t: string) => senzaIlNomeDelLocale(t, nomeLocale);
   const tutte = [...r.sintesi, ...r.parti.flatMap((p) => p.frasi), ...r.prime_mosse.flatMap((m) => [m.cosa, m.perche]), ...r.da_confermare];
   if (tutte.some((t) => !fraseMostrabile(senzaNome(t), 1, 10_000) || haUnNomeDiPersona(senzaNome(t)))) {
     return { ok: false, motivo: 'l’analisi dell’AD ha un prezzo, un contatto, un indirizzo web, un nome di persona o un voto di Google' };

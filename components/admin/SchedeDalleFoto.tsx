@@ -296,7 +296,9 @@ function SchedaDaDecidere({ s }: { s: Scheda }) {
 export function SchedeDalleFoto({ sezione = false }: { sezione?: boolean }) {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: CHIAVE, queryFn: leggi });
 
-  if (isLoading) return <LoadingState />;
+  // In sezione (pagina «Da approvare») anche mentre carica restano l'ancora del link e il titolo: senza,
+  // il link della pagina non punta a niente e il titolo compare solo a lettura finita.
+  if (isLoading && !sezione) return <LoadingState />;
   const Titolo = sezione ? 'h2' : 'h1';
   return (
     <section id="schede-dalle-foto" className={sezione ? 'scroll-mt-4' : 'max-w-4xl p-4'}>
@@ -308,6 +310,7 @@ export function SchedeDalleFoto({ sezione = false }: { sezione?: boolean }) {
         già scritto lui nella bozza resta suo. «Scarta» lascia la bozza com&apos;è. In tutti e due i casi il negozio riceve un avviso, se il
         prodotto è ancora una sua bozza.
       </p>
+      {isLoading && <LoadingState />}
       {error && (
         <div className="mt-4">
           <ErrorState variant="compact" title="Non riesco a leggere le schede" description={error instanceof Error ? error.message : 'Lettura non riuscita'} retry={() => refetch()} supportHref={null} />

@@ -143,6 +143,7 @@ function database() {
       c.eq = (colonna: string, valore: unknown) => { filtri[colonna] = valore; return c; };
       c.order = () => c;
       c.limit = (n: number) => { limite = n; return c; };
+      c.or = () => c; // R06-009: la pagina toglie le categorie spente già nella domanda; qui il finto non filtra, come prima
       c.update = (v: Partial<Riga>) => { valori = v; return c; };
       c.then = (ok: (x: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(risposta()).then(ok, ko);
       return c;

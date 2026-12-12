@@ -108,6 +108,14 @@ function shell(title: string, body: string, footer?: string): string {
 </body></html>`;
 }
 
+/**
+ * La veste comune (testata MyCity, piede con preferenze e privacy) per le email che nascono fuori da
+ * questo file, come quelle dei resi: il corpo lo prepara chi spedisce, qui si veste come le altre.
+ */
+export function vestiEmail(titolo: string, corpoHtml: string): string {
+  return shell(titolo, corpoHtml);
+}
+
 function btn(href: string, label: string): string {
   return `<a href="${href}" style="display:inline-block;background:${COLORI.marchio};color:${COLORI.suFoglio};text-decoration:none;padding:13px 21px;border-radius:8px;font-weight:600">${escapeHtml(label)}</a>`;
 }

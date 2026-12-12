@@ -78,6 +78,13 @@ function messaggioEsitoNonPartito(canali: string[]): string {
   return `L'esito non è partito: ${canali.join(', ')}. Registra di nuovo la decisione per rimandare solo ${canali.length === 1 ? 'quello' : 'quelli'}.`;
 }
 
+/** R03-004 — La rotta dice `autoreAvvisato: false` quando la notifica all'autore è caduta (null: non c'è un autore). */
+const AUTORE_NON_AVVISATO_NASCOSTA = "La recensione è nascosta ma l'autore non è stato avvisato.";
+const AUTORE_NON_AVVISATO_RIMESSA = "La recensione è di nuovo visibile ma l'autore non è stato avvisato.";
+/** R11 — «Rimetti visibile» avvisa subito l'autore e riporta in esame la decisione: si chiede prima. */
+const CONFERMA_RIMETTI = "Rimetto visibile la recensione e avviso l'autore? La decisione «Accolta» torna «In esame».";
+const SEGNALAZIONE_ANCORA_ACCOLTA = "La recensione è di nuovo visibile, ma la segnalazione dice ancora «Accolta»: registra la decisione giusta.";
+
 function dove(s: Pick<Segnalazione, 'tipo' | 'oggetto_id'>): string | null {
   if (s.tipo === 'prodotto') return `/product/${s.oggetto_id}`;
   if (s.tipo === 'negozio') return `/store/${s.oggetto_id}`;
@@ -95,6 +102,7 @@ type RecensioneSegnalata = { di: 'prodotto' | 'negozio'; link: string | null; vo
  */
 function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazioneId: string }) {
   // 03/12/2026 (ondata 3) — Una recensione nascosta per errore si rimette visibile da qui.
+  const qc = useQueryClient();
   const rimetti = useMutation({
     mutationFn: async () => {
       const r = await fetch('/api/admin/segnalazioni/accogli', {
@@ -102,10 +110,18 @@ function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazione
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: segnalazioneId, azione: 'rimetti' }),
       });
-      const corpo = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const corpo = (await r.json().catch(() => null)) as { error?: { message?: string }; autoreAvvisato?: boolean | null; segnalazioniRiaperte?: boolean } | null;
       if (!r.ok) throw new Error(corpo?.error?.message ?? 'La recensione non è tornata visibile. Riprova.');
+      return { autoreNonAvvisato: corpo?.autoreAvvisato === false, ancoraAccolta: corpo?.segnalazioniRiaperte === false };
     },
-    onSuccess: () => { toast.success('La recensione è di nuovo visibile.'); void lettura.refetch(); },
+    onSuccess: (esito) => {
+      toast.success('La recensione è di nuovo visibile.');
+      if (esito?.autoreNonAvvisato) toast.error(AUTORE_NON_AVVISATO_RIMESSA);
+      if (esito?.ancoraAccolta) toast.error(SEGNALAZIONE_ANCORA_ACCOLTA);
+      // R11 — Si rilegge anche l'elenco: la rotta ha riportato la decisione «in esame», e la scheda
+      // (con la sua tendina) non deve dire ancora «Accolta». Prima si rileggeva solo la recensione.
+      void qc.invalidateQueries({ queryKey: CHIAVE });
+    },
     onError: (e: Error) => toast.error(e.message),
   });
   const lettura = useQuery({
@@ -140,18 +156,24 @@ function RecensioneDaDecidere({ id, segnalazioneId }: { id: string; segnalazione
       <p className="mt-1 whitespace-pre-line break-words [overflow-wrap:anywhere] text-ink-700">
         {rec.testo?.trim() || '(senza testo: solo il voto)'}
       </p>
+      {/* R11 — Un bottone vero, alto abbastanza per il pollice e staccato dal link «apri il
+          prodotto»: era un link di 84x16 px che partiva al primo tocco. Adesso chiede conferma. */}
       {rec.nascosta && (
-        <p className="mt-1 text-xs text-ink-600" data-recensione-nascosta={id}>
-          Nascosta: il pubblico non la vede e non conta nella media.{' '}
+        <div className="mt-f1" data-recensione-nascosta={id}>
+          <p className="text-xs text-ink-600">Nascosta: il pubblico non la vede e non conta nella media.</p>
           <button
             type="button"
-            onClick={() => { if (!rimetti.isPending) rimetti.mutate(); }}
+            onClick={() => {
+              if (rimetti.isPending) return;
+              if (!window.confirm(CONFERMA_RIMETTI)) return;
+              rimetti.mutate();
+            }}
             disabled={rimetti.isPending}
-            className="font-semibold text-primary-700 hover:underline disabled:opacity-50"
+            className="mt-f1 inline-flex min-h-[44px] items-center rounded-lg border border-primary-300 bg-white px-3 py-1.5 text-xs font-semibold text-primary-700 hover:bg-primary-50 disabled:opacity-50"
           >
             {rimetti.isPending ? 'Rimetto…' : 'Rimetti visibile'}
           </button>
-        </p>
+        </div>
       )}
     </div>
   );
@@ -171,6 +193,8 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
 
   const decidi = useMutation({
     mutationFn: async () => {
+      // R03-004 — Se la notifica all'autore della recensione è caduta, la pagina lo dice.
+      let avvisoAutore: string | null = null;
       // 12/11/2026 (R02-003) — «Accolta» toglie davvero il contenuto, PRIMA di registrare la
       // decisione: l'esito che parte dopo dice «rimosso», e deve essere vero. Se togliere non
       // riesce, la decisione non si salva e non parte niente.
@@ -236,10 +260,12 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: s.id, motivo: motivazione.trim().slice(0, 500) }),
         });
-        const corpo = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+        const corpo = (await r.json().catch(() => null)) as { error?: { message?: string }; autoreAvvisato?: boolean | null } | null;
         if (!r.ok) {
           throw new Error(`${corpo?.error?.message ?? 'La recensione non è stata nascosta.'} Decisione non registrata.`);
         }
+        // La recensione è nascosta ma la notifica all'autore è caduta: lo staff lo deve sapere.
+        if (corpo?.autoreAvvisato === false) avvisoAutore = AUTORE_NON_AVVISATO_NASCOSTA;
       }
       if (decisione === 'accolta' && !puoTogliere) {
         throw new Error('Per questo tipo di contenuto non c\'è ancora un modo di toglierlo da qui.');
@@ -263,7 +289,7 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
       // segnalato e il venditore non ricevevano niente (DSA art. 16.5 e 17), e i
       // Termini promettono «ti scriviamo com'e' andata e perche'». Con una
       // decisione presa, la rotta manda l'esito a entrambi.
-      if (decisione === 'in_esame') return { comunicato: true, canaliFalliti: [] as string[] };
+      if (decisione === 'in_esame') return { comunicato: true, canaliFalliti: [] as string[], avvisoAutore };
       try {
         const r = await fetch('/api/segnalazioni', {
           method: 'PATCH',
@@ -272,13 +298,14 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
         });
         // R06-014 — la rotta dice quale canale è caduto: lo si legge per nominarlo nel messaggio.
         const corpo = (await r.json().catch(() => null)) as Record<string, unknown> | null;
-        return { comunicato: r.ok, canaliFalliti: canaliFalliti(corpo) };
+        return { comunicato: r.ok, canaliFalliti: canaliFalliti(corpo), avvisoAutore };
       } catch {
-        return { comunicato: false, canaliFalliti: [] as string[] };
+        return { comunicato: false, canaliFalliti: [] as string[], avvisoAutore };
       }
     },
     onSuccess: (esito) => {
       toast.success('Decisione registrata');
+      if (esito?.avvisoAutore) toast.error(esito.avvisoAutore);
       if (esito?.comunicato === false) {
         toast.error(messaggioEsitoNonPartito(esito.canaliFalliti ?? []));
       }
@@ -345,12 +372,13 @@ function SchedaSegnalazione({ s }: { s: Segnalazione }) {
         </label>
         <label className="block text-xs font-semibold text-ink-600">
           Motivazione {serveMotivo ? `(obbligatoria, almeno ${MOTIVAZIONE_MINIMA} caratteri)` : '(facoltativa)'}
+          {decisione === 'accolta' && s.tipo === 'recensione' ? ' · la leggerà anche l\'autore della recensione' : ''}
           <textarea
             value={motivazione}
             onChange={(e) => setMotivazione(e.target.value)}
             maxLength={2000}
             rows={3}
-            className="mt-1 block w-full rounded-lg border border-cream-300 px-2 py-1 text-sm"
+            className="mt-f1 block w-full rounded-lg border border-cream-300 px-2 py-1 text-sm"
           />
         </label>
         <button

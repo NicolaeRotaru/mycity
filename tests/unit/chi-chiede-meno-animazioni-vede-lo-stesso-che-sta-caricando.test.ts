@@ -21,9 +21,17 @@
  * ⚪ COSA NON COPRE. Legge il foglio di stile vero, non un browser: nessuno qui
  * misura i pixel che si muovono davvero. Prova che la regola c'è, sta DENTRO il
  * blocco giusto e nomina le due classi che il codice usa davvero.
+ *
+ * R10-006 — Prima si cercavano solo frasi nel testo: tolto `!important` dalla
+ * durata della rotellina la prova restava verde, ma la regola generale da
+ * 0,01 ms vinceva e il cerchio tornava fermo. Adesso il foglio si legge con un
+ * parser CSS vero (postcss) e si calcola chi vince la durata dell'animazione
+ * per un elemento `.animate-spin` e per uno `.skeleton`: importanza, poi
+ * specificità, poi ordine, come fa il browser.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import postcss from 'postcss';
 
 const GLOBALS = readFileSync('app/globals.css', 'utf8');
 const BUTTON = readFileSync('components/ui/Button.tsx', 'utf8');
@@ -96,5 +104,71 @@ describe('il banner che invita a installare si chiude al primo tocco', () => {
 
   it('la crocetta ha ancora la sua etichetta per chi legge con la voce', () => {
     expect(BANNER).toContain('aria-label="Chiudi"');
+  });
+});
+
+/**
+ * Chi vince `animation-duration` per un elemento con quella classe, dentro il blocco «meno movimento»,
+ * secondo la cascata (importante > non importante, poi specificità, poi ordine di scrittura).
+ * Per un selettore semplice: `*` e i pseudo-elementi pesano 0, ogni classe pesa 1.
+ */
+function proprietaCheVince(classe: string, proprieta: string): { valore: string; importante: boolean } | null {
+  const radice = postcss.parse(GLOBALS);
+  // I blocchi «meno movimento» valgono tutti insieme, nell'ordine in cui sono scritti nel foglio.
+  const blocchi: postcss.AtRule[] = [];
+  radice.walkAtRules('media', (a) => {
+    if (/prefers-reduced-motion:\s*reduce/.test(a.params)) blocchi.push(a);
+  });
+  expect(blocchi.length, 'il blocco «riduci le animazioni» non c\'è').toBeGreaterThan(0);
+  let migliore: { valore: string; importante: boolean; peso: number; ordine: number } | null = null;
+  let ordine = 0;
+  for (const blocco of blocchi) blocco.walkRules((regola) => {
+    for (const selettore of regola.selectors) {
+      const sel = selettore.trim().replace(/::?(before|after)$/, '');
+      const classi = [...sel.matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
+      const vale = sel === '*' || (classi.length > 0 && classi.every((c) => c === classe) && sel === classi.map((c) => `.${c}`).join(''));
+      if (!vale) continue;
+      regola.walkDecls(proprieta, (d) => {
+        const candidato = { valore: d.value, importante: Boolean(d.important), peso: classi.length, ordine: ordine++ };
+        const batte = !migliore
+          || (candidato.importante && !migliore.importante)
+          || (candidato.importante === migliore.importante && (candidato.peso > migliore.peso || (candidato.peso === migliore.peso && candidato.ordine > migliore.ordine)));
+        if (batte) migliore = candidato;
+      });
+    }
+  });
+  const m = migliore as { valore: string; importante: boolean } | null;
+  return m ? { valore: m.valore, importante: m.importante } : null;
+}
+
+const durataCheVince = (classe: string) => proprietaCheVince(classe, 'animation-duration');
+const ripetizioniCheVincono = (classe: string) => proprietaCheVince(classe, 'animation-iteration-count');
+
+describe('R10-006 — la cascata vera: chi riduce le animazioni vede girare la rotellina', () => {
+  it('la rotellina e lo scheletro vincono sulla regola generale da 0,01 ms', () => {
+    for (const classe of ['animate-spin', 'skeleton']) {
+      const vince = durataCheVince(classe);
+      expect(vince, `nessuna durata per .${classe}`).not.toBeNull();
+      expect(vince!.valore, `.${classe} resta con la durata della regola generale`).toBe('1.5s');
+      expect(vince!.importante).toBe(true);
+    }
+  });
+
+  it('un elemento qualunque, invece, prende la durata quasi nulla', () => {
+    const vince = durataCheVince('qualunque-altra-classe');
+    expect(vince?.valore).toBe('0.01ms');
+  });
+
+  it('la rotellina e lo scheletro vincono anche sul conteggio: girano all\'infinito, non una volta sola', () => {
+    for (const classe of ['animate-spin', 'skeleton']) {
+      const vince = ripetizioniCheVincono(classe);
+      expect(vince, `nessun conteggio per .${classe}`).not.toBeNull();
+      expect(vince!.valore, `.${classe} resta col conteggio della regola generale`).toBe('infinite');
+      expect(vince!.importante).toBe(true);
+    }
+  });
+
+  it('un elemento qualunque, invece, ripete una volta sola', () => {
+    expect(ripetizioniCheVincono('qualunque-altra-classe')?.valore).toBe('1');
   });
 });

@@ -108,6 +108,7 @@ export const POST = conFilaPerRichiesta(withAuth(async ({ user, req }): Promise<
     // al negozio (campanella ed email, una volta sola), senza ricopiarne le regole. Prima si
     // inseriva qui direttamente, e il negozio non sapeva di avere un messaggio.
     let risposta: number | null = null;
+    let attesaDelFreno = 60;
     try {
       const intestazioni = new Headers(req.headers);
       intestazioni.delete('content-length');
@@ -120,12 +121,20 @@ export const POST = conFilaPerRichiesta(withAuth(async ({ user, req }): Promise<
         }),
       );
       risposta = inviato.status;
+      attesaDelFreno = Number(inviato.headers.get('retry-after')) || attesaDelFreno;
     } catch (e) {
       logger.warn('[chat/conversations] rotta dei messaggi non raggiunta', {
         conversationId, message: e instanceof Error ? e.message : String(e),
       });
     }
-    // Se la rotta dei messaggi ha detto di no prima di provare a salvare (il suo freno, la seconda
+    // R03-009 — Il freno della rotta dei messaggi (stessa chiave, `chat:msg:<persona>`) vale anche per
+    // il primo messaggio. Prima un 429 faceva salvare il messaggio di lato, e ogni nuova apertura
+    // della stessa conversazione aggiungeva un messaggio oltre il limite: il 429 è la risposta.
+    if (risposta === 429) {
+      logger.warn('[chat/conversations] primo messaggio fermato dal freno della chat', { conversationId });
+      return ApiErrors.rateLimited(attesaDelFreno);
+    }
+    // Se la rotta dei messaggi ha detto di no prima di provare a salvare (la seconda
     // autenticazione caduta o non disponibile, un'eccezione), prima della riparazione il messaggio
     // si salvava: si salva come prima, con l'inserimento diretto. Senza avviso, ma non perso.
     if (risposta === null || (risposta >= 300 && !RISPOSTE_DEL_SALVATAGGIO.has(risposta))) {

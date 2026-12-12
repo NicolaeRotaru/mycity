@@ -42,7 +42,7 @@ describe('la pillola sotto il nome del negozio, in cruscotto', () => {
     const testo = fascia(s.radice);
     expect(testo).toContain('Fiori di Lia');
     expect(testo, 'il negozio nascosto legge che è attivo').not.toContain('Negozio attivo');
-    expect(testo).toContain('Approvato, non ancora visibile sul marketplace');
+    expect(testo).toContain('Approvato, non visibile sul marketplace');
     s.smonta();
   }, 120000);
 
@@ -78,7 +78,7 @@ describe('il riquadro della vetrina nascosta: MyCity è gratis, l’abbonamento 
     const mod = await monta('components/seller/RiquadroAbbonamento.tsx');
     const s = accendi(mod.default as ComponentType, { posizione: 'cima' });
     const q = s.radice.querySelector('[data-testid="riquadro-abbonamento"]');
-    expect(q?.textContent).toContain('La tua vetrina non è ancora visibile sul marketplace');
+    expect(q?.textContent).toContain('La tua vetrina non è sul marketplace');
     expect(q?.textContent).toContain('Stare su MyCity è gratis');
     expect(q?.querySelector('a[href="/seller/help"]'), 'manca il modo di chiedere la vetrina gratis').not.toBeNull();
     s.smonta();

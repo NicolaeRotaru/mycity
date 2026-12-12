@@ -60,6 +60,7 @@ function database() {
       c.eq = (colonna: string, valore: unknown) => { filtri[colonna] = valore; return c; };
       c.order = () => c;
       c.limit = (n: number) => { limite = n; return c; };
+      c.or = () => c; // R06-009: la pagina toglie le categorie spente già nella domanda; qui il finto non filtra, come prima
       c.then = (ok: (x: unknown) => unknown, ko?: (e: unknown) => unknown) => {
         const prima = mondo.attesa && (!conta || mondo.contoLento) ? mondo.attesa : Promise.resolve();
         return prima.then(() => risposta()).then(ok, ko);

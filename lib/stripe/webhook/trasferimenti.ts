@@ -21,6 +21,7 @@ import { getStripe } from '@/lib/stripe/client';
 import { applyConnectAccountStatus } from '@/lib/stripe/payout';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { logger } from '@/lib/logger';
+import { formatPriceFromCents } from '@/lib/format';
 import { notifyAdmins, provaAMandare } from './comune';
 import { scritturaObbligatoria } from './esito';
 
@@ -224,6 +225,24 @@ export async function handlePayoutFailed(payout: Stripe.Payout, accountId?: stri
       });
       if (error) throw new Error(error.message);
     });
+  }
+
+  // 11/12/2026 — Senza conto collegato l'evento viene dal conto di MyCity: è il
+  // versamento di Stripe sul conto bancario di MyCity stessa, non il bonifico di
+  // un negozio. Prima l'avviso parlava di «un negozio non riconosciuto» e
+  // mandava a cercarlo su Stripe; adesso dice di quale conto si tratta.
+  if (!accountId) {
+    await provaAMandare('avviso di bonifico rifiutato agli amministratori', { payoutId: payout.id }, () =>
+      notifyAdmins(
+        'Versamento sul conto di MyCity rifiutato dalla banca',
+        `La banca di MyCity ha rifiutato il versamento di ${formatPriceFromCents(payout.amount ?? 0)} ` +
+          `dal saldo Stripe al conto di MyCity: ${motivo}. Bonifico ${payout.id}. ` +
+          'Non riguarda nessun negozio: controlla il conto bancario di MyCity nelle impostazioni di Stripe.',
+        '/admin',
+      ),
+    );
+    logger.warn('[stripe] payout.failed', { payoutId: payout.id, accountId: null, sellerId: null, failure: payout.failure_message });
+    return;
   }
 
   const chi = negozio

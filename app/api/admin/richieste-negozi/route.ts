@@ -30,12 +30,15 @@ export const dynamic = 'force-dynamic';
  * GET: le richieste «in_attesa» con quello che il negozio ha chiesto e quello che «Approva» cambierebbe adesso,
  * prima → dopo, calcolato con lo stesso conto dell'approvazione; più quante sono ancora da fare per l'AD.
  * `?conteggio=1`: solo quante aspettano Nicola, per il pallino nel menu.
+ * `?da_fare=1`: le richieste ancora «da_fare» (l'AD non ha preparato niente), per poterle scartare.
  * POST { id, azione, nota? }:
  *  · «approva»: le modifiche entrano nella vetrina del negozio tutte insieme o nessuna (funzione del database
  *    `applica_richiesta_negozio`, migrazione 999zs). Solo se i campi da cambiare sono ancora come quando l'AD ha
  *    preparato il lavoro: quello che il negozio ha cambiato nel frattempo resta suo, e la richiesta torna in attesa.
  *    Il negozio riceve il messaggio dell'AD nella campanella;
- *  · «scarta»: niente cambia; il negozio riceve un avviso, con la nota di Nicola se c'è;
+ *  · «scarta»: niente cambia; il negozio riceve un avviso, con la nota di Nicola se c'è. Vale anche per una richiesta
+ *    ancora «da_fare»: se il giro dell'AD non la manda, resta ferma e occupa uno dei posti del negozio. Cambia solo lo
+ *    stato (nessuna riga si cancella), e il lavoro dell'AD arrivato dopo non la riprende (scrive solo su «da_fare»);
  *  · «rimanda»: la richiesta torna all'AD («da_fare») con la nota di Nicola, che dice cosa cambiare.
  *
  * La richiesta si prende prima di toccare la vetrina (da «in_attesa» al suo stato nuovo in una scrittura sola): due
@@ -93,6 +96,7 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
     }
     return apiSuccess({ daApprovare: count ?? 0 });
   }
+  if (new URL(req.url).searchParams.get('da_fare') === '1') return richiesteDaFare(admin);
 
   const [inAttesa, daFare] = await Promise.all([
     admin
@@ -151,6 +155,32 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
   });
   return apiSuccess({ attiva: true, daFare: daFare.count ?? 0, daApprovare: inAttesa.count ?? righe.length, richieste });
 });
+
+/** Le richieste che l'AD non ha ancora preparato, dalla più vecchia: Nicola le può scartare. */
+async function richiesteDaFare(admin: Admin): Promise<NextResponse> {
+  const { data, count, error } = await admin
+    .from('richieste_negozi')
+    .select('id, seller_id, testo, creata_il, nota_nicola', { count: 'exact' })
+    .eq('stato', 'da_fare')
+    .order('creata_il', { ascending: true })
+    .limit(RICHIESTE_PER_PAGINA);
+  if (error) {
+    if (tabellaNonAncoraCreata(error)) return apiSuccess({ attiva: false, daFare: 0, ferme: [] });
+    logger.error('[admin-richieste-negozi] richieste da fare non lette', { message: error.message });
+    return ApiErrors.unavailable('Non riesco a leggere le richieste adesso. Riprova fra poco.');
+  }
+  const righe = (data ?? []) as Array<{ id: string; seller_id: string; testo: string; creata_il: string; nota_nicola: string | null }>;
+  const sellerIds = [...new Set(righe.map((r) => r.seller_id))];
+  const negozi = sellerIds.length
+    ? await admin.from('profiles').select('id, store_name, full_name').in('id', sellerIds)
+    : { data: [], error: null };
+  if (negozi.error) logger.warn('[admin-richieste-negozi] nomi dei negozi non letti', { message: negozi.error.message });
+  const nomi = new Map(((negozi.data ?? []) as Array<{ id: string; store_name: string | null; full_name: string | null }>).map((n) => [n.id, n]));
+  const ferme = righe.map((r) => ({
+    id: r.id, negozio: nomeDelNegozio(nomi.get(r.seller_id)), testo: r.testo, creataIl: r.creata_il, notaNicola: r.nota_nicola,
+  }));
+  return apiSuccess({ attiva: true, daFare: count ?? ferme.length, ferme });
+}
 
 type RigaPresa = { id: string; seller_id: string; testo: string; proposta: unknown; prima: Fotografia | null };
 
@@ -220,12 +250,12 @@ export const POST = withAdminAuthRateLimit(
         : azione === 'scarta'
           ? { stato: 'scartata', decisa_il: adesso, decisa_da: user.id, nota_nicola: nota }
           : { stato: 'da_fare', nota_nicola: nota, decisa_il: null, decisa_da: null };
-    // Prendo la richiesta: solo se è ancora «in_attesa». Un secondo clic trova zero righe.
+    // Prendo la richiesta: solo se è ancora «in_attesa» (o «da_fare», per scartarla). Un secondo clic trova zero righe.
     const { data: presa, error: errorePresa } = await admin
       .from('richieste_negozi')
       .update(nuovo)
       .eq('id', id)
-      .eq('stato', 'in_attesa')
+      .in('stato', azione === 'scarta' ? ['in_attesa', 'da_fare'] : ['in_attesa'])
       .select('id, seller_id, testo, proposta, prima')
       .maybeSingle();
     if (errorePresa) {

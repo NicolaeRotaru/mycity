@@ -297,6 +297,18 @@ function canaliNelListino(t: string, fascia: Abbonamento): string {
   return frasi.map((x) => x.trim()).filter((x) => x && !fraseFuoriListino(x, fascia)).join(' ').replace(/[;,]\s*$/, '').trim();
 }
 
+/**
+ * Il testo senza il nome del locale, che si toglie solo come parola intera: col locale «Bar», «Barbara Rossi» resta
+ * com'è e il controllo dei nomi di persona la vede, e col locale «Tab» «tabacchi» resta «tabacchi». Senza lookbehind
+ * (il sito non li ammette): la lettera prima si guarda nel gruppo che precede il nome e si rimette.
+ */
+function senzaIlNomeDelLocale(testo: string, nome: string, al: string): string {
+  const n = nome.trim();
+  if (n.length < 2) return testo;
+  const re = new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
+  return testo.replace(re, (_m: string, prima: string) => `${prima}${al}`);
+}
+
 export function pianoDallaRisposta(grezza: unknown, partenza: PianoDelMese, fascia: Abbonamento): EsitoRisposta {
   const letta = RispostaDellAd.safeParse(grezza);
   if (!letta.success) return { ok: false, motivo: `il piano dell’AD non ha la forma giusta (${letta.error.issues[0]?.path.join('.') || 'risposta'})` };
@@ -312,20 +324,19 @@ export function pianoDallaRisposta(grezza: unknown, partenza: PianoDelMese, fasc
   if (fascia !== 'premium' && r.contenuti.some((c) => c.tipo === 'Storia')) return { ok: false, motivo: `il piano dell’AD mette le storie nel ${f.nome}, che non le comprende` };
   if (new Set(feed.map((c) => c.data)).size !== feed.length) return { ok: false, motivo: 'il piano dell’AD mette due contenuti nello stesso giorno' };
   const nome = partenza.intestazione.cliente.split(',')[0].trim().toLowerCase();
-  const pulito = (t: string) => { const x = t.replace(/#[\p{L}\p{N}_]+/gu, ' ').toLowerCase(); return nome.length >= 2 ? x.split(nome).join(' ') : x; };
+  const pulito = (t: string) => senzaIlNomeDelLocale(t.replace(/#[\p{L}\p{N}_]+/gu, ' ').toLowerCase(), nome, ' ');
   if (r.contenuti.some((c) => VIETATI.test(pulito(`${c.tema} ${c.didascalia}`)))) return { ok: false, motivo: 'il piano dell’AD nomina gioco o tabacco, che non si pubblicizzano' };
   if (/@[a-z0-9-]+\.[a-z]{2,}/i.test(JSON.stringify(r))) return { ok: false, motivo: 'il piano dell’AD contiene un indirizzo email' };
   // Collaudo 28/11/2026 — Il piano dell'AD ora lo vede il titolare nella sua pagina (lib/agenzia/lavoro-dell-ordine.ts)
   // senza che SDG lo abbia controllato prima: passa dalle stesse regole del sito e dell'analisi dell'ordine (niente
   // prezzi, telefoni, indirizzi web, «@profili», voti o recensioni di Google, nomi di persona). Gli orari no: un
   // evento in città («dalle 8 alle 13») si può scrivere. Hashtag e nome del locale si tolgono prima del controllo.
-  const nomeRe = nome.length >= 2 ? new RegExp(nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null;
   // Gli orari («alle 21.00») si tolgono prima: per la regola dei prezzi «21.00» sembra un prezzo. Nell'intestazione si
   // tolgono anche i profili del locale («@caffe_di_piacenza» in canali e tono): sono suoi, non persone citate.
   const mostrabile = (t: string | null, intestazione = false) => {
     let senza = (t ?? '').replace(/#[\p{L}\p{N}_]+/gu, ' ').replace(/\b\d{1,2}[.:]\d{2}\b/g, ' ');
     if (intestazione) senza = senza.replace(/[@＠][\p{L}\d_.]+/gu, ' ');
-    const x = (nomeRe ? senza.split(nomeRe).join(' il locale ') : senza).replace(/\s+/g, ' ').trim();
+    const x = senzaIlNomeDelLocale(senza, nome, ' il locale ').replace(/\s+/g, ' ').trim();
     return !x || (!!fraseMostrabile(x, 1, 10_000) && !haUnNomeDiPersona(x));
   };
   const daControllare = [...r.note, ...r.contenuti.flatMap((c) => [c.tema, c.didascalia, c.cosa_riprendere, c.in_citta])];

@@ -176,7 +176,7 @@ describe('il sorvegliante e le richieste di cancellazione rimaste in sospeso', (
     await faiUnGiro();
     expect(stato.notifiche.length, 'nessuna notifica scritta: l allarme resta dentro la risposta').toBe(1);
     expect(stato.notifiche[0].user_id).toBe('admin-1');
-    expect(String(stato.notifiche[0].body)).toContain('chiesto di cancellare l account');
+    expect(String(stato.notifiche[0].body)).toContain('chiesto di cancellare l’account');
   });
 
   it('chi ha chiesto tre giorni fa sta solo aspettando il suo turno: nessun allarme', async () => {

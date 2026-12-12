@@ -1,7 +1,7 @@
 'use client';
 
 import { QUANDO_SI_PUO_LA_VELOCE, VELOCE_IN_MINUTI } from '@/lib/promessa-consegna';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -289,6 +289,11 @@ interface ProductFormProps {
    * salvate». Una spunta che non si salva e' una promessa falsa, sul recesso.
    */
   recessoSegnabile?: boolean;
+  /**
+   * 11/12/2026 — Il negozio è in modalità demo: approvato, ma la sua vetrina non è sul marketplace (lib/modalita-demo.ts).
+   * I clienti non vedono niente, quindi il modulo non dice «Pubblica» né «come la vede il cliente». Spenta, tutto com'è.
+   */
+  vetrinaNonVisibile?: boolean;
 }
 
 export default function ProductForm({
@@ -302,6 +307,7 @@ export default function ProductForm({
   deleting = false,
   onDiscard,
   recessoSegnabile = false,
+  vetrinaNonVisibile = false,
   productId,
   sellerOffersExpress = false,
   consegnaDelNegozioNonLetta = false,
@@ -426,6 +432,10 @@ export default function ProductForm({
 
   // ---- Categoria a due livelli (il DB ha già parent_id) ---------------------
   const currentCategoryId = watch('category_id') || '';
+  // R09-013 — La frase rossa accanto al tasto vale per il salvataggio appena rifiutato: se poi si
+  // scrivono gli attributi (allergeni), si cambia categoria o si sceglie un altro stato («Esaurito»),
+  // non descrive più niente e si toglie; l'invio dopo la rimette se serve ancora.
+  useEffect(() => { setPerSalvare(null); }, [attributes, currentCategoryId, status]);
   // R13-002 — «Escluso dal recesso» si offre solo su un alimento (fatto legale.recesso-esclusi).
   const recessoAmmesso = categoriaAlimentare(categories, currentCategoryId);
   const topCategories = useMemo(() => categories.filter((c) => !c.parent_id), [categories]);
@@ -462,9 +472,20 @@ export default function ProductForm({
    * bozza a pubblicato la sottocategoria è obbligatoria come in creazione (la porta del server,
    * lib/products/salvataggio-tracciato.ts, ripete la regola per «Attiva» dall'elenco).
    */
-  const bozzaCheSiPubblica = mode !== 'create' && (initialValues?.status ?? 'available') === 'draft' && status !== 'draft';
+  /**
+   * 11/12/2026 — IL MODULO DICE PRIMA QUELLO CHE IL SERVER PRETENDE.
+   * La porta del server (lib/products/salvataggio-tracciato.ts) chiede la sottocategoria a ogni prodotto che
+   * finisce «In vendita» senza esserlo già (da bozza o da esaurito) e a uno in vendita che cambia categoria. Il
+   * modulo la chiedeva solo alla bozza: un esaurito sulla sola radice «Alimentari» rimesso in vendita leggeva
+   * «Sottocategoria (opzionale)» e poi il server rifiutava. Esaurito che resta esaurito e bozza che resta bozza
+   * non si fermano: il server li lascia passare.
+   */
+  const statoDiPartenza = initialValues?.status ?? 'available';
+  const bozzaCheSiPubblica = mode !== 'create' && status === 'available' && statoDiPartenza !== 'available';
+  const inVenditaCheCambiaCategoria =
+    mode !== 'create' && status === 'available' && statoDiPartenza === 'available' && currentCategoryId !== (initialValues?.category_id ?? '');
   const sottocategoriaObbligatoria =
-    (mode === 'create' || bozzaCheSiPubblica) &&
+    (mode === 'create' || bozzaCheSiPubblica || inVenditaCheCambiaCategoria) &&
     categories.find((c) => c.id === currentTopId)?.slug === 'alimentari' &&
     subcategories.length > 0;
   const mancaSottocategoria = sottocategoriaObbligatoria && currentCategoryId === currentTopId;
@@ -843,7 +864,8 @@ export default function ProductForm({
         toast.info('Codice EAN salvato. Non ho trovato il prodotto online: compila a mano.', { id: tid });
       }
     } catch {
-      toast.dismiss(tid);
+      // R09-012 — Rete caduta: il caricamento si chiude con un avviso, non sparisce in silenzio.
+      toast.error('Il codice EAN è salvato, ma la ricerca online non è riuscita. Compila a mano.', { id: tid });
     }
   };
 
@@ -909,9 +931,15 @@ export default function ProductForm({
       if (!res.ok) { toast.error(apiErrorMessage(json, 'Non sono riuscito a ordinare le foto.'), { id: tid }); return; }
       if (Array.isArray(json.order)) {
         const reordered = (json.order as number[]).map((i) => imageUrls[i]).filter((u): u is string => !!u);
-        if (reordered.length === imageUrls.length) setImageUrls(reordered);
-        const tip = Array.isArray(json.tips) && json.tips.length ? ` Consiglio: ${json.tips[0]}` : '';
-        toast.success(`Foto riordinate, copertina scelta.${tip}`, { id: tid });
+        // «Riordinate» solo se l'ordine è stato davvero applicato: con una lista diversa dalla nostra
+        // gli indici non valgono, e l'esito non è un successo.
+        if (reordered.length === imageUrls.length) {
+          setImageUrls(reordered);
+          const tip = Array.isArray(json.tips) && json.tips.length ? ` Consiglio: ${json.tips[0]}` : '';
+          toast.success(`Foto riordinate, copertina scelta.${tip}`, { id: tid });
+        } else {
+          toast.error('Non sono riuscito a riordinare le foto: l’ordine proposto non corrisponde alle tue. Riprova.', { id: tid });
+        }
       } else {
         toast.dismiss(tid);
       }
@@ -1626,9 +1654,10 @@ export default function ProductForm({
         )}
 
         {/* ANTEPRIMA */}
-        <div className="border-t pt-4 space-y-2">
+        <div className="border-t pt-4 space-y-f1">
           <h2 className="text-sm font-semibold text-ink-500 flex items-center gap-1.5">
-            <Eye size={15} strokeWidth={2.2} aria-hidden /> Anteprima — come la vede il cliente
+            <Eye size={15} strokeWidth={2.2} aria-hidden />{' '}
+            {vetrinaNonVisibile ? 'Anteprima — come lo vedranno i clienti quando la vetrina sarà visibile' : 'Anteprima — come la vede il cliente'}
           </h2>
           <div className="bg-white border border-cream-300 rounded-xl overflow-hidden shadow-warm max-w-[16rem]">
             <div className="aspect-square bg-cream-100">
@@ -1662,7 +1691,7 @@ export default function ProductForm({
         {mode === 'create' ? (
           <div className="flex flex-col sm:flex-row gap-2">
             <Button type="submit" loading={submitting} disabled={busy} fullWidth size="lg">
-              Pubblica prodotto
+              {vetrinaNonVisibile ? 'Salva il prodotto' : 'Pubblica prodotto'}
             </Button>
             <button
               type="button"
@@ -1720,7 +1749,7 @@ export default function ProductForm({
           rel="noopener noreferrer"
           className="text-sm inline-flex items-center gap-1.5 text-primary-700 hover:underline"
         >
-          <Eye size={15} strokeWidth={2.2} aria-hidden /> Apri l&apos;anteprima cliente
+          <Eye size={15} strokeWidth={2.2} aria-hidden /> {vetrinaNonVisibile ? 'Apri la pagina del prodotto (i clienti non la vedono ancora)' : "Apri l'anteprima cliente"}
         </Link>
       )}
 

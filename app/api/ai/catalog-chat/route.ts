@@ -7,6 +7,7 @@ import { REGOLA_PREZZO_AI } from '@/lib/ai/regole-copilot';
 import { formatPrice } from '@/lib/format';
 import type Anthropic from '@anthropic-ai/sdk';
 import { rateLimitAsync } from '@/lib/rate-limit';
+import { logger } from '@/lib/logger';
 import { withSellerAuth } from '@/lib/api/middleware';
 import { ApiErrors } from '@/lib/api/responses';
 import { env } from '@/lib/env';
@@ -26,6 +27,7 @@ import {
   type CategoryRow,
 } from '@/lib/products/aiPatch';
 import { PRODUCT_UNITS } from '@/lib/products/schema';
+import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
 import {
   productSnapshot as snapshot,
   PRODUCT_SNAPSHOT_COLS,
@@ -244,6 +246,7 @@ function comeLaSalvaIlServer(proposta: AiProductPatch): AiProductPatch {
 }
 
 export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> => {
+  if (!AI_NEGOZI_ACCESA) return ApiErrors.unavailable('Gli strumenti AI per i negozi non sono ancora attivi.');
   if (!env.anthropicKey()) return ApiErrors.unavailable('Servizio AI non configurato.');
 
   const rl = await rateLimitAsync({ key: `ai-catalog-chat:${user.id}`, max: 25, windowMs: 60 * 60_000 });
@@ -329,15 +332,20 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   const admin = getAdminSupabase();
 
   // Catalogo del venditore (SEMPRE filtrato per proprietà) + categorie.
-  const [{ data: productsData }, { data: categoriesData }] = await Promise.all([
+  const [{ data: productsData, error: erroreProdotti }, { data: categoriesData, error: erroreCategorie }] = await Promise.all([
     admin
       .from('products')
       .select(PRODUCT_SNAPSHOT_COLS)
       .eq('seller_id', user.id)
       .order('created_at', { ascending: false })
       .limit(MAX_CATALOG),
-    admin.from('categories').select('id, name, slug, parent_id').order('name'),
+    admin.from('categories').select('*').order('name'),
   ]);
+  // Una lettura fallita non è un catalogo vuoto: al negozio si dice di riprovare, non di pubblicare un prodotto.
+  if (erroreProdotti || erroreCategorie) {
+    logger.error('[ai-catalog-chat] catalogo non letto', { sellerId: user.id, message: (erroreProdotti ?? erroreCategorie)?.message });
+    return ApiErrors.unavailable('Non riesco a leggere il catalogo in questo momento. Riprova fra poco.');
+  }
 
   const products = (productsData ?? []) as ProductRow[];
   const categories = (categoriesData ?? []) as CategoryRow[];
@@ -388,7 +396,12 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   if (focused) {
     const snap = snapshot(focused, categories);
     const { fields } = getAttributesForCategory(
-      categories.map((c) => ({ id: c.id, slug: c.slug, parent_id: c.parent_id })),
+      categories.map((c) => ({
+        id: c.id,
+        slug: c.slug,
+        parent_id: c.parent_id,
+        richiede_dichiarazioni_alimentari: (c as { richiede_dichiarazioni_alimentari?: boolean | null }).richiede_dichiarazioni_alimentari ?? null,
+      })),
       focused.category_id,
     );
     const attrLines = fields

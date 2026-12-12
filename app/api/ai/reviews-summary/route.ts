@@ -14,8 +14,8 @@ import { logger } from '@/lib/logger';
 import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 
 /**
- * Riepilogo recensioni: sintetizza i feedback degli acquirenti (di un prodotto
- * o del negozio) in pro, contro e azioni concrete per il venditore. Le
+ * Riepilogo recensioni: sintetizza i feedback degli acquirenti di un prodotto (R03-007: la rotta
+ * accetta solo productId, non il negozio) in pro, contro e azioni concrete per il venditore. Le
  * recensioni arrivano come DATO dal client (che le ha già caricate); nessuna
  * scrittura. Modello veloce: è sintesi, non ragionamento complesso.
  */
@@ -99,14 +99,16 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   // 03/12/2026 (ondata 3) — Il client di servizio salta la regola di lettura: le recensioni nascoste
   // dallo staff (nascosta_il, migrazione 999zo) si tolgono qui, nel codice. Senza la colonna si
   // legge come prima.
-  const leggi = (colonne: string) => admin
-    .from('reviews')
-    .select(colonne)
-    .eq('product_id', productId)
-    .order('created_at', { ascending: false })
-    .limit(MAX_REVIEWS);
-  let { data: righe, error: erroreRighe } = await leggi('rating, comment, nascosta_il');
-  if (erroreRighe && colonnaNonTrovata(erroreRighe, ['nascosta_il'])) ({ data: righe, error: erroreRighe } = await leggi('rating, comment'));
+  // R03-006 — Il filtro sta sul database, prima del limite: se si toglievano le nascoste dopo le ultime
+  // 100 righe, ogni nascosta faceva scendere il numero di recensioni usate sotto il previsto.
+  const leggi = (colonne: string, soloVisibili: boolean) => {
+    const base = admin.from('reviews').select(colonne).eq('product_id', productId);
+    return (soloVisibili ? base.is('nascosta_il', null) : base)
+      .order('created_at', { ascending: false })
+      .limit(MAX_REVIEWS);
+  };
+  let { data: righe, error: erroreRighe } = await leggi('rating, comment, nascosta_il', true);
+  if (erroreRighe && colonnaNonTrovata(erroreRighe, ['nascosta_il'])) ({ data: righe, error: erroreRighe } = await leggi('rating, comment', false));
 
   // R04-010 — Una lettura caduta non è «nessuna recensione»: si dice che è un errore.
   if (erroreRighe) {
@@ -114,21 +116,29 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
     return ApiErrors.internal('Non riesco a leggere le recensioni. Riprova fra poco.');
   }
 
+  // R03-007 — Le recensioni con le sole stelle contano: entrano nel numero dei voti e nella media, anche
+  // se non hanno commento. Il testo recintato (#200) è solo quello dei commenti.
+  const visibili = ((righe ?? []) as unknown as Array<{ rating: number | null; comment: string | null; nascosta_il?: string | null }>)
+    .filter((r) => !r.nascosta_il);
+  const voti = visibili.map((r) => r.rating).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const votoMedio = voti.length ? Math.round((voti.reduce((a, b) => a + b, 0) / voti.length) * 10) / 10 : null;
+
   // #200 — Ogni recensione dentro il suo recinto: e' testo scritto da terzi.
-  const reviews = ((righe ?? []) as unknown as Array<{ rating: number | null; comment: string | null; nascosta_il?: string | null }>)
-    .filter((r) => !r.nascosta_il)
+  const reviews = visibili
     .filter((r) => typeof r.comment === 'string' && r.comment.trim().length > 0)
     .map((r) => {
       const stelle = typeof r.rating === 'number' ? ` (${Math.max(1, Math.min(5, Math.round(r.rating)))}/5)` : '';
       return `${recinta('recensione', r.comment ?? '', MAX_LEN)}${stelle}`;
     });
 
-  if (reviews.length === 0) {
-    return ApiErrors.invalidRequest('Nessuna recensione da analizzare.');
+  // Nessuna recensione visibile non è un errore del cliente: il riassunto è vuoto.
+  if (visibili.length === 0) {
+    return NextResponse.json({ summary: '', pros: [], cons: [], suggestions: [], count: 0, conCommento: 0, votoMedio: null });
   }
 
   const productLine = `Prodotto: ${String(prodotto.name ?? '').slice(0, 120)}\n\n`;
-  const dataText = `${productLine}Recensioni dei clienti (${reviews.length}):\n${reviews.join('\n')}`;
+  const votiLine = voti.length ? `Voti: ${voti.length}, media ${votoMedio}/5.\n` : '';
+  const dataText = `${productLine}${votiLine}Recensioni dei clienti con un commento (${reviews.length} su ${visibili.length}):\n${reviews.join('\n') || '(nessun commento scritto: solo voti)'}`;
 
   try {
     const { toolInput } = await runMessage<SummaryInput>({
@@ -143,12 +153,25 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
     if (!toolInput) return ApiErrors.badGateway('Sintesi non riuscita. Riprova.');
 
+    const summary = typeof toolInput.summary === 'string' ? toolInput.summary : '';
+    const pros = cleanList(toolInput.pros);
+    const cons = cleanList(toolInput.cons);
+    const suggestions = cleanList(toolInput.suggestions, 5);
+    // R02-002 — Se il modello risponde vuoto (nessun testo e nessun elenco) non è un riassunto riuscito: lo stesso
+    // errore di quando non risponde proprio, invece di un 200 con una scheda vuota. Con le recensioni c'erano:
+    // «nessuna recensione» è il ramo qui sopra.
+    if (!summary.trim() && pros.length === 0 && cons.length === 0 && suggestions.length === 0) {
+      return ApiErrors.badGateway('Sintesi non riuscita. Riprova.');
+    }
+
     return NextResponse.json({
-      summary: typeof toolInput.summary === 'string' ? toolInput.summary : '',
-      pros: cleanList(toolInput.pros),
-      cons: cleanList(toolInput.cons),
-      suggestions: cleanList(toolInput.suggestions, 5),
-      count: reviews.length,
+      summary,
+      pros,
+      cons,
+      suggestions,
+      count: visibili.length,
+      conCommento: reviews.length,
+      votoMedio,
     });
   } catch (err) {
     if (err instanceof AiConfigError) return ApiErrors.unavailable('Servizio AI non configurato.');

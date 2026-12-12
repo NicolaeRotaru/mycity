@@ -158,8 +158,8 @@ function frase(
 ): string {
   const chi =
     quante === 1
-      ? '1 persona ha chiesto di cancellare l account ed e ancora qui'
-      : `${quante} persone hanno chiesto di cancellare l account e sono ancora qui`;
+      ? '1 persona ha chiesto di cancellare l’account ed è ancora qui'
+      : `${quante} persone hanno chiesto di cancellare l’account e sono ancora qui`;
   const da =
     giorni === null
       ? ' da oltre 9 giorni'
@@ -177,14 +177,14 @@ function frase(
     // Qui il conto è provvisorio, e va detto: dentro potrebbero esserci rinvii
     // legittimi che non abbiamo potuto riconoscere.
     pezzi.push(
-      'La cassa contanti dei fattorini non si e potuta leggere, quindi qui dentro potrebbero esserci anche rinvii decisi da noi.',
+      'La cassa contanti dei fattorini non si è potuta leggere, quindi qui dentro potrebbero esserci anche rinvii decisi da noi.',
     );
-    pezzi.push('Prima guarda perche la cassa non si legge.');
+    pezzi.push('Prima guarda perché la cassa non si legge.');
   }
   if (rinviate > 0) {
     pezzi.push(
       rinviate === 1
-        ? 'Oltre a questa, 1 cancellazione e rinviata apposta: contanti ancora da versare.'
+        ? 'Oltre a questa, 1 cancellazione è rinviata apposta: contanti ancora da versare.'
         : `Oltre a queste, ${rinviate} cancellazioni sono rinviate apposta: contanti ancora da versare.`,
     );
   }

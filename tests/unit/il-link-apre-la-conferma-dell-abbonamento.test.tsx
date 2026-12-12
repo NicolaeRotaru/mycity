@@ -599,7 +599,7 @@ describe('i servizi: quelli del venditore si vedono e non si cambiano, sennò li
   it('trova il servizio del venditore fermo, senza caselle da toccare: la conferma manda quello', async () => {
     const chiamate = serverFinto({ status: 200, corpo: { ok: true, data: { url: null, entra: null, accessoInviato: true } } });
     const r = await monta(await ConfermaDalLink({ params: params(), searchParams: cerca() }));
-    expect(r.textContent).toContain('Di quali servizi hai bisogno?');
+    expect(r.textContent).toContain('I servizi che prepariamo');
     expect(r.textContent).toContain('Li hai scelti col nostro venditore: qui li vedi, e non si cambiano.');
     expect(r.querySelector('input[name="servizi"]')).toBeNull();
     expect(r.querySelector('[data-servizio="sito_web"]')?.getAttribute('data-bloccato')).toBe('si');

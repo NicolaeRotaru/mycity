@@ -5,7 +5,7 @@ import { jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { getAdminSupabase } from '@/lib/supabase/server';
 import { ApiErrors } from '@/lib/api/responses';
 import { logger } from '@/lib/logger';
-import { Disponibilita, leggiDisponibilita, salvaDisponibilita } from '@/lib/agenzia/prodotti-da-inserire';
+import { Disponibilita, leggiDisponibilita, salvaDisponibilita, type EsitoSalvataggio } from '@/lib/agenzia/prodotti-da-inserire';
 
 export const runtime = 'nodejs';
 
@@ -25,6 +25,9 @@ type RigaPreventivo = { seller_id: string; accettato_il: string | null; profiles
 /** PostgREST dà al massimo 1000 righe per lettura (supabase/config.toml, max_rows): si legge a pagine. */
 const PAGINA = 1000;
 const PAGINE_MASSIME = 50;
+
+/** Un appuntamento iniziato da meno di 3 ore vale ancora «in corso» (la visita al negozio dura una mattina o un pomeriggio). */
+const FINESTRA_IN_CORSO_MS = 3 * 60 * 60 * 1000;
 
 /** Quanti prodotti in vendita ha ogni negozio. `null` se una pagina non si legge: meglio «non contati» di un numero falso. */
 async function contaInVetrina(admin: ReturnType<typeof getAdminSupabase>, ids: string[]): Promise<Map<string, number> | null> {
@@ -77,8 +80,12 @@ export const GET = withAdminAuth(async () => {
   const visitaDi = new Map(((visite.error ? [] : visite.data ?? []) as { seller_id: string; visita_il: string | null }[]).map((v) => [v.seller_id, v.visita_il]));
   const risposteDi = new Map(((risposte.error ? [] : risposte.data ?? []) as Record<string, unknown>[]).map((r) => [String(r.seller_id), leggiDisponibilita(r)]));
   const adesso = Date.now();
-  /** 0 = appuntamento che deve venire, 1 = nessun appuntamento, 2 = appuntamento passato. */
-  const gruppo = (v: string | null) => (!v ? 1 : new Date(v).getTime() >= adesso ? 0 : 2);
+  /**
+   * 0 = appuntamento che deve venire o in corso, 1 = nessun appuntamento, 2 = appuntamento passato.
+   * R03-006 — Un appuntamento iniziato da meno di `FINESTRA_IN_CORSO_MS` è «in corso»: Nicola è ancora lì, e il
+   * negozio resta in cima invece di scendere sotto quelli senza appuntamento.
+   */
+  const gruppo = (v: string | null) => (!v ? 1 : new Date(v).getTime() > adesso - FINESTRA_IN_CORSO_MS ? 0 : 2);
 
   const dati = righe
     .map((r) => {
@@ -119,8 +126,13 @@ export const POST = withAdminAuth(async ({ req, user }) => {
   } catch {
     return ApiErrors.invalidRequest('Richiesta non leggibile');
   }
-  const salvate = await salvaDisponibilita(getAdminSupabase(), corpo.sellerId, corpo.disponibilita);
-  if (!salvate) return ApiErrors.unavailable('Non sono riuscito a salvare. Se si ripete, manca la migrazione 999zn nel database.');
+  // R03-007 — Il messaggio dà la colpa alla 999zn solo se manca davvero; il guasto è annotato da salvaDisponibilita.
+  const visto: { esito: EsitoSalvataggio } = { esito: 'guasto' };
+  await salvaDisponibilita(getAdminSupabase(), corpo.sellerId, corpo.disponibilita, (e) => { visto.esito = e; });
+  const esito = visto.esito;
+  if (esito === 'migrazione') return ApiErrors.unavailable('Non sono riuscito a salvare: manca la migrazione 999zn nel database.');
+  if (esito === 'nessun-preventivo') return ApiErrors.notFound('Questo negozio non ha un preventivo a cui salvare le risposte.');
+  if (esito === 'guasto') return ApiErrors.unavailable('Non sono riuscito a salvare: il database non ha risposto. Riprova fra poco.');
   logger.info('[admin] risposte sui prodotti scritte', { sellerId: corpo.sellerId, da: user.id });
   return NextResponse.json({ ok: true, data: corpo.disponibilita }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
 });

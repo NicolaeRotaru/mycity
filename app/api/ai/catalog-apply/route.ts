@@ -64,11 +64,18 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
   const admin = getAdminSupabase();
 
-  const [{ data: row }, { data: categoriesData }] = await Promise.all([
+  const [{ data: row, error: erroreProdotto }, { data: categoriesData, error: erroreCategorie }] = await Promise.all([
     admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id`).eq('id', productId).single(),
-    admin.from('categories').select('id, name, slug, parent_id').order('name'),
+    admin.from('categories').select('*').order('name'),
   ]);
 
+  // Se una delle due letture cade non si scrive niente: prima le categorie diventavano []
+  // (e il controllo degli obbligatori di un alimento non scattava) e un prodotto vero
+  // risultava «non trovato». Come in catalog-apply-bulk. PGRST116 = `.single()` senza righe:
+  // quello sì è «non trovato».
+  if ((erroreProdotto && (erroreProdotto as { code?: string }).code !== 'PGRST116') || erroreCategorie) {
+    return ApiErrors.unavailable('Non riesco a leggere il catalogo in questo momento. Riprova fra poco: non ho cambiato niente.');
+  }
   if (!row) return ApiErrors.notFound('Prodotto non trovato.');
   if ((row as { seller_id?: string }).seller_id !== user.id) {
     return ApiErrors.forbidden('Non puoi modificare un prodotto che non è tuo.');
@@ -77,7 +84,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   const categories = (categoriesData ?? []) as CategoryRow[];
   const current = row as unknown as ProductRow;
 
-  const { update, changed, protetti, rifiutati } = resolveAiPatch({
+  const { update, changed, protetti, rifiutati, restaDove, sottocategoriaMancante } = resolveAiPatch({
     patch,
     current: {
       attributes: current.attributes ?? null,
@@ -103,9 +110,32 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   // rifiutato: con un prezzo fuori banda chiesto insieme agli allergeni, o su
   // una scheda incompleta, il negoziante leggeva solo l'altro messaggio e non
   // sapeva che il prezzo non era entrato. La rotta in blocco lo faceva già.
+  // R02-001 — Il messaggio lo mostra la chat con `friendlyError`, che sopra i 200 caratteri lo cambia in «Qualcosa
+  // non ha funzionato» e toglie ogni parentesi senza «€»: la coda «c’è altro» non può stare fra parentesi. Con più
+  // motivi insieme si tengono quelli che stanno nel limite e si dice che c'è altro; se già il primo è troppo lungo
+  // lo si accorcia a una parola intera. I motivi interi restano in `rifiutati`.
+  const unaFrase = (motivi: string[]) => {
+    const LIMITE = 190;
+    const coda = '; c’è altro: controlla la scheda.';
+    const intero = motivi.join('; ');
+    if (intero.length < LIMITE) return intero;
+    const accorcia = (t: string, max: number) => {
+      if (t.length <= max) return t;
+      const taglio = t.slice(0, max - 1);
+      const spazio = taglio.lastIndexOf(' ');
+      return `${(spazio > max / 2 ? taglio.slice(0, spazio) : taglio).replace(/[\s,;:.]+$/, '')}…`;
+    };
+    if (motivi.length === 1) return accorcia(motivi[0], LIMITE - 1);
+    let testo = accorcia(motivi[0], LIMITE - coda.length - 1);
+    for (const m of motivi.slice(1)) {
+      if ((testo + '; ' + m + coda).length >= LIMITE) break;
+      testo += `; ${m}`;
+    }
+    return testo + (testo.length < intero.length ? coda : '');
+  };
   const conIlPrezzo = (messaggio: string, dettagli?: Record<string, unknown>) =>
     rifiutati.length > 0
-      ? ApiErrors.invalidRequest([messaggio, ...rifiutati.map((r) => r.motivo)].join('; '), { ...(dettagli ?? {}), rifiutati })
+      ? ApiErrors.invalidRequest(unaFrase([messaggio, ...rifiutati.map((r) => r.motivo)]), { ...(dettagli ?? {}), rifiutati })
       : ApiErrors.invalidRequest(messaggio, dettagli);
 
   if (Object.keys(update).length === 0) {
@@ -117,8 +147,10 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
     // 1/11/2026 — Se l'unica modifica era un prezzo rifiutato, il motivo
     // arriva al negoziante invece di un «nessuna modifica valida» muto.
     if (rifiutati.length > 0) {
-      return ApiErrors.invalidRequest(rifiutati.map((r) => r.motivo).join('; '), { rifiutati });
+      return ApiErrors.invalidRequest(unaFrase(rifiutati.map((r) => r.motivo)), { rifiutati });
     }
+    // R02-005 — La sola radice su un prodotto già nella sua sottocategoria: non c'è niente da scrivere, e si dice perché.
+    if (restaDove) return ApiErrors.invalidRequest(restaDove);
     return ApiErrors.invalidRequest('Nessuna modifica valida da applicare.');
   }
 
@@ -203,7 +235,11 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   return NextResponse.json({
     ok: true,
     changed,
-    rifiutati,
+    // R02-003 — La chat dice «Modifica applicata solo in parte» leggendo `rifiutati`: la sottocategoria che non c'è
+    // ci entra qui, solo nella risposta al negoziante.
+    rifiutati: sottocategoriaMancante
+      ? [...rifiutati, { campo: 'subcategory_name', motivo: sottocategoriaMancante }]
+      : rifiutati,
     product: productSnapshot(updated as unknown as ProductRow, categories),
   });
 });

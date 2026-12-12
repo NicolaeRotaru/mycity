@@ -36,7 +36,8 @@ vi.mock('@/lib/supabase/server', () => ({
 // Il catalogo legge con la chiave pubblica, e il database risponde.
 vi.mock('@/lib/supabase/anonimo', () => ({
   creaClientAnonimo: () => ({
-    from: () => ({ select: () => ({ limit: async () => ({ error: stato.dbGiu ? { message: 'connection refused' } : null }) }) }),
+    // R04-015: la lettura riceve un segnale di annullamento (`abortSignal`), come nel client vero.
+    from: () => ({ select: () => ({ limit: () => ({ abortSignal: async () => ({ error: stato.dbGiu ? { message: 'connection refused' } : null }) }) }) }),
   }),
 }));
 

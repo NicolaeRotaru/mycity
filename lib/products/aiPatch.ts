@@ -84,6 +84,14 @@ export type ResolvedPatch = {
    * in un «modifiche salvate».
    */
   rifiutati: CampoRifiutato[];
+  /** R02-005 — «Categoria lasciata in …»: la sola radice su un prodotto già nella sua sottocategoria. Non è un rifiuto. */
+  restaDove?: string;
+  /**
+   * R02-003 — Prodotto senza categoria e sottocategoria che non c'è: si scrive la sola radice, e questa è la frase
+   * del modulo che lo dice al negoziante. Ha un campo suo, come `restaDove`, e non sta in `rifiutati`: li leggono
+   * anche le richieste dei negozi dell'AD e l'anteprima delle schede dalle foto, che la mostrerebbero due volte.
+   */
+  sottocategoriaMancante?: string;
 };
 
 export type CampoRifiutato = { campo: string; motivo: string };
@@ -549,7 +557,12 @@ function campiDopoLaProposta(
  *   scheda della proposta lo dice con le stesse parole del server.
  * `null`: la radice proposta non esiste, non si scrive niente (come prima).
  */
-export type CategoriaDellaProposta = { id: string; tenuta?: true; nota?: string } | { motivo: string } | null;
+/** L'inizio della nota «il prodotto resta dov'è» (sola radice proposta su un prodotto gia' nella sua sottocategoria). */
+export const INIZIO_CATEGORIA_LASCIATA = 'Categoria lasciata in «';
+
+// `restaDove` (solo con `tenuta`) NON è `nota`: `nota` è «la sottocategoria non c'è» e lo leggono anche le richieste
+// dell'AD; la frase «resta dov'è» la leggono solo la chat e catalog-apply.
+export type CategoriaDellaProposta = { id: string; tenuta?: true; nota?: string; restaDove?: string } | { motivo: string } | null;
 
 export function categoriaDellaProposta(
   categories: CategoryRow[],
@@ -569,11 +582,22 @@ export function categoriaDellaProposta(
     if (!haCategoria) {
       return { id: top.id, nota: `In «${top.name}» non c'è la sottocategoria «${nomeSotto}»: scegli tu quella giusta nel campo «Categoria»` };
     }
+    // R02-001 — Frase corta e nome tagliato: il motivo viaggia in una risposta che `friendlyError` lascia passare
+    // solo sotto i 200 caratteri, e il nome lo indovina il modello (può essere lungo). Insieme al prezzo fuori banda
+    // la frase lunga finiva in «Qualcosa non ha funzionato».
+    const nomeCorto = nomeSotto.length > 30 ? `${nomeSotto.slice(0, 29)}…` : nomeSotto;
     return {
-      motivo: `Categoria NON cambiata: in «${top.name}» non c'è la sottocategoria «${nomeSotto}». Se va spostato, scegli tu la sottocategoria nel campo «Categoria»`,
+      motivo: `Categoria NON cambiata: in «${top.name}» non c'è «${nomeCorto}». Scegli tu la sottocategoria nel campo «Categoria»`,
     };
   }
-  if (attuale && figlie.some((c) => c.id === attuale)) return { id: attuale, tenuta: true };
+  const dentro = attuale ? figlie.find((c) => c.id === attuale) : undefined;
+  if (dentro) {
+    return {
+      id: dentro.id,
+      tenuta: true,
+      restaDove: `${INIZIO_CATEGORIA_LASCIATA}${dentro.name}»: il prodotto resta dov'è, la sola «${top.name}» non lo sposta`,
+    };
+  }
   return { id: top.id };
 }
 
@@ -874,7 +898,7 @@ export function disponibilitaDalPatch(
  * scrivere erano la stessa riga copiata due volte. Adesso le leggono tutti e
  * due da qui.
  */
-export function tagDelPatch(tags: readonly unknown[]): string[] {
+export function tagDelPatch(tags: readonly unknown[], opzioni: { maxLunghezza?: number } = {}): string[] {
   const next: string[] = [];
   for (const raw of tags) {
     // 27/11/2026 (R02-009) — Via anche gli spazi fra le virgole finali: «Dolci ,»
@@ -882,7 +906,8 @@ export function tagDelPatch(tags: readonly unknown[]): string[] {
     // passa una volta, il server una seconda: la scheda mostrava un doppione
     // che il server non salvava. Adesso un passaggio o due danno lo stesso.
     const t = String(raw).trim().toLowerCase().replace(/[\s,]+$/, '');
-    if (t && !next.includes(t) && next.length < 15) next.push(t);
+    // R02-011 — Il tetto per voce lo mettono le rotte che propongono i tag (seo, traduzione).
+    if (t && (!opzioni.maxLunghezza || t.length <= opzioni.maxLunghezza) && !next.includes(t) && next.length < 15) next.push(t);
   }
   return next;
 }
@@ -1011,6 +1036,7 @@ export function pianoPatchPerIlModulo(
     if (esito && 'motivo' in esito) avvisi.push(esito.motivo);
     else if (esito) {
       if (esito.nota) avvisi.push(esito.nota);
+      if (esito.restaDove) avvisi.push(esito.restaDove);
       // Come il server: anche la categoria di adesso, se nominata, si scrive (come
       // prima); non si riscrive solo quando la sola radice lascia la sottocategoria.
       if (!esito.tenuta) scritture.push({ campo: 'category_id', valore: esito.id, etichetta: 'categoria' });
@@ -1228,6 +1254,11 @@ export function messaggioDellaChatDopoIlPatch(
     };
   }
   if (esito.daControllare.length === 0) return { testo: risposta, nonScritto: [], aggiornato };
+  // La sola radice proposta su un prodotto che sta gia' nella sua sottocategoria: non c'e' niente
+  // da scrivere ne' da confermare, il prodotto resta dov'e' e la chat lo dice.
+  if (!aggiornato && esito.daControllare.every((v) => v.motivo.startsWith(INIZIO_CATEGORIA_LASCIATA))) {
+    return { testo: `${esito.daControllare.map((v) => v.motivo).join('. ')}.`, nonScritto: [], aggiornato: false };
+  }
   return {
     testo: aggiornato
       ? `Campi cambiati nella scheda: ${esito.cambiati.join(', ')}. Il resto della proposta NON è stato scritto.`
@@ -1250,6 +1281,8 @@ export function resolveAiPatch(opts: {
   const update: Record<string, unknown> = {};
   const changed: string[] = [];
   const rifiutati: CampoRifiutato[] = [];
+  let restaDove: string | undefined;
+  let sottocategoriaMancante: string | undefined;
 
   // La proposta si legge con `propostaLeggibile`, come la leggono la chat e il
   // modulo: una voce scritta male sparisce invece di far cadere la rotta. Le
@@ -1338,11 +1371,20 @@ export function resolveAiPatch(opts: {
     if (esito && 'motivo' in esito) {
       changed.push(esito.motivo);
       rifiutati.push({ campo: 'category_id', motivo: esito.motivo });
+    } else if (esito && esito.tenuta) {
+      // Il prodotto resta dov'e': non si scrive, ma si dice (prima la rotta rispondeva
+      // «nessuna modifica valida» e la chat invitava a scriverla a mano).
+      // Non va in `changed` né in `rifiutati`: li leggono anche le richieste dei negozi dell'AD, che li
+      // prenderebbero per un errore. La frase ha un campo suo.
+      restaDove = esito.restaDove;
     } else if (esito && !esito.tenuta) {
       // Anche se e' la categoria di adesso («lasciala in Panificio»): si scrive come
       // prima, cosi' la rotta risponde «salvato» e non «nessuna modifica valida».
       update.category_id = esito.id;
       changed.push('categoria');
+      // R02-003 — Prodotto senza categoria e sottocategoria che non c'è: si scrive la sola radice, ma lo si dice,
+      // con le parole che il modulo mostra, nel campo `sottocategoriaMancante` (vedi `ResolvedPatch`).
+      if (esito.nota) sottocategoriaMancante = esito.nota;
     }
   }
 
@@ -1381,5 +1423,12 @@ export function resolveAiPatch(opts: {
     changed.push('stato');
   }
 
-  return { update, changed, protetti, rifiutati };
+  return {
+    update,
+    changed,
+    protetti,
+    rifiutati,
+    ...(restaDove ? { restaDove } : {}),
+    ...(sottocategoriaMancante ? { sottocategoriaMancante } : {}),
+  };
 }

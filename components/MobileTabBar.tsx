@@ -19,12 +19,6 @@ import { fondoDiChiGalleggia, tutteLeCorsie } from '@/lib/ui/barra-in-fondo';
 
 /** Il respiro fra il pulsante tondo «Tu» e quello che gli sta sotto: lo stesso dell'assistenza. */
 const RESPIRO = '1.5rem';
-/**
- * Il posto della cuffietta dell'assistenza (components/SupportChatButton.tsx: alta 3.5rem, più il
- * suo respiro), sopra cui sta il «Tu» del venditore — che la vedeva, l'amministratore no.
- */
-const POSTO_DELL_ASSISTENZA = ['3.5rem', RESPIRO];
-
 // S10 (5/11/2026) — Importata in modo statico, l'assistenza (con l'assistente
 // AI dentro) viaggiava nel pacchetto di OGNI pagina, anche se nessuna scheda la
 // apre oggi. Adesso si scarica solo se la si apre, come in SupportChatButton.
@@ -239,7 +233,7 @@ export default function MobileTabBar() {
           // su un telefono senza barre resta dov'era (176 pixel) e non si sovrappongono più.
           style={{
             bottom: fondoDiChiGalleggia(
-              isSeller ? [...tutteLeCorsie(), ...POSTO_DELL_ASSISTENZA] : tutteLeCorsie(),
+              tutteLeCorsie(),
               RESPIRO,
             ),
           }}

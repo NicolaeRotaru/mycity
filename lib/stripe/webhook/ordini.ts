@@ -323,7 +323,7 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session, 
       if (errPulizia) {
         logger.error(errPulizia, { context: 'stripe-order-rollback-failed', orderId: order.id });
         await notifyAdmins(
-          '⚠️ Ordine fantasma da ripulire a mano',
+          'Ordine fantasma da ripulire a mano',
           `L'ordine ${order.id} è stato creato ma le sue righe non sono entrate, e nemmeno la cancellazione è riuscita. In lista compare un ordine senza prodotti: va tolto a mano.`,
           `/admin/orders`,
         );

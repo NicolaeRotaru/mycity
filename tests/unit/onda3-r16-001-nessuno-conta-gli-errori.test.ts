@@ -21,7 +21,7 @@ vi.mock('@/lib/supabase/server', async () => {
   return { getAdminSupabase: () => fintoSupabase() };
 });
 vi.mock('@/lib/email/client', () => ({ sendEmail: vi.fn(async () => ({ ok: true, id: 'finta' })) }));
-vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), spesa: vi.fn() } }));
+vi.mock('@/lib/logger', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/logger')>()), logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), spesa: vi.fn() } }));
 
 import { GET as salute } from '@/app/api/health/route';
 import { POST as sorvegliante } from '@/app/api/cron/operational-alerts/route';

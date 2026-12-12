@@ -16,7 +16,7 @@ import { MYCITY_SELLER_ID } from '@/lib/products/mycitySeller';
 import { type ProductVariant } from '@/lib/products/variants';
 import { AI_NEGOZI_ACCESA } from '@/lib/funzioni-al-lancio';
 
-type Category = { id: string; name: string; slug: string; parent_id: string | null };
+type Category = { id: string; name: string; slug: string; parent_id: string | null; richiede_dichiarazioni_alimentari?: boolean | null };
 type SellerOption = { id: string; store_name: string | null; offers_express: boolean | null };
 
 export default function AdminNewProductPage() {
@@ -44,7 +44,10 @@ export default function AdminNewProductPage() {
   const { data: categoriesData, isError: categoriesReadError, refetch: refetchCategories } = useQuery({
     queryKey: queryKeys.categories.form,
     queryFn: async (): Promise<Category[]> => {
-      const { data, error } = await supabase.from('categories').select('id, name, slug, parent_id').order('name');
+      // R03-001 — `*` e non i nomi, come nelle pagine del venditore (che riempiono la stessa chiave di memoria):
+      // serve `richiede_dichiarazioni_alimentari`, se no sotto una radice con l'obbligo diversa da «Alimentari»
+      // il modulo non mostra Allergeni e Ingredienti.
+      const { data, error } = await supabase.from('categories').select('*').order('name');
       if (error) throw error;
       return (data ?? []) as Category[];
     },
@@ -98,7 +101,7 @@ export default function AdminNewProductPage() {
   }, [imported]);
 
   const create = useMutation({
-    mutationFn: async ({ payload, variants }: { payload: ProductPayload; variants: ProductVariant[] }) => {
+    mutationFn: async ({ payload, variants }: { payload: ProductPayload; variants: ProductVariant[]; intent?: 'publish' | 'draft' | 'save' }) => {
       if (!sellerId) throw new Error('Scegli il negozio di destinazione');
       const { data: { session } } = await supabase.auth.getSession();
       const external = imported
@@ -129,13 +132,18 @@ export default function AdminNewProductPage() {
       if (!res.ok) throw new Error(body?.error?.message ?? 'Creazione non riuscita');
       return body.data.id as string;
     },
-    onSuccess: () => {
+    onSuccess: (_id, { intent }) => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.products });
       qc.invalidateQueries({ queryKey: queryKeys.admin.stats });
       if (daRiempire) {
         qc.invalidateQueries({ queryKey: ['admin', 'prodotti-da-inserire'] });
-        toast.success('Prodotto inserito nella vetrina: puoi inserire il prossimo');
-        setInseriti((n) => n + 1);
+        // Una bozza non è in vetrina: si dice com'è e non entra fra gli «inseriti».
+        if (intent === 'draft') {
+          toast.success('Bozza salvata, non ancora in vetrina: puoi inserire il prossimo');
+        } else {
+          toast.success('Prodotto inserito nella vetrina: puoi inserire il prossimo');
+          setInseriti((n) => n + 1);
+        }
         setImported(null);
         setImportNonce((n) => n + 1);
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -230,7 +238,7 @@ export default function AdminNewProductPage() {
           sellerOffersExpress={sellerOffersExpress}
           // L'invio finisce quando finisce l'inserimento: fino ad allora il modulo non ne fa
           // partire un altro (l'errore lo dice già `onError` della mutazione). Come il negozio.
-          onSubmit={(payload, ctx) => create.mutateAsync({ payload, variants: ctx.variants }).catch(() => undefined)}
+          onSubmit={(payload, ctx) => create.mutateAsync({ payload, variants: ctx.variants, intent: ctx.intent }).catch(() => undefined)}
           onDiscard={() => router.push(daRiempire ? '/admin/prodotti-da-inserire' : '/admin/products')}
         />
       </fieldset>

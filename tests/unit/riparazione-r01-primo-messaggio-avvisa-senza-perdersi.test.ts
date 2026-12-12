@@ -6,10 +6,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * email al negozio, a differenza di un messaggio mandato dalla chat. Adesso passa dalla rotta dei
  * messaggi normali, che salva e avvisa una volta sola.
  *
- * E non si perde dove prima si salvava: se la rotta dei messaggi dice di no PRIMA di salvare (il
- * suo freno, la seconda autenticazione caduta o non disponibile — 401, 429, 503 — o un'eccezione),
- * il messaggio si salva come prima, con l'inserimento diretto. Un rifiuto di permesso (403, anche
- * un account sospeso nel frattempo) non si aggira.
+ * E non si perde dove prima si salvava: se la rotta dei messaggi dice di no PRIMA di salvare (la
+ * seconda autenticazione caduta o non disponibile — 401, 503 — o un'eccezione), il messaggio si
+ * salva come prima, con l'inserimento diretto. Un rifiuto di permesso (403, anche un account
+ * sospeso nel frattempo) non si aggira, e nemmeno il freno dei messaggi (429): il limite della chat
+ * vale anche per il primo messaggio.
  *
  * La rotta vera, e dentro la rotta dei messaggi vera, col database finto; l'email è finta e conta
  * le chiamate, la campanella si legge dalle righe scritte in `notifications`.
@@ -162,7 +163,6 @@ describe('il primo messaggio non si perde dove prima si salvava', () => {
   for (const [caso, prepara] of [
     ['la seconda autenticazione risponde 503', () => { stato.secondaAutenticazione = 503; }],
     ['la seconda autenticazione risponde 401', () => { stato.secondaAutenticazione = 401; }],
-    ['il freno dei messaggi risponde 429', () => { stato.frenoMessaggiPieno = true; }],
     ['la rotta dei messaggi lancia un’eccezione', () => { stato.secondaAutenticazione = 'eccezione'; }],
   ] as const) {
     it(`${caso}: il messaggio si salva lo stesso, una volta, e la risposta resta {conversationId}`, async () => {
@@ -175,6 +175,15 @@ describe('il primo messaggio non si perde dove prima si salvava', () => {
       expect(stato.notifiche.length + avviso.mock.calls.length, 'un avviso partito senza la rotta dei messaggi').toBe(0);
     });
   }
+
+  it('il freno dei messaggi pieno (429) vale anche per il primo messaggio: niente inserimento diretto, la risposta è 429', async () => {
+    stato.frenoMessaggiPieno = true;
+    const r = await apri({ sellerId: SELLER, firstMessage: TESTO });
+    await lasciaGirare();
+    expect(r.status).toBe(429);
+    expect(stato.messaggi, 'il primo messaggio è passato oltre il freno della chat').toEqual([]);
+    expect(stato.notifiche.length + avviso.mock.calls.length).toBe(0);
+  });
 
   it('un rifiuto di permesso della rotta dei messaggi (403, account sospeso) non si aggira con l’inserimento diretto', async () => {
     stato.secondaAutenticazione = 403;

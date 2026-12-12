@@ -20,6 +20,7 @@ import { cn } from '@/lib/cn';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { vistaDaQuery } from '@/lib/vista-query';
+import { giornoPiacenza, inizioGiornoPiacenza } from '@/lib/tempo-piacenza';
 import { friendlyError } from '@/lib/errors';
 import { queryKeys } from '@/lib/queries/keys';
 import { conNegozioSePossibile } from '@/lib/queries/negozio-dell-ordine';
@@ -309,8 +310,8 @@ export default function RiderDashboardPage() {
       // La lettura cade (il riquadro dice «—») e si rilegge quando la rete torna o col «Riprova».
       const { data: { user }, error: erroreUtente } = await supabase.auth.getUser();
       if (!user) throw erroreUtente ?? new Error('Non autenticato');
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
+      // La giornata parte dalla mezzanotte di Piacenza (Europe/Rome), non da quella del telefono.
+      const start = inizioGiornoPiacenza(giornoPiacenza());
       const { data, error } = await supabase
         .from('orders')
         .select('shipping_cost, rider_fee_cents, delivered_at')
@@ -608,7 +609,7 @@ export default function RiderDashboardPage() {
               <AlertTriangle size={16} className="shrink-0 text-secondary-600" aria-hidden />
               Non riesco a controllare gli incassi da confermare
             </p>
-            <p className="mb-2.5 mt-1 text-[12.5px] leading-relaxed text-ink-600">
+            <p className="mb-2.5 mt-1 text-xs leading-relaxed text-ink-600">
               Non so se hai consegne in contanti ancora da confermare. Riprova fra un momento.
             </p>
             <Button
@@ -627,7 +628,7 @@ export default function RiderDashboardPage() {
       {incassiDaDichiarare.length > 0 && (
         <div className="mb-[18px] px-4">
           <SectionLabel>Incassi da confermare ({incassiDaDichiarare.length})</SectionLabel>
-          <p className="mb-2.5 text-[12.5px] leading-relaxed text-ink-600">
+          <p className="mb-2.5 text-xs leading-relaxed text-ink-600">
             Consegne chiuse senza la conferma dei contanti. Finché non le confermi, il negozio non viene pagato.
           </p>
           <div className="flex flex-col gap-2.5">
@@ -638,7 +639,7 @@ export default function RiderDashboardPage() {
                   <span className="font-mono text-xs text-ink-400">#{x.id.slice(0, 6).toUpperCase()}</span>
                 </div>
                 <p className="text-sm font-semibold text-ink-900">{x.storeName ?? 'Negozio'}</p>
-                <p className="mb-2.5 text-[12.5px] text-ink-600">
+                <p className="mb-2.5 text-xs text-ink-600">
                   {x.deliveredAt ? <>Consegnato il {formatDate(x.deliveredAt)} · </> : null}
                   da rimettere <strong>{formatPriceFromCents(x.expectedCents)}</strong>
                 </p>
@@ -699,7 +700,7 @@ export default function RiderDashboardPage() {
                 <AlertTriangle size={16} className="shrink-0 text-secondary-600" aria-hidden />
                 Non riesco a leggere gli ordini disponibili
               </p>
-              <p className="mb-2.5 mt-1 text-[12.5px] leading-relaxed text-ink-600">
+              <p className="mb-2.5 mt-1 text-xs leading-relaxed text-ink-600">
                 Potrebbero esserci ordini pronti che non vedi. Riprova fra un momento.
               </p>
               <Button

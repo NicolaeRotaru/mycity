@@ -104,7 +104,7 @@ describe('fascia di consegna non più possibile (fascia-al-pagamento.ts)', () =>
     expect(statoDelCarrello()).toBe('PENDING');
     expect(stato.db.rpc.map((r) => r.nome), 'merce rimessa in vendita mentre è nell ordine').toEqual([]);
     expect(campanelleAMaria()).toEqual([]);
-    expect(stato.avvisiAdmin).toEqual([]);
+    expect(stato.avvisiAdmin, 'gli amministratori lo guardano a mano').toEqual(['Fascia persa dopo il pagamento, con ordini già creati']);
   });
 
   it('controprova: nessun ordine di quella sessione (solo di un altra): il rimborso parte e il carrello si chiude', async () => {
@@ -113,6 +113,6 @@ describe('fascia di consegna non più possibile (fascia-al-pagamento.ts)', () =>
     expect(stato.rimborsi).toEqual([{ payment_intent: 'pi_maria', chiave: 'refund_fascia_pc_maria' }]);
     expect(statoDelCarrello()).toBe('CANCELED');
     expect(campanelleAMaria()).toHaveLength(1);
-    expect(stato.avvisiAdmin).toEqual(['⚠️ Pagamento rimborsato: fascia non più possibile']);
+    expect(stato.avvisiAdmin).toEqual(['Pagamento rimborsato: fascia non più possibile']);
   });
 });

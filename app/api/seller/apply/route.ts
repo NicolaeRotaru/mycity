@@ -15,7 +15,7 @@ import { MAX_DETTAGLIO_ATTIVITA, TIPI_ATTIVITA, descriviAttivita } from '@/lib/a
 import { cittaDallIndirizzo, indiziDelTitolare } from '@/lib/agenzia/nuovo-cliente-n8n';
 import { mandaAlFlussoUnaVolta } from '@/lib/agenzia/nuovo-cliente-una-volta';
 import { dentroLAreaServita, FRASE_NEGOZIO_FUORI_AREA } from '@/lib/ordini/zona-di-consegna';
-import { RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO } from '@/lib/admin/regole-approvazione';
+import { RUOLI_CHE_POSSONO_CHIEDERE_UN_NEGOZIO, cosaMancaAlNegozioPerLApprovazione, inUnaFrase, type NegozioDaControllare } from '@/lib/admin/regole-approvazione';
 import { portatoreValido } from '@/lib/portatori';
 import { leggiSceltaMyCity, segnaSuMyCity } from '@/lib/agenzia/solo-mycity';
 
@@ -555,7 +555,9 @@ export const PATCH = withAuthRateLimit(
     const admin = getAdminSupabase();
     const { data: attuale, error: errLettura } = await admin
       .from('profiles')
-      .select('role, approval_status, billing_iban, store_name, business_legal_name, business_vat_number, business_address, business_city, business_zip, business_pec, business_sdi')
+      // R04 — Nome, posizione e chi firma: le colonne che l'approvazione pretende, per dire nell'avviso
+      // se un negozio in attesa si può approvare (come le rotte della partita IVA e di chi firma).
+      .select('role, approval_status, billing_iban, store_name, store_address, store_lat, store_lng, legal_first_name, legal_last_name, legal_fiscal_code, legal_birth_date, business_legal_name, business_vat_number, business_address, business_city, business_zip, business_pec, business_sdi')
       .eq('id', user.id)
       .maybeSingle();
     if (errLettura) {
@@ -635,10 +637,20 @@ export const PATCH = withAuthRateLimit(
     );
     if (!ivaPrima) cambiati.push('business_vat_number (prima volta)');
     if (cambiati.length > 0) {
+      // R04 — Un negozio in attesa non è ancora stato verificato: l'avviso dice se ora si può approvare o
+      // cosa manca, con la stessa regola delle rotte della partita IVA e di chi firma.
+      const ancora = attuale.approval_status === 'pending'
+        ? cosaMancaAlNegozioPerLApprovazione({ ...(attuale as unknown as NegozioDaControllare), business_vat_number: f.businessVatNumber })
+        : null;
       try {
         await notifyAdmins(
           'Dati fiscali del negozio cambiati',
-          `${(attuale as { store_name?: string | null }).store_name ?? 'Un negozio'} ha cambiato: ${cambiati.join(', ')}. Controlla che siano ancora quelli verificati all'approvazione.`,
+          `${(attuale as { store_name?: string | null }).store_name ?? 'Un negozio'} ha cambiato: ${cambiati.join(', ')}. ` +
+            (ancora === null
+              ? "Controlla che siano ancora quelli verificati all'approvazione."
+              : ancora.length === 0
+                ? 'Ora ha tutto: si può approvare da Utenti.'
+                : `Per approvarlo manca ancora ${inUnaFrase(ancora)}: glielo chiede la sua pagina.`),
           '/admin/users',
         );
       } catch (errore) {

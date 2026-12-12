@@ -20,6 +20,8 @@ import {
   controllaNelNegozio,
   fraseDelProblema,
   fraseDelProblemaPerIlNegozio,
+  PERCHE,
+  normalizza,
   testiDelProdotto,
   type AltroProdottoDelNegozio,
   type ProblemaDellaScheda,
@@ -115,14 +117,14 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
       ? admin.from('profiles').select('id, store_name, full_name').in('id', idNegozi)
       : Promise.resolve({ data: [], error: null }),
     admin.from('categories').select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari'),
-    // Gli altri prodotti dei negozi: il controllo guarda prezzi fuori scala e doppioni (10/12).
-    idNegozi.length
-      ? admin.from('products').select(ALTRI_PRODOTTI_COLS).in('seller_id', idNegozi).limit(ALTRI_PRODOTTI_MASSIMI)
-      : Promise.resolve({ data: [], error: null }),
+    // Gli altri prodotti dei negozi: il controllo guarda prezzi fuori scala e doppioni (10/12). Negozio per negozio,
+    // letti come li legge l'«Approva».
+    Promise.all(idNegozi.map(async (id) => [id, await altriProdottiDelNegozio(admin, id)] as const)),
   ]);
-  if (prodotti.error || negozi.error || categorie.error || delNegozio.error) {
+  const erroreAltri = delNegozio.find(([, letti]) => letti.error)?.[1].error;
+  if (prodotti.error || negozi.error || categorie.error || erroreAltri) {
     logger.error('[admin-schede-dalle-foto] dettagli non letti', {
-      message: prodotti.error?.message ?? negozi.error?.message ?? categorie.error?.message ?? delNegozio.error?.message,
+      message: prodotti.error?.message ?? negozi.error?.message ?? categorie.error?.message ?? erroreAltri?.message,
     });
     return ApiErrors.unavailable('Non riesco a leggere le schede adesso. Riprova fra poco.');
   }
@@ -130,8 +132,8 @@ export const GET = withAdminAuth(async ({ req }): Promise<NextResponse> => {
   type Negozio = { id: string; store_name: string | null; full_name: string | null };
   const perProdotto = new Map(((prodotti.data ?? []) as Prodotto[]).map((p) => [p.id, p]));
   const perNegozio = new Map(((negozi.data ?? []) as Negozio[]).map((n) => [n.id, n]));
-  const altriDelNegozio = (sellerId: string) =>
-    ((delNegozio.data ?? []) as (AltroProdottoDelNegozio & { seller_id: string })[]).filter((a) => a.seller_id === sellerId);
+  const altriPerNegozio = new Map(delNegozio.map(([id, letti]) => [id, letti.altri ?? []]));
+  const altriDelNegozio = (sellerId: string) => altriPerNegozio.get(sellerId) ?? [];
   const inVetrina = new Map(await Promise.all(idNegozi.map(async (id) => [id, await negozioVisibile(admin, id)] as const)));
   const tutte = (categorie.data ?? []) as CategoryRow[];
   /** «Alimentari › Dolci», letta come la leggerà l'approvazione: lo slug della principale e il nome della sottocategoria. */
@@ -292,8 +294,41 @@ function controlloDelProdotto(opts: {
 
 /** Le colonne degli altri prodotti del negozio che servono al controllo. */
 const ALTRI_PRODOTTI_COLS = 'id, seller_id, name, category_id, price, unit, status';
-/** Un negozio con più prodotti di così è raro: oltre, il confronto guarda i primi. */
+/**
+ * Un negozio con più prodotti di così è raro: oltre, il confronto guarda i primi in ordine di id, e il registro lo dice.
+ * Il database può darne meno di quante se ne chiedono (PostgREST ne dà al massimo `max_rows`, 1000 in
+ * supabase/config.toml): lo scopre il conteggio esatto.
+ */
 const ALTRI_PRODOTTI_MASSIMI = 5000;
+
+/**
+ * Gli altri prodotti di UN negozio, letti nello stesso modo dalla card e dall'«Approva»: solo quel negozio, in ordine
+ * di id, con lo stesso tetto. Prima la card li leggeva per tutti i negozi in coda insieme e senza ordine, l'«Approva»
+ * negozio per negozio: con più negozi in coda, o oltre il tetto, confrontavano liste diverse (la card diceva «nessun
+ * doppione», l'«Approva» lo trovava, o il contrario). Se il negozio ha più prodotti di quanti ne arrivano, il troncamento
+ * non passa in silenzio: il conteggio esatto lo scopre e il registro lo scrive.
+ */
+async function altriProdottiDelNegozio(
+  admin: ReturnType<typeof getAdminSupabase>,
+  sellerId: string,
+): Promise<{ altri: AltroProdottoDelNegozio[]; error: null } | { altri: null; error: { message: string } }> {
+  const { data, error, count } = await admin
+    .from('products')
+    .select(ALTRI_PRODOTTI_COLS, { count: 'exact' })
+    .eq('seller_id', sellerId)
+    .order('id', { ascending: true })
+    .limit(ALTRI_PRODOTTI_MASSIMI);
+  if (error) return { altri: null, error };
+  const altri = (data ?? []) as unknown as AltroProdottoDelNegozio[];
+  if (typeof count === 'number' && count > altri.length) {
+    logger.warn('[admin-schede-dalle-foto] il negozio ha più prodotti di quanti ne legge il controllo: confronta solo i primi', {
+      sellerId,
+      letti: altri.length,
+      totale: count,
+    });
+  }
+  return { altri, error: null };
+}
 
 /**
  * Un alimento sulla sola radice «Alimentari» non dice se è fresco ed escluso dal recesso: la porta unica del
@@ -310,16 +345,47 @@ function sottocategoriaDegliAlimenti(categorie: CategoryRow[], categoryId: unkno
  * senza doppioni. Con un vietato non si dice «pubblicala tu», e non si promette una persona che non c'è.
  */
 function perchéResta(mancano: readonly string[], problemi: ProblemaDellaScheda[]): string {
-  const voci = [...new Set(problemi.map(fraseDelProblemaPerIlNegozio))];
+  const vietati = frasiPerIlNegozio(problemi.filter((p) => p.regola === 'vietato'));
+  const altre = frasiPerIlNegozio(problemi.filter((p) => p.regola !== 'vietato'));
   const parti: string[] = [];
-  if (mancano.length > 0) parti.push(`Per metterla in vetrina manca: ${mancano.join(', ')}.`);
-  if (voci.length > 0) parti.push(`${mancano.length > 0 ? 'Guarda anche questo' : "Non l'abbiamo messa in vendita da sola"}: ${voci.join('; ')}.`);
-  if (problemi.some((p) => p.regola === 'vietato')) {
+  // R13-009 — Un vietato è la cosa più importante e apre l'avviso; quello che manca per la vetrina viene dopo.
+  if (vietati.length > 0) parti.push(`Prima di tutto: ${vietati.join('; ')}.`);
+  if (mancano.length > 0) parti.push(`Per metterla in vetrina manca${vietati.length > 0 ? ' anche' : ''}: ${mancano.join(', ')}.`);
+  if (altre.length > 0) parti.push(`${mancano.length > 0 || vietati.length > 0 ? 'Guarda anche questo' : "Non l'abbiamo messa in vendita da sola"}: ${altre.join('; ')}.`);
+  // Un nome che sembra cibo può essere un falso allarme: si dice cosa fare nell'uno e nell'altro caso.
+  if (problemi.some((p) => p.regola === 'categoria')) {
+    parti.push('Se è davvero un alimento, cambia la categoria in una di «Alimentari» dal tuo pannello, così potrai scrivere allergeni e ingredienti; se non lo è, lasciala com\'è.');
+  }
+  if (vietati.length > 0) {
     parti.push("Se pensi che sia un errore, scrivicelo da «Scrivi all'AD».");
   } else {
     parti.push(mancano.length > 0 ? 'Completala dal tuo pannello e pubblicala.' : 'Guardala dal tuo pannello: se va bene, pubblicala tu.');
   }
   return parti.join(' ');
+}
+
+const DOVE_NEL_TESTO: Readonly<Record<string, string>> = { nome: 'nel nome', descrizione: 'nella descrizione', 'parole chiave': 'nelle parole chiave' };
+/** Le regole che guardano un pezzo di testo e possono trovarlo in più campi: la stessa parola si dice una volta. */
+const REGOLE_PER_CAMPO: ReadonlySet<string> = new Set(['vietato', 'contatti', 'promessa', 'allergeni']);
+
+/**
+ * Una frase per cosa trovata, senza doppioni: la stessa parola trovata per la stessa ragione nel nome e nella
+ * descrizione è una frase sola («nel nome e nella descrizione c'è «pistola»: …»).
+ */
+function frasiPerIlNegozio(problemi: ProblemaDellaScheda[]): string[] {
+  const gruppi = new Map<string, ProblemaDellaScheda[]>();
+  for (const p of problemi) {
+    const chiave = REGOLE_PER_CAMPO.has(p.regola) ? `${p.regola}|${normalizza(p.trovato)}|${p.dettaglio ?? ''}` : `${p.regola}|${p.campo}|${p.trovato}|${p.dettaglio ?? ''}`;
+    gruppi.set(chiave, [...(gruppi.get(chiave) ?? []), p]);
+  }
+  const frasi = [...gruppi.values()].map((gruppo) => {
+    const campi = [...new Set(gruppo.map((p) => p.campo))];
+    if (campi.length < 2) return fraseDelProblemaPerIlNegozio(gruppo[0]);
+    const dove = campi.map((c) => DOVE_NEL_TESTO[c] ?? `in «${c}»`);
+    const doveDetto = dove.length > 2 ? `${dove.slice(0, -1).join(', ')} e ${dove[dove.length - 1]}` : dove.join(' e ');
+    return `${doveDetto} c'è «${gruppo[0].trovato}»: ${gruppo[0].dettaglio ?? PERCHE[gruppo[0].regola]}`;
+  });
+  return [...new Set(frasi)];
 }
 
 /**
@@ -436,11 +502,12 @@ export const POST = withAdminAuthRateLimit(
     const [
       { data: riga, error: erroreProdotto },
       { data: categorieLette, error: erroreCategorie },
-      { data: altriLetti, error: erroreAltri },
+      { altri: altriLetti, error: erroreAltri },
     ] = await Promise.all([
       admin.from('products').select(`${PRODUCT_SNAPSHOT_COLS}, seller_id, tipo`).eq('id', scheda.product_id).maybeSingle(),
       admin.from('categories').select('id, name, slug, parent_id, richiede_dichiarazioni_alimentari').order('name'),
-      admin.from('products').select(ALTRI_PRODOTTI_COLS).eq('seller_id', scheda.seller_id).limit(ALTRI_PRODOTTI_MASSIMI),
+      // Gli stessi che ha confrontato la card: stesso negozio, stesso ordine, stesso tetto.
+      altriProdottiDelNegozio(admin, scheda.seller_id),
     ]);
     if (erroreProdotto || erroreCategorie || erroreAltri) {
       await rimettiInAttesa('lettura');
@@ -490,7 +557,7 @@ export const POST = withAdminAuthRateLimit(
       update,
       bozzaIniziale: scheda.bozza_iniziale,
       categorie,
-      altri: (altriLetti ?? []) as AltroProdottoDelNegozio[],
+      altri: altriLetti ?? [],
     });
     const dellAd = problemi.filter((p) => p.colpa === 'ad');
     if (dellAd.length > 0) {

@@ -225,7 +225,7 @@ export default function SellerApplicationForm({ defaultValues, onSubmit, isLoadi
         </h1>
         {/* 22/11/2026 — Non solo botteghe: lo si dice prima di tutto. */}
         <p className="text-primary-100 text-sm leading-relaxed">
-          Negozi, bar, ristoranti, artigiani, servizi: va bene ogni attività che vende qualcosa.
+          Negozi, bar, ristoranti, artigiani, servizi: va bene ogni attività che vende qualcosa, tranne l'abbigliamento, per ora.
         </p>
         <p className="text-primary-100 text-sm leading-relaxed mt-2">
           {/* 31/10/2026 (ondata 6) — Diceva «Nessun costo mensile»: il prezzo dei negozi è una frase sola. */}

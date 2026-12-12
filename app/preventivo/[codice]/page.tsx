@@ -106,6 +106,7 @@ export default async function ConfermaDalLink({
         consigliata={p.consigliato}
         iniziale={fasciaDaIndirizzo(fascia)}
         giorni={giorniDellaVisita(new Date(), await orariGiaPresi())}
+        senzaColonnaMyCity={demo.pc.senzaColonnaMyCity === true}
       />
     </Cornice>
   );

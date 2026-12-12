@@ -80,6 +80,8 @@ export const nuovoCodice = (): string => randomBytes(32).toString('hex');
  * Perché un'iscrizione non si fa:
  *  · `gia-con-accesso` — il negozio c'è e non si riscrive (chi chiama risponde 409). Di solito il titolare ha
  *    accettato il preventivo, o il negozio è già approvato: è già su MyCity;
+ *  · `conflitto` — la stessa email è di un'altra attività o di un account che il sito non ha creato: ritentare non
+ *    cambia niente, chi chiama risponde 409 e dice di scrivere a Nicola (come per gli omonimi);
  *  · `guasto` — non si è riusciti a sapere o a scrivere: si riprova.
  *
  * 28/11/2026 (onda 3, R11-002) — `perche` dice quando il negozio NON è su MyCity anche se non si riscrive:
@@ -97,7 +99,9 @@ export type EsitoIscrizione =
   | { ok: false; motivo: 'gia-con-accesso'; perche?: PercheNonSiRiscrive; dettaglio?: string }
   | { ok: false; motivo: 'guasto'; dettaglio?: string }
   // 3/12/2026 (collaudo) — Stesso nome e città di un'attività già iscritta, ma un'altra via: è un omonimo. Niente fusione.
-  | { ok: false; motivo: 'omonimo'; dettaglio: string };
+  | { ok: false; motivo: 'omonimo'; dettaglio: string }
+  // R04-012 — Un rifiuto che non passa mai da solo: non è un guasto, e un 503 farebbe ritentare per sempre.
+  | { ok: false; motivo: 'conflitto'; dettaglio: string };
 
 /** Cento anni: l'accesso resta chiuso finché il titolare non accetta il preventivo dal link. */
 const BLOCCO_ACCESSO = '876000h';
@@ -325,7 +329,7 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita, p
       const nome = await admin.from('profiles').select('store_name').eq('id', u.id).maybeSingle();
       if (nome.error) return guasto(nome.error.message);
       if ((nome.data as { store_name?: string | null } | null)?.store_name !== a.nome) {
-        return guasto('stessa email di un’attività già iscritta con un altro nome');
+        return { ok: false, motivo: 'conflitto', dettaglio: 'stessa email di un’attività già iscritta con un altro nome' };
       }
       id = u.id;
     } else {
@@ -333,7 +337,7 @@ export async function iscriviAttivita(admin: SupabaseClient, a: NuovaAttivita, p
       // volta: per chi chiama è un'attività che nasce adesso (flusso 16, avviso), perché la prima volta quei
       // passi non erano partiti. Solo un utente creato dal sito: un account registrato a mano con la stessa
       // email non diventa mai un negozio. «nuova» resta solo per chi scrive davvero il link (più sotto).
-      if (!u.delSito) return guasto('con questa email c’è un account non creato dal sito');
+      if (!u.delSito) return { ok: false, motivo: 'conflitto', dettaglio: 'con questa email c’è un account non creato dal sito' };
       id = u.id;
       nuova = true;
       recuperata = true;

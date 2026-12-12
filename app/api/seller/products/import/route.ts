@@ -18,6 +18,9 @@ import {
 
 export const runtime = 'nodejs';
 
+/** Una riga del payload: se la pagina manda anche `riga` (il numero nel file, con l'intestazione), l'errore lo dice. */
+type RigaDelPayload = Partial<RigaDalFile> & { riga?: unknown };
+
 /**
  * POST /api/seller/products/import — IL CARICAMENTO DA FILE PASSA DA QUI (12/11/2026, R09-006).
  *
@@ -43,7 +46,7 @@ async function handler(req: NextRequest, user: { id: string }, db: ClientDiChiCh
     if (errore instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(errore.message);
     return ApiErrors.invalidRequest('JSON non valido');
   }
-  const righe = Array.isArray(corpo.righe) ? (corpo.righe as Partial<RigaDalFile>[]) : [];
+  const righe = Array.isArray(corpo.righe) ? (corpo.righe as RigaDelPayload[]) : [];
   if (righe.length === 0) return ApiErrors.invalidRequest('Nessuna riga da caricare.');
   if (righe.length > MASSIMO_RIGHE_DAL_FILE) {
     return ApiErrors.invalidRequest(`Al massimo ${MASSIMO_RIGHE_DAL_FILE} righe per caricamento.`);
@@ -56,7 +59,13 @@ async function handler(req: NextRequest, user: { id: string }, db: ClientDiChiCh
   const elenco = (categorie ?? []) as CategoriaDelFile[];
   const sbagliata = righe.findIndex((r) => erroriDellaRiga(r, elenco).length > 0);
   if (sbagliata >= 0) {
-    return ApiErrors.invalidRequest(`Riga ${sbagliata + 1}: ${erroriDellaRiga(righe[sbagliata], elenco).join(', ')}.`);
+    // «Riga N» è il numero nel file se la riga lo porta (`riga`); senza, la posizione nell'elenco inviato (la pagina
+    // vecchia manda solo le righe valide, senza intestazione). Col nome accorciato il negoziante ritrova la riga nel file.
+    const numero = righe[sbagliata]?.riga;
+    const rigaNelFile = typeof numero === 'number' && Number.isInteger(numero) && numero > 0 ? numero : sbagliata + 1;
+    const nome = typeof righe[sbagliata]?.name === 'string' ? righe[sbagliata].name.trim().slice(0, 40) : '';
+    const dellaRiga = nome ? ` («${nome}»)` : '';
+    return ApiErrors.invalidRequest(`Riga ${rigaNelFile}${dellaRiga}: ${erroriDellaRiga(righe[sbagliata], elenco).join(', ')}.`);
   }
 
   let bozze = 0;
@@ -73,7 +82,10 @@ async function handler(req: NextRequest, user: { id: string }, db: ClientDiChiCh
 
   const { error } = await db.from('products').insert(daScrivere);
   if (error) {
-    const esito = erroreDiSalvataggio(error as { code?: string | null; message?: string | null });
+    const esito = erroreDiSalvataggio(
+      error as { code?: string | null; message?: string | null },
+      'Nessun prodotto del file è stato caricato: controlla nomi e descrizioni troppo lunghi nel file e riprova.',
+    );
     if (esito.tipo === 'regola') return ApiErrors.invalidRequest(esito.messaggio);
     logger.error('[seller-products-import] caricamento fallito', { userId: user.id, code: error.code ?? null, message: error.message });
     return ApiErrors.internal(esito.messaggio);

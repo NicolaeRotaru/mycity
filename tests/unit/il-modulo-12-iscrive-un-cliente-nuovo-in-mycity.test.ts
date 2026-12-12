@@ -221,7 +221,8 @@ describe('il negozio nasce come Ora del Gusto', () => {
     const { emailDiSistema } = await import('@/lib/agenzia/nuova-attivita');
     db.utenti.set('estraneo', { id: 'estraneo', email: emailDiSistema(BAR), created_at: new Date(Date.now() - 3_600_000).toISOString() });
     db.profili.set('estraneo', { id: 'estraneo', role: 'buyer' });
-    expect((await chiama(BAR)).status).toBe(503);
+    // R04-012: un rifiuto che non passa mai da solo è un 409 (n8n non ritenta), non un 503.
+    expect((await chiama(BAR)).status).toBe(409);
     expect(db.profili.get('estraneo')).toEqual({ id: 'estraneo', role: 'buyer' });
     expect(db.link.has('estraneo')).toBe(false);
     db.utenti.clear(); db.profili.clear();
@@ -230,7 +231,7 @@ describe('il negozio nasce come Ora del Gusto', () => {
     db.etaMinuti = 10;
     const a = (await (await chiama(BAR)).json()) as { id_attivita: string };
     const r = await chiama({ ...BAR, nome: 'BAR PROVA', indirizzo: 'Via Emilia 120' });
-    expect(r.status).toBe(503);
+    expect(r.status).toBe(409);
     expect(db.profili.get(a.id_attivita)).toMatchObject({ store_name: 'Bar Prova' });
     expect(String(db.profili.get(a.id_attivita)!.store_address)).toContain('Via Roma 1');
     db.utenti.clear(); db.profili.clear(); db.link.clear();

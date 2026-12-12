@@ -193,6 +193,7 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
   // Se c'era solo il reclamo, Stripe non ne ha nessuno e lo storno si fa.
   const giaPassati = new Set(orders.filter((o) => o.dispute_status === 'OPEN').map((o) => o.id));
   const daControllare: StornoDaControllare[] = [];
+  const fattorinoDaControllare: string[] = [];
   scritturaObbligatoria(
     await admin
       .from('orders')
@@ -248,7 +249,9 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
       const esito = fattorinoGiaStornato ? { reversedCents: 0 } : await reverseRiderTransfer(o, quotaFattorino);
       stornatoFattorino = esito.reversedCents;
     } catch (e) {
-      logger.error('[stripe] recupero compenso rider su contestazione fallito', { orderId: o.id, e });
+      // Non si rilancia (come per il negozio), ma non resta solo nel log: senza avviso i soldi li paga MyCity.
+      logger.error('[stripe] recupero compenso rider su contestazione fallito', { orderId: o.id, disputeId: dispute.id, e });
+      fattorinoDaControllare.push(`ordine ${o.id.slice(0, 8)}: lo storno del compenso del fattorino non risulta riuscito (${e instanceof Error ? e.message : 'errore sconosciuto'}). Prima di rifarlo a mano, guarda su Stripe (Connect → il bonifico del fattorino → Storni): lo storno può esserci già.`);
     }
 
     // Si scrive solo quello che QUESTO passaggio ha stornato: su un avviso
@@ -285,6 +288,9 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
       `Contestazione bancaria ${dispute.id}: ${daControllare.map((d) => d.testo).join(' ')}`,
       '/admin/disputes',
     );
+  }
+  if (fattorinoDaControllare.length > 0) {
+    await notifyAdmins('Storno al fattorino da controllare', `Contestazione bancaria ${dispute.id}: ${fattorinoDaControllare.join(' ')}`, '/admin/disputes');
   }
 
   // R23-012 — Una volta per contestazione: anche col negozio non ancora pagato (niente storno), e

@@ -13,6 +13,7 @@ import type { CatalogJobResult, CatalogOperation } from '@/lib/ai/catalogBatch';
 import { senzaCampiEconomici, operazioneAccesa } from '@/lib/ai/catalogBatch';
 import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 import { classifyProductPolicy } from '@/lib/ai/moderation';
+import { findLabelForKey } from '@/lib/category-attributes';
 import { cosaMancaDopoLaModifica } from '@/lib/products/prontoPerLaVendita';
 import { tracciaDellaModifica } from '@/lib/products/salvataggio-tracciato';
 
@@ -140,7 +141,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
   const { data: categoriesData, error: erroreCategorie } = await admin
     .from('categories')
-    .select('id, name, slug, parent_id')
+    .select('*')
     .order('name');
   // Revisione S10 — Una lettura caduta non deve chiudere il lavoro: si rimette
   // «pronto» e si dice di riprovare (come in catalog-apply-bulk).
@@ -227,18 +228,20 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
       }
       // #196 — Anche la de-pubblicazione automatica lascia traccia: e' la
       // modifica piu' brusca che l'AI possa fare a un catalogo.
-      for (const riga of (updated ?? []) as Array<{ id: string }>) {
-        void writeAudit({
+      // R03-010 — Le righe del registro si aspettano prima di rispondere: su Vercel la funzione puo'
+      // essere spenta appena risponde e quelle ancora in volo andrebbero perse.
+      await Promise.all(((updated ?? []) as Array<{ id: string }>).map((riga) =>
+        writeAudit({
           actorId: user.id,
           action: 'product.hide',
           targetTable: 'products',
           targetId: riga.id,
           metadata: { origine: 'ai-batch:moderate', dopo: { status: 'draft' } },
-        });
-      }
+        })));
     }
   } else {
     // Patch: carica i prodotti correnti del venditore e applica uno per uno.
+    const tracce: Array<Promise<void>> = []; // R03-010: righe del registro, aspettate alla fine
     const ids = results.filter((r) => r.patch && Object.keys(r.patch).length > 0).map((r) => r.product_id);
     if (ids.length > 0) {
       const { data: rows, error: erroreProdotti } = await admin
@@ -409,6 +412,17 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
         const mancanti = cosaMancaDopoLaModifica({ prima: row, update, categories });
         if (mancanti.length > 0) {
           const senzaCategoria = { ...update };
+          // Cosa si toglie davvero, per dirlo nella nota: la categoria solo se la proposta la
+          // cambiava, le caratteristiche solo se la proposta ne scriveva, e nominate.
+          const toltaLaCategoria = 'category_id' in update || 'subcategory_id' in update;
+          const caratteristicheTolte = (() => {
+            if (!('attributes' in update)) return [] as string[];
+            const nuove = (update.attributes ?? {}) as Record<string, unknown>;
+            const vecchie = (row.attributes ?? {}) as Record<string, unknown>;
+            return Array.from(new Set([...Object.keys(nuove), ...Object.keys(vecchie)]))
+              .filter((k) => JSON.stringify(nuove[k]) !== JSON.stringify(vecchie[k]))
+              .map((k) => findLabelForKey(k));
+          })();
           delete senzaCategoria.category_id;
           delete senzaCategoria.subcategory_id;
           delete senzaCategoria.attributes;
@@ -422,7 +436,11 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
           }
           for (const k of Object.keys(update)) delete update[k];
           Object.assign(update, senzaCategoria);
-          notaCategoria = `categoria non cambiata, mancano: ${mancanti.join(', ')}`;
+          const tolti = [
+            toltaLaCategoria ? 'categoria non cambiata' : null,
+            caratteristicheTolte.length > 0 ? `caratteristiche non scritte (${caratteristicheTolte.join(', ')})` : null,
+          ].filter(Boolean);
+          notaCategoria = `${tolti.length > 0 ? tolti.join(' e ') : 'categoria non cambiata'}, mancano: ${mancanti.join(', ')}`;
         }
         const { error } = await admin
           .from('products')
@@ -449,10 +467,11 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
             dopo: update,
             campiDallAi: Object.keys(update),
           });
-          if (voce) void writeAudit(voce);
+          if (voce) tracce.push(writeAudit(voce));
         }
       }
     }
+    await Promise.all(tracce);
   }
 
   // Il lavoro e' gia' segnato «applicato» dalla prenotazione. Se qualcosa e'

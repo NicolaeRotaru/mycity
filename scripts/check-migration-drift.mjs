@@ -336,7 +336,9 @@ export function esitoDelConfronto(repo, applicate) {
   }
   if (missing.length > 0) {
     righe.push(
-      '\nApplicale (Supabase SQL editor / CLI / MCP apply_migration) e rilancia.',
+      '\nApplicale con la strada controllata, il lavoro «Migrazioni a mano (produzione)» su GitHub,',
+      'che usa scripts/applica-migrazioni-mancanti.sh (conta, tetto, conferma, registro con l\'impronta),',
+      'e poi rilancia. Non dal SQL editor di Supabase, dalla CLI o con apply_migration.',
       'Nota: migration storiche pre-tracking potrebbero comparire qui; in tal caso',
       'verifica manualmente e, se gia\' applicate, ignorale.',
     );

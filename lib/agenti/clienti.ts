@@ -142,6 +142,8 @@ export function suMyCity(r: Riga, inVetrina: boolean): Cliente | null {
  *    abbonamento» (che da solo basta a metterlo in vetrina).
  */
 /** 3/12/2026 (terzo giro) — Quello che la pagina scrive quando i negozi già su MyCity non si leggono: prima spariva tutto in silenzio. */
+/** Le email degli agenti non si sono lette: dove una riga è presa, la pagina non sa dire da chi. */
+export const AVVISO_AGENTI = 'Non riesco a leggere le email degli agenti: dove un cliente è preso, non vedo da chi. Riprova fra poco.';
 export const AVVISO_SU_MYCITY = 'Non riesco a leggere i negozi già su MyCity: i segnaposto verdi per ora non si vedono. Prima di andare da un negozio, controlla che non sia già dentro. Riprova fra poco.';
 
 export async function leggiSuMyCity(db: SupabaseClient): Promise<{ clienti: Cliente[]; avviso: string | null }> {
@@ -261,15 +263,22 @@ export async function leggiMappa(db: SupabaseClient, chi: Chi): Promise<{ client
     if (pagina.length < 1000) break;
   }
   let emailDi = new Map<string, string>();
+  let avvisoAgenti: string | null = null;
   if (chi.admin) {
     const ids = [...new Set(righe.map((r) => r.prenotata_da).filter((x): x is string => typeof x === 'string'))];
     if (ids.length) {
-      const { data } = await db.from('agenti').select('user_id, email').in('user_id', ids);
+      const { data, error } = await db.from('agenti').select('user_id, email').in('user_id', ids);
+      if (error) {
+        // Senza le email la pagina scriverebbe «un agente» come se non si sapesse chi è: si dice che non si sono lette.
+        logger.warn('[agente-clienti] email degli agenti non lette', { errore: error.message });
+        avvisoAgenti = AVVISO_AGENTI;
+      }
       emailDi = new Map(((data ?? []) as Riga[]).map((a) => [String(a.user_id), String(a.email)]));
     }
   }
   const gia = await leggiSuMyCity(db);
-  return { clienti: [...righe.map((r) => perIlTelefono(r, chi, emailDi)), ...gia.clienti], avviso: gia.avviso };
+  const avviso = [gia.avviso, avvisoAgenti].filter((a): a is string => !!a).join(' ') || null;
+  return { clienti: [...righe.map((r) => perIlTelefono(r, chi, emailDi)), ...gia.clienti], avviso };
 }
 
 /** Tutta la mappa, senza l'avviso (per chi non lo mostra). Lancia per un guasto. */

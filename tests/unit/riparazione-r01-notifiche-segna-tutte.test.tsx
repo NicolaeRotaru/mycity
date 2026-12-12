@@ -81,6 +81,7 @@ function database() {
       c.update = (v: Partial<Riga>) => { valori = v; return c; };
       for (const m of ['or', 'in', 'order']) c[m] = () => c;
       c.limit = (n: number) => { limite = n; return c; };
+      c.or = () => c; // R06-009: la pagina toglie le categorie spente già nella domanda; qui il finto non filtra, come prima
       c.then = (ok: (x: unknown) => unknown, ko?: (e: unknown) => unknown) => {
         // La richiesta legge il database adesso, con la sessione di adesso; la risposta può tardare.
         const esito = esegui();

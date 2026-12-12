@@ -177,7 +177,13 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
     .eq('id', body.orderId)
     .single();
 
-  if (oErr || !order) return ApiErrors.notFound('Ordine non trovato');
+  // R04 — Una lettura caduta non è un ordine che manca: PGRST116 («nessuna riga») è il solo «non c'è»,
+  // il resto è un guasto passeggero (503, «riprova»), come in decide e avanza.
+  if (oErr && (oErr as { code?: string }).code !== 'PGRST116') {
+    logger.warn('[returns] ordine del reso non letto', { orderId: body.orderId, code: (oErr as { code?: string }).code });
+    return ApiErrors.unavailable('Non riesco a leggere l\'ordine: riprova fra poco.');
+  }
+  if (!order) return ApiErrors.notFound('Ordine non trovato');
   if (order.user_id !== user.id) return ApiErrors.forbidden();
   if (order.delivery_status !== 'DELIVERED') return ApiErrors.invalidRequest("L'ordine non risulta consegnato");
 
@@ -209,12 +215,16 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
   // di un prodotto di un ALTRO ordine, e il negoziante si trovava una richiesta
   // che non torna con niente. Se c'è un articolo, deve essere di quest'ordine.
   if (body.orderItemId) {
-    const { data: riga } = await supa
+    const { data: riga, error: errRiga } = await supa
       .from('order_items')
       .select('id')
       .eq('id', body.orderItemId)
       .eq('order_id', body.orderId)
       .maybeSingle();
+    if (errRiga) {
+      logger.warn('[returns] articolo del reso non letto', { orderId: body.orderId, code: (errRiga as { code?: string }).code });
+      return ApiErrors.unavailable('Non riesco a controllare l\'articolo dell\'ordine: riprova fra poco.');
+    }
     if (!riga) return ApiErrors.invalidRequest("L'articolo indicato non appartiene a questo ordine");
   }
 
@@ -237,13 +247,15 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
     if ('errore' in esito) return esito.errore;
     if (esito.rifiuto) return ApiErrors.invalidRequest(esito.rifiuto);
     notaRecesso = esito.nota;
-  } else if (body.reason === 'OTHER') {
+  } else if (body.reason === 'OTHER' || body.reason === 'LATE') {
     /**
      * 28/11/2026 (R04-001, onda 2) — «ALTRO» SUL PANE ARRIVA AL NEGOZIO CON L'AVVISO.
      * «Altro» con la nota «ho cambiato idea» su un pane passava come un reso qualsiasi, e il
      * forno non aveva niente che gli dicesse che quel prodotto il recesso non ce l'ha. «Altro»
      * non si rifiuta (può essere un pezzo mancante, e la garanzia vale sempre): decide il negozio,
      * ma con la nota dei prodotti esclusi. Se la lettura cade, il reso nasce lo stesso, senza nota.
+     * R04 — Lo stesso per «Consegna troppo in ritardo»: un ripensamento travestito da ritardo
+     * arrivava al forno senza avviso. Non si rifiuta: decide il negozio, con la stessa nota.
      */
     const esito = await esitoDelRipensamento(supa, body.orderId, body.orderItemId);
     if (!('errore' in esito)) {
@@ -332,7 +344,7 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
      * stessa predefinita e li' era sbagliata.
      */
     category: 'order',
-    title: '↩️ Nuova richiesta di reso',
+    title: 'Nuova richiesta di reso',
     body: `Il cliente ha richiesto il reso per l'ordine #${order.id.slice(0, 8)}`,
     link: `/seller/orders/${order.id}`,
   }, {
@@ -340,7 +352,7 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
     ordine: order.id,
     reso: ret.id,
     ripiego: {
-      titolo: '↩️ Nuova richiesta di reso (avviso al negozio non scritto)',
+      titolo: 'Nuova richiesta di reso (avviso al negozio non scritto)',
       corpo: `Reso richiesto per l'ordine #${order.id.slice(0, 8)}, ma l'avviso al negozio non è partito: avvisalo tu.`,
       link: '/admin/orders',
     },
@@ -353,7 +365,12 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
     const email = venditore?.user?.email;
     if (email) {
       const t = resoRichiestoAlNegozioTemplate({ orderId: order.id, motivo: body.reason });
-      const res = await sendEmail({ to: email, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale' });
+      // R04 — Con la chiave e `rimandaA`, come reso approvato e reso chiuso: se Resend ha un intoppo
+      // l'email torna in coda (lib/email/client.ts) invece di restare solo nel log.
+      const res = await sendEmail({
+        to: email, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale',
+        idempotencyKey: `reso-richiesto:${ret.id}`, rimandaA: order.seller_id,
+      });
       if (!res.ok) logger.warn('[returns] email della richiesta di reso al negozio non partita', { orderId: order.id });
     }
   } catch (e) {
@@ -361,7 +378,7 @@ export const POST = withAuthRateLimit({ name: 'returns-create', max: 10, windowM
   }
   try {
     await notifyAdmins(
-      '↩️ Nuova richiesta di reso',
+      'Nuova richiesta di reso',
       `Reso chiesto sull'ordine #${order.id.slice(0, 8)}: il bonifico di quell'ordine resta fermo finché il negozio non decide.`,
       `/admin/orders`,
       { unaVoltaPer: `reso-nuovo:${ret.id}` },

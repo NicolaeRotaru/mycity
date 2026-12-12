@@ -58,25 +58,16 @@
     {
       "voce": "Recensioni",
       "perche": "sono le quattro che pubblicate già sul vostro sito"
-    },
-    {
-      "voce": "Dominio",
-      "perche": "il sito di oggi è su sites.google.com; il dominio col nome del bar si sceglie insieme"
     }
   ],
   "prossimi_passi": [
     {
-      "cosa": "Pubblicare il sito a un indirizzo suo",
+      "cosa": "Pubblicare il sito: appena è online lo apri da qui, dal vivo",
       "chi": "SDG",
       "colore": "giallo"
     },
     {
-      "cosa": "Controllare testi, orari e menu: quando dici sì togliamo la scritta «Anteprima» e lo apriamo a Google",
-      "chi": "Tu, con SDG",
-      "colore": "giallo"
-    },
-    {
-      "cosa": "Scegliere un dominio col nome del bar",
+      "cosa": "Controllare testi, orari e menu con SDG, poi il sito si apre a Google",
       "chi": "Tu, con SDG",
       "colore": "giallo"
     }

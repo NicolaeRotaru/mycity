@@ -6,6 +6,7 @@ import {
   getAttributesForCategory,
 } from '@/lib/category-attributes';
 import {
+  BANDA_PREZZO_AI,
   MAX_DESCRIZIONE_PRODOTTO,
   MAX_NOME_PRODOTTO,
   chiaveCampo,
@@ -302,6 +303,8 @@ export function motivoDaCompletare(mancanti: string[]): string {
  */
 export function erroreDiSalvataggio(
   err: { code?: string | null; message?: string | null } | null | undefined,
+  /** Cosa fare dopo una regola rotta: di norma si apre la scheda del prodotto, ma un caricamento da file non ne ha una. */
+  consiglio = 'Apri la scheda del prodotto e controllala.',
 ): { tipo: 'regola' | 'guasto'; messaggio: string } {
   if (err?.code === '23514') {
     const testo = String(err.message ?? '').trim();
@@ -309,7 +312,7 @@ export function erroreDiSalvataggio(
     return {
       tipo: 'regola',
       messaggio: tecnico
-        ? 'Questa modifica non rispetta le regole del catalogo: un valore è troppo lungo o non valido. Apri la scheda del prodotto e controllala.'
+        ? `Questa modifica non rispetta le regole del catalogo: un valore è troppo lungo o non valido. ${consiglio}`
         : testo.slice(0, 300),
     };
   }
@@ -822,7 +825,16 @@ export function righeDellaProposta(
   const descrizione = testoDelPatch(patch.description, MAX_DESCRIZIONE_PRODOTTO);
   if (descrizione) out.push(`Descrizione nuova, al posto di quella attuale: «${descrizione}»`);
   if (typeof patch.price === 'number') {
-    out.push(`Prezzo: ${prodotto.price != null ? eur(prodotto.price) : '—'} → ${eur(patch.price)}`);
+    // R02-004 — La stessa regola del server (`resolveAiPatch`): un prezzo oltre la banda non entra, e la scheda lo
+    // dice prima di «Applica» invece di mostrare un prezzo nuovo che poi il server rifiuta.
+    // Un prezzo a zero o sotto zero `resolveAiPatch` lo scarta in silenzio: la scheda non lo promette.
+    if (!(patch.price > 0)) {
+      out.push(`Prezzo ${eur(patch.price)}: NON si applica, un prezzo deve essere più di zero: il prezzo lo decidi tu`);
+    } else if (prezzoAiFuoriBanda(patch.price, prodotto.price)) {
+      out.push(`Prezzo ${eur(patch.price)}: NON si applica, è oltre il ${Math.round(BANDA_PREZZO_AI * 100)}% dal prezzo di adesso (${eur(Number(prodotto.price))}): il prezzo lo decidi tu`);
+    } else {
+      out.push(`Prezzo: ${prodotto.price != null ? eur(prodotto.price) : '—'} → ${eur(patch.price)}`);
+    }
   }
   if ('compare_at_price' in patch) {
     if (patch.compare_at_price == null) out.push('Rimuovi prezzo pieno');

@@ -14,6 +14,7 @@ import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 // lavoro massivo ce l'hanno da agosto: qui mancava, e la descrizione importata
 // da un altro marketplace la scrive un estraneo.
 import { REGOLA_TESTO_DI_TERZI } from '@/lib/ai/recinto';
+import { tagDelPatch } from '@/lib/products/aiPatch';
 import { filtroSullaScheda } from '@/lib/ai/schedaSicura';
 
 /**
@@ -103,11 +104,7 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
       patch.name = toolInput.patch.name.trim();
     }
     if (Array.isArray(toolInput?.patch?.tags)) {
-      const tags: string[] = [];
-      for (const raw of toolInput!.patch!.tags!) {
-        const t = String(raw).trim().toLowerCase().replace(/,+$/, '');
-        if (t && t.length <= 30 && !tags.includes(t) && tags.length < 15) tags.push(t);
-      }
+      const tags = tagDelPatch(toolInput!.patch!.tags!, { maxLunghezza: 30 });
       if (tags.length) patch.tags = tags;
     }
 

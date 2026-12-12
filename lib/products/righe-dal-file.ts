@@ -1,5 +1,7 @@
 import { getAttributesForCategory } from '@/lib/category-attributes';
 import { cosaMancaPerVendere } from '@/lib/products/prontoPerLaVendita';
+import { DESCRIZIONE_PRODOTTO_MAX, NOME_PRODOTTO_MAX, lunghezzaNomeProdotto } from '@/lib/products/schema';
+import { MAX_VALORE_LUNGO, tettoDelCampo } from '@/lib/ai/tetti-bozza';
 
 /**
  * LE RIGHE DEL CARICAMENTO DA FILE, CON LE REGOLE DEL MODULO (12/11/2026, R09-006).
@@ -27,7 +29,8 @@ export type RigaDalFile = {
 };
 
 export const MASSIMO_RIGHE_DAL_FILE = 500;
-export const MASSIMO_DESCRIZIONE_DAL_FILE = 5000;
+/** I tetti sono quelli del database (`products_name_lunghezza`, migrazione 149), gli stessi del modulo «Nuovo prodotto». */
+export const MASSIMO_DESCRIZIONE_DAL_FILE = DESCRIZIONE_PRODOTTO_MAX;
 
 /** Bozza o in vendita, e cosa manca: la stessa regola del modulo «Nuovo prodotto». */
 export function statoDellaRiga(
@@ -55,7 +58,7 @@ export function erroriDellaRiga(r: Partial<RigaDalFile> | null | undefined, cate
   const errori: string[] = [];
   const nome = typeof r?.name === 'string' ? r.name.trim() : '';
   if (!nome) errori.push('Nome mancante');
-  if (nome.length > 200) errori.push('Nome troppo lungo (max 200)');
+  if (lunghezzaNomeProdotto(nome) > NOME_PRODOTTO_MAX) errori.push(`Nome troppo lungo (max ${NOME_PRODOTTO_MAX} caratteri)`);
   // Numeri veri: «12», true o [5] non sono un prezzo, anche se Number() li accetterebbe.
   const prezzo = typeof r?.price === 'number' ? r.price : NaN;
   if (!Number.isFinite(prezzo) || prezzo <= 0) errori.push('Prezzo non valido');
@@ -63,8 +66,8 @@ export function erroriDellaRiga(r: Partial<RigaDalFile> | null | undefined, cate
   const pezzi = typeof r?.stock === 'number' ? r.stock : NaN;
   if (!Number.isInteger(pezzi) || pezzi < 0 || pezzi > 99999) errori.push('Stock non valido');
   if (r?.description != null && typeof r.description !== 'string') errori.push('Descrizione non valida');
-  if (typeof r?.description === 'string' && r.description.length > MASSIMO_DESCRIZIONE_DAL_FILE) {
-    errori.push(`Descrizione troppo lunga (max ${MASSIMO_DESCRIZIONE_DAL_FILE})`);
+  if (typeof r?.description === 'string' && lunghezzaNomeProdotto(r.description) > MASSIMO_DESCRIZIONE_DAL_FILE) {
+    errori.push(`Descrizione troppo lunga (max ${MASSIMO_DESCRIZIONE_DAL_FILE} caratteri)`);
   }
   const categoria = r?.category_id;
   if (categoria != null && categoria !== '') {
@@ -79,7 +82,7 @@ export function erroriDellaRiga(r: Partial<RigaDalFile> | null | undefined, cate
 export function rigaPulita(r: RigaDalFile): RigaDalFile {
   const attributi: Record<string, string> = {};
   for (const [k, v] of Object.entries(r.attributes ?? {})) {
-    if (typeof v === 'string' && v.trim()) attributi[k] = v.trim().slice(0, 2000);
+    if (typeof v === 'string' && v.trim()) attributi[k] = v.trim().slice(0, k === 'allergeni' ? MAX_VALORE_LUNGO : tettoDelCampo(k)); // gli allergeni come gli ingredienti: prima arrivavano a 2000
   }
   return {
     name: r.name.trim(),

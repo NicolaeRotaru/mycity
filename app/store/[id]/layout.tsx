@@ -146,8 +146,9 @@ export default async function StoreLayout(
   const precarico = await precaricaNegozio(params.id);
   const store = await negozioDellaRichiesta(params.id, precarico).catch(() => undefined);
   // R10-001 — Qui, nel guscio, si decide la 404 di un negozio che non c'è, con la condizione con cui
-  // la pagina dice «Negozio non trovato». Arriva in rete solo togliendo le attese sopra: oggi
-  // app/loading.tsx c'è ancora e fa partire la risposta con 200 (app/store/loading.tsx è tolto).
+  // la pagina dice «Negozio non trovato». Arriva in rete come 404 solo togliendo le attese sopra il guscio: oggi
+  // ci sono tutte e due, app/store/loading.tsx (lo scheletro del negozio) e app/loading.tsx, e fanno partire la
+  // risposta con 200 prima che il guscio decida.
   if (store === null || (store && (store.role !== 'seller' || !store.is_approved || !store.store_name))) notFound();
 
   return <HydrationBoundary state={precarico}>{props.children}</HydrationBoundary>;

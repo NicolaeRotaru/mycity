@@ -216,9 +216,12 @@ export default function PaginaClienti() {
         <div className="mt-4">
           <MappaClienti clienti={visibili} scelto={scelto} onScegli={setScelto} io={io} />
           {senzaPosizione > 0 && <p className="mt-2 text-xs text-ink-600">{senzaPosizione} {senzaPosizione === 1 ? 'attività non ha' : 'attività non hanno'} la posizione: {senzaPosizione === 1 ? 'la trovi' : 'le trovi'} nella Lista.</p>}
-          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-700" aria-label="Legenda dei colori: lo stato">
+          <ul className="mt-2 flex flex-wrap gap-x-f3 gap-y-1 text-xs text-ink-700" aria-label="Legenda dei colori: lo stato">
             {Object.entries(COLORI).map(([k, v]) => (
-              <li key={k} className="flex items-center gap-1"><span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: v.tinta }} />{v.parola}</li>
+              <li key={k} className="flex items-center gap-1">
+                {/* «già su MyCity» ha la stessa tinta di «sì / iscritta»: sulla mappa lo distingue la spunta, e qui pure. */}
+                <span aria-hidden="true" className="inline-flex h-f2 w-f2 items-center justify-center rounded-full" style={{ background: v.tinta }}>{v.spunta && <Check size={9} color="#FFFFFF" strokeWidth={3} />}</span>{v.parola}
+              </li>
             ))}
           </ul>
           <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-700" aria-label="Legenda delle icone: la categoria">

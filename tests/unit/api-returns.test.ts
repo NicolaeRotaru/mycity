@@ -93,9 +93,16 @@ describe('POST /api/returns/create', () => {
   });
 
   it('404 se ordine non trovato', async () => {
-    results.order = { data: null, error: { message: 'not found' } };
+    // `.single()` senza righe risponde PGRST116: è il solo «non c'è».
+    results.order = { data: null, error: { code: 'PGRST116', message: 'not found' } };
     const res = await POST(makeReq({ orderId: UUID, reason: 'DAMAGED' }));
     expect(res.status).toBe(404);
+  });
+
+  it('503 se la lettura dell ordine cade (non «non trovato»)', async () => {
+    results.order = { data: null, error: { code: '08006', message: 'connessione persa' } };
+    const res = await POST(makeReq({ orderId: UUID, reason: 'DAMAGED' }));
+    expect(res.status).toBe(503);
   });
 
   it('403 se non è il buyer dell ordine', async () => {

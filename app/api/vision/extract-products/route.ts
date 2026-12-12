@@ -1,8 +1,7 @@
-import { jsonRichiesta, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
+import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
 import { NextResponse } from 'next/server';
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import { getAdminSupabase } from '@/lib/supabase/server';
 import { rateLimitAsync } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
 import { withSellerAuth } from '@/lib/api/middleware';
@@ -187,7 +186,7 @@ ${ATTR_REFERENCE}`;
 const TEMPO_ROTTA_MS = 120_000;
 const MARGINE_RISPOSTA_MS = 10_000;
 
-export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> => {
+export const POST = withSellerAuth(async ({ user, req, supaUtente }): Promise<NextResponse> => {
   const inizio = Date.now();
   if (!env.anthropicKey()) return ApiErrors.unavailable('Servizio AI non configurato sul server.');
 
@@ -202,7 +201,8 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
   let json: unknown;
   try {
     json = await jsonRichiesta(req, TETTO_JSON_CON_FOTO);
-  } catch {
+  } catch (e) {
+    if (e instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(e.message);
     return ApiErrors.invalidRequest('Body JSON non valido.');
   }
   const parsed = BodySchema.safeParse(json);
@@ -222,6 +222,18 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
         : ApiErrors.invalidRequest(esitoImmagine.motivo);
     }
   }
+
+  // Categorie caricate una volta: risoluzione in memoria per ogni prodotto. Si leggono PRIMA di chiamare il modello:
+  // con la lettura caduta le bozze tornerebbero tutte senza categoria, dopo una chiamata pagata.
+  const { data: categoriesData, error: erroreCategorie } = await supaUtente
+    .from('categories')
+    .select('id, name, slug, parent_id')
+    .order('name');
+  if (erroreCategorie) {
+    logger.warn('vision-multi: categorie non lette', { feature: 'vision-extract-multi', message: erroreCategorie.message });
+    return ApiErrors.unavailable('Non riesco a leggere le categorie, riprova.');
+  }
+  const categories = (categoriesData ?? []) as CategoryRow[];
 
   // Le foto come content block, precedute da un'etichetta con l'indice, così il
   // modello può riferirsi a "foto N" e popolare image_indexes coerentemente.
@@ -264,13 +276,6 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
     // a domani. mapAiError e' l'unico posto dove i casi si distinguono.
     return mapAiError(err, 'vision-extract-multi');
   }
-
-  // Categorie caricate una volta: risoluzione in memoria per ogni prodotto.
-  const { data: categoriesData } = await getAdminSupabase()
-    .from('categories')
-    .select('id, name, slug, parent_id')
-    .order('name');
-  const categories = (categoriesData ?? []) as CategoryRow[];
 
   const out = products
     .map((p) => {

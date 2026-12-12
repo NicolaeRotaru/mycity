@@ -86,6 +86,9 @@ export default function SellerCustomersPage() {
   const queryNote = useQuery({ queryKey: CHIAVE_NOTE_CLIENTI, queryFn: leggiNoteClienti, retry: false });
   const noteDisponibili = queryNote.data?.disponibili === true;
   const note = queryNote.data?.note ?? {};
+  // Se la lettura delle note cade, `note` resta vuoto: il file per Excel uscirebbe con la colonna Note
+  // vuota come se nessun cliente avesse una nota. Il negoziante deve saperlo prima di scaricarlo.
+  const noteNonLette = queryNote.isError;
   const customers = queryCustomers.data?.clienti ?? [];
   const avvisoTetto = avvisoDelTettoOrdini(queryCustomers.data?.ordiniLetti ?? 0);
 
@@ -166,6 +169,12 @@ export default function SellerCustomersPage() {
         >
           <Download size={14} aria-hidden /> Scarica per Excel ({filtered.length})
         </button>
+        {noteNonLette && (
+          <p role="alert" data-testid="note-non-lette" className="basis-full text-xs text-secondary-700">
+            Non sono riuscito a leggere le tue note sui clienti: il file per Excel esce con la colonna Note vuota, ma non vuol dire che non ne hai.{' '}
+            <button type="button" onClick={() => queryNote.refetch()} className="font-semibold underline">Riprova a leggerle</button>
+          </p>
+        )}
         <input
           type="search"
           placeholder="Cerca nome…"

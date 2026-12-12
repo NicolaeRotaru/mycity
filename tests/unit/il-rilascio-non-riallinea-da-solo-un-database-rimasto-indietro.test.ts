@@ -148,7 +148,8 @@ function lanciaLoScript(mancanti: string[], env: Record<string, string> = {}) {
 // Ogni prova lancia lo script vero, che chiama `psql` (finto) un paio di centinaia
 // di volte: sotto il carico dell'intera suite i cinque secondi di default non
 // bastano, e una prova scaduta per lentezza non dice niente sul tetto.
-const LENTA = { timeout: 30_000 };
+// R10-010: sotto carico servono 33 s, e questo tempo vince sulla configurazione: 90 s danno margine.
+const LENTA = { timeout: 90_000 };
 
 describe('lo script delle migrazioni, con il tetto del rilascio automatico', LENTA, () => {
   it('con 48 migrazioni mancanti (la produzione di oggi) si ferma PRIMA di applicarne una', () => {

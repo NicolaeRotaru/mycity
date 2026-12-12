@@ -54,19 +54,23 @@ export default function AdminDailyDropsPage() {
   const [discountPct, setDiscountPct] = useState(20);
   const [headline, setHeadline] = useState('');
 
-  const { data: products = [], isError: prodottiCaduti, refetch: rileggiProdotti } = useQuery({
+  const { data: elencoProdotti, isError: prodottiCaduti, refetch: rileggiProdotti } = useQuery({
     queryKey: ['admin', 'drop-products'],
-    queryFn: async (): Promise<Product[]> => {
-      const { data, error } = await supabase
+    queryFn: async (): Promise<{ prodotti: Product[]; totale: number }> => {
+      const { data, error, count } = await supabase
         .from('products')
-        .select('id, name, price')
+        .select('id, name, price', { count: 'exact' })
         .eq('status', 'available')
         .order('name')
         .limit(500);
       if (error) throw error;
-      return (data ?? []) as Product[];
+      const prodotti = (data ?? []) as Product[];
+      return { prodotti, totale: typeof count === 'number' ? count : prodotti.length };
     },
   });
+  const products = useMemo(() => elencoProdotti?.prodotti ?? [], [elencoProdotti]);
+  // R01-009 — la tendina ne mostra al massimo 500: se ce ne sono di più, lo si dice.
+  const prodottiNascosti = (elencoProdotti?.totale ?? 0) > products.length;
 
   const { data: drops = [], isError: dropsCaduti, refetch: rileggiDrops } = useQuery({
     queryKey: queryKeys.admin.dailyDrops,
@@ -149,12 +153,17 @@ export default function AdminDailyDropsPage() {
           />
         )}
         <fieldset disabled={!DROP_DEL_GIORNO_ACCESO} aria-describedby={DROP_DEL_GIORNO_ACCESO ? undefined : 'drop-spento'} className="space-y-4 disabled:opacity-70">
-        <Select label="Prodotto" value={productId} onChange={(e) => setProductId(e.target.value)}>
+        <Select label="Prodotto" value={productId} aria-describedby={prodottiNascosti ? 'drop-prodotti-tagliati' : undefined} onChange={(e) => setProductId(e.target.value)}>
           <option value="">— Seleziona —</option>
           {products.map((p) => (
             <option key={p.id} value={p.id}>{p.name} · {formatPrice(Number(p.price))}</option>
           ))}
         </Select>
+        {prodottiNascosti && (
+          <p id="drop-prodotti-tagliati" role="note" className="text-xs text-ink-700">
+            La tendina mostra {products.length} prodotti su {elencoProdotti?.totale}, in ordine alfabetico: ce ne sono altri che qui non compaiono.
+          </p>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <Input label="Data" type="date" value={dropDate} min={todayIso()} onChange={(e) => setDropDate(e.target.value)} />

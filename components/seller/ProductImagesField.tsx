@@ -6,7 +6,7 @@ import { Camera, Sparkles, Star, ChevronLeft, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner';
 import { friendlyError } from '@/lib/errors';
 import { fotoTroppoPiccole, uploadProductImages } from '@/lib/products/uploadImages';
-import { avvisoFotoDoppie, separaLeFotoDoppie } from '@/lib/products/foto-doppie';
+import { avvisoFotoDoppie, improntaDellaFoto, separaLeFotoDoppie } from '@/lib/products/foto-doppie';
 import { LoadingState } from '@/components/ui/LoadingState';
 import CameraCapture from '@/components/seller/CameraCapture';
 import BackgroundRemovalPreview from '@/components/seller/BackgroundRemovalPreview';
@@ -24,6 +24,28 @@ import { AI_NEGOZI_ACCESA, SFONDO_BIANCO_ACCESO } from '@/lib/funzioni-al-lancio
  * foto" e il disable del submit restano nelle pagine via `onUploadingChange` /
  * `onUploadSuccess`.
  */
+
+/** Tempo massimo per rileggere una foto già sulla scheda: oltre, entra senza controllo (un avviso mancato non fa danno). */
+const TEMPO_LETTURA_FOTO_MS = 8000;
+
+/**
+ * L'impronta di una foto che è già sulla scheda ma non è stata caricata in questa sessione (la bozza
+ * riaperta): si rilegge dal suo indirizzo pubblico, senza toccare il database. Il file sale com'è, quindi
+ * ha gli stessi byte dell'originale. Se non si riesce a leggere, torna null.
+ */
+async function improntaDaIndirizzo(url: string): Promise<string | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TEMPO_LETTURA_FOTO_MS);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) return null;
+    return await improntaDellaFoto(await res.blob());
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 interface Props {
   value: string[];
@@ -69,6 +91,8 @@ export default function ProductImagesField({
   // L'impronta di ogni foto caricata da qui, per indirizzo: la stessa foto non sale due volte (10/12, le foto doppie).
   // Conta solo finché la foto resta sulla scheda: tolta, si può ricaricare.
   const impronte = useRef(new Map<string, string>());
+  // Le foto già sulla scheda che non si sono potute rileggere: non si riprova a ogni caricamento.
+  const nonLeggibili = useRef(new Set<string>());
 
   const setUploading = useCallback(
     (b: boolean) => {
@@ -85,6 +109,17 @@ export default function ProductImagesField({
       inCorso.current += 1;
       setUploading(true);
       try {
+        // Le foto già sulla scheda ma non caricate da qui (bozza riaperta più tardi) si rileggono dal loro
+        // indirizzo pubblico per prenderne l'impronta, una volta sola.
+        await Promise.all(
+          valueRef.current
+            .filter((url) => !impronte.current.has(url) && !nonLeggibili.current.has(url))
+            .map(async (url) => {
+              const impronta = await improntaDaIndirizzo(url);
+              if (impronta) impronte.current.set(url, impronta);
+              else nonLeggibili.current.add(url);
+            }),
+        );
         // Le copie esatte di una foto già sulla scheda, o ripetute in questo caricamento, non salgono.
         const giaCaricate = new Set(
           [...impronte.current].filter(([url]) => valueRef.current.includes(url)).map(([, impronta]) => impronta),

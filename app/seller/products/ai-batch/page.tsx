@@ -105,16 +105,37 @@ const TONE: Record<CreateTone, string> = {
 // il form reale ripristina la scheda importata (nessun endpoint finto, nessun handoff fragile).
 const NEW_PRODUCT_AUTOSAVE_KEY = 'mc_new_product_draft';
 
+/**
+ * R05 — Tempo massimo di una chiamata alle rotte del lotto. Senza, una rete che non risponde
+ * lasciava la rotella girare per sempre. Le rotte AI hanno 120 s (`maxDuration` di
+ * `app/api/ai/**` in vercel.json): passati quelli il server ha già smesso, quindi qui si aspettano
+ * 5 s in più e poi si smette anche noi. Non prima: un avvio o un'applicazione ancora in corso sul
+ * server non si abbandona a metà.
+ */
+const TEMPO_MASSIMO_MS = 125_000;
+const MESSAGGIO_TEMPO_SCADUTO =
+  'Il server non ha risposto in tempo. Aspetta un minuto e ricarica la pagina per vedere a che punto è il lavoro.';
+
 async function authedFetch(path: string, init?: RequestInit) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Sessione scaduta');
-  const res = await fetch(path, {
-    ...init,
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}`, ...(init?.headers ?? {}) },
-  });
-  const json = await res.json();
-  if (!res.ok) throw Object.assign(new Error(apiErrorMessage(json, 'Errore')), { status: res.status });
-  return json;
+  const freno = new AbortController();
+  const tempo = setTimeout(() => freno.abort(), TEMPO_MASSIMO_MS);
+  try {
+    const res = await fetch(path, {
+      ...init,
+      signal: freno.signal,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}`, ...(init?.headers ?? {}) },
+    });
+    const json = await res.json();
+    if (!res.ok) throw Object.assign(new Error(apiErrorMessage(json, 'Errore')), { status: res.status });
+    return json;
+  } catch (e) {
+    if (freno.signal.aborted) throw new Error(MESSAGGIO_TEMPO_SCADUTO);
+    throw e;
+  } finally {
+    clearTimeout(tempo);
+  }
 }
 
 function CatalogAiBatchPageAcceso() {
@@ -460,6 +481,15 @@ function CatalogTab() {
         toast.error(`${saltati.length} prodotti saltati${motivi ? `: ${motivi}` : ''}.${data.ripetibile ? ' Puoi riprovare.' : ''}${coda}`);
       } else if (avviso) {
         toast.warning(avviso);
+      }
+      // R02-015 — Anche chi è «applicato» può avere un motivo (la categoria proposta e non spostata,
+      // «categoria non cambiata, mancano…»): si legge, con la scritta che dice quanti prodotti.
+      const conNota = (Array.isArray(data.esiti) ? data.esiti : []).filter(
+        (e: { esito?: string; motivo?: string }) => e.esito === 'applicato' && typeof e.motivo === 'string' && e.motivo.trim(),
+      ) as { productId: string; motivo: string }[];
+      if (conNota.length > 0) {
+        const note = Array.from(new Set(conNota.map((e) => e.motivo.trim()))).join('; ');
+        toast.warning(`${conNota.length} prodotti applicati con una nota: ${note}.`);
       }
       setJob({ ...job, status: data.ripetibile ? 'ready' : 'applied' });
       // 5/11/2026 (unione) — Il lavoro ricordato si dimentica solo quando è applicato davvero (S06).

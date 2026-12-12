@@ -14,7 +14,7 @@ const drops = [
 
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => ({
-    data: queryKey.includes('drop-products') ? [] : drops,
+    data: queryKey.includes('drop-products') ? { prodotti: [], totale: 0 } : drops,
     isError: false,
     refetch: () => undefined,
   }),

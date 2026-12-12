@@ -66,6 +66,22 @@ export async function rimborsaLaFasciaPersa(
   if (errGiaNati) throw new Error(`[stripe] fascia non più possibile: ordini non letti (${errGiaNati.message})`);
   if (giaNati && giaNati.length > 0) {
     logger.warn('[stripe] fascia non più possibile ma ordini già nati: si prosegue', { pendingCheckoutId, motivo });
+    // 11/12/2026 (R05-009) — GLI AMMINISTRATORI LO SANNO, COME NEL CARRELLO SCADUTO CON ORDINI GIÀ NATI
+    // (pagamento-senza-ordine.ts): un ordine nato su una fascia che il negozio non può più servire va
+    // guardato a mano. Una volta sola, perché qui il gestore prosegue e una riconsegna ripassa di qui;
+    // e un avviso che non parte resta nel registro senza cambiare la risposta a Stripe.
+    try {
+      await notifyAdmins(
+        'Fascia persa dopo il pagamento, con ordini già creati',
+        `Il carrello ${pendingCheckoutId} è pagato e ha già ${giaNati.length} ordine/i, creati da un passaggio precedente del webhook. Ripassando adesso, la fascia scelta non si può più servire (${motivo}). Non è stato rimborsato niente e il gestore prosegue con quella fascia: va guardato a mano.`,
+        '/admin/orders',
+        { unaVoltaPer: `fascia-persa-ordini-nati:${pendingCheckoutId}` },
+      );
+    } catch (err) {
+      logger.error('[stripe] fascia non più possibile con ordini già nati: avviso agli amministratori non partito', {
+        pendingCheckoutId, motivo, message: err instanceof Error ? err.message : 'errore',
+      });
+    }
     return false;
   }
   logger.error('[stripe] fascia non più possibile al pagamento: rimborso', { pendingCheckoutId, motivo });
@@ -126,7 +142,7 @@ export async function rimborsaLaFasciaPersa(
       ? 'La carta è contestata in banca: il rimborso automatico non è partito, va guardato su Stripe. Nessun ordine creato.'
       : 'Rimborsato in automatico, nessun ordine creato.';
   await notifyAdmins(
-    comeEAndato === 'rimborsato' ? '⚠️ Pagamento rimborsato: fascia non più possibile' : 'Fascia non più possibile su una carta già tornata',
+    comeEAndato === 'rimborsato' ? 'Pagamento rimborsato: fascia non più possibile' : 'Fascia non più possibile su una carta già tornata',
     `Il carrello ${pendingCheckoutId} è stato pagato quando la fascia scelta non si poteva più servire (${motivo}). ${rigaDelRimborso}`,
     '/admin/orders',
     { unaVoltaPer: `fascia-persa:${pendingCheckoutId}` },
@@ -170,7 +186,7 @@ export async function avvisaIlClienteDelRimborsoAutomatico(
   session: Stripe.Checkout.Session,
   a: { chiave: string; buyerId: string | null; frase: string; invito: string; oggetto: string; motivo: string; traccia: Record<string, unknown> },
 ): Promise<void> {
-  const titolo = '💶 Pagamento rimborsato: nessun ordine creato';
+  const titolo = 'Pagamento rimborsato: nessun ordine creato';
   const banca = 'Il rimborso torna sulla carta che hai usato, di solito entro 5-10 giorni lavorativi: i tempi li decide la tua banca.';
   if (a.buyerId) {
     const { error } = await admin.from('notifications').insert({

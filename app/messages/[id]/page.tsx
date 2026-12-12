@@ -99,7 +99,7 @@ function RegistroDelFilo({ caricato, children }: { caricato: boolean; children: 
       aria-live={caricato && acceso ? 'polite' : 'off'}
       aria-relevant="additions"
       aria-label="Messaggi della conversazione"
-      className="flex-1 overflow-y-auto p-4 space-y-2 bg-cream-50"
+      className="relative flex-1 overflow-y-auto p-4 space-y-2 bg-cream-50"
     >
       {children}
     </div>
@@ -195,10 +195,12 @@ export default function ConversationThreadPage(props: { params: Promise<{ id: st
         .from('messages')
         .select('*')
         .eq('conversation_id', params.id)
-        .order('created_at', { ascending: true })
+        // R07 — Gli ULTIMI 500, non i primi: in una chat più lunga i messaggi recenti non comparivano.
+        // Si chiedono dal più nuovo e si rovesciano, così a video restano in ordine cronologico.
+        .order('created_at', { ascending: false })
         .limit(500);
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []).slice().reverse();
     },
   });
 

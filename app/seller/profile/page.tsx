@@ -42,6 +42,8 @@ export default function SellerProfilePage() {
   const qc = useQueryClient();
   // 2/12/2026 (collaudo) — Salvata la partita IVA, il riquadro resta con la conferma: senza, spariva insieme a lei.
   const [partitaIvaAppenaSalvata, setPartitaIvaAppenaSalvata] = useState(false);
+  // Quella appena scritta, per il modulo dei bonifici, senza aspettare che il profilo si rilegga.
+  const [partitaIvaSalvata, setPartitaIvaSalvata] = useState('');
 
   const queryProfile = useQuery({
     queryKey: queryKeys.seller.profile,
@@ -137,7 +139,7 @@ export default function SellerProfilePage() {
     <div className="max-w-3xl space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold font-serif text-ink-900">Profilo negozio</h1>
+          <h1 className="text-aurea-1 font-bold font-serif text-ink-900">Dati del negozio</h1>
           <p className="text-sm text-ink-500">Contatti e impostazioni private del tuo negozio</p>
         </div>
         {profile?.is_approved && profile?.id && (
@@ -193,7 +195,7 @@ export default function SellerProfilePage() {
           <p className="text-sm text-ink-500 mb-f3">
             Serve per approvare il negozio, e i clienti la leggono in «Venduto da». Si scrive una volta: per cambiarla dopo, scrivi all&apos;assistenza.
           </p>
-          <PartitaIvaDelNegozio quandoSalvata={() => { setPartitaIvaAppenaSalvata(true); qc.invalidateQueries({ queryKey: queryKeys.seller.profile }); invalidaProfiloDiChiEntrato(qc); }} />
+          <PartitaIvaDelNegozio quandoSalvata={(piva) => { setPartitaIvaSalvata(piva); setPartitaIvaAppenaSalvata(true); qc.invalidateQueries({ queryKey: queryKeys.seller.profile }); invalidaProfiloDiChiEntrato(qc); }} />
         </Card>
       )}
 
@@ -258,7 +260,7 @@ export default function SellerProfilePage() {
         iniziali={{
           billingIban:       profile?.billing_iban        ?? '',
           businessLegalName: profile?.business_legal_name ?? '',
-          businessVatNumber: profile?.business_vat_number ?? '',
+          businessVatNumber: profile?.business_vat_number ?? partitaIvaSalvata,
           businessAddress:   profile?.business_address    ?? '',
           businessCity:      profile?.business_city       ?? '',
           businessZip:       profile?.business_zip        ?? '',

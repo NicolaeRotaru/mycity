@@ -367,7 +367,12 @@ async function handler(req: NextRequest, user: { id: string }, params: { id: str
       const email = cliente?.user?.email;
       if (email) {
         const t = resoRifiutatoAlClienteTemplate({ orderId: ret.order_id, nota: body.notes ?? null });
-        const res = await sendEmail({ to: email, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale' });
+        // R04 — Con la chiave e `rimandaA`, come il reso approvato qui sotto: se Resend ha un intoppo
+        // l'email torna in coda (lib/email/client.ts) invece di restare solo nel log.
+        const res = await sendEmail({
+          to: email, subject: t.subject, html: t.html, text: t.text, tipo: 'transazionale',
+          idempotencyKey: `reso-rifiutato:${ret.id}`, rimandaA: ret.buyer_id,
+        });
         if (!res.ok) logger.warn('[returns] email del reso rifiutato non partita', { returnId: ret.id });
       }
     } catch (e) {

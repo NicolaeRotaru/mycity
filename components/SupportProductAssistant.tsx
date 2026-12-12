@@ -34,6 +34,28 @@ import {
 } from '@/lib/products/prontoPerLaVendita';
 
 /**
+ * Con l'IA spenta o senza chiave le rotte rispondono 503 con codice SERVICE_UNAVAILABLE
+ * (`ApiErrors.unavailable`): non e' un errore del negoziante ne' delle sue foto, e il fumetto lo dice.
+ */
+const FRASE_ASSISTENTE_NON_DISPONIBILE =
+  "L'assistente non è disponibile al momento, riprova più tardi.";
+
+class AssistenteNonDisponibile extends Error {
+  // Se il server dice qualcosa di suo («Budget AI giornaliero esaurito. Riprova domani.») si mostra
+  // quello; la frase generica solo quando il server non dice niente di utile.
+  constructor(messaggioDelServer?: string) {
+    super(messaggioDelServer?.trim() || FRASE_ASSISTENTE_NON_DISPONIBILE);
+    this.name = 'AssistenteNonDisponibile';
+  }
+}
+
+function eServizioNonDisponibile(status: number, json: unknown): boolean {
+  if (status === 503) return true;
+  const e = json && typeof json === 'object' ? (json as { error?: unknown }).error : undefined;
+  return !!e && typeof e === 'object' && (e as { code?: unknown }).code === 'SERVICE_UNAVAILABLE';
+}
+
+/**
  * Assistente AI prodotto dentro la chat Assistenza.
  *
  * Il venditore NON cerca il prodotto a mano: lo descrive o manda una FOTO e
@@ -127,6 +149,66 @@ function TestoDellaRisposta({ testo }: { testo: string }) {
   );
 }
 
+/**
+ * Tempo massimo di una chiamata della chat: le rotte AI hanno 120 s (vercel.json), qui si
+ * rinuncia un poco prima, cosi' il negoziante legge un errore invece di un giro che non finisce.
+ */
+const TEMPO_MASSIMO_MS = 100_000;
+
+/**
+ * Una chiamata POST della chat, con tempo massimo e lettura della risposta protetta.
+ * Se il server non risponde in tempo, o risponde con una pagina d'errore (HTML) invece di dati,
+ * lancia un errore con una frase italiana chiara: niente eccezioni di `res.json()` che finiscono
+ * a schermo, e la chat torna usabile (i `finally` di chi chiama).
+ */
+async function chiamaIlServer(
+  url: string,
+  token: string,
+  body: unknown,
+  attivi?: Set<AbortController>,
+  intestazioni?: Record<string, string>,
+): Promise<{ res: Response; json: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const ctrl = new AbortController();
+  attivi?.add(ctrl);
+  const timer = setTimeout(() => ctrl.abort(), TEMPO_MASSIMO_MS);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+        ...intestazioni,
+      },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    const tipo = res.headers?.get?.('content-type');
+    let json: any = null; // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (tipo == null || /json/i.test(tipo)) {
+      try {
+        json = await res.json();
+      } catch (e) {
+        if (ctrl.signal.aborted) throw e;
+        json = null;
+      }
+    }
+    if (json === null || typeof json !== 'object') {
+      throw new Error(
+        res.ok
+          ? 'La risposta del server non si legge. Riprova fra un momento.'
+          : 'Il server ha avuto un problema e non ha risposto come dovrebbe. Riprova fra un momento.',
+      );
+    }
+    return { res, json };
+  } catch (e) {
+    if (ctrl.signal.aborted) throw new Error('Il server non risponde. Riprova fra un momento.');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    attivi?.delete(ctrl);
+  }
+}
+
 export default function SupportProductAssistant() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
@@ -141,6 +223,31 @@ export default function SupportProductAssistant() {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Blocchi sincroni «richiesta in corso»: lo stato (`loading`, `applyingIndex`, `creatingIndex`)
+  // si aggiorna solo al disegno dopo, e un doppio tocco veloce passa due volte prima di vederlo.
+  const invioInCorso = useRef(false);
+  const applicaInCorso = useRef(false);
+  const creaInCorso = useRef(false);
+  const daFotoInCorso = useRef(false);
+
+  // Le chiamate in volo: se la chat si chiude (il componente si smonta) vengono interrotte, e la
+  // loro risposta non fa piu' comparire toast ne' aggiorna lo stato.
+  const attivi = useRef(new Set<AbortController>());
+  const smontato = useRef(false);
+  useEffect(() => {
+    smontato.current = false;
+    const insieme = attivi.current;
+    return () => {
+      smontato.current = true;
+      insieme.forEach((c) => c.abort());
+      insieme.clear();
+    };
+  }, []);
+  const chiama = (url: string, token: string, body: unknown, intestazioni?: Record<string, string>) =>
+    chiamaIlServer(url, token, body, attivi.current, intestazioni);
+  // Una chiave di idempotenza per proposta (come SupportChatModal): la stessa bozza ritentata (doppio
+  // tocco, rete caduta) riusa la chiave; una proposta diversa, o una dopo una creazione riuscita, ne ha una nuova.
+  const creazione = useRef<{ chiave: string; firma: string } | null>(null);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -172,7 +279,8 @@ export default function SupportProductAssistant() {
 
   const send = async () => {
     const text = input.trim();
-    if ((!text && pending.length === 0) || loading) return;
+    if ((!text && pending.length === 0) || loading || invioInCorso.current) return;
+    invioInCorso.current = true;
 
     const newSession = [...sessionImages, ...pending].slice(-MAX_IMAGES);
     const userMsg: Msg = { role: 'user', content: text || '(foto allegata)', images: pending };
@@ -189,20 +297,15 @@ export default function SupportProductAssistant() {
         return;
       }
       const history = next.map((m) => ({ role: m.role, content: m.content }));
-      const res = await fetch('/api/ai/catalog-chat', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({
-          history,
-          imageUrls: newSession,
-          focusProductId: focused?.id,
-        }),
+      const { res, json } = await chiama('/api/ai/catalog-chat', session.access_token, {
+        history,
+        imageUrls: newSession,
+        focusProductId: focused?.id,
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(apiErrorMessage(json, 'Errore'));
+      if (!res.ok) {
+        if (eServizioNonDisponibile(res.status, json)) throw new AssistenteNonDisponibile(apiErrorMessage(json, ''));
+        throw new Error(apiErrorMessage(json, 'Errore'));
+      }
 
       const product: ProductSnapshot | null = json.product ?? null;
       const patch: AiProductPatch = json.patch ?? {};
@@ -218,18 +321,27 @@ export default function SupportProductAssistant() {
         },
       ]);
     } catch (err) {
-      toast.error(friendlyError(err));
+      if (smontato.current) return;
+      toast.error(err instanceof AssistenteNonDisponibile ? err.message : friendlyError(err));
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: 'Ops, qualcosa è andato storto. Riprova.' },
+        {
+          role: 'assistant',
+          content:
+            err instanceof AssistenteNonDisponibile
+              ? err.message
+              : 'Ops, qualcosa è andato storto. Riprova.',
+        },
       ]);
     } finally {
+      invioInCorso.current = false;
       setLoading(false);
     }
   };
 
   const applyProposal = async (index: number, proposal: Proposal) => {
-    if (applyingIndex !== null) return;
+    if (applyingIndex !== null || applicaInCorso.current) return;
+    applicaInCorso.current = true;
     setApplyingIndex(index);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -237,15 +349,10 @@ export default function SupportProductAssistant() {
         toast.error('Sessione scaduta');
         return;
       }
-      const res = await fetch('/api/ai/catalog-apply', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ productId: proposal.productId, patch: proposal.patch }),
+      const { res, json } = await chiama('/api/ai/catalog-apply', session.access_token, {
+        productId: proposal.productId,
+        patch: proposal.patch,
       });
-      const json = await res.json();
       if (!res.ok) throw new Error(apiErrorMessage(json, 'Errore'));
 
       if (json.product) setFocused(json.product as ProductSnapshot);
@@ -262,8 +369,10 @@ export default function SupportProductAssistant() {
         if (riga.includes('NON ') && !esito.testo.includes(riga)) toast.warning(riga);
       }
     } catch (err) {
+      if (smontato.current) return;
       toast.error(friendlyError(err));
     } finally {
+      applicaInCorso.current = false;
       setApplyingIndex(null);
     }
   };
@@ -275,12 +384,13 @@ export default function SupportProductAssistant() {
   // Crea un nuovo prodotto dalle SOLE foto: estrae i campi con l'AI (vision) e
   // propone una bozza da confermare.
   const createFromPhotos = async () => {
-    if (creating || loading) return;
+    if (creating || loading || daFotoInCorso.current) return;
     const imgs = Array.from(new Set([...sessionImages, ...pending])).slice(-MAX_IMAGES);
     if (imgs.length === 0) {
       toast.error('Allega prima una foto del prodotto.');
       return;
     }
+    daFotoInCorso.current = true;
     setMessages((prev) => [
       ...prev,
       { role: 'user', content: 'Crea un nuovo prodotto da queste foto.', images: imgs },
@@ -293,16 +403,13 @@ export default function SupportProductAssistant() {
         toast.error('Sessione scaduta');
         return;
       }
-      const res = await fetch('/api/vision/extract-product', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ image_urls: imgs }),
+      const { res, json } = await chiama('/api/vision/extract-product', session.access_token, {
+        image_urls: imgs,
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(apiErrorMessage(json, 'Non riesco a leggere le foto'));
+      if (!res.ok) {
+        if (eServizioNonDisponibile(res.status, json)) throw new AssistenteNonDisponibile(apiErrorMessage(json, ''));
+        throw new Error(apiErrorMessage(json, 'Non riesco a leggere le foto'));
+      }
 
       const draft = json as ExtractedDraft;
       setMessages((prev) => [
@@ -314,18 +421,27 @@ export default function SupportProductAssistant() {
         },
       ]);
     } catch (err) {
-      toast.error(friendlyError(err));
+      if (smontato.current) return;
+      toast.error(err instanceof AssistenteNonDisponibile ? err.message : friendlyError(err));
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: 'Non sono riuscito a leggere le foto. Riprova con scatti più nitidi.' },
+        {
+          role: 'assistant',
+          content:
+            err instanceof AssistenteNonDisponibile
+              ? err.message
+              : 'Non sono riuscito a leggere le foto. Riprova con scatti più nitidi.',
+        },
       ]);
     } finally {
+      daFotoInCorso.current = false;
       setCreating(false);
     }
   };
 
   const confirmCreate = async (index: number, nd: NewDraft, dichiarazioniConfermate: boolean) => {
-    if (creatingIndex !== null) return;
+    if (creatingIndex !== null || creaInCorso.current) return;
+    creaInCorso.current = true;
     setCreatingIndex(index);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -333,21 +449,28 @@ export default function SupportProductAssistant() {
         toast.error('Sessione scaduta');
         return;
       }
-      const res = await fetch('/api/ai/catalog-create', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${session.access_token}`,
-        },
-        // R36 — Allergeni e ingredienti letti dalle foto entrano nella bozza solo
-        // se il negoziante li ha visti e confermati qui sotto.
-        body: JSON.stringify({
-          imageUrls: nd.imageUrls,
-          draft: bozzaDaCreare(nd.draft, dichiarazioniConfermate),
-        }),
-      });
-      const json = await res.json();
+      // R36 — Allergeni e ingredienti letti dalle foto entrano nella bozza solo
+      // se il negoziante li ha visti e confermati qui sotto.
+      const corpo = { imageUrls: nd.imageUrls, draft: bozzaDaCreare(nd.draft, dichiarazioniConfermate) };
+      const firma = JSON.stringify(corpo);
+      if (!creazione.current || creazione.current.firma !== firma) {
+        creazione.current = {
+          chiave:
+            typeof crypto !== 'undefined' && 'randomUUID' in crypto
+              ? crypto.randomUUID()
+              : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+          firma,
+        };
+      }
+      const chiave = creazione.current.chiave;
+      const { res, json } = await chiama(
+        '/api/ai/catalog-create',
+        session.access_token,
+        { ...corpo, idempotency_key: chiave },
+        { 'idempotency-key': chiave },
+      );
       if (!res.ok) throw new Error(apiErrorMessage(json, 'Errore'));
+      creazione.current = null;
 
       const product = json.product as ProductSnapshot;
       setFocused(product);
@@ -364,8 +487,10 @@ export default function SupportProductAssistant() {
       ]);
       toast.success('Bozza prodotto creata');
     } catch (err) {
+      if (smontato.current) return;
       toast.error(friendlyError(err));
     } finally {
+      creaInCorso.current = false;
       setCreatingIndex(null);
     }
   };

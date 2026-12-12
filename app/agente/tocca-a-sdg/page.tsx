@@ -74,7 +74,8 @@ export default function AdessoToccaASdg() {
           <div className={c('barraAlta')}>
             <span className={c('marchio')}><b>MyCity</b> · Agenti</span>
           </div>
-          <h1>{stato.fase === 'pronta' && stato.a.gratis ? 'Iscrizione su MyCity' : 'Adesso tocca a SDG'}</h1>
+          {/* Finché i dati non sono letti (e se non si leggono) il titolo è neutro: «tocca a SDG» vale solo per chi non è entrato gratis. */}
+          <h1>{stato.fase === 'leggo' || stato.fase === 'errore' ? 'L’iscrizione del cliente' : stato.fase === 'pronta' && stato.a.gratis ? 'Iscrizione su MyCity' : 'Adesso tocca a SDG'}</h1>
         </div>
 
         {stato.fase === 'leggo' && <p className={c('nota')} role="status">Leggo l’attività…</p>}

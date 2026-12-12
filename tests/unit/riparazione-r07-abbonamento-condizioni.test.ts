@@ -20,12 +20,15 @@ const testo = (html: string) =>
 
 const prezzi = Object.fromEntries(ABBONAMENTI.map((f) => [f, FASCE[f].prezzoMese])) as Record<Abbonamento, number | null>;
 const COMMISSIONE = new RegExp(`vendi tramite MyCity resta la commissione (del |dell')${COMMISSIONE_PERCENTO}%`);
+// Col primo mese non scontato la frase delle condizioni è la stessa, senza la promessa del primo mese a metà.
+const DISDETTA = FRASE_CONDIZIONI.replace(' Il primo mese costa la metà.', '');
 
 describe('i tre abbonamenti del preventivo', () => {
   it('dicono la disdetta e che sul venduto tramite MyCity resta la commissione della costante', () => {
     for (const primoMeseScontato of [true, false]) {
       const t = testo(renderToStaticMarkup(createElement(AbbonamentiInBreve, { consigliato: 'business', prezzi, primoMeseScontato })));
-      expect(t, `primo mese scontato: ${primoMeseScontato}`).toContain(FRASE_CONDIZIONI);
+      expect(t, `primo mese scontato: ${primoMeseScontato}`).toContain(primoMeseScontato ? FRASE_CONDIZIONI : DISDETTA);
+      if (!primoMeseScontato) expect(t, 'primo mese scontato: false').not.toContain('Il primo mese costa la metà');
       expect(t, `primo mese scontato: ${primoMeseScontato}`).toMatch(COMMISSIONE);
     }
   });

@@ -7,7 +7,7 @@ import { env } from '@/lib/env';
 import { MODELS, AiConfigError } from '@/lib/ai/client';
 import { runMessage, AiCallError, mapAiError } from '@/lib/ai/run';
 import { sanitizeImageUrls } from '@/lib/ai/productContext';
-import { jsonRichiesta, TETTO_JSON_CON_FOTO } from '@/lib/api/corpo';
+import { CorpoTroppoGrande, jsonRichiesta, TETTO_JSON } from '@/lib/api/corpo';
 
 /**
  * Ordine e copertina foto: il modello valuta le foto del prodotto e propone la
@@ -68,11 +68,22 @@ export const POST = withSellerAuth(async ({ user, req }): Promise<NextResponse> 
 
   let body: Body;
   try {
-    body = await jsonRichiesta(req, TETTO_JSON_CON_FOTO);
-  } catch {
+    // Arrivano solo indirizzi (al massimo 8): un JSON normale, non le foto in base64.
+    body = await jsonRichiesta(req, TETTO_JSON);
+  } catch (e) {
+    if (e instanceof CorpoTroppoGrande) return ApiErrors.payloadTooLarge(e.message);
     return ApiErrors.invalidRequest('JSON non valido');
   }
+  // L'ordine torna come indici su QUESTA lista: chi chiama deve poterlo applicare alla sua. Se la
+  // rotta ne scartasse (oltre le 8, o su un host non ammesso) gli indici non combacerebbero e
+  // nessuna foto si sposterebbe, con la risposta che dice «riordinate»: si rifiuta, chiaro.
+  const ricevute = Array.isArray(body.imageUrls) ? body.imageUrls.length : 0;
+  if (ricevute > 8) return ApiErrors.invalidRequest('Ordino al massimo 8 foto: togline qualcuna.');
   const imageUrls = sanitizeImageUrls(body.imageUrls, 8);
+  // R04 — Prima la foto fuori dai nostri host: con 2 foto di cui una altrove si leggeva «Servono almeno 2 foto».
+  if (imageUrls.length !== ricevute) {
+    return ApiErrors.invalidRequest('Posso ordinare solo foto caricate su MyCity: ce n’è qualcuna che non lo è.');
+  }
   if (imageUrls.length < 2) {
     return ApiErrors.invalidRequest('Servono almeno 2 foto da ordinare.');
   }

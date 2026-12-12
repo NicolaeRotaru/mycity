@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
@@ -84,6 +84,9 @@ export default function NewReturnPage() {
   const [photos, setPhotos] = useState<FotoDelReso[]>([]);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // 11/12/2026 — Il blocco dell'invio, letto subito: lo stato `submitting` spegne il tasto solo al
+  // disegno dopo, e un doppio tocco veloce arrivava prima, mandando la richiesta due volte.
+  const invioInVolo = useRef(false);
   const [order, setOrder] = useState<any>(null);
   const [loaded, setLoaded] = useState(false);
   const [resoAperto, setResoAperto] = useState<{ id: string; status: string } | null>(null);
@@ -294,7 +297,14 @@ export default function NewReturnPage() {
     // 5/11/2026 — Con la foto ancora in caricamento il reso partiva senza, e dopo non si poteva
     // più aggiungere. Senza motivo non parte niente.
     if (uploading || !reason || articoloMancante) return;
+    // 11/12/2026 — UN DOPPIO TOCCO MANDAVA DUE RICHIESTE. La seconda trovava il reso appena aperto
+    // dalla prima e tornava con un errore: il cliente leggeva «Richiesta di reso inviata» e subito
+    // dopo l'errore. Finché la prima è in volo la seconda non parte; dopo il successo si resta
+    // fermi, perché la pagina sta già portando all'ordine.
+    if (invioInVolo.current) return;
+    invioInVolo.current = true;
     setSubmitting(true);
+    let inviata = false;
     try {
       const r = await fetch('/api/returns/create', {
         method: 'POST',
@@ -309,6 +319,7 @@ export default function NewReturnPage() {
       });
       const data = await r.json();
       if (!r.ok) throw new Error(apiErrorMessage(data));
+      inviata = true;
       toast.success('Richiesta di reso inviata');
       router.push(`/orders/${params.id}`);
     } catch (e) {
@@ -322,7 +333,10 @@ export default function NewReturnPage() {
       // momento.»
       toast.error(friendlyError(e));
     } finally {
-      setSubmitting(false);
+      if (!inviata) {
+        invioInVolo.current = false;
+        setSubmitting(false);
+      }
     }
   }
 
