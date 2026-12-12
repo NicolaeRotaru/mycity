@@ -458,7 +458,9 @@ export const POST = withCronAuth(async (req: NextRequest): Promise<NextResponse>
       // nemmeno un successo: se non ha un posto suo nella risposta, sparisce
       // dentro `failed` (e allora l'allarme suona ogni notte) oppure dentro
       // `processed` (e allora non suona mai).
-      rinviate: verdetto.rinviate,
+      // Il negozio in attesa entra nel verdetto come rinvio, ma lo conta già `rinviatePerOrdiniAperti`:
+      // qui restano gli altri rinvii, così chi somma i due campi non conta due volte lo stesso negozio.
+      rinviate: Math.max(0, verdetto.rinviate - negoziInAttesa.length),
       scadute: verdetto.scadute,
       // 27/10/2026 — Quante persone hanno ricevuto il motivo dell'attesa, e
       // quante no: un avviso dovuto per legge che non parte è un guasto.

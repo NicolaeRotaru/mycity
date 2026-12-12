@@ -1,425 +1,252 @@
 {
   "sessione": "R08",
-  "aggiornato": "2026-12-11 11:09",
+  "aggiornato": "2026-12-11 23:38",
   "finita": true,
-  "testa": "72052fb8d1f3390f7f6f1d404fc84fb1a7329ad9",
+  "testa": "1327ec75c85fe1de9a28dc28536852ccae3f557a",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "72052fb8d1f3390f7f6f1d404fc84fb1a7329ad9",
-    "nota": "npm run verify uscita 0 su 72052fb: tsc 0 errori, eslint 0 errori (57 avvisi già presenti), vitest 2939 file passati (1 saltato), 18725 prove passate (3 saltate)."
+    "testa": "1327ec75c85fe1de9a28dc28536852ccae3f557a",
+    "nota": "typecheck 0, lint 0 errori (57 avvisi già presenti), vitest 3049 file passati e 1 saltato, 19211 prove passate e 3 saltate. Lanciato con HEAD = testa, letta con git rev-parse HEAD nello stesso comando."
   },
   "voci": [
     {
       "id": "R08-001",
-      "chiave": "coerenza-brand|il pallino verde «aperto ora» e l'icona dell'allarme nel pannello crescono e svaniscono, perché due animazioni diverse hanno lo stesso nome",
+      "chiave": "dati-analytics|nella risposta del giro di notte delle cancellazioni il negozio in attesa si conta due volte",
       "esito": "riparato",
-      "commit": "4cb7ac921e02667f896812aa307f395d6f89fd35",
+      "commit": "36cbe530d87d714d9dee4de5820781c168b3da95",
       "file_toccati": [
-        "app/globals.css"
+        "app/api/cron/process-deletions/route.ts"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r08-animazioni.test.ts"
+        "tests/unit/riparazione-r08-rinviate-senza-doppio-conto.test.ts"
       ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-animazioni.test.ts",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r08-rinviate-senza-doppio-conto.test.ts --reporter=dot",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 4cb7ac921e02667f896812aa307f395d6f89fd35^ --file app/globals.css --prove tests/unit/riparazione-r08-animazioni.test.ts --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 36cbe530d87d714d9dee4de5820781c168b3da95^ --file app/api/cron/process-deletions/route.ts --prove tests/unit/riparazione-r08-rinviate-senza-doppio-conto.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Le due definizioni si chiamavano pulseSoft. In globals.css l'anello che cresce e svanisce (usato solo da .dot-live::after) ora si chiama dotLivePulse, keyframes e uso. In tailwind.config.ts pulseSoft resta il battito di opacità 1→0.6, così animate-pulse-soft (pallino «aperto ora», icona SOS, LiveActivityFeed) fa l'effetto voluto. tailwind.config.ts non cambia.",
-      "verificato_da": "rev3 (sonnet): prova verde, grep di pulseSoft/pulse-soft/dotLivePulse in tutto il deposito: un solo pulseSoft rimasto (tailwind), usi giusti; regge · collaudo K02: regge"
+      "cosa_ho_fatto": "Nella risposta JSON del giro il campo rinviate non conta più i negozi in attesa, che sono già in rinviatePerOrdiniAperti. Cosa si cancella, quando e le scritture sul database sono invariati; le 40 prove che importano la rotta sono verdi.",
+      "verificato_da": "qa (subagente revisore, copia separata): 40 file di prove che importano la rotta (302 verdi), prova e rimessa (0); letti a mano i casi senza negozi in attesa, negozio più altri rinvii, solo utenti: il conteggio non va sotto zero (ogni negozio in attesa entra fra i rinvii con un motivo di MOTIVI_DI_RINVIO) e il diff tocca solo una riga della risposta."
     },
     {
       "id": "R08-002",
-      "chiave": "flussi-conversione|il filtro per categoria della vetrina del negozio non legge ?categoria",
-      "esito": "riparato",
-      "commit": "796071f68b27f8c2183c77a8d124795942e54d5c",
-      "file_toccati": [
-        "components/StoreProductExplorer.tsx"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r08-categoria-vetrina.test.ts"
-      ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-categoria-vetrina.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 796071f68b27f8c2183c77a8d124795942e54d5c^ --file components/StoreProductExplorer.tsx --prove tests/unit/riparazione-r08-categoria-vetrina.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "L'unico mittente di ?categoria= è il pulsante «categoria» dei banner (lib/store-site.ts, ctaHref), che scrive lo slug. Il componente legge useSearchParams, chiede anche categories(slug) e, se la categoria dell'URL è tra quelle del negozio, il filtro parte da quella; altrimenti resta «Tutte». Giro di correzione chiesto dal revisore: commit 35417c6b8f0ab3b7e43d1116960c8b4ad5cd27b3, il filtro segue ?categoria anche a pagina aperta (slug del negozio → quella categoria; slug sconosciuto o tolto → «Tutte»; la scelta a mano vale finché l'indirizzo non cambia). La rimessa sotto toglie tutti e due i commit.",
-      "verificato_da": "rev2 (sonnet): prova e 5 prove che importano il componente verdi, ctaHref letto; cambio di URL a pagina aperta non coperto → parziale; corretto in 35417c6, R08 ha riletto la diff e rilanciato la rimessa sull'intera voce (uscita 0) · collaudo K02: regge"
+      "chiave": "immagini-media|dopo che placehold.co è stato tolto restano commenti che parlano di «quattro domini»",
+      "esito": "gia_riparato_prima",
+      "prova": "Sulla base 1ec81c9 placehold.co non è stato tolto: lib/indirizzo-immagine-ammesso.ts:34 ha ancora 'placehold.co' fra i quattro host (con *.supabase.co, api.iconify.design, images.pexels.com) e next.config.js:51 ha ancora hostname 'placehold.co'. Il commento «quattro domini» di components/ImageUrlField.tsx:43 è quindi vero sulla base e non va cambiato. Comando: git grep -n placehold.co 1ec81c9 -- lib/indirizzo-immagine-ammesso.ts next.config.js. Se un altro ramo toglie placehold.co, il commento va aggiornato lì insieme.",
+      "verificato_da": "qa (subagente revisore): sulla base HOST_IMMAGINI_AMMESSI (lib/indirizzo-immagine-ammesso.ts:32-37) e next.config.js:37-53 hanno quattro domini con placehold.co; la CSP di middleware.ts:389 ne ha qualcuno in più ed è già detto nel commento della lista."
     },
     {
       "id": "R08-003",
-      "chiave": "frontend-ux|se le note sui clienti non si leggono, il file per excel esce senza note e non lo dice",
+      "chiave": "microcopy|al passo del codice il riepilogo dimentica mycity, chiama «solo mycity» una cosa mai vista prima e offre «cambia» su scelte che non si cambiano",
       "esito": "riparato",
-      "commit": "a62978a9e76feba3b2792029dba214b363fa1419",
+      "commit": "1212a4fb0822bb7af4fdf7888189abe0ec16e8f7",
       "file_toccati": [
-        "app/seller/customers/page.tsx"
+        "app/preventivo/[codice]/ConfermaAbbonamento.tsx"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r08-note-clienti-avviso.test.ts"
+        "tests/unit/riparazione-r08-riepilogo-del-codice.test.tsx"
       ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-note-clienti-avviso.test.ts",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r08-riepilogo-del-codice.test.tsx",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base a62978a9e76feba3b2792029dba214b363fa1419^ --file app/seller/customers/page.tsx --prove tests/unit/riparazione-r08-note-clienti-avviso.test.ts --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 1212a4fb0822bb7af4fdf7888189abe0ec16e8f7^ --file \"app/preventivo/[codice]/ConfermaAbbonamento.tsx\" --prove tests/unit/riparazione-r08-riepilogo-del-codice.test.tsx --json",
+        "nota": "rilanciata dopo il giro di correzione, sulla voce intera"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Se la lettura delle note cade, accanto a «Scarica per Excel» compare un avviso role=alert: il file esce con la colonna Note vuota, che non vuol dire che non ci siano note, e c'è «Riprova a leggerle». Se la tabella delle note non esiste ancora (disponibili:false) niente avviso, come prima. esporta-clienti.ts (non di R08) non è toccato.",
-      "verificato_da": "rev2 (sonnet): prova e prove che citano la pagina verdi; avviso solo se la lettura cade, niente con disponibili:false; regge · collaudo K02: regge"
+      "cosa_ho_fatto": "Il riepilogo del passo del codice ricorda MyCity («+ il tuo negozio su MyCity (gratis)») e chiama «il tuo negozio su MyCity» quello che prima diceva «Solo MyCity». Quando MyCity, fascia e servizi li ha fissati il venditore, il link non dice più «Cambia» ma «Cambia email o appuntamento» se c'è un appuntamento da scegliere, altrimenti «Cambia email». Nulla cambia in ciò che si salva o si invia.",
+      "verificato_da": "qa (subagente revisore, copia separata): prova e rimessa rilanciate (0); controllati a mano i casi misti di scelte fisse/libere: «Cambia» semplice dove qualcosa è libero, «Cambia email o appuntamento» solo con tutto fermo, e il bottone torna alla fase con email e appuntamento. Giro di correzione (subagente nuovo), sul punto segnalato dal revisore: senza appuntamento da scegliere il link diceva comunque «appuntamento». Ora la scelta usa la stessa condizione che mostra l'appuntamento nella fase di scelta (cePosto); caso nuovo nella prova, 10 file di prove del componente (136 verdi), tsc 0; diff riletto dal capo (una riga).",
+      "commit_correzione": "1327ec75c85fe1de9a28dc28536852ccae3f557a",
+      "rimessa_correzione": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 1327ec75c85fe1de9a28dc28536852ccae3f557a^ --file \"app/preventivo/[codice]/ConfermaAbbonamento.tsx\" --prove tests/unit/riparazione-r08-riepilogo-del-codice.test.tsx --json"
+      }
     },
     {
       "id": "R08-004",
-      "chiave": "frontend-ux|le foto doppie si fermano solo nella stessa sessione del modulo: chi riapre la bozza più tardi può ricaricare la stessa foto (aperto)",
+      "chiave": "microcopy|il titolare che ha scelto solo i servizi legge «su mycity entri gratis» e «vendere da subito», proprio sopra «il tuo negozio non compare sul marketplace»",
       "esito": "riparato",
-      "commit": "ac4d0cbe72ca0a280a3563309ceab80fb67895f1",
+      "commit": "8e75d414ad04c42a07f8931058da69ee055046a2",
       "file_toccati": [
-        "components/seller/ProductImagesField.tsx"
+        "lib/agenzia/preventivo.ts",
+        "app/preventivo/[codice]/ConfermaAbbonamento.tsx",
+        "app/preventivo/[codice]/(demo)/abbonamento/page.tsx"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r08-foto-doppie-bozza-riaperta.test.tsx"
+        "tests/unit/riparazione-r08-solo-servizi-senza-mycity.test.tsx"
       ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-foto-doppie-bozza-riaperta.test.tsx",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r08-solo-servizi-senza-mycity.test.tsx",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ac4d0cbe72ca0a280a3563309ceab80fb67895f1^ --file components/seller/ProductImagesField.tsx --prove tests/unit/riparazione-r08-foto-doppie-bozza-riaperta.test.tsx --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8e75d41^ --file \"lib/agenzia/preventivo.ts,app/preventivo/[codice]/ConfermaAbbonamento.tsx,app/preventivo/[codice]/(demo)/abbonamento/page.tsx\" --prove tests/unit/riparazione-r08-solo-servizi-senza-mycity.test.tsx --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Prima di caricare, le foto già sulla scheda senza impronta in memoria (bozza riaperta) si rileggono dall'indirizzo pubblico (tempo massimo 8 s), se ne calcola lo SHA-256 e si confronta; se la lettura fallisce la foto entra come prima. Niente database. Limite: una foto ricompressa al caricamento (sopra il tetto di peso) non coincide e passa.",
-      "verificato_da": "rev1 (sonnet): prova e 6 file di prove vicine verdi (108); letture in parallelo con tempo massimo 8 s, un errore lascia entrare la foto; regge (lettura lenta/fallita verificata solo leggendo il codice) · collaudo K02: regge"
+      "cosa_ho_fatto": "Con MyCity «no» il passo dice «Hai scelto solo i servizi: il negozio non va sul marketplace»; il Base usa una frase che non promette la vendita (PER_CHI_BASE_SENZA_MYCITY, solo testo); «poi va online» dopo la conferma compare solo a chi ha MyCity. Nessun importo né regola di prezzo toccati. Un secondo commit con lo stesso id (48faa517ade980e6f153e8051b1ccba874186887) ha rafforzato la prova dopo una prima rimessa con uscita 1.",
+      "verificato_da": "qa (subagente revisore, copia separata): prova e rimessa rilanciate (0), diff letto in tutti i punti della voce, in preventivo.ts solo una costante di testo e il suo commento; 47 file di prove accanto, 903 verdi. Nota: l'ultimo caso legge il sorgente della pagina demo invece di renderla (prova leggera, per un testo)."
     },
     {
       "id": "R08-005",
-      "chiave": "frontend-ux|senza la chiave dell'ia, il fumetto delle foto dice «riprova con scatti più nitidi» e quello della chat «ops, qualcosa è andato storto»: il negoziante rifà le foto per niente",
+      "chiave": "microcopy|sul link del preventivo il riquadro chiede «di quali servizi hai bisogno?» anche quando i servizi sono fermi e non si possono scegliere",
       "esito": "riparato",
-      "commit": "768efef6457dcea26a3f406f10b000cf2129479c",
+      "commit": "a0c48c216624ce53eccec517ed1b39f793daa47f",
       "file_toccati": [
-        "components/SupportProductAssistant.tsx",
-        "components/seller/ProductChatAssistant.tsx"
+        "app/preventivo/[codice]/ConfermaAbbonamento.tsx",
+        "tests/unit/il-link-apre-la-conferma-dell-abbonamento.test.tsx"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r08-chat-ia-spenta.test.ts"
+        "tests/unit/riparazione-r08-titolo-servizi-fermi.test.tsx"
       ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-chat-ia-spenta.test.ts",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r08-titolo-servizi-fermi.test.tsx tests/unit/il-link-apre-la-conferma-dell-abbonamento.test.tsx",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 768efef6457dcea26a3f406f10b000cf2129479c^ --file components/SupportProductAssistant.tsx,components/seller/ProductChatAssistant.tsx --prove tests/unit/riparazione-r08-chat-ia-spenta.test.ts --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base a0c48c2^ --file \"app/preventivo/[codice]/ConfermaAbbonamento.tsx\" --prove tests/unit/riparazione-r08-titolo-servizi-fermi.test.tsx --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Le rotte rispondono già 503 SERVICE_UNAVAILABLE senza chiave o con l'IA spenta. Con quel segnale i fumetti di chat e foto, in tutti e due i componenti, dicono «L'assistente non è disponibile al momento, riprova più tardi.» e non mandano a rifare le foto; un 500 vero tiene il messaggio di prima. Nota: il 503 copre anche budget esaurito e modello giù, che le rotte non distinguono. Giro di correzione chiesto dal collaudo K02: commit 0c23dca8e9f328c4ba9ca26cc2800bc3bfdad130, se il 503 porta un messaggio (es. «Budget AI giornaliero esaurito. Riprova domani.» di lib/ai/run.ts, difetto chiuso il 6/9), toast e fumetto mostrano quel messaggio, in tutti e due i componenti, per chat e foto; la frase generica solo se il server non dice niente. La prova fissa: 503 «Budget AI esaurito, riprova domani» → quel testo e non «riprova più tardi»; 503 col solo codice → frase generica; 500 → «Ops».",
-      "verificato_da": "rev1 (sonnet): prova verde, rotte controllate (ApiErrors.unavailable → 503 SERVICE_UNAVAILABLE in catalog-chat, product-chat, extract-product); un 500 tiene il messaggio di prima; regge · collaudo K02: rompeva una cosa accanto, il messaggio fisso copriva «Budget AI esaurito, riprova domani»; dopo il giro R08 ha rilanciato la rimessa sulla voce intera (uscita 0)"
+      "cosa_ho_fatto": "Con i servizi fermi il titolo del riquadro è «I servizi che prepariamo»; con i servizi da scegliere resta la domanda.",
+      "prova_esistente_modificata": "tests/unit/il-link-apre-la-conferma-dell-abbonamento.test.tsx importa per nome ConfermaAbbonamento (riga 84) e sul caso dei servizi fermi aspettava il vecchio titolo: ora aspetta «I servizi che prepariamo», nessun controllo indebolito.",
+      "verificato_da": "qa (subagente revisore, copia separata): prova nuova ed esistente rilanciate (40 verdi), rimessa 0; la prova esistente cambia di una riga (il titolo atteso) senza indebolire nulla. È una prova comune (mocka anche file di altre sessioni): adattata sotto l'eccezione firmata da Nicola l'11/12 per le onde 1-3, e la rimessa del capo con la sola prova comune (--prove tests/unit/il-link-apre-la-conferma-dell-abbonamento.test.tsx, base a0c48c2^) esce 0: torna rossa togliendo la correzione.",
+      "rimessa_prova_comune": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node /home/user/ad-mycity/cervello/prova-rimessa.mjs --repo <copia alla testa 8d9585e> --base a0c48c2^ --file \"app/preventivo/[codice]/ConfermaAbbonamento.tsx\" --prove tests/unit/il-link-apre-la-conferma-dell-abbonamento.test.tsx --json"
+      }
     },
     {
       "id": "R08-006",
-      "chiave": "microcopy|/sell promette «ti contatteremo entro 48 ore lavorative» proprio sopra «per approvare ci manca…», che dopo il modulo corto vale sempre",
-      "esito": "riparato",
-      "commit": "1bdaa2b0494a4affe215ca1c28afd71decd51bbb",
-      "file_toccati": [
-        "app/sell/page.tsx"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r08-sell-promessa.test.tsx"
-      ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-sell-promessa.test.tsx",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 1bdaa2b0494a4affe215ca1c28afd71decd51bbb^ --file app/sell/page.tsx --prove tests/unit/riparazione-r08-sell-promessa.test.tsx --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Nel riquadro «Richiesta in valutazione», quando manca qualcosa il testo dice «Completa quello che manca e ti rispondiamo entro 48 ore lavorative, via email e con una notifica in piattaforma»; quando non manca nulla resta «Ti contatteremo entro 48 ore lavorative…». La prova monta /sell nei due casi.",
-      "verificato_da": "rev3 (sonnet): prova e altre 3 prove su /sell verdi (18); i due rami del testo controllati; regge · collaudo K02: regge"
+      "chiave": "microcopy|il commento in testa al listino dice ancora «solo canone e niente percentuale», e il flusso delle bozze copia da lì",
+      "esito": "gia_riparato_prima",
+      "prova": "lib/agenzia/preventivo.ts:19-21 sulla base 1ec81c9 dice già «Il 24/11 la regola era «solo canone, niente percentuale sul venduto»; dal 26/11 non vale più: sui prodotti venduti tramite MyCity resta la commissione anche per chi è abbonato» (anche :124-126 «regola superata il 26/11» e :564). Comando: git show 1ec81c9:lib/agenzia/preventivo.ts | grep -n '26/11'. Il commento non scrive il numero 10%: la misura sta in FRASE_VENDUTO_ABBONATI e nel registro pricing, un posto solo.",
+      "verificato_da": "qa (subagente revisore): git show 1ec81c9:lib/agenzia/preventivo.ts, le tre menzioni (19, 125, 558) sono tutte datate come regola superata il 26/11; git grep su lib, app, components non trova altro."
     },
     {
       "id": "R08-007",
-      "chiave": "microcopy|gli avvisi e la ricevuta di una domanda segnalata dicono «segnalato domanda» e «cosa hai segnalato: domanda», senza articolo",
-      "esito": "riparato",
-      "commit": "c63f3d166dde26dbd613b19defdaf480abf0aa8e",
-      "file_toccati": [
-        "lib/admin/segnalazioni-testi.ts"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r08-segnalazioni-articolo.test.ts"
-      ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-segnalazioni-articolo.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c63f3d166dde26dbd613b19defdaf480abf0aa8e^ --file lib/admin/segnalazioni-testi.ts --prove tests/unit/riparazione-r08-segnalazioni-articolo.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Al dizionario OGGETTI mancava 'domanda', che app/api/segnalazioni/route.ts usa: aggiunto «una domanda». Ricevuta: «Cosa hai segnalato: una domanda»; avviso: «Segnalato una domanda per…». Il participio «Segnalato» (route.ts:286, non di R08) resta maschile anche davanti a «una domanda»: è scritto in nuovi_difetti_visti.",
-      "verificato_da": "rev3 (sonnet): prova e 21 prove sulle segnalazioni verdi (96); i 5 tipi dell'enum della route hanno tutti l'articolo; regge · collaudo K02: regge"
+      "chiave": "privacy-legale|al negozio senza conto dei pagamenti la spiegazione della cancellazione rinviata indica una sola strada: completare il conto",
+      "esito": "scelta_di_nicola",
+      "domanda": "Al negozio che ha chiesto di cancellarsi ma ha un pagamento fermo perché non ha completato il conto Stripe, quale altra strada scriviamo nel testo oltre a «completa il conto»: «scrivici e valutiamo con te» (la chiusura passa dallo staff, con un rimborso pieno al cliente), oppure nient'altro? Una rinuncia alla somma da parte del negozio nel codice non esiste.",
+      "nota": "Il testo è una promessa su soldi in sospeso: scriverlo senza una regola vera vorrebbe dire inventarla. Oggi le strade reali sono due: il negozio completa il conto (app/api/cron/release-payouts/route.ts:209 ripesca gli ordini in attesa, lib/stripe/payout.ts:285 e :715 li trasferiscono), oppure lo staff rimborsa per intero l'ordine (refundOrder in lib/stripe/payout.ts:2688, scritto a :3079; avviato da app/api/admin/orders/[id]/cancel/route.ts o app/api/admin/disputes/[id]/resolve/route.ts), che toglie il blocco perché REFUNDED/REVERSED non sono fra gli stati di soldiDaIncassare (app/api/cron/process-deletions/route.ts:886-891). Il rimborso costa al negozio l'incasso ed è una decisione dello staff: per questo serve la scelta di Nicola. La prova esistente tests/unit/riparazione-r02-negozio-in-attesa-sa-perche.test.ts:167 controlla il pezzo «aspetta che tu completi il conto»: la frase nuova va aggiunta senza toglierlo. Il punto da cambiare è cosaManca() in app/api/cron/process-deletions/route.ts:903-904.",
+      "verificato_da": "qa (subagente revisore): cercata nel codice una seconda strada reale; trovata solo quella del rimborso pieno deciso dallo staff, nessuna rinuncia del negozio."
     },
     {
       "id": "R08-008",
-      "chiave": "qa-flussi|l'avviso del giro dei carrelli scaduti si intitola «carrello scaduto con ordini gia creati» anche quando nessun ordine è nato",
+      "chiave": "qa-flussi|la prova dell'ordine con la posta spenta aspetta 60 millesimi a orologio vero e sotto carico diventa rossa a caso",
       "esito": "riparato",
-      "commit": "ce82dea289e431722bb7371996c17b550715c858",
+      "commit": "03629eb1f96edf6557c145ac1e96249232ed107b",
       "file_toccati": [
-        "app/api/cron/expire-checkouts/route.ts",
-        "tests/unit/riparazione-r14-riserva-scaduta-pagamento-in-arrivo.test.ts"
+        "tests/unit/riparazione-r27-ordine-con-la-posta-spenta.test.ts"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r08-avviso-carrello-titolo.test.ts"
+        "tests/unit/riparazione-r08-posta-spenta-orologio.test.ts"
       ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-avviso-carrello-titolo.test.ts",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r27-ordine-con-la-posta-spenta.test.ts tests/unit/riparazione-r08-posta-spenta-orologio.test.ts --reporter=dot",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base ce82dea289e431722bb7371996c17b550715c858^ --file app/api/cron/expire-checkouts/route.ts --prove tests/unit/riparazione-r08-avviso-carrello-titolo.test.ts --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 03629eb1f96edf6557c145ac1e96249232ed107b^ --file tests/unit/riparazione-r27-ordine-con-la-posta-spenta.test.ts --prove tests/unit/riparazione-r08-posta-spenta-orologio.test.ts --json"
+      },
+      "ripetizioni": {
+        "comando": "cd /home/user/mycity && ok=0; for i in $(seq 20); do npx vitest run tests/unit/riparazione-r27-ordine-con-la-posta-spenta.test.ts --reporter=dot > /tmp/claude-0/s/916386981509/scratchpad/r27-giro-$i.log 2>&1 && ok=$((ok+1)); done; echo \"verdi $ok su 20\"",
+        "esito": "verdi 20 su 20"
       },
       "copre_tutta_la_voce": true,
-      "prova_comune_adattata": true,
-      "cosa_ho_fatto": "Il titolo dipende da quanti carrelli da avvisare hanno un ordine nato davvero (sessione in conOrdini): con 0 «Carrello scaduto senza ordini creati» e testo «hanno un pagamento arrivato e l'ordine non e' ancora nato»; con almeno 1 titolo e testo di prima («con ordini gia creati», senza accento perché altre prove lo leggono per nome). Due commit: ce82dea e 49e51afbe952540b2fa7715197302576d559fce0 (giro di correzione: testo coerente col titolo, titolo esatto nella prova comune). Prova comune adattata, lasciata a R08 dalla regista: tests/unit/riparazione-r14-riserva-scaduta-pagamento-in-arrivo.test.ts; il caso con 0 ordini nati aspetta esattamente ['Carrello scaduto senza ordini creati'] (prima controllava solo il destinatario), il toHaveLength(0) conta gli avvisi con l'uno o l'altro titolo, nessun controllo tolto. La rimessa toglie tutti e due i commit.",
-      "verificato_da": "rev3 (sonnet): prova e 12 prove su expire-checkouts verdi (154); prova comune r14 più debole (filtro a due titoli) → parziale; corretto in 49e51af con titolo esatto e testo coerente, R08 ha riletto la diff e rilanciato la rimessa (uscita 0) · collaudo K02: regge"
+      "cosa_ho_fatto": "Tolta l'attesa di 60 ms a orologio vero: la prova raccoglie il lavoro passato a dopoLaRisposta (anche quello annidato) e lo aspetta con await, con le stesse aspettative. La guardia legge il sorgente di r27 senza commenti ed è rossa se tornano setTimeout o sleep.",
+      "prova_esistente_modificata": "tests/unit/riparazione-r27-ordine-con-la-posta-spenta.test.ts: è il file della voce e sta nei file di R08; nessun controllo indebolito.",
+      "verificato_da": "qa (subagente revisore, copia separata): aspettative di r27 invariate (solo aggiunte); quattro mutazioni del codice controllato (avviso spento, campanella tolta, testo cambiato, coda svuotata senza eseguire) rendono r27 rossa, quindi l'attesa sul fatto non passa a vuoto; altre 10 ripetizioni verdi su 10 con 3 vitest dell'intera cartella unit in parallelo; rimessa sulla guardia 0. Nota: la guardia fissa alcune stringhe di r27, quindi una modifica legittima di r27 chiede di toccare anche lei."
     },
     {
       "id": "R08-009",
-      "chiave": "qa-flussi|i tipi di react nelle prove sono ancora alla 18 mentre il sito gira col 19",
-      "esito": "serve_file_altrui",
-      "serve_file_altrui": [
-        {
-          "file": "package.json",
-          "modifica": "devDependencies: \"@types/react\": \"^18.2.0\" -> \"^19.0.0\" e \"@types/react-dom\": \"^18.2.0\" -> \"^19.0.0\" (righe 73-74). Nessun overrides/resolutions su React."
-        },
-        {
-          "file": "package-lock.json",
-          "modifica": "rigenerare con npm 11 dopo il cambio di package.json: npm install --package-lock-only --ignore-scripts (con npm 10.9.9 fallisce: «Cannot read properties of null (reading edgesOut)», per il peer ^18 di @types/react-dom@18 sotto storybook). Diff di 1360 righe, che npm 11 allarga anche a pacchetti non legati ai tipi."
-        },
-        {
-          "file": "components/account/CampanellaConTendina.tsx",
-          "modifica": "riga 329, TS2322 con @types/react 19: RefObject<HTMLButtonElement|null> non assegnabile a RefObject<HTMLButtonElement>; allargare il tipo del ref atteso a RefObject<HTMLButtonElement | null>"
-        },
-        {
-          "file": "lib/hooks/index.ts",
-          "modifica": "riga 133, TS2554 con @types/react 19: useRef senza argomento; scrivere useRef<…>(undefined) (o null col tipo che lo ammette)"
-        },
-        {
-          "file": "tests/unit/entro-quando-accettare-si-rilegge-quando-il-telefono-si-riapre.test.tsx, tests/unit/le-pagine-ordini-del-negozio-leggono-gli-orari.test.tsx, tests/unit/minori-s05-consegne-admin.test.tsx, tests/unit/minori-s10-accessi-alternativi.test.tsx",
-          "modifica": "TS2503 «Cannot find namespace JSX» (righe 68, 103, 16, 27): usare React.JSX.Element (import type React) al posto di JSX.Element"
-        }
+      "chiave": "stati-ui|se la lettura degli indirizzi cade, la rubrica dice che non hai nessun indirizzo salvato",
+      "esito": "riparato",
+      "commit": "145509eee268e60e2c575e726a0796f00f221001",
+      "file_toccati": [
+        "app/profile/addresses/page.tsx"
       ],
-      "nota": "Salto MAGGIORE dei tipi di React (18 -> 19), deciso dalla regista: nessun commit, neanche su package.json, perché package-lock.json è della sessione che fa npm audit fix. Misurato in un worktree a parte (npm ci + tsc --noEmit): @types/react 19.3.3 dà 6 errori di tipo, il sito oggi 0; i sei ritocchi sono elencati sopra, e due sono su file di sito non di R08. Il bump va fatto insieme ai sei ritocchi, non da solo.",
-      "verificato_da": "rev2 (sonnet): diff in scratchpad coerenti con la nota, i 6 errori tsc elencati sono quelli del log"
+      "prova_file": [
+        "tests/unit/riparazione-r08-rubrica-lettura-caduta.test.tsx"
+      ],
+      "prova_comando": "npx vitest run tests/unit/riparazione-r08-rubrica-lettura-caduta.test.tsx --reporter=dot",
+      "prova_tipo": "comando",
+      "prova_eseguita": true,
+      "rimessa": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 145509eee268e60e2c575e726a0796f00f221001^ --file app/profile/addresses/page.tsx --prove tests/unit/riparazione-r08-rubrica-lettura-caduta.test.tsx --json",
+        "nota": "rilanciata dopo il giro di correzione, sulla voce intera"
+      },
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Se la lettura risponde con un errore, la rubrica mostra «Non riusciamo a leggere i tuoi indirizzi» con Riprova (lo stesso ErrorState della pagina dei resi) invece di dire che non c'è nessun indirizzo; sotto resta il riquadro «Aggiungi indirizzo», così la strada per aggiungerne uno non sparisce. Lettura e salvataggio invariati.",
+      "verificato_da": "qa (subagente revisore, copia separata): 11 file di prove che importano la pagina (132 verdi), rimessa 0; la rubrica davvero vuota mostra ancora «Aggiungi indirizzo», l'errore non nasconde indirizzi già letti, «Riprova» rilegge. Ha segnalato che nello stato d'errore spariva anche il riquadro «Aggiungi indirizzo»: vedi giro di correzione. Giro di correzione (subagente nuovo): l'avviso ora sta sopra la griglia, che resta sempre con «Aggiungi indirizzo»; la prova controlla che il riquadro ci sia e che non compaia «nessun indirizzo»; 12 file di prove della pagina (138 verdi), tsc 0; diff della correzione riletto dal capo (6 righe, solo la condizione di rendering).",
+      "commit_correzione": "9929d4716066168958a1076af893b8e89a5a7059",
+      "rimessa_correzione": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9929d4716066168958a1076af893b8e89a5a7059^ --file app/profile/addresses/page.tsx --prove tests/unit/riparazione-r08-rubrica-lettura-caduta.test.tsx --json",
+        "nota": "lanciata sul commit prima che ne correggessi solo la riga di attribuzione del messaggio (stesso albero, stesso padre 2ae9a21)"
+      }
     },
     {
       "id": "R08-010",
-      "chiave": "qa-flussi|la prova «ogni stato non finale ha un allarme» legge il vincolo solo nella forma in (...)",
-      "esito": "serve_file_altrui",
-      "serve_file_altrui": [
-        {
-          "file": "tests/unit/ondata2-accettato-mai-pronto-passa-a-nicola.test.ts",
-          "modifica": "statiDiConsegnaDelDatabase legge il corpo del CHECK con parentesi bilanciate (IN (...) e = ANY (ARRAY['a'::text, ...])), prende l'ULTIMA migrazione che definisce orders_delivery_status_check, lancia un errore se non ne trova nessuna, e legge la cartella da MIGRAZIONI_DI_PROVA (default migrations/). Diff esatta:\ndiff --git a/tests/unit/ondata2-accettato-mai-pronto-passa-a-nicola.test.ts b/tests/unit/ondata2-accettato-mai-pronto-passa-a-nicola.test.ts\nindex bbeffcb..5401a5b 100644\n--- a/tests/unit/ondata2-accettato-mai-pronto-passa-a-nicola.test.ts\n+++ b/tests/unit/ondata2-accettato-mai-pronto-passa-a-nicola.test.ts\n@@ -156,14 +156,39 @@ describe('① expire-stale-orders non tocca mai un ordine ACCEPTED né PICKED_UP\n   });\n });\n \n-/** Gli stati del vincolo orders_delivery_status_check, dall'ultima migrazione che lo definisce. */\n+/**\n+ * Gli stati del vincolo orders_delivery_status_check, dall'ULTIMA migrazione che lo definisce.\n+ *\n+ * R08-010 — Il lettore capisce le due forme con cui il vincolo si scrive: `delivery_status IN ('a', ...)`\n+ * (come nelle nostre migrazioni) e `delivery_status = ANY (ARRAY['a'::text, ...])` (come lo scrive pg_dump).\n+ * Prima leggeva solo la prima: con la seconda non trovava niente e la prova passava a vuoto. Adesso,\n+ * se in nessuna migrazione c'è il vincolo, la prova fallisce invece di passare a vuoto.\n+ * La cartella è `migrations/`; `MIGRAZIONI_DI_PROVA` la sposta (serve alla prova che controlla il lettore).\n+ */\n function statiDiConsegnaDelDatabase(): string[] {\n-  const cartella = join(process.cwd(), 'migrations');\n-  let ultimo: string[] = [];\n+  const cartella = process.env.MIGRAZIONI_DI_PROVA ?? join(process.cwd(), 'migrations');\n+  let ultimo: string[] | null = null;\n   for (const f of readdirSync(cartella).filter((n) => n.endsWith('.sql')).sort()) {\n     const sql = readFileSync(join(cartella, f), 'utf8').replace(/--[^\\n]*/g, '');\n-    const m = sql.match(/ADD\\s+CONSTRAINT\\s+orders_delivery_status_check\\s+CHECK\\s*\\(\\s*delivery_status\\s+IN\\s*\\(([^)]*)\\)/i);\n-    if (m) ultimo = [...m[1].matchAll(/'([A-Z_]+)'/g)].map((x) => x[1]);\n+    const inizio = /CONSTRAINT\\s+orders_delivery_status_check\\s+CHECK\\s*\\(/gi;\n+    let m: RegExpExecArray | null;\n+    while ((m = inizio.exec(sql))) {\n+      // Il corpo del CHECK, fino alla parentesi che chiude quella aperta qui (le parentesi di IN (...),\n+      // ANY (ARRAY[...]) e ((...)::text[]) stanno dentro).\n+      let profondita = 1;\n+      let i = m.index + m[0].length;\n+      const da = i;\n+      for (; i < sql.length && profondita > 0; i++) {\n+        if (sql[i] === '(') profondita++;\n+        else if (sql[i] === ')') profondita--;\n+      }\n+      const corpo = sql.slice(da, i - 1);\n+      if (!/delivery_status/i.test(corpo)) continue;\n+      ultimo = [...corpo.matchAll(/'([A-Z_]+)'/g)].map((x) => x[1]);\n+    }\n+  }\n+  if (!ultimo || ultimo.length === 0) {\n+    throw new Error(`Nessun vincolo orders_delivery_status_check con degli stati trovato in ${cartella}: la prova non può dire niente.`);\n   }\n   return ultimo;\n }\n"
-        },
-        {
-          "file": "tests/unit/riparazione-r08-vincolo-stati.test.ts (nuovo, da far nascere con il nome di chi tiene la prova)",
-          "modifica": "la prova che lancia vitest sul file adattato con tre cartelle finte (ANY con uno stato senza allarme → deve fallire; ANY con gli stati veri → passa; nessun vincolo → deve fallire). Contenuto esatto: git show 38e8df5c56c415416dca3c01f190aebd0e9535c5:tests/unit/riparazione-r08-vincolo-stati.test.ts sul ramo claude/gallant-babbage-b7k53y-duecento-m08"
-        }
-      ],
-      "nota": "Fatta in 38e8df5 come prova comune adattata, poi la regista ha visto che la prova non importa né nomina file di R08: per il programma è una prova altrui, non coperta dalla firma. Rimessa com'era alla base nel commit 6f42d4f340f262f31f5d731be149d52108cf48c0 («R08-010 rimetto la prova com'era»), cancellata anche la prova nuova che ne dipendeva. Con la diff sopra la prova rimessa reggeva (uscita 0) e rev2 l'ha trovata più forte di prima."
-    },
-    {
-      "id": "R08-011",
-      "chiave": "stati-ui|«vicino a te» prende 200 negozi qualsiasi prima di ordinarli per distanza, e ignora gli errori di recensioni e schede",
+      "chiave": "stati-ui|la lista condivisa, se cade la lettura degli sconti, mostra il prezzo pieno senza avvisare",
       "esito": "riparato",
-      "commit": "db1f9a04d0267c7f0a6539a96d6f3b526aaeeee4",
+      "commit": "8d9585e7024be9fae437a310b06cd31638cb2494",
       "file_toccati": [
-        "app/near/page.tsx",
-        "tests/unit/onda3-r19-001-le-frasi-pubbliche-tenute-ferme.test.tsx"
+        "app/shared-cart/page.tsx"
       ],
       "prova_file": [
-        "tests/unit/riparazione-r08-vicino-a-te-riquadro.test.ts"
+        "tests/unit/riparazione-r08-lista-condivisa-sconti-non-letti.test.tsx"
       ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-vicino-a-te-riquadro.test.ts",
+      "prova_comando": "npx vitest run tests/unit/riparazione-r08-lista-condivisa-sconti-non-letti.test.tsx --reporter=dot",
       "prova_tipo": "comando",
       "prova_eseguita": true,
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base db1f9a04d0267c7f0a6539a96d6f3b526aaeeee4^ --file app/near/page.tsx --prove tests/unit/riparazione-r08-vicino-a-te-riquadro.test.ts --json"
+        "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 8d9585e7024be9fae437a310b06cd31638cb2494^ --file app/shared-cart/page.tsx --prove tests/unit/riparazione-r08-lista-condivisa-sconti-non-letti.test.tsx --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Con la posizione data, la lettura usa un riquadro lat/lng attorno al punto largo quanto il massimo del cursore (gte/lte su store_lat/store_lng, senza migrazione), legge fino a 1000 negozi del riquadro, li ordina per distanza e taglia a 200; senza posizione tutto come prima. Gli errori di store_review_stats e del ripiego sui prodotti danno un avviso role=note con «Riprova», sul modello di /stores. Prova esistente modificata (legge app/near/page.tsx per nome, prova comune: legge anche pagine di altri): tests/unit/onda3-r19-001-le-frasi-pubbliche-tenute-ferme.test.tsx, aggiunta alla lista esatta la frase nuova dell'avviso, nessun controllo tolto. La regista ha lasciato a R08 questa prova comune («tienila tu», 11/12). Giro di correzione chiesto dal collaudo K02: commit 72052fb8d1f3390f7f6f1d404fc84fb1a7329ad9, il riquadro è un .or(and(store_lat.gte…,store_lat.lte…,store_lng.gte…,store_lng.lte…),store_lat.is.null,store_lng.is.null): i negozi senza coordinate arrivano ancora, restano in coda e tornano nell'avviso «N negozi non hanno ancora la posizione». Il finto della prova ora applica davvero gte/lte/or/is; con un negozio vicino, uno lontano e uno senza coordinate l'avviso dice «1 negozio…».",
-      "prova_comune_adattata": true,
-      "verificato_da": "rev2 (sonnet): prova, prova comune adattata e 20 prove su near verdi (163); riquadro con longitudine scalata sulla latitudine, raggio = massimo del cursore; regge · collaudo K02: rompeva una cosa accanto, l'avviso dei negozi senza posizione spariva col filtro; dopo il giro R08 ha rilanciato la rimessa sulla voce intera (uscita 0)"
-    },
-    {
-      "id": "R08-012",
-      "chiave": "stati-ui|se il negoziante continua a scrivere mentre il sito si salva, quello che ha aggiunto sparisce senza avviso",
-      "esito": "riparato",
-      "commit": "17aaedcccc1aa4bad8fa7182a03e4794d1cc3035",
-      "file_toccati": [
-        "components/seller/site/SiteEditor.tsx"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r08-sito-scrittura-durante-salvataggio.test.tsx"
-      ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-sito-scrittura-durante-salvataggio.test.tsx",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 17aaedcccc1aa4bad8fa7182a03e4794d1cc3035^ --file components/seller/site/SiteEditor.tsx --prove tests/unit/riparazione-r08-sito-scrittura-durante-salvataggio.test.tsx --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Un ref bozzaCorrente tiene la bozza di adesso: al ritorno del salvataggio, se è cambiata, si tiene la nuova e si resta «Modifiche non salvate» senza tornare alla panoramica. La prova monta SiteEditor con react-query: salva, scrive ancora, il salvataggio risolve, il testo nuovo resta. Un secondo commit della stessa voce (117d4f4c6312c7e794222a71880a96ce5e3757f5) corregge solo un tipo nella prova per tsc. Giro di correzione chiesto dal collaudo K02: commit fcf1fea138e36325af723f29199523c204582f52, tempo massimo di 20 s sulla richiesta di salvataggio (AbortController + setTimeout, che segue l'orologio finto): allo scadere «Il salvataggio non ha risposto in tempo…» e la bozza resta «Modifiche non salvate». La prova: nessun errore a 10 s, errore a 21 s, testo conservato.",
-      "verificato_da": "rev1 (sonnet): prova e 6 prove che importano SiteEditor verdi (24); bozzaCorrente non può restare vecchio, pulsante disabilitato durante il salvataggio; regge · collaudo K02: a metà, mancava il tempo massimo chiesto dalla correzione; dopo il giro R08 ha rilanciato la rimessa sulla voce intera (uscita 0)"
-    },
-    {
-      "id": "R08-013",
-      "chiave": "stati-ui|le chiamate della chat prodotti non hanno tempo massimo e si rompono se il server risponde con una pagina d'errore invece di dati",
-      "esito": "riparato",
-      "commit": "6a29537602bbdb0b102201576adc7c7aa40e6410",
-      "file_toccati": [
-        "components/SupportProductAssistant.tsx"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r08-chat-tempo-e-risposta.test.ts"
-      ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-chat-tempo-e-risposta.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6a29537602bbdb0b102201576adc7c7aa40e6410^ --file components/SupportProductAssistant.tsx --prove tests/unit/riparazione-r08-chat-tempo-e-risposta.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Aiutante chiamaIlServer nel componente per le 4 chiamate (chat, applica, estrazione dalle foto, crea): AbortController con tempo massimo di 100 s e lettura protetta della risposta (HTML o JSON non valido danno una frase chiara, tempo scaduto dà 'Il server non risponde'). La prova monta il componente: 502 text/html mostra l'errore e la chat riparte; fetch muta con orologio finto dà l'errore e la chat torna usabile. Giro di correzione chiesto dal collaudo K02: commit dbc297e3e9072cd73e538d15e747ff3ab7571d43, i controller in volo stanno in un ref e si interrompono quando la chat si smonta; dopo lo smontaggio i catch di rete escono prima del toast. La prova: richiesta avviata, componente smontato, 200 s di orologio finto, nessun toast.",
-      "verificato_da": "rev1 (sonnet): prova verde, tutte e 4 le chiamate passano da chiamaIlServer, timer pulito nel finally; regge · collaudo K02: a metà, mancava l'abort alla chiusura della chat (toast 100 s dopo su chat chiusa); dopo il giro R08 ha rilanciato la rimessa sulla voce intera (uscita 0)"
-    },
-    {
-      "id": "R08-014",
-      "chiave": "stati-ui|nella chat dell'assistente prodotti un doppio tocco veloce può mandare due volte lo stesso messaggio, o applicare o creare due volte la stessa modifica",
-      "esito": "parziale",
-      "commit": "9fcb48fa7142c1fd725311dfd108abf11499b879",
-      "file_toccati": [
-        "components/SupportProductAssistant.tsx"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r08-chat-doppio-tocco.test.ts"
-      ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-chat-doppio-tocco.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 9fcb48fa7142c1fd725311dfd108abf11499b879^ --file components/SupportProductAssistant.tsx --prove tests/unit/riparazione-r08-chat-doppio-tocco.test.ts --json"
-      },
-      "copre_tutta_la_voce": false,
-      "cosa_ho_fatto": "Tre blocchi sincroni (useRef) 'richiesta in corso' su invio, applica e crea, azzerati nel finally. La prova monta il componente e preme due volte di fila nello stesso istante: una sola fetch per ciascuno dei tre. Giro di correzione chiesto dal revisore: «Crea da foto» (createFromPhotos) non aveva il blocco; commit 33c5f16be33ec80130925e088057381e41e3c723 aggiunge daFotoInCorso (useRef) e la prova preme due volte «Crea nuovo prodotto da queste foto»: una sola richiesta a /api/vision/extract-product e un solo messaggio. Rimessa del secondo commit: --base 33c5f16be33ec80130925e088057381e41e3c723^, uscita 0. Giro di correzione chiesto dal collaudo K02: commit 11319bed7b6cdc6f258a7beae9639d743c8a8e15, confirmCreate manda una chiave di idempotenza come SupportChatModal (header idempotency-key e idempotency_key nel body, crypto.randomUUID con ripiego): stessa chiave per la stessa proposta anche dopo un errore, nuova per una proposta diversa o dopo una creazione riuscita. La prova controlla le chiavi.",
-      "verificato_da": "rev1 (sonnet): prova rilanciata, 7 prove vicine verdi; ha trovato «Crea da foto» senza blocco → parziale; corretto in 33c5f16, R08 ha riletto la diff e rilanciato la rimessa (uscita 0) · collaudo K02: a metà, mancava la chiave di idempotenza per catalog-create; dopo il giro R08 ha rilanciato la rimessa sulla voce intera (uscita 0)",
-      "cosa_resta": "La parte del server della chiave di idempotenza: app/api/ai/catalog-create/route.ts (non di R08) non legge la chiave, e lib/api non ha un aiutante comune; il BodySchema Zod scarta il campo, quindi oggi è innocuo ma non protegge. Il blocco sincrono sul client (4 guardie useRef) e l'invio della chiave sono fatti.",
-      "serve_file_altrui": [
-        {
-          "file": "app/api/ai/catalog-create/route.ts",
-          "modifica": "leggere req.headers.get('idempotency-key') (o idempotency_key nel body) e, prima di admin.from('products').insert(payload), restituire il prodotto già creato con la stessa chiave per lo stesso user.id, come fa la rotta usata da SupportChatModal. Serve un posto dove ricordare la chiave: se è una colonna o tabella nuova, serve migrazione (fuori da quest'onda)."
-        }
-      ]
-    },
-    {
-      "id": "R08-015",
-      "chiave": "tipografia|la sostituzione automatica delle misure del testo ha cambiato tre commenti, che ora dicono una cosa senza senso o il contrario",
-      "esito": "riparato",
-      "commit": "dadc1ec36d0d365d58e7cad7a29632f07ca31902",
-      "file_toccati": [
-        "app/globals.css",
-        "components/ui/Badge.tsx",
-        "components/ProductCard.tsx"
-      ],
-      "prova_file": [
-        "tests/unit/riparazione-r08-commenti-misure.test.ts"
-      ],
-      "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r08-commenti-misure.test.ts",
-      "prova_tipo": "comando",
-      "prova_eseguita": true,
-      "rimessa": {
-        "esito": "regge",
-        "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base dadc1ec36d0d365d58e7cad7a29632f07ca31902^ --file app/globals.css,components/ui/Badge.tsx,components/ProductCard.tsx --prove tests/unit/riparazione-r08-commenti-misure.test.ts --json"
-      },
-      "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Solo commenti. globals.css:573 ora dice «una misura a mano come 13px», Badge.tsx «una misura a mano da 10px, che è text-2xs scritto a mano», ProductCard.tsx:251 «Era una misura a mano da 11px». Due commit della stessa voce: dadc1ec e 1708303f16f1c47a8323910a1d8e10bad2c1ec38. Il secondo scrive le misure a parole, perché la prova comune riparazione-r16-scala-testo cerca text-[11px] e simili anche nei commenti. La rimessa toglie tutti e due.",
-      "verificato_da": "rev3 (sonnet): prova, riparazione-r16-scala-testo (74) e il-campo-che-fa-zoomare-il-telefono verdi; i tre commenti dicono il vero rispetto al codice; regge · collaudo K02: regge"
+      "cosa_ho_fatto": "Se la lettura delle offerte cade, la lista condivisa mostra un avviso (role=alert, nello stile ambra del checkout): le offerte non si sono lette e i prezzi possono cambiare in cassa. Prezzo calcolato, totale e carrello invariati.",
+      "verificato_da": "qa (subagente revisore, copia separata): 7 file di prove che importano la pagina (54 verdi), rimessa 0; il segno scontiNonLetti esiste (lib/promotions.ts:10, impostato a :71, già usato dal checkout); l'avviso non compare quando le offerte sono semplicemente zero; prezzo, totale e carrello invariati nel diff. Nota: il ramo .catch (lettura che lancia) non ha una prova sua."
     }
   ],
   "nuovi_difetti_visti": [
     {
-      "titolo": "l'avviso agli amministratori di una segnalazione sbaglia il genere: «Segnalato una domanda», «Va esaminata» davanti a «un prodotto»",
-      "dimensione": "microcopy",
+      "titolo": "nella prova dell'ordine con la posta spenta il caso senza mittente resta verde anche se la campanella allo staff non suona",
+      "dimensione": "qa-flussi",
       "severita": "minore",
-      "file": "app/api/segnalazioni/route.ts:286",
-      "descrizione": "Il participio è fisso al maschile e «Va esaminata» al femminile, qualunque sia il tipo segnalato; con gli articoli ora giusti in lib/admin/segnalazioni-testi.ts l'accordo andrebbe scelto per tipo."
+      "file": "tests/unit/riparazione-r27-ordine-con-la-posta-spenta.test.ts",
+      "descrizione": "Trovato dal revisore di R08-008 provando le mutazioni: togliendo notifyAdmins in app/api/orders/cod/route.ts il caso «senza RESEND_FROM» non diventa rosso (gli altri sì). Era così anche prima della voce: la prova di quel caso non controlla la campanella."
     },
     {
-      "titolo": "la chat prodotti del negoziante non ha tempo massimo e si rompe se il server risponde con una pagina d'errore",
-      "dimensione": "stati-ui",
+      "titolo": "nella lista condivisa il caso in cui la lettura degli sconti lancia non ha una prova sua",
+      "dimensione": "qa-flussi",
       "severita": "minore",
-      "file": "components/seller/ProductChatAssistant.tsx",
-      "descrizione": "Usa ancora res.json() senza protezione e fetch senza AbortController, come la chat del supporto prima della correzione."
-    },
-    {
-      "titolo": "anche slideUp è definita due volte, in globals.css e in tailwind.config.ts, come lo era pulseSoft",
-      "dimensione": "coerenza-brand",
-      "severita": "minore",
-      "file": "app/globals.css:306",
-      "descrizione": "Non verificato se i due corpi differiscono; se sì, vale lo stesso difetto del pallino: una delle due vince in silenzio."
-    },
-    {
-      "titolo": "«vicino a te» chiede le schede dei negozi (store_cards, p_limit 500) senza il riquadro, e le schede mancanti non fanno scattare né ripiego né avviso",
-      "dimensione": "stati-ui",
-      "severita": "minore",
-      "file": "app/near/page.tsx:122",
-      "descrizione": "C'era già prima della correzione: con più di 500 negozi le schede di quelli vicini possono mancare senza segnale."
-    },
-    {
-      "titolo": "nella chat del supporto si può mandare un messaggio mentre si sta creando un prodotto dalle foto",
-      "dimensione": "stati-ui",
-      "severita": "minore",
-      "file": "components/SupportProductAssistant.tsx (send)",
-      "descrizione": "send controlla loading ma non creating."
-    },
-    {
-      "titolo": "«vicino a te» con la posizione legge anche tutti i negozi senza coordinate dentro le stesse 1000 righe, e per loro scarica schede e recensioni che non si vedono",
-      "dimensione": "stati-ui",
-      "severita": "minore",
-      "file": "app/near/page.tsx",
-      "descrizione": "Con molti negozi senza coordinate la lettura limitata a 1000 righe può lasciare fuori negozi vicini; i negozi senza posizione servono solo al conteggio dell'avviso, che si potrebbe fare con una lettura count a parte."
+      "file": "app/shared-cart/page.tsx",
+      "descrizione": "L'avviso nuovo scatta sia col segno scontiNonLetti sia col .catch di fetchActiveDiscounts; la prova di R08-010 copre solo il primo. Il codice del secondo ramo è semplice e il revisore l'ha letto, ma nessuna prova lo esercita."
     }
   ],
   "domande_per_nicola": [
-    "Assistente IA: quando il budget giornaliero è finito, o il modello è giù, il fumetto dice «L'assistente non è disponibile al momento, riprova più tardi», come senza chiave. Va bene così, o vuoi un testo diverso per il budget? Per distinguerlo le rotte devono dare un segnale diverso dal 503 di oggi."
+    "R08-007: al negozio che vuole cancellarsi ma ha un pagamento fermo perché non ha completato il conto Stripe, oltre a «completa il conto» scriviamo anche «scrivici e valutiamo con te» (che vuol dire una chiusura dello staff con rimborso pieno al cliente), o nient'altro?"
   ],
   "conto": {
     "agenti": 6,
-    "costo_usd": 13.87,
-    "nota": "3 lotti (sonnet) + 3 revisori (sonnet). Due giri di correzione, fatti riprendendo con SendMessage subagenti già aperti, approvati dalla regista: il primo (revisori) dal subagente del lotto C, il secondo (collaudo K02) da quello del lotto A. R08-009 senza commit per decisione della regista (package-lock.json è di R07).",
-    "subagenti": 6
-  }
+    "subagenti": 6,
+    "costo_usd": 8.49,
+    "nota": "6 subagenti in tutto (nessuno fermato): 2 riparatori (lotti da 5), 2 revisori «smentisci» (uno per lotto), 2 giri di correzione (R08-009, R08-003), tutti sul modello piccolo. Costo da usage.cost_usd di get_session senza id, letto alle 23:28 prima della consegna: 8,49 $."
+  },
+  "costo_usd": 8.49
 }

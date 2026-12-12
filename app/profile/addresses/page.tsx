@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
 import { Input, Checkbox } from '@/components/ui/Field';
 import { friendlyError } from '@/lib/errors';
@@ -40,17 +41,19 @@ export default function AddressesPage() {
   const [form, setForm] = useState<typeof empty>(empty);
   const [showForm, setShowForm] = useState(false);
 
-  const { data: addresses = [], isLoading } = useQuery({
+  const { data: addresses = [], isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.addresses.all,
     queryFn: async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return [];
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('user_addresses')
         .select('*')
         .eq('user_id', user.id)
         .order('is_default', { ascending: false })
         .order('created_at', { ascending: false });
+      // Una lettura caduta non è una rubrica vuota: si lancia, e la pagina lo dice con «Riprova».
+      if (error) throw error;
       return (data ?? []) as Addr[];
     },
   });
@@ -247,6 +250,15 @@ export default function AddressesPage() {
             </Button>
           </div>
         </form>
+      )}
+
+      {isError && addresses.length === 0 && (
+        <ErrorState
+          variant="compact"
+          title="Non riusciamo a leggere i tuoi indirizzi"
+          description="Non vuol dire che non ne hai: controlla la connessione e riprova."
+          onRetry={() => refetch()}
+        />
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

@@ -11,6 +11,13 @@ import { FASCE_DI_DOMANI } from '@/lib/quando-arriva';
  * Le variabili su Vercel restano da mettere (Nicola): questa prova guarda solo il segnale.
  */
 
+// Il lavoro dopo la risposta (la posta) si raccoglie qui e lo aspetta la prova: si aspetta il fatto,
+// non un tempo a orologio vero (R08-008).
+const dopoLaRisposta = vi.hoisted(() => [] as Array<() => Promise<void>>);
+vi.mock('@/lib/api/dopo-la-risposta', () => ({
+  dopoLaRisposta: (lavoro: () => Promise<void>) => { dopoLaRisposta.push(lavoro); },
+}));
+
 const campanelle = vi.hoisted(() => [] as Array<{ titolo: string; corpo: string; opzioni?: { unaVoltaPer?: string } }>);
 vi.mock('@/lib/stripe/webhook/comune', async (originale) => ({
   ...(await originale<typeof import('@/lib/stripe/webhook/comune')>()),
@@ -180,6 +187,7 @@ beforeEach(() => {
   inseriti.length = 0;
   alServizioDiPosta.length = 0;
   campanelle.length = 0;
+  dopoLaRisposta.length = 0;
   vi.resetModules();
   vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://mycity.example');
   vi.stubEnv('UNSUBSCRIBE_SECRET', 'un-segreto-lungo-abbastanza');
@@ -193,8 +201,9 @@ async function ordina() {
   const { POST } = await import('@/app/api/orders/cod/route');
   const res = await (POST as unknown as (req: never) => Promise<Response>)(richiesta());
   expect(res.status).toBe(200);
-  // La posta parte dopo la risposta: le si lascia il tempo di uscire.
-  await new Promise((r) => setTimeout(r, 60));
+  // La posta parte dopo la risposta: si aspetta che il lavoro registrato sia finito, anche quello
+  // che ne registra altro, senza attese a tempo.
+  while (dopoLaRisposta.length > 0) await dopoLaRisposta.shift()!();
 }
 const dellaPostaSpenta = () => campanelle.filter((c) => /posta/i.test(c.titolo) && /spenta/i.test(c.titolo));
 

@@ -140,6 +140,12 @@ type Fascia = {
  * 100, 200 e 300€»). Il primo mese resta a metà: 50, 100 e 150 €. I prodotti di SDG nel database li porta la
  * migrazione 999zj. Gli abbonamenti già attivi tengono il canone con cui sono stati venduti.
  */
+/**
+ * Il «per chi è» del Base quando il negozio NON va su MyCity («solo i servizi»): senza la vetrina il Base non mette
+ * niente in vendita, quindi non lo promette. Lo usa il riquadro del link (app/preventivo/[codice]/ConfermaAbbonamento.tsx).
+ */
+export const PER_CHI_BASE_SENZA_MYCITY = 'Per avere foto, sito e social curati da noi, con un aiuto costante ma leggero.';
+
 export const FASCE: Record<Abbonamento, Fascia> = {
   base: {
     nome: 'Base',

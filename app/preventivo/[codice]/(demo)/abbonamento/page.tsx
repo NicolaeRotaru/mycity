@@ -81,7 +81,9 @@ export default async function PreventivoDalLink({
           </p>
           <p className="mt-1 text-sm text-ink-700">
             Ti abbiamo scritto all’email che ci hai dato, col link per entrare nella pagina di {pc.nomeAttivita}.
-            Controlliamo i dati del negozio e poi va online.
+            {scelteDelVenditore(pc).mycity === false
+              ? 'Ti scriviamo noi per cominciare con i servizi.'
+              : 'Controlliamo i dati del negozio e poi va online.'}
           </p>
           {/* 27/11/2026 — Chi ha confermato da questo telefono è già dentro: il pulsante lo riporta alla sua pagina. */}
           <Link href={PERCORSO_ABBONAMENTO} className="mt-3 inline-flex rounded-lg bg-primary-700 px-4 py-2 text-sm font-bold text-white hover:bg-primary-800">

@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
-import { condizioniAbbonamento, type Abbonamento } from '@/lib/agenzia/preventivo';
-import { NOME_SOLO_MYCITY, PERCENTO_SUL_VENDUTO, SOLO_MYCITY } from '@/lib/agenzia/solo-mycity';
+import { condizioniAbbonamento, PER_CHI_BASE_SENZA_MYCITY, type Abbonamento } from '@/lib/agenzia/preventivo';
+import { PERCENTO_SUL_VENDUTO, SOLO_MYCITY } from '@/lib/agenzia/solo-mycity';
 import { cosaSceglieIlTitolare, type ScelteDelVenditore } from '@/lib/agenzia/scelte-del-venditore';
 import { ETICHETTE_SERVIZI, SERVIZI_AGENZIA, SPIEGAZIONE_AL_TITOLARE, type ServizioAgenzia } from '@/lib/agenzia/servizi-scelti';
 import { FRASE_CONTANTI, PAGAMENTO_ONLINE_SERVIZI } from '@/lib/agenzia/pagamento-servizi';
@@ -138,6 +138,8 @@ export default function ConfermaAbbonamento({
   /** C'è ancora un'ora da scegliere? Se il server ha appena rifiutato l'ultima, si conferma senza (lo chiamiamo noi). */
   const cePosto = giorni.some((g) => g.orari.some((o) => o.libero && !rifiutati.has(o.id)));
   const quando = scriviScelta(giorni, visita);
+  /** Tornando indietro si cambiano le scelte solo dove non le ha fissate il venditore; sennò restano email, password e appuntamento. */
+  const puoCambiareScelte = mycityScelto || puo.fascia || (puo.servizi && !gratis);
 
   async function chiedi(percorso: 'codice' | 'accetta', corpo: Record<string, unknown>): Promise<Risposta | null> {
     const r = await fetch(`/api/preventivo/${codice}/${percorso}`, {
@@ -259,9 +261,11 @@ export default function ConfermaAbbonamento({
     return (
       <form onSubmit={entra} className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-primary-200 bg-surface-0 p-5" aria-label="Scrivi il codice">
         <p className="text-sm text-ink-700">
-          {gratis ? <>Hai scelto <strong className="text-ink-900">{NOME_SOLO_MYCITY}</strong> · gratis</> : <>Hai scelto il <strong className="text-ink-900">{scelta.nome}</strong> · {scelta.canone}</>}
+          {gratis
+            ? <>Hai scelto <strong className="text-ink-900">il tuo negozio su MyCity</strong> · gratis</>
+            : <>Hai scelto il <strong className="text-ink-900">{scelta.nome}</strong> · {scelta.canone}{mycity && <> + <strong className="text-ink-900">il tuo negozio su MyCity</strong> (gratis)</>}</>}
           {quando && <> · {gratis ? 'appuntamento' : 'visita'} <strong className="text-ink-900">{quando.charAt(0).toLowerCase()}{quando.slice(1)}</strong></>}{' '}
-          <button type="button" onClick={() => { setFase('scelta'); setErrore(null); }} className="font-semibold text-primary-700 underline">Cambia</button>
+          <button type="button" onClick={() => { setFase('scelta'); setErrore(null); }} className="font-semibold text-primary-700 underline">{puoCambiareScelte ? 'Cambia' : cePosto ? 'Cambia email o appuntamento' : 'Cambia email'}</button>
         </p>
         <h2 className="mt-3 text-lg font-bold text-ink-900">{rimandato ? 'Ti abbiamo mandato un codice nuovo' : 'Ti abbiamo mandato un codice'}</h2>
         <p className="mt-1 text-sm text-ink-700">
@@ -304,7 +308,9 @@ export default function ConfermaAbbonamento({
         <legend className="text-lg font-bold text-ink-900">Su MyCity</legend>
         <p className="mt-1 text-sm text-ink-600">{puo.senzaAbbonamento
           ? 'Su MyCity entri gratis, senza abbonamento: l’hai scelto col nostro venditore. Se un giorno vuoi i servizi, scegli un abbonamento dalla tua pagina.'
-          : 'Su MyCity entri gratis. L’abbonamento ai servizi è a parte: puoi avere tutti e due.'}</p>
+          : venditore.mycity === false
+            ? 'Hai scelto solo i servizi: il negozio non va sul marketplace.'
+            : 'Su MyCity entri gratis. L’abbonamento ai servizi è a parte: puoi avere tutti e due.'}</p>
         {mycityScelto ? (
           <label data-mycity="scegli" className="mt-3 block cursor-pointer">
             <input type="checkbox" name="mycity" checked={mycity} onChange={(e) => setMycity(e.target.checked)} className="peer sr-only" />
@@ -354,7 +360,7 @@ export default function ConfermaAbbonamento({
                 </span>
                 <span className="mt-1 block text-lg font-extrabold text-ink-900">{f.canone}</span>
                 {f.primoMese && <span className="block text-xs font-semibold text-olive-800">Il primo mese {f.primoMese}</span>}
-                <span className="mt-2 block text-sm text-ink-700">{f.perChi}</span>
+                <span className="mt-2 block text-sm text-ink-700">{f.id === 'base' && !mycity ? PER_CHI_BASE_SENZA_MYCITY : f.perChi}</span>
                 <span className="mt-3 block space-y-1 border-t border-cream-200 pt-3 text-sm text-ink-700">
                   {f.servizi.map((s) => (
                     <span key={s.titolo} className="block"><strong className="text-ink-900">{s.titolo}:</strong> {s.testo}</span>
@@ -377,7 +383,7 @@ export default function ConfermaAbbonamento({
 
       {!gratis && (<>
       <fieldset data-riquadro="servizi" className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-cream-300 bg-surface-0 p-5" aria-describedby="servizi-cosa">
-        <legend className="px-1 text-lg font-bold text-ink-900">Di quali servizi hai bisogno?</legend>
+        <legend className="px-1 text-lg font-bold text-ink-900">{puo.servizi ? 'Di quali servizi hai bisogno?' : 'I servizi che prepariamo'}</legend>
         <p id="servizi-cosa" className="text-sm text-ink-700">
           {puo.servizi ? 'Puoi sceglierne più di uno. ' : 'Li hai scelti col nostro venditore: qui li vedi, e non si cambiano. '}
           Prepariamo subito quelli {puo.servizi ? 'che scegli' : 'scelti'}. Il prezzo dell’abbonamento non cambia.
