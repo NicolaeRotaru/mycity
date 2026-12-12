@@ -1,13 +1,13 @@
 {
   "sessione": "G01",
-  "aggiornato": "2026-12-12 01:05",
+  "aggiornato": "2026-12-12 02:10",
   "finita": true,
-  "testa": "2efd55fe591d68cf849b2b319341fae00fdea64d",
+  "testa": "c1d59df27dbfe25026646843f4da327db73971af",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "2efd55fe591d68cf849b2b319341fae00fdea64d",
-    "nota": "uscita 0: typecheck pulito, lint 0 errori (57 avvisi, nessuno nei file della voce), vitest 3043 file passati e 1 saltato, 19261 prove passate e 3 saltate"
+    "testa": "c1d59df27dbfe25026646843f4da327db73971af",
+    "nota": "uscita 0 dopo il giro di correzione: typecheck pulito, lint 0 errori (57 avvisi, nessuno nei file della voce), vitest 3043 file passati e 1 saltato, 19258 prove passate e 3 saltate"
   },
   "voci": [
     {
@@ -30,10 +30,10 @@
       "rimessa": {
         "esito": "regge",
         "uscita": 0,
-        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 2efd55fe591d68cf849b2b319341fae00fdea64d^ --file lib/agenzia/piano-completo-ad.ts,lib/agenzia/sito-dell-ordine-ad.ts,lib/agenti/scheda.ts --prove tests/unit/riparazione-g01-gioco.test.ts --json"
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base c1d59df27dbfe25026646843f4da327db73971af^ --file lib/agenti/scheda.ts,lib/agenzia/piano-completo-ad.ts,lib/agenzia/sito-dell-ordine-ad.ts --prove tests/unit/riparazione-g01-gioco.test.ts --json"
       },
       "copre_tutta_la_voce": true,
-      "cosa_ho_fatto": "Il piano del mese e la bozza del sito usano l'unica lista GIOCO_TABACCO di lib/agenti/scheda.ts (VIETATI = GIOCO_TABACCO in tutti e due), stretta solo dove fermava testi leciti. Il piano la cerca in tutti i suoi testi, hashtag e intestazione compresi, come la bozza del sito. Il nome del locale si toglie prima del controllo in tutte e due le strade, anche scritto attaccato in un hashtag; nel piano si tolgono anche gli hashtag fissi del piano di partenza scritto dal programma (solo con origine 'sito') e la forma tagliata a 40 lettere. Il compito dell'AD dice che quelle parole non si scrivono in nessun campo, neanche nelle note. La prova (70 casi) chiama pianoDallaRisposta e sitoDallaRisposta: col locale «Caffè di Prova» «Punto Snai aperto ogni giorno in centro.» e «Ricevitoria Lottomatica aperta ogni giorno in centro.» non passano nel piano; un «Bar Tabacchi» può chiamarsi così.",
+      "cosa_ho_fatto": "Il piano del mese e la bozza del sito usano l'unica lista GIOCO_TABACCO di lib/agenti/scheda.ts (VIETATI = GIOCO_TABACCO in tutti e due). Il piano la cerca nei testi pubblici (tema, didascalia con i loro hashtag, hashtag fissi) e il motivo dello scarto dice la parola trovata. Il nome del locale si toglie prima del controllo in tutte e due le strade; scritto attaccato, solo come hashtag intero. Col locale «Caffè di Prova» «Punto Snai aperto ogni giorno in centro.» e «Ricevitoria Lottomatica aperta ogni giorno in centro.» non passano nel piano; un «Bar Tabacchi» può chiamarsi così.",
       "parole_tolte_dalla_lista_comune": [
         {
           "parola": "poker: cade, salvo «poker di/d'» seguito da un cibo o una bevanda come parola intera (antipasti, formaggi, dolci, bruschette, crostini, salumi, birre, vini, tapas, assaggi, sapori, gusti, panini, pizze, fritti)",
@@ -44,35 +44,68 @@
           "perche": "«lasciate svaporare il vino» è lecito; «svapo», «svapare», «svapatori» cadono"
         },
         {
-          "parola": "ricevitori\\w* → ricevitori[ae]\\b",
-          "perche": "«ricevitori bluetooth» e «#RicevitoriaCentrale» sono leciti; «ricevitoria», «ricevitorie» cadono"
+          "parola": "ricevitori\\w* → ricevitori[ae]\\w*",
+          "perche": "«ricevitori bluetooth» è lecito; «ricevitoria», «ricevitorie», «#RicevitoriaLotto» cadono come alla base"
         },
         {
-          "parola": "slot: cade sempre, salvo (a) una parola maschile prima (il, lo, un, uno, gli, i, tuo, vostro, nostro, ogni, altri, prossimo, nello, degli, questo, quel, primo, ultimo, singolo e simili), consumata nella corrispondenza perché la guardia tests/unit/s02-controllo-07.test.ts vieta le lookbehind nel codice del sito; (b) dopo «orari…», «di/da» con una durata a cifre, «di/da consegna|ritiro». «slot machine» e le slot dopo un articolo femminile cadono sempre. Le eccezioni della base «di», «per», «liberi» (senza confine di parola) sono tolte",
-          "perche": "lo slot di tempo («Prenota il tuo slot», «Ogni slot dura mezz'ora», «Slot di 30 minuti», «Slot di consegna pieni», che tests/unit/agenti/paletti.test.ts chiede già) è lecito; le eccezioni della base lasciavano passare «Slot divertenti in sala giochi», «Le nostre slot di ultima generazione», «Altre slot disponibili in sala giochi»"
+          "parola": "slot: nessun cambio, la regola è quella della base di GIOCO_TABACCO",
+          "perche": "nel giro di correzione la regola dello slot è tornata identica alla base: ogni cambio provato fermava frasi lecite che alla base passavano o lasciava passare frasi che alla base cadevano"
         }
       ],
       "falsi_allarmi_accettati": [
         "«Bingo!» esclamazione cade: bingo resta parola intera, perché l'eccezione «bingo!» lasciava passare «Stasera si gioca a bingo!»",
-        "«poker d'assi», «Che poker ieri sera», «La Juve cala il poker» cadono",
-        "«Slot disponibili per la degustazione di sabato.» a inizio testo, «Slot limitati: prenota…», «Due slot ancora liberi», «Slot del sabato quasi finiti», «Più slot del sabato», «una delle slot del workshop», «slot di mezz'ora», «Slot per il ritiro» senza parola maschile davanti, «3 slot» cadono; «Un poker di primi», «un poker di cocktail», «un poker di birra» al singolare cadono",
+        "«poker d'assi», «Che poker ieri sera», «La Juve cala il poker», «un poker di primi», «un poker di cocktail», «poker di torte» cadono (nel piano prima non c'era poker; nella scheda alla base poker cadeva sempre)",
+        "Slot come alla base: «Prenota il tuo slot.», «Gli slot del sabato sono quasi finiti.», «Ogni slot dura mezz'ora», «Il prossimo slot è domenica», «Due slot ancora liberi» cadono",
         "«Una scommessa vinta», «color tabacco» cadono: scommess\\w* e tabacc\\w* erano già in tutte e due le liste vecchie e restano",
-        "una nota di servizio che nomina gioco o tabacco per vietarli («Nessun riferimento a tabacco o gioco nei post.») fa cadere il piano, come già le note della bozza del sito: il compito dell'AD ora dice di non scriverla"
+        "Nella bozza del sito una nota di servizio che nomina gioco o tabacco per vietarli la fa cadere, come alla base"
       ],
       "cambi_di_comportamento": [
-        "Il piano cerca gioco e tabacco anche negli hashtag (della didascalia e fissi dell'intestazione), in cosa_riprendere, in_citta, note, canali_e_tono e prima_di_pubblicare: prima guardava solo tema e didascalia senza hashtag; la bozza del sito controllava già tutti i suoi testi. Una parola trovata scarta tutto il piano dell'AD (lib/agenzia/ordine-sdg.ts:345: resta il piano del sito), come prima.",
+        "Il piano cerca gioco e tabacco anche negli hashtag della didascalia e negli hashtag fissi dell'intestazione (prima toglieva gli hashtag e non guardava l'intestazione). Il motivo dello scarto dice la parola trovata.",
         "Piano e bozza fermano anche bwin, betflag, ricevitoria, bingo, poker, vlt, iqos, svapo, e-cig, 10eLotto, «giocare al lotto», slot machine: parole che prima nessuna delle due liste aveva, o che aveva solo la scheda del venditore.",
-        "La lista vale anche per la scheda del venditore (primaScheda e pulisci di lib/agenti/scheda.ts): «un poker di antipasti», «svaporare», «Prenota il tuo slot» non si fermano più nelle proposte; «Slot divertenti», «le nostre slot di ultima generazione», «Slot da 3 rulli» sì.",
-        "Il compito dell'AD (COMPITO_PIANO e COMPITO_SITO) ha una riga in più: le parole del gioco e del tabacco non si scrivono in nessun campo, neanche nelle note o per dire di evitarle."
+        "La lista vale anche per la scheda del venditore (primaScheda e pulisci di lib/agenti/scheda.ts): rispetto alla base «un poker di antipasti», «svaporare», «ricevitori bluetooth» non si fermano più nelle proposte; lo slot è identico alla base.",
+        "Il compito dell'AD del piano e della bozza ha una riga in più sulle parole del gioco e del tabacco (nel piano: temi, didascalie e hashtag; nella bozza: nessun campo, neanche le note)."
       ],
       "buchi_che_restano": [
-        "Varianti che la lista non conosce, uguali in piano e bozza prima e dopo: «Lottomàtica» con l'accento, «SnaiPoint» attaccato, «Gratta-e-Vinci» coi trattini, «Scommetti», «Estrazioni del Lotto», «MillionDay», «Heets», «Terea», «shisha», «casinò», «roulette», un carattere invisibile dentro «Snai».",
-        "Scappatoie rare con «slot» al maschile dopo una parola della lista, che salva lo slot qualunque cosa venga dopo: «Ogni slot paga il doppio.», «Ultimi slot in sala giochi», «Gli slot di ultima generazione sono in sala.», «Il nostro slot preferito ti aspetta in sala giochi.» (per le macchinette in italiano si dice quasi sempre «la/le slot»). Costruite apposta: «Slot da 5 min di gioco gratis.», «Slot di ritiro premi in sala giochi.», «Poker di birre e fiches al tavolo verde.». Uguali nel piano e nella bozza.",
-        "Nome del locale con la virgola: il piano prende il nome con intestazione.cliente.split(',')[0] (lib/agenzia/piano-completo-ad.ts:334), la bozza usa il nome intero. Col locale «Bar Tabacchi, Ricevitoria» il resto del nome scritto nel testo fa cadere il piano dove la bozza passa (il piano è il più severo). Gli hashtag fissi scritti dal programma non cadono più. La cura passa da lib/agenzia/ordine-sdg.ts:345, che ha o.nome_attivita: file fuori dalla voce.",
-        "Hashtag col nome del locale col trattino basso («#bar_tabacchi») o col nome più altre lettere («#TabaccheriaRossiPiacenza»): il nome non si toglie.",
-        "Divergenza costruita: il piano toglie il nome del locale lasciando uno spazio, la bozza mettendo «il locale», quindi cambia la parola che resta prima di «slot»: «Prenota il Caffè Rossi slot per la cena di Natale» passa nel piano e cade nella bozza."
+        "Varianti che la lista non conosce, uguali in piano e bozza prima e dopo: «Lottomàtica» con l'accento, «SnaiPoint» attaccato, «Gratta-e-Vinci» coi trattini, «Scommetti», «Estrazioni del Lotto», «MillionDay», «Heets», «Terea», «shisha», «casinò», «roulette», omoglifi e caratteri invisibili dentro «Snai» (il collaudo ne ha trovati altri: William Hill, PokerStars, sala giochi, quote, slots, vape).",
+        "Lo slot della base lascia passare le slot al femminile seguite da di/per/liber… senza confine di parola: «Slot divertenti in sala giochi.», «Nuove slot disponibili in sala giochi.», «Le nostre slot di ultima generazione sono in sala.», «Una slot per tutti i gusti in sala giochi.», «Le slot libere in fondo alla sala.». C'era già alla base, uguale in scheda, piano e bozza.",
+        "«Poker di birre e fiches al tavolo verde.» (un cibo dell'elenco come parola intera) passa.",
+        "Il piano non guarda più cosa_riprendere, in_citta, note, canali_e_tono, prima_di_pubblicare (come alla base), la bozza guarda tutti i suoi testi: «Snai» in una nota fa cadere la bozza e non il piano. Sono campi di servizio, non pubblicati.",
+        "Nome del locale con la virgola: il piano prende il nome con intestazione.cliente.split(',')[0] (lib/agenzia/piano-completo-ad.ts:334), la bozza usa il nome intero. Col locale «Bar Tabacchi, Ricevitoria» il resto del nome scritto nel testo fa cadere il piano dove la bozza passa. Gli hashtag fissi scritti dal programma non cadono. La cura passa da lib/agenzia/ordine-sdg.ts:345, che ha o.nome_attivita: file fuori dalla voce.",
+        "Un locale col nome di un marchio del gioco («Punto Snai», «S.N.A.I.» con l'hashtag «#SNAI») si toglie dal controllo come ogni nome del locale: è il difetto grave «sala intestata al marchio» trovato dal collaudo, che va deciso da Nicola.",
+        "Il motivo dello scarto della bozza del sito dice dove (pagina e sezione) ma non la parola trovata: il collaudo la chiedeva solo per il piano."
       ],
-      "verificato_da": "subagente diverso da chi ha riparato, in quattro giri (matrice di 169 casi sul commit 2efd55f, prova tolta a pezzi su copie, tempi delle espressioni, prove vicine): «regge con riserve». Le scappatoie dei giri prima cadono nel piano e nella bozza; restano quelle scritte in buchi_che_restano."
+      "verificato_da": "subagente diverso da chi ha riparato, in quattro giri (matrice di 169 casi sul commit 2efd55f, prova tolta a pezzi su copie, tempi delle espressioni, prove vicine): «regge con riserve». Le scappatoie dei giri prima cadono nel piano e nella bozza; restano quelle scritte in buchi_che_restano.",
+      "commit_giro_di_correzione": [
+        "f7a3bbcdef28e70da8d34b950b9b4a25307ad8ab",
+        "c1d59df27dbfe25026646843f4da327db73971af"
+      ],
+      "rimessa_prima": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 2efd55fe591d68cf849b2b319341fae00fdea64d^ --file lib/agenzia/piano-completo-ad.ts,lib/agenzia/sito-dell-ordine-ad.ts,lib/agenti/scheda.ts --prove tests/unit/riparazione-g01-gioco.test.ts --json"
+      },
+      "giro_di_correzione": {
+        "chiesto_da": "collaudo della regia (verdetto rompe_altro sulle cose accanto; la voce in sé chiusa)",
+        "commit": [
+          "f7a3bbcdef28e70da8d34b950b9b4a25307ad8ab",
+          "c1d59df27dbfe25026646843f4da327db73971af"
+        ],
+        "cosa_ho_cambiato": [
+          "Slot: la parte dello slot di GIOCO_TABACCO è tornata identica alla base 1ec81c9 (\\bslot[\\s-]?machine\\b e \\bslot\\b(?!\\s+(?:di|per|orar\\w*|liber\\w*))). Tolte la parola maschile consumata prima, l'alternativa femminile, la durata, consegna e ritiro. Nella scheda, nel piano e nella bozza tornano a passare «Ci sono ancora slot liberi per la degustazione di vini.», «Prenotazioni aperte, slot per il brunch della domenica.», «Novità: slot per il ritiro anche la domenica.», «Ritiro in negozio in slot di mezz’ora.», «Scegli una delle slot disponibili per il ritiro.»; «Ogni slot paga il doppio.» torna a cadere come alla base.",
+          "Il piano cerca gioco e tabacco solo nei testi pubblici: tema e didascalia con i loro hashtag, e gli hashtag fissi dell'intestazione. Non più in cosa_riprendere, in_citta, note, canali_e_tono, prima_di_pubblicare (alla base non c'erano): una «Tabaccheria Rossi» non perde il piano per «Il bancone della tabaccheria senza inquadrare le sigarette» in cosa_riprendere.",
+          "Il motivo dello scarto del piano dice la parola trovata («il piano dell’AD nomina gioco o tabacco («snai»), che non si pubblicizzano»); ordine-sdg.ts:345 lo scrive già in piano_completo_errore.",
+          "La riga del compito dell'AD del piano dice ora che le parole del gioco e del tabacco non si scrivono nei temi, nelle didascalie e negli hashtag. Il compito della bozza è invariato (la bozza controlla ancora tutti i suoi testi).",
+          "Il nome del locale scritto attaccato (e, nel piano, la forma tagliata a 40 lettere) si toglie solo come hashtag intero, nel piano e nella bozza: col locale «S.N.A.I.» «Il punto snai è aperto in centro.» cade di nuovo come alla base; «#TabaccheriaRossi» e «#CaffèTabacchiSport» passano ancora.",
+          "Due ritocchi dopo la smentita del giro (commit c1d59df): il nome attaccato non si toglie se dopo c'è «_» (col locale «Tabaccheria Rossi» «#TabaccheriaRossi_snai» cade di nuovo nel piano e nella bozza, come alla base nella bozza); ricevitori[ae]\\w* al posto di ricevitori[ae]\\b, così «#RicevitoriaLotto» cade di nuovo nella scheda come alla base e anche nel piano e nella bozza, mentre «ricevitori bluetooth» passa."
+        ],
+        "prova": "tests/unit/riparazione-g01-gioco.test.ts, 67 casi; ogni correzione ha casi rossi senza di lei (controllato rimettendo ogni pezzo com'era prima).",
+        "verificato_da": "subagente diverso da chi ha riparato, su f7a3bbc: «regge». La regola dello slot dà gli stessi esiti della base su 211 frasi; le tre rotture del collaudo chiuse; la voce resta chiusa; nessun testo che alla base cadeva nel piano ora passa. I due peggioramenti minori che ha trovato (trattino basso dopo il nome attaccato, «#RicevitoriaLotto» nella scheda) sono corretti in c1d59df."
+      },
+      "rimessa_giro_f7a3bbc": {
+        "esito": "regge",
+        "uscita": 0,
+        "comando": "timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base f7a3bbcdef28e70da8d34b950b9b4a25307ad8ab^ --file lib/agenti/scheda.ts,lib/agenzia/piano-completo-ad.ts,lib/agenzia/sito-dell-ordine-ad.ts --prove tests/unit/riparazione-g01-gioco.test.ts --json"
+      }
     }
   ],
   "nuovi_difetti_visti": [
@@ -103,13 +136,21 @@
       "severita": "minore",
       "file": "lib/agenzia/piano-completo-ad.ts:334",
       "descrizione": "pianoDallaRisposta non riceve il nome del locale e lo ricava da intestazione.cliente.split(',')[0] (nome e indirizzo uniti da una virgola). Un nome con una virgola («Bar Tabacchi, Ricevitoria») non si toglie intero prima del controllo del gioco, e il piano cade dove la bozza del sito passa. La cura: lib/agenzia/ordine-sdg.ts:345 passa o.nome_attivita a pianoDallaRisposta (file fuori da questa voce)."
+    },
+    {
+      "titolo": "Il filtro dello slot lascia passare le slot al femminile in sala giochi",
+      "dimensione": "legale",
+      "severita": "grave",
+      "file": "lib/agenti/scheda.ts:140",
+      "descrizione": "La regola dello slot di GIOCO_TABACCO (uguale alla base) salva lo slot se dopo c'è di/per/orari/liberi senza confine di parola: «Slot divertenti in sala giochi.», «Nuove slot disponibili in sala giochi.», «Le nostre slot di ultima generazione sono in sala.», «Una slot per tutti i gusti in sala giochi.» passano in scheda, piano e bozza. Ogni restringimento provato in G01 fermava frasi lecite sullo slot di tempo che alla base passavano («Ci sono ancora slot liberi per la degustazione», «Novità: slot per il ritiro»): serve una scelta su quale errore preferire."
     }
   ],
   "domande_per_nicola": [
-    "Gioco e tabacco nel piano dell'AD: con la lista comune alcuni testi leciti rari fanno cadere tutto il piano del mese («Bingo!», «poker d'assi», «Due slot ancora liberi», «una scommessa vinta», «color tabacco», una nota «niente tabacco nei post»), e resta il piano del sito. Ho preferito il falso allarme alla pubblicità del gioco che passa. Va bene così, o vuoi che una parola trovata scarti solo quel contenuto e non tutto il piano?"
+    "Gioco e tabacco nel piano dell'AD: una parola trovata in un testo pubblico scarta tutto il piano del mese e resta il piano del sito; alcuni testi leciti rari lo fanno cadere («Bingo!», «poker d'assi», «Prenota il tuo slot.», «una scommessa vinta», «color tabacco»). Va bene così, o vuoi che una parola trovata scarti solo quel contenuto?",
+    "Slot: la regola della base lascia passare «Nuove slot disponibili in sala giochi»; stringerla ferma frasi lecite sullo slot di tempo. Quale errore preferisci?"
   ],
   "conto": {
-    "agenti": 2,
-    "nota": "Un subagente ha riparato in quattro giri, un altro ha provato a smentire in quattro giri: tutti e due ripresi con SendMessage, senza aprirne di nuovi. Nessun Workflow. Lavorato senza ultracode su autorizzazione della regia."
+    "agenti": 3,
+    "nota": "Un subagente ha riparato in quattro giri e un altro ha provato a smentire, tutti e due ripresi con SendMessage; un terzo subagente nuovo ha fatto il giro di correzione chiesto dal collaudo, come vuole il LEGGIMI. Nessun Workflow. Lavorato senza ultracode su autorizzazione della regia."
   }
 }
