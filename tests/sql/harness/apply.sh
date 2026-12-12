@@ -43,8 +43,12 @@ psql -q -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $DB;" >/dev/null
 # segno dello staff sui prodotti: service_role, postgres, supabase_admin). Con un
 # superutente che si chiama in un altro modo (root, l'utente del Mac) quelle prove
 # diventavano rosse solo sul computer. Qui il database ricostruito fa entrare ogni
-# sessione come postgres (se manca lo crea, senza password): migrazioni, proprietari e
-# prove sono quelli della CI. Con PGUSER=postgres non cambia niente.
+# sessione come postgres: migrazioni, proprietari e prove sono quelli della CI. Con
+# PGUSER=postgres non cambia niente. Se postgres manca lo crea superutente, con accesso e
+# senza password, e lo scrive su stderr con il modo per toglierlo. Con accesso e non
+# NOLOGIN: la prova del lucchetto sull'Approva si ricollega con dblink come current_user,
+# cioe' postgres, e senza accesso diventerebbe un rosso falso. Senza password entra solo
+# dove l'accesso e' «trust», dove si entra gia' come qualunque ruolo.
 # Se postgres esiste ma NON e' superutente non si entra come lui (non potrebbe nemmeno
 # creare le estensioni dell'impalcatura): si resta come prima, con un avviso su stderr.
 psql -q -X -d "$DB" -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
@@ -60,6 +64,7 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres') THEN
     CREATE ROLE postgres LOGIN SUPERUSER;
+    RAISE WARNING 'ho creato il ruolo postgres su tutto questo server: superutente, con accesso e senza password. Serve perche'' le prove girino come postgres, come in CI; senza password entra solo dove l''accesso e'' «trust». Per toglierlo: cancella i database di prova, poi DROP ROLE postgres;';
   END IF;
   EXECUTE format('ALTER DATABASE %I SET role = %L', current_database(), 'postgres');
 END $$;
