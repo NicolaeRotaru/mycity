@@ -6,7 +6,8 @@
 //
 // La prova accende un Postgres usa e getta col superutente «amministratore» e nessun
 // ruolo postgres, ricostruisce il database con apply.sh e guarda il ruolo e lo stderr.
-// Senza i programmi di PostgreSQL si salta dicendolo (describe.skipIf), come le sorelle.
+// Senza i programmi di PostgreSQL non si salta: cade dicendolo. In CI initdb c'e' sempre
+// (ci.yml si ferma se manca).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,8 +18,8 @@ import { BIN_POSTGRES } from './postgres-usa-e-getta';
 const ROOT = join(__dirname, '..', '..');
 const AMMINISTRATORE = 'amministratore';
 
-describe.skipIf(!BIN_POSTGRES)('apply.sh dice quando crea il ruolo postgres', () => {
-  const bin = BIN_POSTGRES as string;
+describe('apply.sh dice quando crea il ruolo postgres', () => {
+  const bin = BIN_POSTGRES ?? '';
   const daRoot = process.getuid?.() === 0;
   let cartella = '';
   let dati = '';
@@ -34,6 +35,7 @@ describe.skipIf(!BIN_POSTGRES)('apply.sh dice quando crea il ruolo postgres', ()
     execFileSync(join(bin, 'psql'), ['-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-c', sql], { env: env(), encoding: 'utf8' }).trim();
 
   beforeAll(() => {
+    if (!BIN_POSTGRES) throw new Error('PostgreSQL (initdb) non c\'e\' su questa macchina: questa prova lo vuole, come la CI');
     cartella = mkdtempSync(join(existsSync('/tmp') ? '/tmp' : tmpdir(), 'pg-r09-ruolo-'));
     chmodSync(cartella, 0o777);
     dati = join(cartella, 'dati');
