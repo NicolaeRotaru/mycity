@@ -11,9 +11,10 @@ import SellerApplicationForm, { type SellerApplicationData } from '@/components/
 import DatiDelTitolare from '@/components/seller/DatiDelTitolare';
 import { friendlyError } from '@/lib/errors';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
 import { queryKeys, invalidaProfiloDiChiEntrato } from '@/lib/queries/keys';
-import { X, Hourglass, Home, Mail, Pencil } from 'lucide-react';
+import { X, Hourglass, Home, Mail, Pencil, Store } from 'lucide-react';
 import { tipoDelProfilo } from '@/lib/agenzia/tipi-attivita';
 import { cosaMancaAlNegozioPerLApprovazione, cosaMancaInDettaglio, inUnaFrase, nomeEPosizioneDaScrivere, puoChiedereUnNegozio } from '@/lib/admin/regole-approvazione';
 import { esciEVaiAllAccesso } from '@/lib/auth/uscita';
@@ -57,7 +58,7 @@ export default function SellPage() {
   const qc = useQueryClient();
   const { isAuthenticated, isLoading: profileLoading, isSeller } = useProfile();
 
-  const { data: profile, isLoading } = useQuery({ queryKey: queryKeys.profile.me, queryFn: fetchProfile, enabled: isAuthenticated });
+  const { data: profile, isLoading, isError, refetch } = useQuery({ queryKey: queryKeys.profile.me, queryFn: fetchProfile, enabled: isAuthenticated });
   // «Modifica la richiesta»: chi l'ha già mandata può correggerla finché è in attesa
   // (la rotta accetta lo stato pending). Prima il pulsante portava qui e qui non
   // c'era nessun campo da modificare.
@@ -124,6 +125,20 @@ export default function SellPage() {
         <h1 className="text-2xl font-bold mb-2">Diventa venditore</h1>
         <p className="text-ink-600 mb-6">Serve un account per inviare la richiesta.</p>
         <Button href={indirizzoAccessoPerVendere(portatore)} size="lg">Accedi o registrati</Button>
+      </div>
+    );
+  }
+
+  // 11/12/2026 — Se il profilo non si legge non si sa chi sei: il modulo vuoto sarebbe quello di chi non ha mai
+  // chiesto niente, e rimandarlo sovrascriverebbe una richiesta già fatta. Si dice, con «Riprova».
+  if (isError && !profile) {
+    return (
+      <div className="container mx-auto p-6 max-w-2xl">
+        <ErrorState
+          title="Non riesco a leggere il tuo profilo"
+          description="Non vuol dire che la richiesta non ci sia: vuol dire che non l'ho potuta guardare. Riprova fra un momento."
+          retry={() => refetch()}
+        />
       </div>
     );
   }
@@ -253,9 +268,12 @@ function AltroRuoloNotice({ email, ruolo, portatore }: { email: string | null; r
       >
         Esci e registra il negozio
       </Button>
-      <p className="text-sm text-ink-500 mt-4">
-        Per una prova puoi anche aprire questa pagina in una finestra in incognito, senza uscire da qui.
-      </p>
+      {/* 11/12/2026 — Consiglio da collaudatore: a chi usa il sito davvero non serve, resta solo in sviluppo. */}
+      {process.env.NODE_ENV !== 'production' && (
+        <p className="text-sm text-ink-500 mt-4">
+          Per una prova puoi anche aprire questa pagina in una finestra in incognito, senza uscire da qui.
+        </p>
+      )}
     </div>
   );
 }
@@ -300,7 +318,8 @@ function PendingNotice({ requestedAt, onModifica, manca, dettaglio }: { requeste
         ) : (
           <>Ti contatteremo entro <strong>{TEMPO_RISPOSTA_NEGOZI}</strong> via email e con una notifica in piattaforma.</>
         )}
-        {' '}Nel frattempo puoi continuare a comprare normalmente.
+        {/* 11/12/2026 — Il negozio è già attivo (Nicola, 7/12): intanto prepara dati del negozio e prodotti dal pannello. */}
+        {' '}Intanto puoi già preparare i dati del negozio e i prodotti dal pannello: i clienti li vedono dopo l&apos;approvazione.
       </p>
       {manca.length > 0 && (
         <p className="text-sm font-semibold text-ink-900 mb-f3 rounded-lg bg-accent-50 border border-accent-200 px-f2 py-f1">
@@ -315,8 +334,9 @@ function PendingNotice({ requestedAt, onModifica, manca, dettaglio }: { requeste
         </p>
       )}
       <div className="flex flex-wrap gap-2 justify-center text-sm">
+        <Button href="/seller/dashboard"><span className="inline-flex items-center gap-2"><Store size={18} aria-hidden /> Vai al pannello del negozio</span></Button>
         {/* ?shop=1: un account negozio senza la modalità acquisto verrebbe rimandato alla dashboard. */}
-        <Button href="/?shop=1"><span className="inline-flex items-center gap-2"><Home size={18} aria-hidden /> Continua a comprare</span></Button>
+        <Button href="/?shop=1" variant="secondary"><span className="inline-flex items-center gap-2"><Home size={18} aria-hidden /> Continua a comprare</span></Button>
         <button type="button" onClick={onModifica} className="inline-flex items-center gap-2 bg-cream-100 hover:bg-cream-200 text-ink-900 px-5 py-2.5 rounded-lg font-semibold">
           <Pencil size={18} aria-hidden /> Modifica la richiesta
         </button>

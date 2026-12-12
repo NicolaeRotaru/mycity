@@ -219,13 +219,16 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
   // prima della 180 la colonna non c'e', la riga arriva senza e vale la frase
   // generale (FRASE_RESO di lib/promesse-pubbliche, che nomina gli esclusi); cosi'
   // anche se la lettura cade. La frase si sceglie la', mai una copia qui.
-  const { data: rigaDelRecesso = null, isPending: tipoInLettura } = useQuery({
+  const { data: rigaDelRecesso = null, isPending: tipoInLettura, isError: tipoInErrore, refetch: rileggiTipo } = useQuery({
     queryKey: ['product', id, 'recesso'],
     // 27/11/2026 — Finché questa lettura non risponde non si sa se è un servizio, e il carrello
     // aspetta: un solo nuovo tentativo, per non tenerlo spento a lungo se cade.
     retry: 1,
     queryFn: async () => {
-      const { data: letta } = await supabase.from('products').select('*').eq('id', id).maybeSingle();
+      const { data: letta, error: erroreTipo } = await supabase.from('products').select('*').eq('id', id).maybeSingle();
+      // 11/12/2026 — Se la lettura cade non si sa se è un servizio: l'errore non si ingoia, altrimenti
+      // l'annuncio passava per un prodotto e un servizio da prenotare finiva nel carrello.
+      if (erroreTipo) throw erroreTipo;
       const riga = letta as { tipo?: unknown; durata_minuti?: unknown; dove_servizio?: unknown } | null;
       // R09-015 — Anche il pane escluso per categoria (non solo con la spunta): la regola dei resi.
       const [data = null] = letta ? await esclusiAncheDallaCategoria(supabase, [letta as { category_id?: unknown }]) : [];
@@ -697,7 +700,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
   const isOutOfStock = stock === 0 || tutteLeVariantiEsaurite;
   // 24/11/2026 — I prodotti di SDG Agenzia sono abbonamenti: niente carrello, si attivano dal preventivo.
   const eAbbonamentoSdg = eDiSdg(product.seller_id);
-  const canAdd = !eAbbonamentoSdg && !eUnServizio && !tipoInLettura && !isOutOfStock && !needsVariantChoice && !combinazioneMancante && mayPurchase;
+  const canAdd = !eAbbonamentoSdg && !eUnServizio && !tipoInLettura && !tipoInErrore && !isOutOfStock && !needsVariantChoice && !combinazioneMancante && mayPurchase;
 
   // 5/11/2026 — La descrizione della foto che il negozio scrive per chi non vede (`alt_text`)
   // non arrivava a nessuno: si toglieva dalla griglia «perché già usata come testo alternativo»,
@@ -781,7 +784,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
 
   const handleAdd = () => {
     // 27/11/2026 — Un abbonamento o un servizio non entrano nel carrello, qualunque pulsante li chiami.
-    if (eAbbonamentoSdg || eUnServizio || tipoInLettura) return;
+    if (eAbbonamentoSdg || eUnServizio || tipoInLettura || tipoInErrore) return;
     if (!mayPurchase) {
       toast.error(purchaseBlockedMessage);
       return;
@@ -800,6 +803,22 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
       toast.error(selectedVariant ? 'Questa combinazione è esaurita: prova un\'altra opzione.' : 'Prodotto esaurito.');
       return;
     }
+    // 11/12/2026 — Con «Aggiungi» ripetuto il carrello sommava oltre i pezzi disponibili e il messaggio
+    // diceva sempre «aggiunto». Si conta ciò che c'è già nello stesso articolo (stessa variante): non si
+    // porta il carrello sopra lo stock, e il messaggio dice quanti ne entrano davvero.
+    const giaNelCarrelloQui = getCart().filter(stessaRiga).reduce((t, c) => t + (Number(c.quantity) || 0), 0);
+    const spazio = stock === undefined ? Infinity : Math.max(0, stock - giaNelCarrelloQui);
+    if (spazio <= 0) {
+      // Col carrello già oltre lo stock (5 dentro, 3 disponibili) il numero del carrello sarebbe sbagliato: si dice lo stock.
+      toast.info(
+        stock !== undefined && giaNelCarrelloQui > stock
+          ? `Nel carrello hai già tutti i pezzi disponibili (${stock}).`
+          : `Ne hai già ${giaNelCarrelloQui} nel carrello, sono tutti quelli disponibili.`,
+        { id: 'gia-aggiunto', duration: 3000 },
+      );
+      return;
+    }
+    const pezziDaAggiungere = Math.min(qty, spazio);
     // R02-016 — Il secondo tocco dello stesso gesto (scheda o barra in fondo) non aggiunge un altro
     // pezzo: addToCart somma alla riga che c'è. Il tocco frenato non sparisce in silenzio: lo dice.
     // Il freno scarta solo il tocco ripetuto sulla stessa scelta: un'altra variante o un'altra
@@ -823,16 +842,21 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
       // sostituiscono. Col pieno qui, il carrello scriveva «il prezzo è sceso» a ogni promo.
       price,
       image: images[0],
-      quantity: qty,
+      quantity: pezziDaAggiungere,
       sellerId: product.seller_id ?? sellerProfile?.id ?? undefined,
       storeName: sellerProfile?.store_name ?? undefined,
       variantId: selectedVariant?.id,
       variantLabel: selectedVariant?.label,
     });
-    toast.success(
-      `${product.name}${selectedVariant ? ` (${selectedVariant.label})` : ''} aggiunto al carrello`,
-      { duration: 2000 },
-    );
+    const nomeAggiunto = `${product.name}${selectedVariant ? ` (${selectedVariant.label})` : ''}`;
+    if (pezziDaAggiungere < qty) {
+      toast.info(
+        `${nomeAggiunto}: ne hai ora ${giaNelCarrelloQui + pezziDaAggiungere} nel carrello, sono tutti quelli disponibili.`,
+        { duration: 3000 },
+      );
+    } else {
+      toast.success(`${nomeAggiunto} aggiunto al carrello`, { duration: 2000 });
+    }
   };
 
   // 4/12/2026 — Sul telefono la barra in fondo, con la taglia ancora da scegliere, diceva «Esaurito»
@@ -851,7 +875,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
 
   const handleBuyNow = () => {
     if (inPartenza) return;
-    if (eAbbonamentoSdg || eUnServizio || tipoInLettura) return;
+    if (eAbbonamentoSdg || eUnServizio || tipoInLettura || tipoInErrore) return;
     if (!mayPurchase) {
       toast.error(purchaseBlockedMessage);
       return;
@@ -1455,6 +1479,17 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
                   />
                 ) : null}
               </>
+            ) : tipoInErrore ? (
+              <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-secondary-200 bg-secondary-50 px-3 py-2 text-sm text-secondary-800">
+                <span>Non riusciamo a capire se questo annuncio si compra o si prenota, quindi per ora non lo aggiungiamo al carrello.</span>
+                <button
+                  type="button"
+                  onClick={() => { void rileggiTipo(); }}
+                  className="font-semibold underline hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 rounded"
+                >
+                  Riprova
+                </button>
+              </div>
             ) : (
             <>
             {consegnaSenzaCosto && (
@@ -1908,7 +1943,7 @@ export default function ProductPage(props: { params: Promise<{ id: string }> }) 
         etichette={{ corta: ETICHETTA_PRENOTA_CORTA, intera: ETICHETTA_PRENOTA }}
       />
       )}
-      {!eAbbonamentoSdg && !eUnServizio && (
+      {!eAbbonamentoSdg && !eUnServizio && !tipoInErrore && (
       <StickyAddToCart
         price={price}
         // R02-012 — Con la promo attiva la barra riceve anche il pieno e lo barra accanto, come il
