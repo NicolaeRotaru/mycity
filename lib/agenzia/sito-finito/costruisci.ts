@@ -56,6 +56,13 @@ export type DatiSitoFinito = {
   base: string;
   /** 29/11/2026 — Vero solo sul suo indirizzo tutto suo: lì Google lo può mostrare. L'indirizzo provvisorio resta «noindex». */
   indicizza?: boolean;
+  /**
+   * 11/12/2026 — Il sito del pulsante «Genera il mio sito»: dove manca la foto per un riquadro laterale («Il locale»,
+   * «Ti aspettiamo»), la sezione si impagina su una colonna, senza il riquadro col disegno. Sul sito vivo di Pane
+   * Quotidiano in fondo a «Contatti» c'era un buco con la borsa disegnata. I siti degli ordini di SDG non lo
+   * accendono: lì il disegno resta com'era, finché il titolare non vede il cambio (vedi `fotoDelSito`).
+   */
+  senzaRiquadriVuoti?: boolean;
 };
 
 // ———————————————————————————————— i testi
@@ -144,13 +151,41 @@ const https = (u: unknown): string | null => (typeof u === 'string' && /^https:\
 const hex = (c: string | null | undefined): string | null => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : null);
 const telefonoPerLink = (t: string) => t.replace(/[^\d+]/g, '');
 
+/** Quante foto entrano in un sito, al massimo. */
+export const FOTO_MASSIME = 12;
+
+/**
+ * 11/12/2026 — LE FOTO DEL SITO DEL PULSANTE: prima quelle del negozio, poi quelle dei suoi prodotti in vendita, solo
+ * dal nostro archivio (`ammessa`, lo stesso controllo di `dalNostroArchivio` in leggi.ts), senza doppioni (stesso
+ * indirizzo), al massimo 12. Sul sito vivo di Pane Quotidiano (11/12 alle 21:15) c'era 1 foto del negozio e 5
+ * prodotti con la foto: la striscia, che vuole 4 foto, mostrava 4 disegni. I prodotti li sceglie chi chiama: solo
+ * quelli in vendita.
+ * Solo per i siti del pulsante: un sito di un ordine di SDG con le foto dei prodotti cambierebbe faccia da solo,
+ * davanti ai clienti del titolare, senza che lui l'abbia visto. Lì restano le sole foto del negozio.
+ */
+export function fotoDelSito(media: unknown, prodotti: { images?: unknown }[], ammessa: (u: string) => string | null): string[] {
+  const dalProdotto = (p: { images?: unknown }) => (Array.isArray(p?.images) ? p.images : []).map((m) => https(typeof m === 'string' ? m : m && typeof m === 'object' ? (m as { url?: unknown }).url : null));
+  const tutte = [...fotoDalNegozio(media, Number.POSITIVE_INFINITY), ...prodotti.flatMap(dalProdotto)];
+  const viste = new Set<string>();
+  const out: string[] = [];
+  for (const u of tutte) {
+    if (!u || /\.(mp4|webm|mov)(\?|$)/i.test(u)) continue;
+    const buona = ammessa(u);
+    if (!buona || viste.has(buona)) continue;
+    viste.add(buona);
+    out.push(buona);
+    if (out.length >= FOTO_MASSIME) break;
+  }
+  return out;
+}
+
 /** Le foto del negozio: accetta indirizzi o oggetti con `url`, solo https, al massimo 12. */
-export function fotoDalNegozio(media: unknown): string[] {
+export function fotoDalNegozio(media: unknown, massimo: number = FOTO_MASSIME): string[] {
   if (!Array.isArray(media)) return [];
   return media
     .map((m) => https(typeof m === 'string' ? m : m && typeof m === 'object' ? (m as { url?: unknown }).url : null))
     .filter((u): u is string => !!u && !/\.(mp4|webm|mov)(\?|$)/i.test(u))
-    .slice(0, 12);
+    .slice(0, massimo);
 }
 
 const GIORNI: Record<string, string> = { mon: 'Lunedì', tue: 'Martedì', wed: 'Mercoledì', thu: 'Giovedì', fri: 'Venerdì', sat: 'Sabato', sun: 'Domenica' };
@@ -269,19 +304,23 @@ function striscia(ctx: Contesto): string {
   return `<section class="striscia" aria-hidden="true">${tessere.map((x, i) => `<div class="tessera-s t${i}">${disegnoHtml(x.d)}<span>${esc(x.t)}</span></div>`).join('')}</section>`;
 }
 
+/** Il riquadro di lato: la foto se c'è; sennò il disegno, o niente nei siti del pulsante (`senzaRiquadriVuoti`). */
 function latoDisegnato(ctx: Contesto, indiceFoto: number, disegno: Disegno): string {
-  return ctx.foto[indiceFoto]
-    ? immagine(ctx, indiceFoto, 'foto-lato', ctx.d.nome)
-    : `<div class="riquadro-disegno" aria-hidden="true">${disegnoHtml(disegno, 'disegno grande')}</div>`;
+  if (ctx.foto[indiceFoto]) return immagine(ctx, indiceFoto, 'foto-lato', ctx.d.nome);
+  if (ctx.d.senzaRiquadriVuoti) return '';
+  return `<div class="riquadro-disegno" aria-hidden="true">${disegnoHtml(disegno, 'disegno grande')}</div>`;
 }
+/** Due colonne solo se c'è il riquadro di lato: senza, il testo prende tutta la riga invece di lasciare un buco. */
+const colonne = (lato: string) => (lato ? ' due-colonne' : '');
 
 function locale(ctx: Contesto, completa: boolean): string {
   const { c } = ctx;
   const r = c.locale ?? { titolo: 'Chi siamo', paragrafi: [c.sottotitolo, c.momentiIntro].filter(Boolean) };
   if (!r.paragrafi.length) return '';
-  return `<section class="banda contenitore due-colonne" aria-labelledby="locale">
+  const lato = latoDisegnato(ctx, completa ? 3 : 1, c.momenti[1]?.disegno ?? c.momenti[0]?.disegno ?? 'tazza');
+  return `<section class="banda contenitore${colonne(lato)}" aria-labelledby="locale">
   <div><h2 id="locale">${esc(r.titolo || 'Chi siamo')}</h2>${r.paragrafi.map((p) => `<p>${esc(p)}</p>`).join('')}</div>
-  ${latoDisegnato(ctx, completa ? 3 : 1, c.momenti[1]?.disegno ?? c.momenti[0]?.disegno ?? 'tazza')}
+  ${lato}
 </section>`;
 }
 
@@ -353,7 +392,8 @@ function galleria(ctx: Contesto): string {
 function contatti(ctx: Contesto): string {
   const { d, c, orari } = ctx;
   const m = mappa(d);
-  return `<section class="banda contenitore due-colonne" id="contatti" aria-labelledby="contatti-t">
+  const lato = latoDisegnato(ctx, 2, c.momenti[2]?.disegno ?? 'tazza');
+  return `<section class="banda contenitore${colonne(lato)}" id="contatti" aria-labelledby="contatti-t">
   <div>
     <h2 id="contatti-t">Ti aspettiamo</h2>
     ${c.comeArrivare ? `<p>${esc(c.comeArrivare)}</p>` : ''}
@@ -363,7 +403,7 @@ function contatti(ctx: Contesto): string {
     ${orari ? `<div class="riquadro-orari"><h3>Orari</h3>${orari.righe}</div>` : ''}
     <p class="pulsanti">${d.telefono ? `<a class="pulsante" href="tel:${esc(telefonoPerLink(d.telefono))}">Chiama</a>` : ''}${m ? `<a class="pulsante${d.telefono ? ' chiaro' : ''}" href="${esc(m)}" rel="noopener" target="_blank">Indicazioni</a>` : ''}${d.vetrina ? `<a class="pulsante chiaro" href="${esc(d.vetrina)}">Ordina su MyCity</a>` : ''}</p>
   </div>
-  ${latoDisegnato(ctx, 2, c.momenti[2]?.disegno ?? 'tazza')}
+  ${lato}
 </section>`;
 }
 

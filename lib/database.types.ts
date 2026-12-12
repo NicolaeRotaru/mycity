@@ -1553,6 +1553,36 @@ export interface Database {
         };
         Relationships: [];
       };
+      messaggi_ritocco_sito: {
+        Row: {
+          id: number;
+          ritocco_id: number;
+          seller_id: string;
+          chi: string;
+          testo: string;
+          scritto_il: string;
+          REFERENCES: Json | null;
+        };
+        Insert: {
+          id: number;
+          ritocco_id: number;
+          seller_id: string;
+          chi: string;
+          testo: string;
+          scritto_il?: string;
+          REFERENCES?: Json | null;
+        };
+        Update: {
+          id?: number;
+          ritocco_id?: number;
+          seller_id?: string;
+          chi?: string;
+          testo?: string;
+          scritto_il?: string;
+          REFERENCES?: Json | null;
+        };
+        Relationships: [];
+      };
       newsletter_subscribers: {
         Row: {
           id: string;
@@ -3194,6 +3224,42 @@ export interface Database {
           resolved_at?: string | null;
           resolution_note?: string | null;
           handled_by?: string | null;
+        };
+        Relationships: [];
+      };
+      ritocchi_sito_dal_pulsante: {
+        Row: {
+          id: number;
+          seller_id: string;
+          lavoro: string;
+          lavoro_ad: string;
+          pezzo: string;
+          stato: string;
+          domande: number;
+          creato_il: string;
+          aggiornato_il: string;
+        };
+        Insert: {
+          id: number;
+          seller_id: string;
+          lavoro: string;
+          lavoro_ad: string;
+          pezzo: string;
+          stato?: string;
+          domande?: number;
+          creato_il?: string;
+          aggiornato_il?: string;
+        };
+        Update: {
+          id?: number;
+          seller_id?: string;
+          lavoro?: string;
+          lavoro_ad?: string;
+          pezzo?: string;
+          stato?: string;
+          domande?: number;
+          creato_il?: string;
+          aggiornato_il?: string;
         };
         Relationships: [];
       };

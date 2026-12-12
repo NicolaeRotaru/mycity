@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Loader2, LogIn, RefreshCw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import {
+  CONTROLLO_OGNI_MS,
   FRASI,
   avvisoDelPulsante,
   fraseDelConto,
@@ -17,6 +18,8 @@ import {
   testoDelPulsante,
   type StatoPerIlNegozio,
 } from '@/lib/agenzia/sito-dal-pulsante-pagina';
+import { FRASI_RITOCCO, letturaDelRitocco, ritoccoAperto, type Pezzo } from '@/lib/agenzia/ritocco-del-sito-pagina';
+import { CHIAVE_RITOCCO, ChatDelPezzo, SceltaDelPezzo, leggiRitocco } from './RitoccoDelSito';
 
 /**
  * IL PULSANTE «GENERA IL MIO SITO» — 09/12/2026 (migrazione 999zt, rotta /api/seller/sito-generato).
@@ -30,6 +33,10 @@ import {
  *    pulsante fermo, il primo motivo (il mese, i 3 del negozio di oggi, i siti del giorno di tutti);
  *  · chi non può premere legge perché («Prima scrivi il nome del tuo negozio nel profilo»), senza pulsante.
  * Prima della migrazione la rotta dice che il pulsante non è acceso: il riquadro non si mostra.
+ *
+ * 11/12/2026 — «Rifai il sito» apre la scelta: un pezzo solo (con una chat sul compito, RitoccoDelSito.tsx) o
+ * «Tutto il sito, da capo», che fa quello che faceva il pulsante prima. Senza la 999zu, o senza un sito da ritoccare,
+ * il pulsante rifà tutto il sito come prima.
  *
  * Armonia (skill `armonia`): spazi di Fibonacci (`p-f3`, `gap-f2`, `mt-f2`) e il controllo ogni 21 secondi, un
  * numero di Fibonacci fra i 20 e i 30 chiesti. Niente trama dietro al testo, niente sigle.
@@ -151,6 +158,27 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
     refetchOnWindowFocus: 'always',
   });
   const data = letturaDaMostrare(letta, isError);
+  // 11/12/2026 — Il ritocco di un pezzo: la scelta aperta, il pezzo appena scelto, la chat finita chiusa a mano.
+  const [scelta, setScelta] = useState(false);
+  const [pezzoScelto, setPezzoScelto] = useState<Pezzo | null>(null);
+  const [chatChiusa, setChatChiusa] = useState('');
+  const { data: rilettoRitocco, isPending: ritoccoInLettura, isError: ritoccoNonLetto, refetch: rileggiRitocco } = useQuery({
+    queryKey: CHIAVE_RITOCCO,
+    queryFn: leggiRitocco,
+    retry: false,
+    enabled: !!data?.stato?.online,
+    refetchInterval: (q) => (letturaDelRitocco(q.state.data)?.corrente?.stato === 'in_corso' ? CONTROLLO_OGNI_MS : false),
+    refetchOnWindowFocus: 'always',
+  });
+  // Solo una risposta che è davvero del ritocco: qualunque altra cosa vuol dire «rifai tutto il sito, come prima».
+  const ritocco = data?.stato?.online ? letturaDelRitocco(rilettoRitocco) : null;
+  // Collaudo dell'11/12 (D1): finché la lettura del ritocco non è arrivata, o se è caduta senza una lettura buona,
+  // «Rifai il sito» NON ripiega sul sito intero (sarebbe una pressione spesa per una cosa che il negozio non ha
+  // scelto). Mentre arriva il pulsante resta fermo con «Un attimo…»; se è caduta si apre la scelta con l'errore e
+  // «Riprova», e il sito intero parte solo se il negozio tocca «Tutto il sito, da capo».
+  const ritoccoAttesoOnline = !!data?.stato?.online;
+  const ritoccoInAttesa = ritoccoAttesoOnline && rilettoRitocco === undefined && ritoccoInLettura && !ritoccoNonLetto;
+  const ritoccoCaduto = ritoccoAttesoOnline && rilettoRitocco === undefined && ritoccoNonLetto;
   const azione = useMutation({
     mutationFn: premi,
     onSuccess: (r) => {
@@ -214,6 +242,15 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
   const giaDetto = [!inCorso ? s.motivo : null, riga];
   const avvisoDaMostrare = avviso && avviso.firma === firmaDello(s) && !giaDetto.includes(avviso.testo) ? avviso.testo : null;
   const tentativoDaMostrare = !inCorso && tentativo && tentativo.firma === firmaDello(s) ? tentativo.testo : null;
+  // Il ritocco: la chat del database (aperta, o finita da poco e non chiusa a mano), o quella appena aperta qui.
+  const corrente = ritocco?.corrente ?? null;
+  const firmaChat = corrente ? `${corrente.pezzo}|${corrente.messaggi[0]?.il ?? ''}` : '';
+  const chatDelDatabase = !!corrente && (ritoccoAperto(ritocco) || firmaChat !== chatChiusa);
+  const ritoccoInCorso = ritoccoAperto(ritocco);
+  const puoRitoccare = !!ritocco?.acceso && s.online && !inCorso;
+  const pulsanteApreLaScelta = (puoRitoccare || (ritoccoCaduto && s.online && !inCorso)) && !chatDelDatabase && !pezzoScelto;
+  const fermoPerIlRitocco = ritoccoInAttesa && s.online && !inCorso;
+  const tuttoDaCapo = () => { setScelta(false); setAvviso(null); premutoSu.current = firmaDello(s); azione.mutate(); };
 
   return (
     <section className="mb-f2 rounded-2xl border border-cream-300 bg-white p-f3 shadow-warm" aria-labelledby="genera-il-sito" data-testid="genera-il-sito">
@@ -226,7 +263,15 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
       </p>
 
       <div className="mt-f2 grid gap-f2" aria-live="polite">
-        {inCorso && (
+        {/* La chat del pezzo: dice lei cosa succede, al posto dell'attesa del sito intero. */}
+        {ritocco && chatDelDatabase && corrente && (
+          <ChatDelPezzo ritocco={ritocco} pezzo={corrente.pezzo} onChiudi={() => { setChatChiusa(firmaChat); setPezzoScelto(null); }} />
+        )}
+        {ritocco && !chatDelDatabase && pezzoScelto && puoRitoccare && (
+          <ChatDelPezzo ritocco={ritocco} pezzo={pezzoScelto} onIndietro={() => { setPezzoScelto(null); setScelta(true); }} />
+        )}
+
+        {inCorso && !ritoccoInCorso && (
           <p className="inline-flex items-start gap-f1 rounded-xl border border-primary-200 bg-primary-50 p-f2 text-sm text-ink-900">
             <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-primary-700" aria-hidden />
             <span>
@@ -236,7 +281,7 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
           </p>
         )}
 
-        {!inCorso && s.motivo && (
+        {!inCorso && s.motivo && !chatDelDatabase && (
           <div role="alert" className="rounded-xl border border-cream-300 bg-cream-50 p-f2 text-sm text-ink-900">
             {/* Decimo collaudo (B m-1): all'abbonato non si parla del «tuo mese», che non ha un tetto. */}
             <p>{motivoDaMostrare(s.motivo, s.abbonato)}</p>
@@ -263,15 +308,35 @@ export default function GeneraIlSito({ giaAPosto = false }: { giaAPosto?: boolea
           </div>
         )}
 
-        {!inCorso && (
+        {pulsanteApreLaScelta && scelta && !ritocco && ritoccoCaduto && (
+          <div className="rounded-xl border border-cream-300 bg-cream-50 p-f2" data-testid="ritocco-non-letto">
+            <p role="alert" className="text-sm text-ink-900">{FRASI_RITOCCO.nonLetto}</p>
+            <div className="mt-f1 flex flex-wrap gap-f1">
+              <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => { void rileggiRitocco(); }}>Riprova</Button>
+              <Button variant="secondary" size="sm" onClick={tuttoDaCapo} disabled={fermo || azione.isPending}>Tutto il sito, da capo</Button>
+              <Button variant="secondary" size="sm" onClick={() => setScelta(false)}>Chiudi</Button>
+            </div>
+          </div>
+        )}
+        {pulsanteApreLaScelta && scelta && ritocco && (
+          <SceltaDelPezzo
+            ritocco={ritocco}
+            fermo={fermo || azione.isPending}
+            onPezzo={(p) => { setScelta(false); setPezzoScelto(p); }}
+            onTutto={tuttoDaCapo}
+            onChiudi={() => setScelta(false)}
+          />
+        )}
+
+        {!inCorso && !(pulsanteApreLaScelta && scelta) && !(pezzoScelto && puoRitoccare) && !(chatDelDatabase && corrente) && (
           <div className="flex flex-wrap items-center gap-f2">
             <Button
-              onClick={() => { setAvviso(null); premutoSu.current = firmaDello(s); azione.mutate(); }}
+              onClick={pulsanteApreLaScelta ? () => { setAvviso(null); setScelta(true); } : () => { setAvviso(null); premutoSu.current = firmaDello(s); azione.mutate(); }}
               loading={azione.isPending}
-              disabled={azione.isPending || fermo}
+              disabled={azione.isPending || fermo || fermoPerIlRitocco}
               icon={s.online || s.motivo ? RefreshCw : Sparkles}
             >
-              {testoDelPulsante(s)}
+              {fermoPerIlRitocco ? 'Un attimo…' : pulsanteApreLaScelta ? 'Rifai il sito' : testoDelPulsante(s)}
             </Button>
           </div>
         )}
