@@ -1,6 +1,6 @@
 {
   "sessione": "R04",
-  "aggiornato": "2026-12-12 00:19",
+  "aggiornato": "2026-12-12 00:20",
   "finita": true,
   "testa": "96bea2cc955112f8ccd2ef24a11c8424c23dc6b2",
   "verifica": {
@@ -470,6 +470,9 @@
   ],
   "conto": {
     "agenti": 6,
-    "nota": "6 subagenti, il tetto: riparatore lotto A (modello grande), riparatore lotto B (sonnet), 3 collaudatori interni (2 grandi, 1 sonnet), 1 giro di correzione (modello grande). Storia del ramo: R04-007 ha un commit spinto (d84abac) poi rifatto in locale dal riparatore del lotto B; invece di forzare, ho ricostruito i commit sopra il remoto con un commit ponte (88d358a) che porta l'albero a quello rifatto, e cherry-pick dei successivi: alberi verificati identici, nessuna unione, nessun --force."
-  }
+    "nota": "6 subagenti, il tetto: riparatore lotto A (modello grande), riparatore lotto B (sonnet), 3 collaudatori interni (2 grandi, 1 sonnet), 1 giro di correzione (modello grande). Storia del ramo: R04-007 ha un commit spinto (d84abac) poi rifatto in locale dal riparatore del lotto B; invece di forzare, ho ricostruito i commit sopra il remoto con un commit ponte (88d358a) che porta l'albero a quello rifatto, e cherry-pick dei successivi: alberi verificati identici, nessuna unione, nessun --force.",
+    "subagenti": 6,
+    "costo_usd_nota": "usage.cost_usd di get_session senza id, letto il 12/12 alle 00:19: 26,4745 $ (sessione di regia della scheda, i subagenti compresi)."
+  },
+  "costo_usd": 26.47
 }
