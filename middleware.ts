@@ -718,7 +718,9 @@ export async function middleware(req: NextRequest) {
     url.search = '';
     // S10 (5/11/2026) — Con i parametri: «?passo=2&registrazione=email» dicono
     // a quale passo della cassa si torna e da dove si arriva.
-    url.searchParams.set('next', pathname + req.nextUrl.search);
+    // Oltre i 512 caratteri la pagina dei Termini scarterebbe tutto e porterebbe
+    // alla home: come per l'accesso, allora si torna almeno al percorso.
+    url.searchParams.set('next', ritornoDopoLAccesso(pathname, req.nextUrl.search));
     return withCsp(NextResponse.redirect(url));
   };
   if (sulPagamento) {
