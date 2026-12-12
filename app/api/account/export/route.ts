@@ -274,6 +274,9 @@ const scarica = withAuthRateLimit(
     sito_dal_pulsante: tutta((da, a) => admin.from('siti_dal_pulsante').select('seller_id, nome_attivita, nome_richiesto, fascia, sito, sito_stato, sito_errore, sito_il, creato_il, aggiornato_il').eq('seller_id', userId).order('seller_id').range(da, a)).then(vuotaSeNonCeAncora),
     siti_dal_pulsante_in_archivio: tutta((da, a) => admin.from('siti_dal_pulsante_archivio').select('nome_attivita, sito, online_dal, archiviato_il').eq('seller_id', userId).order('id').range(da, a)).then(vuotaSeNonCeAncora),
     richieste_di_sito_dal_pulsante: tutta((da, a) => admin.from('richieste_sito_dal_pulsante').select('chiesta_il, giorno, abbonato, stato, motivo').eq('seller_id', userId).order('id').range(da, a)).then(vuotaSeNonCeAncora),
+    // 11/12/2026 (999zu) — «Rifai» su un pezzo solo: i ritocchi chiesti e la chat con l'AD. Mai i codici dei lavori.
+    ritocchi_del_sito: tutta((da, a) => admin.from('ritocchi_sito_dal_pulsante').select('pezzo, stato, domande, creato_il, aggiornato_il').eq('seller_id', userId).order('id').range(da, a)).then(vuotaSeNonCeAncora),
+    chat_dei_ritocchi_del_sito: tutta((da, a) => admin.from('messaggi_ritocco_sito').select('chi, testo, scritto_il').eq('seller_id', userId).order('id').range(da, a)).then(vuotaSeNonCeAncora),
   };
 
   /**

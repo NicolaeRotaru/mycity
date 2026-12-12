@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
+ * 11/12/2026 — IL NEGOZIO SI ISCRIVE COL NOME E LE SPUNTE (prima: «con le sole spunte»).
+ *
+ * Nicola, 11/12: «da oggi un venditore si inscrive solo con email e password, tutte le altre cose sono
+ * facoltative, invece il nome del negozio è obbligatorio». Senza nome la rotta risponde 400 e non scrive
+ * niente; chi il nome l'ha già salvato sul profilo non lo deve rimandare. Il resto della storia qui sotto vale.
+ *
  * 07/12/2026 — IL NEGOZIO SI ISCRIVE CON LE SOLE SPUNTE.
  *
  * Nicola, 07/12 alle 12:40: «Togli anche l'obbligo di inserire la partita IVA, così il venditore può
@@ -130,8 +136,10 @@ const chiama = (corpo: unknown) =>
     new Request('http://localhost/api/seller/apply', { method: 'POST', body: JSON.stringify(corpo) }),
   );
 
-/** Quello che manda /sell a chi spunta e basta (components/SellerApplicationForm). */
+/** Le sole spunte: dall'11/12 bastano solo a chi ha già il nome salvato sul profilo. */
 const soloSpunte = { acceptTos: true, acceptPrivacy: true, acceptAccuracy: true, acceptBilling: false };
+/** Quello che manda /sell a chi scrive il nome e spunta (components/SellerApplicationForm). */
+const nomeESpunte = { ...soloSpunte, storeName: 'Forno Rossi' };
 
 const aParte = (s: Record<string, unknown>) => {
   const chiavi = Object.keys(s);
@@ -140,6 +148,8 @@ const aParte = (s: Record<string, unknown>) => {
 const richiesta = () => stato.scritture.filter((s) => !aParte(s));
 
 const FACOLTATIVI = ['business_vat_number', 'store_name', 'phone', 'store_phone', 'store_address', 'store_lat', 'store_lng', 'business_type'];
+/** 11/12/2026 — Quelli ancora facoltativi: tutti tranne il nome. */
+const FACOLTATIVI_SENZA_NOME = FACOLTATIVI.filter((c) => c !== 'store_name');
 
 beforeEach(() => {
   stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: null, store_name: null };
@@ -153,21 +163,37 @@ beforeEach(() => {
   stato.registroIllegibile = false;
 });
 
-describe('iscrizione con le sole spunte', () => {
-  it('senza partita IVA, nome, posizione e telefono la richiesta entra', async () => {
+describe('iscrizione col nome e le spunte', () => {
+  // 11/12/2026 — La prova della regola nuova: rossa sul codice di prima (rispondeva 200 e iscriveva un negozio senza nome).
+  it('senza nome non entra: 400, niente scritto, nessun avviso e nessuna scheda', async () => {
     const r = await chiama(soloSpunte);
+    expect(r.status).toBe(400);
+    const corpo = (await r.json()) as { error?: { message?: string } };
+    expect(corpo.error?.message).toMatch(/nome del tuo negozio/);
+    expect(stato.scritture).toHaveLength(0);
+    expect(stato.avvisi).toHaveLength(0);
+    expect(stato.flusso).toHaveLength(0);
+  });
+
+  it('un nome fatto di spazi non è un nome', async () => {
+    expect((await chiama({ ...soloSpunte, storeName: '   ' })).status).toBe(400);
+    expect(stato.scritture).toHaveLength(0);
+  });
+
+  it('col nome e le spunte entra, senza partita IVA, posizione e telefono', async () => {
+    const r = await chiama(nomeESpunte);
     expect(r.status).toBe(200);
     expect(richiesta()).toHaveLength(1);
     const scritto = richiesta()[0];
-    expect(scritto).toMatchObject({ role: 'seller', approval_status: 'pending', is_approved: false });
+    expect(scritto).toMatchObject({ role: 'seller', approval_status: 'pending', is_approved: false, store_name: 'Forno Rossi' });
     expect(typeof scritto.approval_requested_at).toBe('string');
     expect(typeof scritto.tos_accepted_at).toBe('string');
-    for (const colonna of FACOLTATIVI) expect(colonna in scritto, `scriverebbe ${colonna}`).toBe(false);
+    for (const colonna of FACOLTATIVI_SENZA_NOME) expect(colonna in scritto, `scriverebbe ${colonna}`).toBe(false);
   });
 
   // 07/12/2026 (collaudo, sonda S1 e mutazione M8) — Ruolo e approvazione li decide il server, mai il corpo.
   it('ruolo e approvazione mandati dal browser non contano', async () => {
-    const r = await chiama({ ...soloSpunte, role: 'admin', is_approved: true, approval_status: 'approved', approved_by: 'x' });
+    const r = await chiama({ ...nomeESpunte, role: 'admin', is_approved: true, approval_status: 'approved', approved_by: 'x' });
     expect(r.status).toBe(200);
     expect(richiesta()[0]).toMatchObject({ role: 'seller', is_approved: false, approval_status: 'pending' });
     expect('approved_by' in richiesta()[0]).toBe(false);
@@ -175,42 +201,44 @@ describe('iscrizione con le sole spunte', () => {
 
   it('si iscrive anche chi era entrato come cliente: il ruolo lo dà il server, mai approvato', async () => {
     stato.profilo = { role: 'buyer', approval_status: 'pending', approval_requested_at: null, store_name: null };
-    expect((await chiama(soloSpunte)).status).toBe(200);
+    expect((await chiama(nomeESpunte)).status).toBe(200);
     expect(richiesta()[0]).toMatchObject({ role: 'seller', is_approved: false, approval_status: 'pending' });
     expect('approved_by' in richiesta()[0]).toBe(false);
   });
 
   it('campi lasciati vuoti valgono come non scritti', async () => {
-    const r = await chiama({ ...soloSpunte, businessVatNumber: '', storeName: '  ', contactPhone: '', storeAddress: '' });
+    const r = await chiama({ ...nomeESpunte, businessVatNumber: '', contactPhone: '', storeAddress: '' });
     expect(r.status).toBe(200);
-    for (const colonna of FACOLTATIVI) expect(colonna in richiesta()[0], `scriverebbe ${colonna}`).toBe(false);
+    for (const colonna of FACOLTATIVI_SENZA_NOME) expect(colonna in richiesta()[0], `scriverebbe ${colonna}`).toBe(false);
   });
 
   it('senza le spunte di legge non entra', async () => {
     for (const manca of ['acceptTos', 'acceptPrivacy', 'acceptAccuracy'] as const) {
-      const corpo: Record<string, unknown> = { ...soloSpunte };
+      // 11/12/2026 — Col nome: il 400 deve venire dalla spunta che manca, non dal nome.
+      const corpo: Record<string, unknown> = { ...nomeESpunte };
       delete corpo[manca];
       expect((await chiama(corpo)).status, manca).toBe(400);
-      expect((await chiama({ ...soloSpunte, [manca]: false })).status, `${manca} falso`).toBe(400);
+      expect((await chiama({ ...nomeESpunte, [manca]: false })).status, `${manca} falso`).toBe(400);
     }
     expect(stato.scritture).toHaveLength(0);
   });
 
   it('una partita IVA scritta si controlla come prima', async () => {
-    expect((await chiama({ ...soloSpunte, businessVatNumber: '01234567890' })).status).toBe(400);
-    expect((await chiama({ ...soloSpunte, businessVatNumber: '00000000000' })).status).toBe(400);
+    expect((await chiama({ ...nomeESpunte, businessVatNumber: '01234567890' })).status).toBe(400);
+    expect((await chiama({ ...nomeESpunte, businessVatNumber: '00000000000' })).status).toBe(400);
     expect(stato.scritture).toHaveLength(0);
-    expect((await chiama({ ...soloSpunte, businessVatNumber: 'IT 01234567897' })).status).toBe(200);
+    expect((await chiama({ ...nomeESpunte, businessVatNumber: 'IT 01234567897' })).status).toBe(200);
     expect(richiesta()[0].business_vat_number).toBe('01234567897');
   });
 
   it('una posizione a metà resta fuori: indirizzo senza punto sulla mappa, o punto senza indirizzo', async () => {
-    expect((await chiama({ ...soloSpunte, storeAddress: 'Via Roma 1, Piacenza' })).status).toBe(400);
-    expect((await chiama({ ...soloSpunte, storeLat: 45.05, storeLng: 9.69 })).status).toBe(400);
-    expect((await chiama({ ...soloSpunte, storeAddress: 'Via Roma 1, Milano', storeLat: 45.46, storeLng: 9.19 })).status).toBe(400);
+    expect((await chiama({ ...nomeESpunte, storeAddress: 'Via Roma 1, Piacenza' })).status).toBe(400);
+    expect((await chiama({ ...nomeESpunte, storeLat: 45.05, storeLng: 9.69 })).status).toBe(400);
+    expect((await chiama({ ...nomeESpunte, storeAddress: 'Via Roma 1, Milano', storeLat: 45.46, storeLng: 9.19 })).status).toBe(400);
     expect(stato.scritture).toHaveLength(0);
   });
 
+  // 11/12/2026 — Le sole spunte bastano ancora a chi il nome l'ha già salvato: non lo deve riscrivere.
   it('chi rimanda la richiesta con le sole spunte non perde nome, partita IVA e posizione già scritti', async () => {
     stato.profilo = { role: 'seller', approval_status: 'pending', approval_requested_at: '2026-12-01T10:00:00Z', store_name: 'Bar Roma' };
     expect((await chiama(soloSpunte)).status).toBe(200);
@@ -219,14 +247,15 @@ describe('iscrizione con le sole spunte', () => {
 });
 
 describe('chi legge i campi diventati facoltativi', () => {
-  it('l avviso allo staff dice che il nome manca, senza inventarlo', async () => {
+  // 11/12/2026 — Dal nome obbligatorio l'avviso «senza nome ancora» non parte più: c'è sempre il nome.
+  it('l avviso allo staff porta il nome già salvato quando il corpo non lo manda', async () => {
+    stato.profilo = { role: 'seller', approval_status: 'rejected', approval_requested_at: '2026-11-20T10:00:00Z', store_name: 'Bar Roma' };
     await chiama(soloSpunte);
     expect(stato.avvisi).toHaveLength(1);
     const [titolo, testo] = stato.avvisi[0];
     expect(titolo).toBe('Nuovo negozio da approvare');
-    expect(testo).toContain('senza nome');
-    expect(testo).toContain('forno@esempio.it');
-    expect(testo).not.toMatch(/undefined|null/);
+    expect(testo).toMatch(/^Bar Roma ha chiesto di entrare su MyCity/);
+    expect(testo).not.toMatch(/undefined|null|senza nome/);
   });
 
   it('col nome l avviso resta quello di prima', async () => {

@@ -28,7 +28,7 @@ class Client {
   async query(sql) {
     if (/schema_migrations/.test(sql)) {
       const righe = fs.readdirSync('migrations').map((f) => {
-        const m = f.match(/^(\\d{3}[a-z]?)_([a-z0-9_]+)\\.sql$/);
+        const m = f.match(/^(\\d{3}(?:z*[a-z])?)_([a-z0-9_]+)\\.sql$/);
         return { version: m[1], name: m[2], statements: null };
       });
       return { rows: righe };

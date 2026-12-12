@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { conRipiegoSchema, senzaColonne, stessaFormaDi, COLONNE_124_VISTA } from '@/lib/db/migrazione-124';
+import { togliNegoziDiProva } from '@/lib/negozi-di-prova';
 
 /**
  * LA VETRINA DEI NEGOZI IN HOME: sei botteghe, tre prodotti ciascuna.
@@ -65,7 +66,8 @@ export async function leggiVetrinaNegozi<S extends { id: string }>(
   );
   if (error) throw error;
 
-  const stores = (storesRaw ?? []) as unknown as S[];
+  // 11/12/2026 — I negozi di prova non si mostrano in vetrina (regola in lib/negozi-di-prova.ts).
+  const stores = togliNegoziDiProva((storesRaw ?? []) as unknown as Array<S & { store_name?: string | null }>) as S[];
   const storeIds = stores.map((s) => s.id);
   if (storeIds.length === 0) return { stores: [], productsByStore: {}, reviewsByStore: {} };
 

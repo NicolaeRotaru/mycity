@@ -26,9 +26,11 @@ export default function robots(): MetadataRoute.Robots {
         allow: '/',
         disallow: [
           '/api/',
-          '/admin/',
-          '/seller/',
-          '/rider/',
+          // 11/12/2026 — Senza la barra finale: '/admin/' lasciava aperto '/admin'. Nessuna pagina
+          // pubblica comincia con questi nomi ('/sell' e '/stores' restano aperte).
+          '/admin',
+          '/seller',
+          '/rider',
           '/checkout',
           '/cart',
           '/profile',
@@ -43,6 +45,10 @@ export default function robots(): MetadataRoute.Robots {
           '/reset-password',
           '/auth/',
           '/returns/',
+          // 11/12/2026 — Pagine personali o di passaggio: niente da indicizzare.
+          '/favorites',
+          '/shared-cart',
+          '/accetta-condizioni',
         ],
       },
     ],

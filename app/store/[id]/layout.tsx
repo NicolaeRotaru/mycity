@@ -6,6 +6,7 @@ import { HydrationBoundary, type DehydratedState } from '@tanstack/react-query';
 import { precaricaNegozio } from '@/lib/queries/precarico';
 import { queryKeys } from '@/lib/queries/keys';
 import { notFound } from 'next/navigation';
+import { eNegozioDiProva } from '@/lib/negozi-di-prova';
 
 /**
  * 21/11/2026 (R10-004) — LA VETRINA SI COSTRUISCE A OGNI VISITA, MAI DA UNA COPIA IN CACHE.
@@ -81,6 +82,10 @@ export async function generateMetadata(props: { params: Promise<{ id: string }> 
     return { title: 'Vetrina non trovata · MyCity', robots: { index: false }, alternates: { canonical: null } };
   }
   const name = store.store_name ?? 'Negozio';
+  // 11/12/2026 — La pagina di un negozio di prova resta raggiungibile, ma Google non la indicizza.
+  const perGoogle = eNegozioDiProva({ id: params.id, store_name: store.store_name })
+    ? { robots: { index: false, follow: false } }
+    : {};
   // 3/9/2026 — QUI SI PROMETTEVA IL RITIRO IN NEGOZIO, CHE ALLA CASSA NON C'E'.
   // Questa descrizione e' quello che si legge nel risultato di Google e nell'anteprima quando il
   // negoziante incolla il link del suo negozio su WhatsApp: e' il primo contatto, e prometteva
@@ -103,6 +108,7 @@ export async function generateMetadata(props: { params: Promise<{ id: string }> 
     },
     twitter: { card: 'summary', title: name, description: desc, images: img },
     alternates: { canonical: `/store/${params.id}` },
+    ...perGoogle,
   };
 }
 

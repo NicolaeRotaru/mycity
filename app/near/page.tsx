@@ -18,6 +18,7 @@ import { frasePosizione, motivoPosizione, siAspetta, type MotivoPosizione } from
 import { queryKeys } from '@/lib/queries/keys';
 import { leggiInBlocchi } from '@/lib/supabase/blocchi';
 import { conRipiegoSchema, senzaColonne, stessaFormaDi, COLONNE_124_VISTA } from '@/lib/db/migrazione-124';
+import { togliNegoziDiProva } from '@/lib/negozi-di-prova';
 
 type Store = StoreCardData & {
   store_phone: string | null;
@@ -89,7 +90,8 @@ const fetchNearData = async (punto: Punto | null) => {
   // Cioe' il sito rispondeva a una domanda che nessuno aveva potuto porre.
   if (erroreNegozi) throw erroreNegozi;
 
-  let stores = (storesRaw ?? []) as Store[];
+  // 11/12/2026 — I negozi di prova non compaiono in «Vicino a te» (regola in lib/negozi-di-prova.ts).
+  let stores = togliNegoziDiProva((storesRaw ?? []) as Store[]);
   if (punto) {
     // Dentro il riquadro: i più vicini prima, poi il taglio. Chi non ha posizione sulla mappa non può
     // essere «vicino»: resta in coda, e la pagina lo conta nell'avviso «senza posizione».

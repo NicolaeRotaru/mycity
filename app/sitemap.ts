@@ -5,23 +5,24 @@ import { logger } from '@/lib/logger';
 import { env } from '@/lib/env';
 // Lo stesso conto della vetrina, del piede e del menu (una casa sola: `lib/queries/categorie-piene.ts`).
 import { categorieConProdotti } from '@/lib/queries/categorie-piene';
+import { togliNegoziDiProva } from '@/lib/negozi-di-prova';
 
 export const revalidate = 3600; // sitemap rigenerato ogni ora
 
 /**
  * 4/12/2026 — IL NEGOZIO DI PROVA NON VA SU GOOGLE.
- * Il profilo di prova (produzione, profiles) e' approvato come un negozio vero, quindi la vista pubblica lo
- * elenca e la mappa lo mandava a indicizzare insieme ai suoi prodotti. Si toglie qui dall'elenco dei negozi:
- * sparisce lui e, siccome i prodotti si leggono per negozio, anche i suoi prodotti. Lo stesso elenco sta in
- * app/about/page.tsx (conteggio dei negozi). Archiviarlo nel database e' lavoro di Nicola.
+ * Il profilo di prova e' approvato come un negozio vero, quindi la vista pubblica lo elenca e la mappa lo
+ * mandava a indicizzare insieme ai suoi prodotti. Si toglie qui dall'elenco dei negozi: sparisce lui e,
+ * siccome i prodotti si leggono per negozio, anche i suoi prodotti.
+ * 11/12/2026 — L'id scritto qui non era piu' nel database: non toglieva niente. La regola adesso sta in una
+ * casa sola, lib/negozi-di-prova.ts (id noti + nome che comincia con «PROVA»).
  */
-const NEGOZI_DI_PROVA = new Set(['44444444-4444-4444-4444-aaaaaaaa0001']);
 
 const STATIC_PATHS: Array<{ path: string; priority: number; changeFrequency: 'daily' | 'weekly' | 'monthly' }> = [
   { path: '/',          priority: 1.0, changeFrequency: 'daily'   },
   { path: '/near',      priority: 0.9, changeFrequency: 'daily'   },
   { path: '/stores',    priority: 0.9, changeFrequency: 'daily'   },
-  { path: '/search',    priority: 0.5, changeFrequency: 'weekly'  },
+  // 11/12/2026 — '/search' tolta: e' la ricerca interna, ogni risultato e' una pagina diversa e Google non la vuole.
   { path: '/sell',      priority: 0.6, changeFrequency: 'monthly' },
   { path: '/about',     priority: 0.5, changeFrequency: 'monthly' },
   { path: '/faq',       priority: 0.4, changeFrequency: 'monthly' },
@@ -77,7 +78,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const supabase = creaClientAnonimo();
 
   type ProductSlug = { id: string; created_at?: string | null; seller_id?: string; category_id?: string | null };
-  type StoreSlug = { id: string; created_at?: string | null };
+  type StoreSlug = { id: string; created_at?: string | null; store_name?: string | null };
   type CategorySlug = { id: string; slug: string; parent_id?: string | null };
 
   // 12/11/2026 (R06-006) — `.limit(2000)` non e' una lettura completa: il database
@@ -86,7 +87,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     leggiTutteLeRighe<StoreSlug>((da, a) =>
       supabase
         .from('seller_public_profiles')
-        .select('id, created_at')
+        .select('id, created_at, store_name')
         .order('id', { ascending: true })
         .range(da, a) as unknown as PromiseLike<{ data: StoreSlug[] | null; error: { message?: string } | null }>,
     ),
@@ -96,7 +97,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .limit(200),
   ]);
 
-  const negoziVeri = ((storesRes.data ?? []) as StoreSlug[]).filter((s) => !NEGOZI_DI_PROVA.has(s.id));
+  const negoziVeri = togliNegoziDiProva((storesRes.data ?? []) as StoreSlug[]);
   const approvedSellerIds = negoziVeri.map((s) => s.id);
   // #93 — Duemila negozi passati tutti nell'indirizzo della richiesta fanno
   // settantaquattromila caratteri: il server risponde 414 e qui si legge
@@ -135,7 +136,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly' as const,
     }));
 
-  const storeEntries: MetadataRoute.Sitemap = ((stores.data ?? []) as StoreSlug[]).map((s) => ({
+  // 11/12/2026 — UN NEGOZIO SENZA PRODOTTI E' UNA PAGINA VUOTA PER GOOGLE. I prodotti disponibili
+  // sono gia' letti qui sopra, negozio per negozio: nessuna lettura in piu'. Si toglie solo se la
+  // lettura e' completa; con un errore o col tetto raggiunto si tengono tutti, come prima.
+  const negoziConProdotti = products.error || products.troncato
+    ? null
+    : new Set(((products.data ?? []) as ProductSlug[]).map((p) => p.seller_id));
+  const negoziDaMandare = negoziConProdotti
+    ? ((stores.data ?? []) as StoreSlug[]).filter((s) => negoziConProdotti.has(s.id))
+    : ((stores.data ?? []) as StoreSlug[]);
+
+  const storeEntries: MetadataRoute.Sitemap = negoziDaMandare.map((s) => ({
     url: `${APP_URL}/store/${s.id}`,
     priority: 0.8,
     changeFrequency: 'weekly' as const,

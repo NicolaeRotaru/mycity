@@ -26,6 +26,6 @@ describe('R01-017 · robots.txt chiude le anteprime e apre solo la produzione', 
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://mycity-marketplace.com');
     const r = regole();
     expect(r[0].allow).toBe('/');
-    expect(r[0].disallow).toContain('/admin/');
+    expect(r[0].disallow).toContain('/admin');
   });
 });

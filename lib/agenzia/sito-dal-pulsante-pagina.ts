@@ -67,6 +67,18 @@ export const MOTIVI = {
   codiceInterno: `Il sito nuovo conteneva un nostro codice interno, che online non deve andare, e non l’abbiamo pubblicato. Non dipende dai dati della tua vetrina. ${NON_CONTATO}`,
   nonFinito: `Il sito nuovo non è arrivato. ${NON_CONTATO}`,
   fuoriTempo: `Il sito nuovo non è arrivato in tempo. ${NON_CONTATO}`,
+  // 11/12/2026 — «Rifai» su un pezzo solo (lib/agenzia/ritocco-del-sito.ts, migrazione 999zu): l'AD ha detto che la
+  // richiesta non riguarda il pezzo, o ha fatto una seconda domanda. Il pezzo resta com'era e la pressione torna.
+  ritoccoNonFatto: `Il pezzo del sito non è cambiato: resta online com’era. ${NON_CONTATO}`,
+  ritoccoSenzaRisposta: `La domanda sul sito è rimasta senza risposta: il sito resta com’era. ${NON_CONTATO}`,
+  // Collaudo dell'11/12 (D4): dopo un ritocco i motivi parlano del PEZZO, non del «sito nuovo» (che non c'era).
+  ritoccoNonAmmesso: `Il pezzo nuovo non ha passato i nostri controlli e non l’abbiamo messo online: un prezzo, un telefono, un orario o il nome di una persona non li pubblichiamo mai in automatico. Il sito resta com’era. ${NON_CONTATO}`,
+  ritoccoCodiceInterno: `Il pezzo nuovo conteneva un nostro codice interno, che online non deve andare, e non l’abbiamo pubblicato. Non dipende dai dati della tua vetrina. ${NON_CONTATO}`,
+  ritoccoNonArrivato: `Il pezzo nuovo non è arrivato: il sito resta com’era. ${NON_CONTATO}`,
+  // Ricollaudo dell'11/12 sera (minore): n8n che non prende il ritocco diceva «Il sito non è partito». Si parla del pezzo.
+  // Come `nonPartito` e `nostro`: la corsa si rimette e non conta da nessuna parte.
+  ritoccoNonPartito: `Il pezzo nuovo non è partito: il servizio che lo scrive in questo momento non risponde. Il sito resta com’era. ${NON_CONTATO}`,
+  ritoccoNostro: `Il pezzo nuovo non è partito per un problema nostro, non tuo. Il sito resta com’era. ${NON_CONTATO}`,
 } as const;
 
 /**
@@ -83,7 +95,7 @@ export const NON_CONTATO_ABBONATO = {
 /** Il motivo (o l'avviso del pulsante) come lo legge il negozio: per l'abbonato, senza il «tuo mese» che non ha. */
 export function motivoDaMostrare(testo: string | null, abbonato: boolean): string | null {
   if (!testo || !abbonato || !testo.endsWith(NON_CONTATO)) return testo;
-  const nonPartita = testo === MOTIVI.nonPartito || testo === MOTIVI.nostro;
+  const nonPartita = testo === MOTIVI.nonPartito || testo === MOTIVI.nostro || testo === MOTIVI.ritoccoNonPartito || testo === MOTIVI.ritoccoNostro;
   return `${testo.slice(0, -NON_CONTATO.length)}${nonPartita ? NON_CONTATO_ABBONATO.nonPartita : NON_CONTATO_ABBONATO.restituita}`;
 }
 
@@ -184,10 +196,12 @@ export function fraseDelConto(s: Pick<StatoPerIlNegozio, 'conto' | 'online' | 'a
 
 /**
  * Il testo del pulsante: «Riprova» dopo un errore, «Rifai il sito» se un sito c'è, altrimenti «Genera il mio sito».
- * Dopo un guasto nostro (`MOTIVI.nostro`) non «Riprova»: riprovare non lo risolve (sesto collaudo, B-m5).
+ * Dopo un guasto nostro (`MOTIVI.nostro`, e `MOTIVI.ritoccoNostro` per un ritocco) non «Riprova»: riprovare non lo
+ * risolve (sesto collaudo, B-m5; ricollaudo dell'11/12 sera).
  */
 export function testoDelPulsante(s: Pick<StatoPerIlNegozio, 'stato' | 'online' | 'motivo'>): string {
-  if (s.motivo && s.motivo !== MOTIVI.nostro && (s.stato === 'errore' || s.stato === 'da_collegare')) return 'Riprova';
+  const guastoNostro = s.motivo === MOTIVI.nostro || s.motivo === MOTIVI.ritoccoNostro;
+  if (s.motivo && !guastoNostro && (s.stato === 'errore' || s.stato === 'da_collegare')) return 'Riprova';
   return s.online ? 'Rifai il sito' : 'Genera il mio sito';
 }
 
