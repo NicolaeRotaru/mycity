@@ -1,13 +1,13 @@
 {
   "sessione": "R01",
-  "aggiornato": "2026-12-12 01:40",
+  "aggiornato": "2026-12-12 02:20",
   "finita": true,
-  "testa": "9c308cc197fd6a1245c6cc22a1702433ba6dfe6a",
+  "testa": "8fed1ac7a575599698560fc5b8d100e25a65dd12",
   "verifica": {
     "comando": "npm run verify",
     "esito": "verde",
-    "testa": "9c308cc197fd6a1245c6cc22a1702433ba6dfe6a",
-    "nota": "typecheck, lint e vitest verdi: 3051 file di prova passati (1 saltato), 19245 prove passate (3 saltate); SHA preso con git rev-parse HEAD prima del lancio"
+    "testa": "8fed1ac7a575599698560fc5b8d100e25a65dd12",
+    "nota": "typecheck, lint e vitest verdi: 3051 file di prova passati (1 saltato), 19247 prove passate (3 saltate); SHA preso con git rev-parse HEAD prima del lancio"
   },
   "voci": [
     {
@@ -136,8 +136,8 @@
     {
       "id": "R01-003",
       "chiave": "accessibilita|il nuovo avviso «trascina il segnaposto sul negozio» non ha una strada da tastiera, e il lettore di schermo chiama il segnaposto «marker»",
-      "esito": "parziale",
-      "commit": "e756e55c7392b474abab043ad39842679d0ba3a0",
+      "esito": "riparato",
+      "commit": "a28cb1da62e64d30889424613d12dc3027086a43",
       "file_toccati": [
         "components/StoreLocationPicker.tsx"
       ],
@@ -152,10 +152,9 @@
         "uscita": 0,
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 927961c6b47fc0cef660be631c4d3626121cb53a^ --file components/StoreLocationPicker.tsx --prove tests/unit/riparazione-r01-segnaposto-da-tastiera.test.tsx --json"
       },
-      "copre_tutta_la_voce": false,
-      "cosa_ho_fatto": "Due commit: 927961c6b47fc0cef660be631c4d3626121cb53a (bottone «Metti il segnaposto al centro» che passa da updatePos con gli stessi controlli di zona; segnaposto con alt e title «Segnaposto del negozio»; l'avviso dice la strada da tastiera) e e756e55c7392b474abab043ad39842679d0ba3a0 (nome al riquadro della mappa, aiuto «porta il fuoco sulla mappa con Tab», caso con centro fuori zona). Rimessa sui due commit insieme: uscita 0.",
-      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; tastiera di Leaflet attiva, alt arriva al lettore di schermo, il bottone passa dai controlli di zona; manca nome/ruolo al riquadro della mappa e un caso con centro fuori zona → parziale, giro di correzione; revisore del secondo giro: prova 5/5, rimessa uscita 0, mutanti uccisi; caricato il vero Leaflet 1.9.4 in Chromium con axe-core 4.13: role=\"img\" fa scattare nested-interactive → parziale",
-      "cosa_resta": "Il secondo commit ha messo role=\"img\" sul contenitore della mappa Leaflet (components/StoreLocationPicker.tsx:439). Dentro ci sono il contenitore con tabindex 0, il segnaposto e i bottoni dello zoom: axe-core segnala nested-interactive (serious, WCAG 4.1.2), e per ARIA un img nasconde i figli al lettore di schermo (Chromium li espone ancora; Safari/VoiceOver non verificato). Correzione esatta: riga 439 role=\"region\" con lo stesso aria-label (con region o application axe dà 0 violazioni; application sconsigliato perché toglie la lettura); nella prova tests/unit/riparazione-r01-segnaposto-da-tastiera.test.tsx riga 115, [role=img] → [role=region]. Il bottone (riga 428) sta prima della mappa nel DOM: negli aiuti alle righe 387 e 446 aggiungere «…poi torna con Maiusc+Tab al bottone «Metti il segnaposto al centro»». Non fatta perché R01 ha raggiunto il tetto di 6 subagenti."
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Tre commit: 927961c6b47fc0cef660be631c4d3626121cb53a (bottone «Metti il segnaposto al centro» che passa da updatePos con gli stessi controlli di zona; segnaposto con alt e title «Segnaposto del negozio»; l'avviso dice la strada da tastiera), e756e55c7392b474abab043ad39842679d0ba3a0 (nome al riquadro della mappa, aiuto con Tab, caso con centro fuori zona) e a28cb1da62e64d30889424613d12dc3027086a43 (giro chiesto dal collaudo K09: il riquadro è role=\"region\" con la sua etichetta e non più role=\"img\", che rendeva muti segnaposto e zoom per il lettore di schermo, WCAG 4.1.2; gli aiuti dicono di tornare con Maiusc+Tab al bottone, che nel DOM sta prima della mappa). La prova pretende la regione, nessun img, e il testo con Maiusc+Tab: senza l'ultimo commit 2 casi su 5 rossi. Rimessa sull'ultimo commit da solo uscita 0, e sui tre commit insieme uscita 0. Le 38 prove che nominano il componente sono verdi.",
+      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; tastiera di Leaflet attiva, alt arriva al lettore di schermo, il bottone passa dai controlli di zona; manca nome/ruolo al riquadro della mappa e un caso con centro fuori zona → parziale, giro di correzione; revisore del secondo giro: prova 5/5, rimessa uscita 0, mutanti uccisi; caricato il vero Leaflet 1.9.4 in Chromium con axe-core 4.13: role=\"img\" fa scattare nested-interactive → parziale; collaudo K09: rompe_altro per role=\"img\"; terzo giro fatto da R01 (capo squadra, al tetto di 6 subagenti) con la cura già scritta in cosa_resta; il ricollaudo lo fa K09"
     },
     {
       "id": "R01-005",
@@ -183,8 +182,8 @@
     {
       "id": "R01-002",
       "chiave": "accessibilita|nella scheda del negozio, aprendo «scrivi la partita iva» il cursore si perde, e invio non salva",
-      "esito": "parziale",
-      "commit": "99d1110ed9fba8f3b76de99865489225de551b62",
+      "esito": "riparato",
+      "commit": "8fed1ac7a575599698560fc5b8d100e25a65dd12",
       "file_toccati": [
         "components/admin/PartitaIvaDalloStaff.tsx"
       ],
@@ -199,10 +198,9 @@
         "uscita": 0,
         "comando": "node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 6e3f50950b4dd1b5e14bbfccd35a52625070a854^ --file components/admin/PartitaIvaDalloStaff.tsx --prove tests/unit/riparazione-r01-partita-iva-staff-tastiera.test.tsx --json"
       },
-      "copre_tutta_la_voce": false,
-      "cosa_ho_fatto": "Due commit: 6e3f50950b4dd1b5e14bbfccd35a52625070a854 (autoFocus sul campo; Invio chiama la stessa salva() del bottone, ignorato in composizione IME e durante un salvataggio) e 99d1110ed9fba8f3b76de99865489225de551b62 (il fuoco torna al bottone «Scrivi la partita IVA» dopo Annulla, dopo il salvataggio e dopo Esc; Esc nel campo chiude come Annulla e ferma l'evento, così il Modal della scheda, che rispetta defaultPrevented, non si chiude). Stessa rotta, stessi controlli, stessi permessi. Prova montata in 9 casi. Rimessa sui due commit insieme: uscita 0.",
-      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; niente cambi a controlli, rotta, permessi; due Invio = una POST; manca il fuoco dopo Annulla e dopo il salvataggio, che la voce nomina; tre mutanti sopravvivono → parziale, giro di correzione; revisore del secondo giro: prova 9/9, rimessa uscita 0, tre mutanti uccisi; col vero Modal Esc dai bottoni del campo chiude ancora la scheda → parziale",
-      "cosa_resta": "Con il campo aperto e il numero scritto, Esc premuto con il fuoco su «Salva» o «Annulla» chiude ancora tutta la scheda e il numero si perde (verificato col vero Modal). Correzione esatta: spostare il ramo Escape dall'onKeyDown dell'input (components/admin/PartitaIvaDalloStaff.tsx:111-118) a un onKeyDown sullo <span className=\"flex flex-col gap-2\"> della riga 96, con lo stesso preventDefault e la stessa chiusura; Invio resta sull'input; nella prova un caso con Esc dal bottone «Salva». Non fatta perché R01 ha raggiunto il tetto di 6 subagenti."
+      "copre_tutta_la_voce": true,
+      "cosa_ho_fatto": "Tre commit: 6e3f50950b4dd1b5e14bbfccd35a52625070a854 (autoFocus sul campo; Invio chiama la stessa salva() del bottone, ignorato in composizione IME e durante un salvataggio), 99d1110ed9fba8f3b76de99865489225de551b62 (il fuoco torna al bottone «Scrivi la partita IVA» dopo Annulla, salvataggio ed Esc; Esc nel campo chiude come Annulla e ferma l'evento, così il Modal della scheda, che rispetta defaultPrevented, non si chiude) e 8fed1ac7a575599698560fc5b8d100e25a65dd12 (lo stesso gestore di Esc anche su «Salva» e «Annulla»: prima, con il fuoco su quei bottoni, Esc chiudeva la scheda e buttava il numero). Stessa rotta, stessi controlli, stessi permessi. Prova montata in 11 casi: senza l'ultimo commit i 2 casi nuovi sono rossi. Rimessa sull'ultimo commit da solo uscita 0, e sui tre commit insieme uscita 0.",
+      "verificato_da": "revisore generico (smentire, lotto B): prova e rimessa verdi; niente cambi a controlli, rotta, permessi; due Invio = una POST; manca il fuoco dopo Annulla e dopo il salvataggio, che la voce nomina; tre mutanti sopravvivono → parziale, giro di correzione; revisore del secondo giro: prova 9/9, rimessa uscita 0, tre mutanti uccisi; col vero Modal Esc dai bottoni del campo chiude ancora la scheda → parziale; terzo giro fatto da R01 (capo squadra, al tetto di 6 subagenti) con la cura già scritta in cosa_resta, su richiesta della regia; il ricollaudo lo fa K09"
     },
     {
       "id": "R01-007",
@@ -265,9 +263,9 @@
   "domande_per_nicola": [],
   "conto": {
     "agenti": 6,
-    "nota": "6 su 6: 2 riparatori sonnet (lotti A e B), 2 revisori (smentire), 1 giro di correzione sonnet, 1 revisore del secondo giro. Al tetto: R01-002 e R01-003 restano parziali con la correzione esatta in cosa_resta. Costo letto da get_session (usage.cost_usd 20,29 $) prima della consegna.",
+    "nota": "6 su 6: 2 riparatori sonnet (lotti A e B), 2 revisori (smentire), 1 giro di correzione sonnet, 1 revisore del secondo giro. Il terzo giro su R01-003 e R01-002, chiesto dalla regia dopo il collaudo K09, l'ha fatto R01 da sé per restare nel tetto. Costo letto da get_session (usage.cost_usd 22,10 $) prima della consegna.",
     "subagenti": 6,
-    "costo_usd": 20.29
+    "costo_usd": 22.1
   },
-  "costo_usd": 20.29
+  "costo_usd": 22.1
 }
