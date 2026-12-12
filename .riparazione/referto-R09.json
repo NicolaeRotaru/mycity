@@ -1,13 +1,13 @@
 {
  "sessione": "R09",
- "aggiornato": "2026-12-12 01:21",
+ "aggiornato": "2026-12-12 02:03",
  "finita": true,
- "testa": "8d997f87e1b67f35c9ca2ea897f52e7eb0e0d55d",
+ "testa": "6d483a6294d1a412b314884a5161dae2e479c761",
  "verifica": {
   "comando": "npm run verify",
   "esito": "verde",
-  "testa": "8d997f87e1b67f35c9ca2ea897f52e7eb0e0d55d",
-  "nota": "typecheck ok, lint 0 errori (57 avvisi), 3049 file di prova passati, 19214 prove passate e 2 saltate; SHA preso con git rev-parse HEAD nello stesso comando"
+  "testa": "6d483a6294d1a412b314884a5161dae2e479c761",
+  "nota": "typecheck ok, lint 0 errori (57 avvisi), 3050 file di prova passati, 19216 prove passate e 2 saltate; SHA preso con git rev-parse HEAD nello stesso comando. Giro di correzione su R09-007 dopo il collaudo K10, fatto da me senza subagenti (tetto di 6 già raggiunto)."
  },
  "voci": [
   {
@@ -22,26 +22,28 @@
    "id": "R09-007",
    "chiave": "qa-flussi|le prove sql danno un rosso falso a chi le lancia con un amministratore del database che non si chiama postgres",
    "esito": "riparato",
-   "commit": "66d3b74ae25ad4ceaf1c3e56b0e890dd3425a849",
+   "commit": "6d483a6294d1a412b314884a5161dae2e479c761",
    "file_toccati": [
     "tests/sql/harness/apply.sh",
-    "tests/sql/rls/riparazione-r09-amministratore-non-postgres.test.sql"
+    "tests/sql/rls/riparazione-r09-amministratore-non-postgres.test.sql",
+    "tests/unit/riparazione-r09-il-ruolo-postgres-creato-si-dice.test.ts"
    ],
    "prova_file": [
-    "tests/sql/rls/riparazione-r09-amministratore-non-postgres.test.sql"
+    "tests/sql/rls/riparazione-r09-amministratore-non-postgres.test.sql",
+    "tests/unit/riparazione-r09-il-ruolo-postgres-creato-si-dice.test.ts"
    ],
-   "prova_comando": "bash tests/sql/harness/apply.sh <db> && bash tests/sql/harness/run.sh <db>, in quattro configurazioni: root sul cluster di sistema; utente di sistema postgres; superutente «amministratore» su un cluster usa e getta senza ruolo postgres (in tutte e tre 172 file verdi su 172); cluster usa e getta con postgres che esiste ma non è superutente (apply.sh usciva 3 prima della correzione, ora esce 0)",
+   "prova_comando": "npx vitest run --reporter=dot tests/unit/riparazione-r09-il-ruolo-postgres-creato-si-dice.test.ts (accende un Postgres usa e getta col superutente «amministratore» e senza ruolo postgres, lancia apply.sh, guarda il ruolo e lo stderr) e bash tests/sql/harness/apply.sh <db> && bash tests/sql/harness/run.sh <db>: suite intera verde (172 file) sul cluster usa e getta senza postgres e sul cluster di sistema da root",
    "prova_tipo": "comando",
    "prova_eseguita": true,
    "rimessa": {
     "esito": "regge",
     "uscita": 0,
-    "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 82434741^ --file tests/sql/harness/apply.sh --prove tests/sql/rls/riparazione-r09-amministratore-non-postgres.test.sql --sql r09_rimessa_test --json"
+    "comando": "cd /home/user/mycity && timeout 540 node ../ad-mycity/cervello/prova-rimessa.mjs --repo . --base 82434741^ --file tests/sql/harness/apply.sh --prove tests/unit/riparazione-r09-il-ruolo-postgres-creato-si-dice.test.ts --json (regge); la stessa con --base 6d483a62^ (solo il giro chiesto da K10: regge, la prova cade proprio sulla riga di stderr che manca); e --base 82434741^ --prove tests/sql/rls/riparazione-r09-amministratore-non-postgres.test.sql --sql r09_rimessa_test (regge)"
    },
    "copre_tutta_la_voce": true,
-   "cosa_ho_fatto": "Se chi lancia apply.sh è un superutente che non si chiama postgres, il database ricostruito fa entrare ogni sessione come postgres (ALTER DATABASE … SET role) e crea il ruolo se manca: come root si passa da 2 file rossi su 170 a 172 verdi su 172. Se postgres esiste ma non è superutente, apply.sh non entra come lui: torna al comportamento della base con un WARNING su stderr, invece di fermarsi all'impalcatura (correzione chiesta dal collaudo).",
-   "nota": "In CI qualcosa cambia: il lavoro unit-tests usa un superutente che non si chiama postgres (PGUSER=$(whoami), ci.yml:125-127) e lancia apply.sh da tests/unit/un-invito-scritto-a-mano-non-paga.test.ts, dove ora le sessioni girano come postgres, che nel cluster di sistema è superutente. L'esito resta verde: provata da root, che è la stessa condizione, con le altre 7 prove che leggono apply.sh (64 su 64). rls-locale usa PGUSER=postgres e non cambia. Effetto sul Postgres di chi lancia: se manca, il ruolo postgres viene creato superutente senza password e resta.",
-   "verificato_da": "collaudo A (subagente diverso) e collaudo della correzione: regge; rimessa da 82434741^ uscita 0; quattro casi (root, postgres, superutente con nome strano senza ruolo postgres, postgres non superutente), apply.sh due volte sullo stesso database, dblink, CI unit-tests e rls-locale"
+   "cosa_ho_fatto": "Se chi lancia apply.sh è un superutente che non si chiama postgres, il database ricostruito fa entrare ogni sessione come postgres (ALTER DATABASE … SET role), così migrazioni, proprietari e prove sono quelli della CI: come root si passa da 2 file rossi su 170 a tutti verdi. Se postgres manca lo crea superutente con accesso e senza password, e ora lo scrive su stderr (cosa ha creato, perché, come toglierlo: cancellare i database di prova, poi DROP ROLE postgres). Se postgres esiste ma non è superutente torna al comportamento della base, con un avviso.",
+   "nota": "Giro di correzione chiesto dal collaudo K10 (rompe_altro: il ruolo postgres si creava in silenzio). Strada B scelta dalla regia. NOLOGIN, il rimedio provato da K10, è scartato: la prova tests/sql/rls/riparazione-r05-lucchetto-approva.test.sql:59-63 si ricollega con dblink come current_user, cioè postgres, e con NOLOGIN diventa un rosso falso («could not establish connection»). Provato su un Postgres usa e getta senza ruolo postgres: con NOLOGIN 1 file rosso, con LOGIN 172 file verdi. Un ruolo senza password entra solo dove l'accesso è «trust», dove si entra già come qualunque ruolo; con peer o con password non entra. In CI il lavoro unit-tests usa un superutente che non si chiama postgres (ci.yml:125-127) e lancia apply.sh da tests/unit/un-invito-scritto-a-mano-non-paga.test.ts: lì le sessioni girano come postgres, che esiste ed è superutente, quindi nessun ruolo creato e nessun avviso; esito verde. La prova nuova accende un Postgres usa e getta anche in CI (initdb c'è, ci.yml lo controlla).",
+   "verificato_da": "collaudo A, collaudo della correzione e collaudo K10 (rompe_altro sul ruolo creato in silenzio, chiuso in questo giro); il ricollaudo del giro lo fa K10"
   },
   {
    "id": "R09-008",
@@ -229,12 +231,12 @@
  "domande_per_nicola": [],
  "conto": {
   "agenti": 6,
-  "nota": "lotto A (grande), lotto B (piccolo), collaudo A (grande), collaudo B (piccolo), giro di correzione (grande), collaudo della correzione (grande): al tetto di 6",
+  "nota": "lotto A (grande), lotto B (piccolo), collaudo A (grande), collaudo B (piccolo), giro di correzione (grande), collaudo della correzione (grande): al tetto di 6; il giro di correzione chiesto da K10 su R09-007 l'ho fatto io, senza un settimo subagente",
   "subagenti": 6
  },
  "note_per_la_regia": [
   "R09-002: su origin/main il tetto di 25 minuti c'è già da cc9853a3; il blocco è scritto identico, quindi l'unione non dà conflitto su ci.yml. merge-tree con origin/main dà un conflitto solo in app/near/page.tsx, che c'era già fra la base e main e non viene da R09.",
   "R09-001, facoltativo e non mio: per avere la stessa prudenza anche sulla cassa vera servirebbe aggiungere «or $k == \"e2e-cassa-vera\"» nella riga jq del cancello in ci.yml e cambiare tests/unit/onda3-r01-004-la-cassa-vera-non-conta-a-vuoto.test.ts:177 (outputs: { viste: '1' }), altrimenti quella prova diventa rossa."
  ],
- "costo_usd": 25.5
+ "costo_usd": 29.12
 }
