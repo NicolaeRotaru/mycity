@@ -30,6 +30,7 @@ import { cookies } from 'next/headers';
 import { CONSENT_COOKIE, sceltaNelCookie } from '@/lib/consent';
 import { ATTRIBUTO_TEMA, COOKIE_TEMA, TEMA_SCURO } from '@/lib/design/tema-notturno';
 import { indirizzoPubblico } from '@/lib/env';
+import { NOME_DEL_SITO, datiStrutturatiDelNegozioOnline } from '@/lib/seo/nome-del-sito';
 import { APP_INSTALLABILE_ACCESA } from '@/lib/funzioni-al-lancio';
 import { HydrationBoundary } from '@tanstack/react-query';
 import { unstable_cache } from 'next/cache';
@@ -168,7 +169,7 @@ export const metadata: Metadata = {
     description: DESCRIZIONE_DEL_SITO,
     type: 'website',
     locale: 'it_IT',
-    siteName: 'MyCity',
+    siteName: NOME_DEL_SITO,
   },
   twitter: {
     card: 'summary_large_image',
@@ -208,21 +209,9 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
-// Schema markup Organization a livello di sito
-const orgSchema = {
-  '@context': 'https://schema.org',
-  '@type': 'OnlineStore',
-  name: 'MyCity Piacenza',
-  // Senza `url` lo schema descrive un negozio senza indirizzo: Google non sa a
-  // quale sito attaccarlo. Stessa fonte del canonical, mai una copia a parte.
-  url: APP_URL,
-  description: 'Marketplace dei negozi locali di Piacenza con consegna a domicilio.',
-  areaServed: {
-    '@type': 'City',
-    name: 'Piacenza',
-    address: { '@type': 'PostalAddress', addressLocality: 'Piacenza', addressRegion: 'PC', addressCountry: 'IT' },
-  },
-};
+// Schema markup Organization a livello di sito. Nome e indirizzo arrivano dalla
+// casa unica del nome (lib/seo/nome-del-sito.ts), la stessa del WebSite della home.
+const orgSchema = datiStrutturatiDelNegozioOnline({ url: APP_URL });
 
 // Preconnect ai domini critici per latenza primo paint
 // Esperti: Performance Engineer: "preconnect = -100-300ms LCP"
