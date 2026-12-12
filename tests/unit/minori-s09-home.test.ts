@@ -90,7 +90,9 @@ describe('1740 — il carosello taglia a 30 dopo aver tolto le storie dei non-ne
     const src = leggi('components/home/StoriesCarousel.tsx');
     expect(src).toMatch(/\.limit\(STORIE_LETTE\)/);
     // R09-008 — il lettore con la memoria della home (`leggiNegozi`) non cambia l'ordine: filtro, poi taglio.
-    expect(src).toMatch(/conNegozioApprovato\(supabase, storie, 'id, store_name, store_logo'(?:, leggiNegozi)?\)\)\.slice\(0, STORIE_MOSTRATE\)/);
+    // 11/12/2026 — fra la lettura dei negozi approvati e il taglio può stare il filtro dei negozi di prova
+    // (lib/negozi-di-prova.ts): il taglio a 30 resta l'ultimo passo, ed è quello che questa prova difende.
+    expect(src).toMatch(/conNegozioApprovato\(supabase, storie, 'id, store_name, store_logo'(?:, leggiNegozi)?\)\)(?:\s*\.filter\(\(s\) => !eNegozioDiProva\(s\.profiles\)\))?\s*\.slice\(0, STORIE_MOSTRATE\)/);
   });
 });
 

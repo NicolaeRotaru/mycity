@@ -72,4 +72,48 @@ describe('il modulo corto manda solo il minimo', () => {
     ].sort());
     expect(inviati[0]).toMatchObject({ storeName: 'Bar Roma', storeAddress: 'Via Roma 1, 29121 Piacenza' });
   });
+
+  /**
+   * 11/12/2026 — Nicola: «il nome del negozio è obbligatorio». Il modulo vero, con le spunte e senza nome, non parte
+   * e dice cosa manca; col solo nome e le spunte parte, senza partita IVA, telefono e tipo. Rossa sul modulo di prima,
+   * che col nome vuoto partiva.
+   */
+  it('senza nome non parte; col solo nome e le spunte parte', async () => {
+    (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+    const inviati: Record<string, unknown>[] = [];
+    const radice = document.createElement('div');
+    document.body.appendChild(radice);
+    const root = createRoot(radice);
+    accesi.push(root);
+    await act(async () => {
+      root.render(createElement(SellerApplicationForm, { onSubmit: (d: Record<string, unknown>) => { inviati.push(d); } } as never));
+    });
+    // Il nome sta fuori dal riquadro chiuso dei facoltativi: si vede subito.
+    const campoNome = radice.querySelector('input[name="storeName"]') as HTMLInputElement;
+    expect(campoNome.closest('details'), 'il nome non deve stare nel riquadro dei facoltativi').toBeNull();
+    await act(async () => {
+      for (const spunta of ['acceptTos', 'acceptPrivacy', 'acceptAccuracy']) {
+        fireEvent.click(radice.querySelector(`input[name="${spunta}"]`) as HTMLInputElement);
+      }
+    });
+    await act(async () => {
+      fireEvent.submit(radice.querySelector('form') as HTMLFormElement);
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(inviati, 'senza nome il modulo è partito').toHaveLength(0);
+    expect(radice.textContent).toContain('Scrivi il nome del tuo negozio');
+    // Manca solo il nome: il riquadro dei facoltativi resta chiuso.
+    expect((radice.querySelector('details') as HTMLDetailsElement).open, 'senza nome si apre il riquadro dei facoltativi').toBe(false);
+
+    await act(async () => { scrivi(radice, 'storeName', '  Forno Rossi '); });
+    await act(async () => {
+      fireEvent.submit(radice.querySelector('form') as HTMLFormElement);
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(inviati, 'col nome e le spunte il modulo non è partito').toHaveLength(1);
+    expect(inviati[0].storeName).toBe('Forno Rossi');
+    for (const facoltativo of ['businessVatNumber', 'contactPhone', 'businessType']) {
+      expect(facoltativo in inviati[0], `manderebbe ${facoltativo} vuoto`).toBe(false);
+    }
+  });
 });

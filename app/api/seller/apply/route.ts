@@ -139,6 +139,9 @@ const CampiRichiesta = z.object({
  * L'approvazione NON cambia: senza partita IVA e dati di chi firma lo staff non approva
  * (lib/admin/regole-approvazione.ts), e finché non approva il negozio non si vede ai clienti
  * (public.negozio_in_vetrina, migrazione 999zm; prova tests/sql/rls/iscritto-con-le-sole-spunte-non-si-vede.test.sql).
+ *
+ * 11/12/2026 — Il nome del negozio torna obbligatorio (Nicola). Lo schema lo lascia facoltativo perché chi
+ * l'ha già salvato sul profilo non lo deve rimandare; il freno è nel gestore, dopo la lettura del profilo.
  */
 const RichiestaNegozio = CampiRichiesta.partial({
   contactPhone: true,
@@ -322,6 +325,15 @@ export const POST = withAuthRateLimit(
       );
     }
 
+    // 11/12/2026 — IL NOME DEL NEGOZIO È OBBLIGATORIO. Nicola: «da oggi un venditore si inscrive solo con email e
+    // password, tutte le altre cose sono facoltative, invece il nome del negozio è obbligatorio». Senza nome non
+    // si iscrive nessuno. Vale anche se il nome manca solo nel corpo: chi l'ha già scritto sul profilo (una
+    // richiesta da correggere, un rifiutato che rimanda) non lo deve riscrivere, e il nome salvato resta.
+    const nomeGiaSalvato = ((attuale as { store_name?: string | null }).store_name ?? '').trim();
+    if (!f.storeName && !nomeGiaSalvato) {
+      return ApiErrors.invalidRequest('Scrivi il nome del tuo negozio: è l\'unico dato obbligatorio, oltre alle spunte.');
+    }
+
     const adesso = new Date().toISOString();
     // 22/11/2026 — Il tipo di attività si scrive solo se il modulo lo manda.
     const tipo = f.businessType
@@ -456,8 +468,8 @@ export const POST = withAuthRateLimit(
     // Una richiesta già in attesa che il negozio corregge non è un negozio nuovo: niente secondo avviso.
     const eraGiaInAttesa = attuale.approval_status === 'pending' && attuale.role === 'seller' && !!(attuale as { approval_requested_at?: string | null }).approval_requested_at;
     if (!eraGiaInAttesa) try {
-      // 07/12/2026 — Chi si iscrive con le sole spunte non ha ancora un nome: lo si dice, non si inventa.
-      const nome = f.storeName ?? (attuale as { store_name?: string | null }).store_name?.trim() ?? '';
+      // 11/12/2026 — Il nome c'è sempre (è obbligatorio): quello mandato, o quello già salvato sul profilo.
+      const nome = f.storeName ?? nomeGiaSalvato;
       await notifyAdmins(
         'Nuovo negozio da approvare',
         // 22/11/2026 — Con il tipo: «Bar Roma (bar o caffetteria)», non più solo il nome.

@@ -4,6 +4,7 @@ import {
   type LettoreNegozi,
   type LettoreVista,
 } from '@/lib/queries/seller-public-profiles';
+import { eNegozioDiProva } from '@/lib/negozi-di-prova';
 
 /**
  * IL NEGOZIO DEL MESE, CON IL NEGOZIO LETTO DALLA VETRINA PUBBLICA.
@@ -58,7 +59,8 @@ export async function leggiNegozioDelMese(
   const { seller_id: _sellerId, ...scelta } = riga;
   return {
     ...scelta,
-    seller: negozio && negozioApprovato(negozio)
+    // 11/12/2026 — Un negozio di prova non diventa «negozio del mese» (regola in lib/negozi-di-prova.ts).
+    seller: negozio && negozioApprovato(negozio) && !eNegozioDiProva(negozio)
       ? { id: negozio.id, store_name: negozio.store_name ?? null, store_logo: negozio.store_logo ?? null }
       : null,
   };

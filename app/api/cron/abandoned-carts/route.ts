@@ -153,6 +153,46 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
     }
   }
 
+  /**
+   * 11/12/2026 — IL PROMEMORIA NON ELENCA MERCE CHE NON VENDIAMO PIU'.
+   *
+   * `cart_data` e' la fotografia del carrello di quando e' stato lasciato. L'11/12 su 5 carrelli
+   * abbandonati senza email partita, 4 contenevano un prodotto la cui riga in `products` non c'e'
+   * piu' (per esempio il miele d'acacia da 8,50 € o la tinta da 8,90 €): l'email li avrebbe
+   * elencati come «hai dimenticato questo». La pagina del carrello li mostra gia' come «Non piu'
+   * disponibile»; qui si fa lo stesso: nell'email restano solo le righe il cui prodotto esiste ed
+   * e' in vendita ('available'). Un carrello che resta vuoto si chiude senza email.
+   * Una domanda sola per tutti i prodotti, come per i consensi. Se la lettura fallisce non si
+   * spedisce niente in questo giro: meglio nessuna email che un'email con merce che non c'e'.
+   * Non si scrive niente sui carrelli oltre ai segni che il giro gia' mette.
+   */
+  const idDelleRighe = (cartData: unknown): string[] =>
+    Array.isArray(cartData)
+      ? cartData
+          .map((r) => (r && typeof r === 'object' ? (r as { id?: unknown }).id : undefined))
+          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : [];
+  const idProdotti = Array.from(new Set(candidates.flatMap((c) => idDelleRighe(c.cart_data))));
+  const inVendita = new Set<string>();
+  let prodottiNonLetti = false;
+  if (idProdotti.length > 0) {
+    const { data: prodotti, error: errProdotti } = await supa
+      .from('products')
+      .select('id, status')
+      .in('id', idProdotti);
+    if (errProdotti || !Array.isArray(prodotti)) {
+      prodottiNonLetti = true;
+      errors++;
+      logger.error('[abandoned-carts] prodotti non letti: nessun promemoria in questo giro', {
+        message: errProdotti?.message ?? 'risposta vuota',
+      });
+    } else {
+      for (const p of prodotti as Array<{ id: string; status: string | null }>) {
+        if (p.status === 'available') inVendita.add(p.id);
+      }
+    }
+  }
+
   for (const c of candidates) {
     if (troppoVecchio(c.last_activity)) {
       skipped++;
@@ -168,6 +208,21 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
       skipped++;
       const { error: errMarca } = await chiudiSenzaEmail(supa, c);
       if (errMarca) logger.error('[abandoned-carts] marcatura fallita (senza consenso)', errMarca);
+      continue;
+    }
+
+    // 11/12/2026 — Prodotti non letti: il carrello non si tocca, il giro dopo ci riprova.
+    if (prodottiNonLetti) continue;
+    // Solo le righe il cui prodotto esiste ed è in vendita. Un carrello che aveva righe e non ne
+    // ha più nessuna viva si chiude senza email, con lo stesso segno dei carrelli senza consenso.
+    const righeIniziali = Array.isArray(c.cart_data) ? (c.cart_data as Array<{ id?: unknown; quantity?: number; name?: string }>) : null;
+    const righeVive = righeIniziali
+      ? righeIniziali.filter((r) => r && typeof r === 'object' && typeof r.id === 'string' && inVendita.has(r.id))
+      : null;
+    if (righeIniziali && righeIniziali.length > 0 && righeVive && righeVive.length === 0) {
+      skipped++;
+      const { error: errMarca } = await chiudiSenzaEmail(supa, c);
+      if (errMarca) logger.error('[abandoned-carts] marcatura fallita (solo prodotti non più in vendita)', errMarca);
       continue;
     }
 
@@ -216,9 +271,7 @@ const handler = withCronAuth(async (req): Promise<NextResponse> => {
     // il totale vero lo dice il carrello, che lo rilegge dal database.
     const messaggio = preparaEmailCicloDiVita('abandoned_cart_4h', {
       name: c.full_name,
-      cartItems: Array.isArray(c.cart_data)
-        ? (c.cart_data as Array<{ quantity?: number; name?: string }>)
-        : null,
+      cartItems: righeVive as Array<{ quantity?: number; name?: string }> | null,
     });
     if (!messaggio) {
       logger.error('[abandoned-carts] template abandoned_cart_4h introvabile, non spedisco');
